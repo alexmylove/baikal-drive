@@ -48,6 +48,23 @@ export function mobileControls({action,keys,getState,getStage,getSim,stereo,pref
   if(close)stereo.show(false);
   action(code);sync()
  });
+ // The view switch and the exterior angle selector have different jobs.
+ const view=byId('camera');
+ const cabinView=control('mobileView','Вид из салона','KeyC',true);
+ const cabinTabView=control('mobileCabinView','Вид из салона','KeyC',true);
+ function syncView(){
+  const inside=document.body.classList.contains('cockpit');
+  label(view,inside?'Снаружи':'В салон');
+  view.title=inside?'Сейчас в салоне · Показать машину снаружи':'Сейчас снаружи · Сесть в салон';
+  view.setAttribute('aria-label',view.title);
+  for(const b of [cabinView,cabinTabView]){
+   label(b,inside?'Вид снаружи':'Вид из салона');
+   pressed(b,inside)
+  }
+  pressed(view,inside)
+ }
+ new MutationObserver(syncView).observe(document.body,{attributes:true,attributeFilter:['class']});
+ syncView();
  const engine=control('mobileEngine','Мотор','MobileEngine',true);
  const wipers=control('mobileWipers','Дворники','Digit6');
  const windows=control('mobileWindows','Все стёкла','KeyY');
@@ -57,11 +74,11 @@ export function mobileControls({action,keys,getState,getStage,getSim,stereo,pref
  full.hidden=byId('full').hidden;
  const [glass,doors]=dash.querySelectorAll('.door-grid');
  const drive=panel('mobileCar',[
-  byId('beamCycle'),byId('fogCycle'),wipers,byId('lensCycle'),engine,
+  cabinView,byId('lensCycle'),byId('beamCycle'),byId('fogCycle'),wipers,engine,
   control('mobileForecast','Сменить погоду','KeyT',true),sound,full
  ]);
- drive.querySelector('#lensCycle').textContent='Ракурс камеры';
- const cabin=panel('mobileCabin',[glass,windows,exit,doors,dash.querySelector('.cab-row')]);
+ drive.querySelector('#lensCycle').textContent='Внешний ракурс';
+ const cabin=panel('mobileCabin',[cabinTabView,exit,glass,windows,doors,dash.querySelector('.cab-row')]);
 
  for(const [i,w] of Array.from(glass.children).entries())w.textContent=['Окно водителя','Окно пассажира','Заднее левое','Заднее правое'][i];
  const [driver,passenger]=cabin.querySelectorAll('[data-door]');
@@ -121,17 +138,28 @@ export function mobileControls({action,keys,getState,getStage,getSim,stereo,pref
  // A second finger or a recent pinch can suppress native click. Forward only
  // a completed tap, never a cancelled pointer, a drag or a scrolling gesture.
  const taps=new Map();
- let forwarded;
+ const forwarded=[];
  // A native click may follow pointerup, even on a newly revealed button.
  // Only suppress the matching touch. Keyboard, mouse and assistive clicks stay native.
  document.addEventListener('click',e=>{
-  if(!forwarded||!e.isTrusted||!e.detail||e.pointerType&&e.pointerType!=='touch')return;
-  if(performance.now()-forwarded.time<430&&Math.hypot(e.clientX-forwarded.x,e.clientY-forwarded.y)<12){
-   e.preventDefault();e.stopImmediatePropagation();forwarded=null
+  if(!forwarded.length||!e.isTrusted||!e.detail||e.pointerType&&e.pointerType!=='touch')return;
+  // A view change can block the main thread. Match by pointer even when
+  // the delayed browser click lands on the next screen after another tap.
+  const now=performance.now();
+  const i=e.pointerType==='touch'&&e.pointerId>0
+   ? forwarded.findIndex(t=>t.id===e.pointerId)
+   : forwarded.findIndex(t=>now-t.time<550&&Math.hypot(e.clientX-t.x,e.clientY-t.y)<12);
+  if(i>=0){
+   forwarded.splice(i,1);e.preventDefault();e.stopImmediatePropagation()
   }
  },true);
  document.addEventListener('pointerdown',e=>{
-  if(e.pointerType!=='touch'||!keys.active())return;
+  if(e.pointerType!=='touch')return;
+  // Pointer IDs can be reused. Retire the last tap only on a fresh down,
+  // never on a wall-clock deadline while the first cockpit frame compiles.
+  const stale=forwarded.findIndex(t=>t.id===e.pointerId);
+  if(stale>=0)forwarded.splice(stale,1);
+  if(!keys.active())return;
   const b=e.target.closest('#tools button,#hud button,#dash button,#walkUi button');
   if(b&&!b.disabled&&!b.dataset.control)taps.set(e.pointerId,{b,x:e.clientX,y:e.clientY})
  });
@@ -139,17 +167,19 @@ export function mobileControls({action,keys,getState,getStage,getSim,stereo,pref
   const tap=taps.get(e.pointerId);if(!tap)return;
   taps.delete(e.pointerId);
   if(keys.active()&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<12&&tap.b.contains(document.elementFromPoint(e.clientX,e.clientY))){
-   forwarded={x:e.clientX,y:e.clientY,time:performance.now()};
+   if(forwarded.length>=8)forwarded.shift();
+   forwarded.push({id:e.pointerId,x:e.clientX,y:e.clientY,time:performance.now()});
    tap.b.click()
   }
  });
  for(const type of ['pointercancel','lostpointercapture'])document.addEventListener(type,e=>taps.delete(e.pointerId));
- addEventListener('blur',()=>taps.clear());
+ addEventListener('blur',()=>{taps.clear();forwarded.length=0});
  const hints=document.querySelector('#gamePanel .keys');
  hints.className='mobile-hints';
  hints.replaceChildren();
  for(const text of [
   'Удерживай газ или тормоз и одновременно рули стрелками. После остановки держи тормоз для заднего хода.',
+  '«В салон» переключает вид от водителя, «Снаружи» возвращает внешний вид. В «Ещё» → «Авто» можно выбрать внешний ракурс.',
   'Удерживай «Назад» для взгляда назад. Проведи по дороге для обзора. Во внешнем виде своди и разводи два пальца для масштаба.',
   '«Ещё» открывает свет, дворники, мотор, салон, музыку и перемещение. Двери открываются на стоянке. Выйти можно у финиша.',
   'Нажми на мини-карту или расстояние, чтобы открыть маршрут. Пауза открывает настройки, возврат на дорогу и ремонт.'

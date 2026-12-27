@@ -17,11 +17,16 @@ async function load(loader,url){
  finally{const resume=waiters.shift();if(resume)resume();else pending--}
 }
 const textureBank=new Map();
+let enhanced=false;
+const extraNormals=new Set(['irk_brick','irk_log','snow_02','pavement_02']);
+function plusMap(path){
+ return enhanced&&!/(?:pine_bark|concrete_wall_004)_/.test(path)
+}
 export function texture(url,linear=false){
  if(!textureBank.has(url)){
-  const file=mobile?'mobile/'+url.split('/').pop().replace(/\.(png|jpg)$/,'.webp'):url;
+  const file=mobile?(plusMap(url)?'plus/':'mobile/')+url.split('/').pop().replace(/\.(png|jpg)$/,'.webp'):url;
   const request=load(imgLoader,new URL('assets/'+file,import.meta.url).href).then(t=>{
-   t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=mobile?2:8;if(!linear)t.colorSpace=T.SRGBColorSpace;return t
+   t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=mobile?(enhanced?(url.includes('asphalt')?8:4):2):8;if(!linear)t.colorSpace=T.SRGBColorSpace;return t
   });
   textureBank.set(url,request);
   request.catch(()=>{if(textureBank.get(url)===request)textureBank.delete(url)});
@@ -29,8 +34,14 @@ export function texture(url,linear=false){
  return textureBank.get(url)
 }
 const mat = a=>new T.MeshStandardMaterial({roughness:.82,vertexColors:true,side:T.DoubleSide,...a});
-const ground=(name,kind='diff')=>mobile&&kind==='nor_gl'&&!name.startsWith('asphalt_')?null:texture('material/'+name+'_'+kind+'.jpg',kind!=='diff');
-export async function makeMaterials(winter){
+const ground=(name,kind='diff')=>mobile&&kind==='nor_gl'&&!name.startsWith('asphalt_')&&!(enhanced&&extraNormals.has(name))?null:texture('material/'+name+'_'+kind+'.jpg',kind!=='diff');
+export async function makeMaterials(winter,detail=false){
+ if(mobile&&enhanced!==detail){
+  // Quality changes happen behind the loading screen after world disposal.
+  enhanced=detail;
+  for(const old of textureBank.values())old.then(t=>t.dispose(),()=>{});
+  textureBank.clear()
+ }
  // The previous scenery has already been torn down by Stage.prepare().
  // Retain shared facades and the road roughness map, evict seasonal maps.
  if(mobile)for(const [url,request] of textureBank){

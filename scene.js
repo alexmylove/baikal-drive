@@ -232,8 +232,9 @@ export class Stage{
   const max=this.compact?1470:2520;
   let dpr=Math.max(.56,Math.min(devicePixelRatio||1,max/w,(this.compact?1000:1540)/h,1.8)*this.quality);
   if(phone){
-   const cap=this.style==='high'?1180:this.style==='low'?750:980;
-   dpr=Math.min(devicePixelRatio||1,cap/Math.max(w,h),Math.sqrt(cap*cap*.52/(w*h)))*this.quality;
+   const cap=this.style==='high'?1920:this.style==='low'?750:this.constrained?1100:1440;
+   const scale=this.style==='high'?1.5:this.style==='low'?1:1.28;
+   dpr=Math.min(Math.max(devicePixelRatio||1,scale),cap/Math.max(w,h),Math.sqrt(cap*cap*.52/(w*h)))*this.quality;
    if(this.renderer.domElement.width!==Math.floor(w*dpr)||this.renderer.domElement.height!==Math.floor(h*dpr))this.renderer.setDrawingBufferSize(w,h,dpr);
    this.camera.aspect=w/h;this.camera.updateProjectionMatrix();return
   }
@@ -245,15 +246,26 @@ export class Stage{
   if(mode===this.style&&this.envConfigured)return;
   this.envConfigured=true;this.style=mode;this.slowDesktop=false;this.badWindows=this.goodWindows=0;
   const low=mode==='low',high=mode==='high';
-  this.quality=phone?(low?.9:high?1:.91):low?.73:1;
+  this.quality=phone?(low?.9:1):low?.73:1;
   if(phone){
-   this.renderer.shadowMap.enabled=high;this.renderer.shadowMap.type=T.BasicShadowMap;
-   this.renderer.shadowMap.needsUpdate=high;
-   if(!high&&this.light.sun.shadow.map){this.light.sun.shadow.map.dispose();this.light.sun.shadow.map=null}
+   this.constrained=!high&&((navigator.deviceMemory||8)<=2||(navigator.hardwareConcurrency||6)<=2);
+   this.detailMaps=!low&&!this.constrained;
+   this.sunTime=-10;
+   this.renderer.shadowMap.enabled=this.detailMaps;
+   this.renderer.shadowMap.type=T.PCFShadowMap;
+   this.renderer.shadowMap.needsUpdate=this.detailMaps;
+   this.light.sun.shadow.normalBias=high?.032:.045;
+   this.light.sun.shadow.radius=high?1.6:1.25;
+   const height=low?84:high?152:116;
+   this.view.mirror.setSize(height*5,height);
+   this.view.lastMirror=-10;
+   this.camera.far=this.view.rear.far=high?840:low?660:740;
+   this.view.rear.updateProjectionMatrix();
+   this.warmed=false
   }
   const sun=this.light.sun,shadow=sun.shadow;
-  const pixels=phone?768:low?1024:high?3072:this.compact?1536:3072;
-  const span=phone?32:low?37:high?62:this.compact?43:62;
+  const pixels=phone?(high?1536:low?768:1024):low?1024:high?3072:this.compact?1536:3072;
+  const span=phone?(high?44:34):low?37:high?62:this.compact?43:62;
   if(pixels!==shadow.mapSize.x){
    if(shadow.map){shadow.map.dispose();shadow.map=null}
    shadow.mapSize.setScalar(Math.min(pixels,this.renderer.capabilities.maxTextureSize));
@@ -265,10 +277,11 @@ export class Stage{
  }
  async prepare(loading=()=>{},refresh=false,keepDamage=false){
   const sim=this.sim,route=sim.route;
-  if(this.winter!==sim.winter){
+  if(this.winter!==sim.winter||phone&&this.loadedDetail!==this.detailMaps){
    this.tramView?.dispose();this.tramView=new TramView(this.scene,sim.winter);
    this.world?.dispose();this.world=null;
-   const [mats]=await Promise.all([makeMaterials(sim.winter),this.light.set(sim.winter)]);
+   const [mats]=await Promise.all([makeMaterials(sim.winter,this.detailMaps),this.light.set(sim.winter)]);
+   this.loadedDetail=this.detailMaps;
    this.world=new Scenery(route,this.scene,mats,sim.winter);
    this.winter=sim.winter
   }
@@ -317,7 +330,7 @@ export class Stage{
   const renderCars=sim.traffic.renderCars??sim.traffic.cars;
   for(let i=0;i<renderCars.length;i++){
    const car=renderCars[i],obj=this.others[i];
-   obj.visible=car.active&&Math.abs(car.s-p.s)<(phone?(this.style==='low'?118:this.style==='high'?225:162):this.style==='low'?195:this.style==='high'?450:this.compact?230:385);
+   obj.visible=car.active&&Math.abs(car.s-p.s)<(phone?(this.style==='low'?118:this.style==='high'?240:184):this.style==='low'?195:this.style==='high'?450:this.compact?230:385);
    if(!obj.visible){obj.userData.releaseFleet?.();if(!car.active)obj.userData.setDents?.(null);continue}
    sim.traffic.position(car);
    obj.position.set(car.x,car.y+.009,car.z);
@@ -350,7 +363,7 @@ export class Stage{
   r.info.reset();
   // The initial shadow depth target is allocated by the main pass. An
   // earlier reflection with autoUpdate off binds a non-shadow placeholder.
-  if(phone||this.light.sun.shadow.map){
+  if(!r.shadowMap.enabled||this.light.sun.shadow.map){
    this.sea.reflect(this,dt);
    // Stagger the two oblique views at the shoreline.
    if(this.sea.shimmer.age!==0||!this.weather.puddles.ready)this.weather.puddles.draw(this);
@@ -359,7 +372,8 @@ export class Stage{
   if(!phone)scheduleSun(this,dt);
   else if(this.renderer.shadowMap.enabled){
    this.light.sun.shadow.autoUpdate=false;
-   const refresh=!dt||time<(this.sunTime??0)||time-(this.sunTime??-1)>.075;
+   const period=this.style==='high'?.032:this.quality<.85?.12:.066;
+   const refresh=!dt||time<(this.sunTime??0)||time-(this.sunTime??-1)>=period;
    if(refresh){this.light.sun.shadow.needsUpdate=true;this.sunTime=time}
   }
   if(phone||this.style==="low"||this.compact&&this.style!=="high")r.render(this.scene,this.camera);

@@ -18,7 +18,7 @@ const $=q=>document.querySelector(q);
 const getKey=k=>{try{return JSON.parse(localStorage.getItem('baikal:'+k)||'null')}catch{return null}};
 const put=(key,value)=>{try{localStorage.setItem('baikal:'+key,JSON.stringify(value))}catch{}};
 const audio=new DriveAudio(),guide=new Guide();
-let reducedMode=false,contextLost=false,phoneUI,nextFrameAt=0,stablePeriods=0;
+let reducedMode=false,contextLost=false,phoneUI,nextFrameAt=0,stablePeriods=0,slowPeriods=0,submitMs=0;
 let reducedCar=false;
 try{
  const recovery=mobile&&sessionStorage.getItem('baikal:reduced');
@@ -424,8 +424,9 @@ function action(code){
   else if(code!=='KeyC')return
  }
  if(code==='KeyC'){
+  if(mobile&&stereo.shown)stereo.show(false);
   stage.view.set(!stage.view.cockpit);
-  if(state==='play')hud.notify(stage.view.cockpit?'Вид из салона':'Камера сзади',sim,1.12);
+  if(state==='play')hud.notify(stage.view.cockpit?'Вид из салона':stage.view.mode?'Вид снаружи':'Камера сзади',sim,1.12);
   return
  }
  switch(code){
@@ -486,7 +487,16 @@ for(const [id,fn] of Object.entries({summer:()=>snow(false),winter:()=>snow(true
  driveOn:()=>driveOn(),stayInside:()=>driveOn(false,true),walkOut:stepOutside,stepOutside,again:menuFromPlay,look:()=>{endLook=true;setMode('arrived')},returnEnd:()=>{endLook=false;setMode('arrived')}}))if($('#'+id))click('#'+id,fn);
 $('#modal').addEventListener('click',e=>{if(e.target===$('#modal'))close()});
 for(const id of ['soundSetting','assist','hands','quality','touchSetting']){
- $('#'+id).addEventListener('change',e=>{if(id==='quality')clearReducedMode();prefs[id]=id==='quality'?e.target.value:e.target.checked;applySettings(true)})
+ $('#'+id).addEventListener('change',async e=>{
+  if(id==='quality')clearReducedMode();
+  prefs[id]=id==='quality'?e.target.value:e.target.checked;applySettings(true);
+  if(!mobile||id!=='quality'||!stage||state!=='menu')return;
+  slowPeriods=stablePeriods=frameCount=submitMs=frameSpan=0;
+  setMode('loading');progress(.12,'Настраиваем графику');
+  $('#loadHint').textContent='Положение автомобиля сохранится.';
+  try{await stage.prepare(progress,true);if(!contextLost)setMode('menu')}
+  catch(error){failed(error)}
+ })
 }
 function cabinReadout(){
  if(!stage||!stereo.shown)return;
@@ -614,7 +624,9 @@ function tick(now){
   const next=stage.light.dayFactor<.72?2:stage.light.dayFactor>.89?0:stage.beam;
   if(stage.beam!==next){stage.beam=next;lampReadout()}
  }
+ const submitStart=mobile?performance.now():0;
  stage.tick(dt);sim.hit=0;
+ if(mobile)submitMs+=Math.min(50,performance.now()-submitStart);
  if(state==='walk'&&stage.walk.returned){driveOn(false,true);return}
  if(stage.dropped){hud.notify(mobile?'Сигарета выпала':'Сигарета выпала · R вернёт на дорогу',sim);stage.dropped=false}
  if(stereo.shown)cabinReadout();
@@ -629,9 +641,14 @@ function tick(now){
   fps=frameCount/frameSpan;
   if(mobile&&profile()==='auto'){
    let q=stage.quality;
-   if(fps<26){q=Math.max(.60,q-.10);stablePeriods=0}
-   else if(fps>29&&++stablePeriods>=4){q=Math.min(.91,q+.045);stablePeriods=0}
-   else if(fps<=29)stablePeriods=0;
+   // Submission time is a heuristic, not a blocking GPU timer.
+   const busy=submitMs/frameCount>23;
+   slowPeriods=fps<26?slowPeriods+1:0;
+   stablePeriods=fps>29&&submitMs/frameCount<22?stablePeriods+1:0;
+   if(slowPeriods>=2){
+    q=Math.max(stage.constrained?.68:busy?.76:.64,q-(busy?.055:.10));
+    q=Math.min(q,stage.quality);slowPeriods=0
+   }else if(stablePeriods>=4){q=Math.min(1,q+.05);stablePeriods=0}
    if(q!==stage.quality){stage.quality=q;stage.resize()}
   }else if(!mobile&&prefs.quality==='auto'&&frameCount>15){
    // Resolution alone cannot fix CPU-side traversal and draw submission.
@@ -642,7 +659,7 @@ function tick(now){
    if(stage.goodWindows>=7){stage.slowDesktop=false;stage.goodWindows=0}
    if(fps<36&&stage.quality>.65){stage.quality=Math.max(.62,stage.quality-.12);stage.resize()}
   }
-  frameCount=frameSpan=0
+  submitMs=frameCount=frameSpan=0
  }
 }
 function frame(now){
@@ -653,7 +670,10 @@ if(!document.documentElement.requestFullscreen&&!document.documentElement.webkit
 if(mobile){
  $('#touchSetting').parentElement.hidden=true;
  $('#touchSetting').checked=true;
- $('#quality').options[0].textContent='Авто · 30 кадр/с';
+ $('#quality').options[0].textContent='Авто · баланс';
+ $('#quality').options[1].textContent='Высокая · детали';
+ $('#quality').options[2].textContent='Лёгкая · экономия';
+ $('#quality').parentElement.firstChild.textContent='Графика на телефоне';
  if(reducedMode)$('#quality').options[2].textContent='Лёгкая · восстановление'
 }
 if(mobile)phoneUI=phoneView({pause,clear:()=>keys.clear(),refresh:refreshSize});
