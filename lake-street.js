@@ -1,0 +1,170 @@
+import {at,boardTexture,roadSign,quadRoad} from './mesh.js';
+import {guardRails} from './guardrail.js';
+import {width,rng,FINISH} from './route.js';
+import {exitNear} from './crossings.js';
+import {parkingRows} from './vehicle-park.js';
+import {lakeRails,parallelBays,lakeBreaks} from './lake-profile.js';
+
+const winterPaint=0x9ca3a4,dryPaint=0xc9c9bf;
+function parkingMark(r,b,s,d,e,color){
+ const a=r.at(s-.048),q=r.at(s+.048);
+ quadRoad(b.paint,a,q,d,e,d,e,.021,.021,color)
+}
+function bays(world,b,g,index){
+ const lo=index*250,hi=lo+250,r=world.route,winter=world.winter;
+ if(hi<68257||lo>71777)return;
+ const within=s=>s>=lo&&s<hi;
+ const cars=[],rand=rng(1134+index),color=winter?winterPaint:dryPaint;
+ const pavement={paving(x,z){return r.past(x,z,lo+125).y+.009}};
+ for(const s of parallelBays){
+  if(!within(s))continue;
+  const w=width(s);
+  if(w.park<2.36)continue;
+  parkingMark(r,b,s-2.92,3.737,5.86,color);
+  parkingMark(r,b,s+2.92,3.737,5.86,color);
+  const fraction=s>69324&&s<69584?.79:s>69930&&s<70376?.4:s<68675?.42:s>70822?.36:.155;
+  if(rand()<fraction&&!lakeBreaks.some(pos=>Math.abs(pos-s)<8))
+   cars.push([s,4.817,1,false,Math.floor(s*11),false,1.161,false])
+ }
+ for(const [s,d,n,a] of [[71410,6.17,6,true],[71428,6.17,5,true],[71478,4.951,2,false],[71516,4.951,5,false]]){
+  if(within(s))cars.push([s,d,n,a,s,false,a?2.54:1.291]);
+ }
+ // One grid shared by painted bays and parked cars. The central 8.25 m
+ // pull-through space fits the car parallel with the kerb on autopilot.
+ if(within(FINISH)){
+  const pitch=2.75;
+  for(let i=-26.5;i<=6.5;i++){
+   if(Math.abs(i)<1.5)continue;
+   parkingMark(r,b,FINISH+i*pitch,4.57,10.47,color)
+  }
+  // Keep the 14 m exit clear. The car is still diagonal to its lane
+  // when pulling away from the finish to the harbour road.
+  cars.push([FINISH-22.5*pitch,7.49,8,true,71656,false,2.95,false])
+ }
+ if(within(69774)){
+  cars.push([69767.86,-9.491,2,true,879815093,false,2.52,false]);
+  cars.push([69781.42,-9.341,1,true,12124071401,false,2.52,false])
+ }
+ parkingRows(g,r,cars,winter,b,pavement)
+}
+function banner(ctx,w,h){
+ ctx.fillStyle='#e3ded6';ctx.fillRect(0,0,w,h);
+ ctx.fillStyle='#345362';ctx.beginPath();ctx.arc(w/2,135,86,0,Math.PI*2);ctx.fill();
+ ctx.save();ctx.clip();ctx.fillStyle='#d3e2e4';
+ ctx.beginPath();ctx.moveTo(20,146);ctx.lineTo(99,67);ctx.lineTo(139,122);ctx.lineTo(164,96);ctx.lineTo(238,151);ctx.fill();
+ ctx.strokeStyle='#c3d6e0';ctx.lineWidth=5;
+ for(let j=0;j<4;j++){ctx.beginPath();ctx.moveTo(25,159+j*15);ctx.bezierCurveTo(89,131+j*15,133,187+j*15,227,144+j*15);ctx.stroke()}
+ ctx.restore();
+ ctx.fillStyle='#2d505e';ctx.textAlign='center';ctx.font='bold 53px Arial';ctx.fillText('БАЙКАЛ',128,h-34,226)
+}
+function lights(world,b,g,index){
+ const r=world.route,lo=index*250,hi=lo+250,winter=world.winter;
+ const pole=(s,d,flyer=false,twin=false)=>{
+  if(s<lo||s>=hi||exitNear(s,Math.sign(d),1,.7)||lakeBreaks.some(k=>Math.abs(k-s)<3))return;
+  const p=r.at(s),side=Math.sign(d);
+  const metal=0x969da0,steel=0x777e81;
+  b.metal.rod(at(p,d,-.38),at(p,d,8.48),.116,metal,8,.061);
+  b.metal.rod(at(p,d,-.14),at(p,d,.35),.17,steel,8,.138);
+  b.solid.box(p,d-.07*side,.511,0,.071,.604,.129,0x939390);
+  for(const sign of twin?[-1,1]:[1]){
+   const u=side*sign;
+   b.metal.rod(at(p,d,8.27),at(p,d-.167*u,8.657),.057,metal,6);
+   b.metal.rod(at(p,d-.167*u,8.657),at(p,d-.468*u,8.757),.055,metal,6,.041);
+   b.metal.rod(at(p,d-.468*u,8.757),at(p,d-2.256*u,9.041),.045,metal,6,.042);
+   b.solid.box(p,d-2.414*u,9,0,.813,.097,.285,winter?0xc0c7ca:0x687476);
+   b.bulbs?.push(at(p,d-2.462*u,8.969));
+   b.lit.box(p,d-2.462*u,8.971,0,.574,.039,.266,0xeaf0f0);
+  }
+  if(flyer){
+   const z=d-.515*side;
+   for(const h of [3.632,5.622])b.metal.box(p,z,h,0,1.014,.031,.047,steel);
+   roadSign(g,p,z,4.636,0,.926,1.986,boardTexture(256,531,banner),.037)
+  }
+ };
+ // The 2025 section comprises 125 luminaires from the mooring to
+ // the wheel. The 2026 views put the main supports inland.
+ for(let s=64643;s<68400;s+=33.84){
+  if(s>67427&&s<67730)pole(s,5.969,s<67510);
+  else if(s>66970&&s<67152)pole(s,4.484,true);
+  else pole(s,width(s).l-1.98,s<66690||s>67183)
+ }
+ for(let i=0;i<125;i++){
+  const s=68400+(71959-68400)*i/124;
+  if(s>=71812)break;
+  const d=width(s).l-(s<71045?1.33:2);
+  pole(s,d,i%3===0,s>=71557)
+ }
+}
+function bridgeRails(b,r,s,side,length,d,paint){
+ const n=Math.ceil(length/1.94);
+ const h=.951;
+ for(let i=0;i<n;i++){
+  const p=r.at(s+length*(i/n-.5)),q=r.at(s+length*((i+1)/n-.5));
+  b.solid.box(p,d,.04,0,.113,h+.166,.117,paint);
+  for(const v of [.276,.637,1.07])b.metal.rod(at(p,d,v),at(q,d,v),.039,paint,5);
+  for(const v of [.217,.506,.784]){
+   const a=r.at(p.s+v*(q.s-p.s));
+   b.metal.rod(at(a,d,.254),at(a,d,1.081),.021,paint,4)
+  }
+  b.solid.quad(at(p,d-.129*side,-.72),at(q,d-.129*side,-.72),at(q,d-.129*side,.164),at(p,d-.129*side,.164),0x777775);
+  b.solid.quad(at(p,d-.162*side,.163),at(p,d+.108*side,.163),at(q,d+.108*side,.163),at(q,d-.162*side,.163),0x90908a)
+ }
+ const q=r.at(s+length*.5);
+ b.solid.box(q,d,.04,0,.113,h+.166,.117,paint)
+}
+export function lakeFurniture(world,b,g,index){
+ const lo=index*250,hi=lo+250,r=world.route;
+ if(hi<64610)return;
+ guardRails(r,b,lo,hi,lakeRails,world.winter);
+ lights(world,b,g,index);bays(world,b,g,index);
+ if(index===270)cutting(world,b);
+ for(const [s,length,d,right] of [[67833,7,-4.98,5.012],[69303,10.6,-4.47,6.964],[70207,10.2,-4.969,8.44],[71096,9.8,-5.7,8.46],[71786,9.16,-5.5,4.52]]){
+  if(s<lo||s>=hi)continue;
+  for(const side of [-1,1])bridgeRails(b,r,s,side,length,side>0?right:d,s===69303?0x953630:0x5e6a71);
+  if(s===69303){
+   // The pavers are on the walks. Keep a continuous carriageway between
+   // the red railings, with two narrow transverse deck expansion joints.
+   for(const u of [s-4.91,s+4.91]){
+    const a=r.at(u-.086),c=r.at(u+.086);
+    quadRoad(b.solid,a,c,-3.58,3.58,-3.58,3.58,.011,.011,world.winter?0x8d9394:0x31343a);
+    for(const k of [-.07,.07])quadRoad(b.metal,r.at(u+k-.014),r.at(u+k+.014),-3.57,3.57,-3.57,3.57,.013,.013,0x9b9e9a)
+   }
+  }
+ }
+}
+
+// Rogatka. The cut is visible on the inland side of the footway at 67602.
+// Block lengths, patched faces and breaks in the coping are approximate.
+function cutting(world,b){
+ const r=world.route,k=b.solid,m=b.metal,snow=world.winter,rand=rng(67562);
+ const sample=(s,z,h)=>at(r.at(s),-5.548-z,h);
+ const crest=s=>.42+(Math.min(1,Math.max(0,(s-67563)/26),Math.max(0,(67698-s)/18)))*(1.648+.31*Math.cos(s*.076));
+ for(let j=0;j<45;j++){
+  const s=67563+j*3,t=s+3,y=crest(s),z=crest(t),c=snow?0xe0e6ea:0xa19c93;
+  const a=sample(s,0,-.224),d=sample(t,0,-.224),A=sample(s,.183,y),D=sample(t,.183,z);
+  const surface=rand()>.42?0xb5b0a7:0xb8b3a7;
+  b.concrete.quad(a,d,D,A,surface,[s/4,0,t/4,.657],null,.62);
+  k.contact?.edge(sample(s,0,-.06),sample(t,0,-.06),.124,Math.max(y,z)+.13,'retaining');
+  k.quad(sample(s,.031,y),sample(t,.031,z),D,A,0x6a695e);
+  k.quad(sample(s,.031,y),sample(s,.031,y+.125),sample(t,.031,z+.125),sample(t,.031,z),0x9c9b8f);
+  k.quad(sample(s,.031,y+.125),sample(s,.667,y+.125),sample(t,.667,z+.125),sample(t,.031,z+.125),c);
+  // Fill the rear of the wall into the hill, following the GLO-30 ledge.
+  const behind=u=>{
+   const a=sample(u,4.1,0);a[1]=world.ground(a[0],a[2])+.047;return a
+  };
+  const top=(u,n)=>sample(u,.638,n+.084);
+  const tail=snow?b.snow:b.turf;
+  tail.quad(behind(s),top(s,y),top(t,z),behind(t),snow?0xd4dce6:0xb5b592,[-2,s/4,-1,t/4],[0,1,0]);
+  k.rod(a,A,.028,0x64625b,4);
+  for(let f of [.281,.76]){
+   const u=s+3*f,level=Math.min(crest(u)*.53,.43);
+   const p=r.at(u);
+   m.rod(at(p,-5.641,level),at(p,-5.49,level),.063,0x4c4a49,7);
+   m.rod(at(p,-5.479,level),at(p,-5.461,level),.046,0x232627,7)
+  }
+  if(j===0||j===44){
+   const u=j?t:s,h=j?z:y;
+   k.quad(sample(u,0,-.22),sample(u,3.8,-.52),sample(u,3.8,h+.02),sample(u,.14,h+.045),0x8e8b81)
+  }
+ }
+}

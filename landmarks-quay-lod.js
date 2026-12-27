@@ -1,0 +1,56 @@
+// Each block switches at its own focus point. Lower LODs share the same
+// immutable position and material buffers as LOD 0. Only triangle indices
+// change, so masonry, roof-lines and the glass stay on the original footprint.
+import * as T from 'three';
+import {Quay} from './landmarks-quay-tools.js';
+
+function filterIndices(g){
+  const keep=[[],[]],p=g.attributes.position.array,id=g.index.array;
+  for(let i=0;i<id.length;i+=3){
+    const a=3*id[i],b=3*id[i+1],c=3*id[i+2];
+    const x=p[b]-p[a],y=p[b+1]-p[a+1],z=p[b+2]-p[a+2];
+    const u=p[c]-p[a],v=p[c+1]-p[a+1],w=p[c+2]-p[a+2];
+    const lx=y*w-z*v,ly=z*u-x*w,lz=x*v-y*u;
+    const area2=lx*lx+ly*ly+lz*lz;
+    const span2=Math.max(x*x+y*y+z*z,u*u+v*v+w*w,(x-u)**2+(y-v)**2+(z-w)**2);
+    if(area2>.003&&area2>span2*.0064)keep[0].push(id[i],id[i+1],id[i+2]);
+    if(area2>.212&&area2>span2*.043)keep[1].push(id[i],id[i+1],id[i+2]);
+  }
+  return keep;
+}
+
+export function quarter(route,winter,index,mats,focus,houses,world=null){
+  const b=new Quay(route,winter,index,mats);
+  b.world=world;
+  for(const [id,build] of houses)build(b,id);
+  const scope=b.complete();
+  const [s,d,close=134,far=282]=focus,t=route.at(s,d);
+  const lod=new T.LOD();
+  lod.position.set(t.x,t.y+6.125,t.z);
+  lod.name=scope.name+' · '+s+' м';
+  scope.position.sub(lod.position);
+  lod.addLevel(scope,0);
+  const low=[new T.Group(),new T.Group()];
+  for(const m of scope.children){
+    const source=m.geometry;
+    const sets=filterIndices(source);
+    sets.forEach((v,i)=>{
+      if(!v.length)return;
+      const g=new T.BufferGeometry();
+      for(const [k,a] of Object.entries(source.attributes))g.setAttribute(k,a);
+      g.boundingSphere=source.boundingSphere;
+      g.setIndex(v);
+      const mesh=new T.Mesh(g,m.material);
+      mesh.name=m.name+' · LOD '+(i+1);
+      mesh.castShadow=i===0&&m.castShadow;
+      mesh.receiveShadow=m.receiveShadow;
+      low[i].add(mesh);
+    });
+  }
+  for(const [i,g] of low.entries()){
+    g.position.copy(scope.position);
+    g.visible=false;
+    lod.addLevel(g,i===0?close:far,.086);
+  }
+  return lod;
+}

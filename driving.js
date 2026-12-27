@@ -1,0 +1,243 @@
+import {angle,clamp,smooth,mix,FINISH,width} from './route.js';
+import {atPump,nearestFuel,estimateFuel} from './fuel-stops.js';
+import {TripClock} from './trip-clock.js';
+import {CarPhysics,JETTA_ENGINES} from './physics.js';
+import {Traffic,boundaries,staticClear} from './traffic.js';
+import {TramLine} from './landmarks-tram.js';
+import {WHEEL_BAY} from './port-road.js';
+import {Pilot} from './pilot.js';
+
+export const STEP=1/120;
+export const TANK=55;
+export class Drive{
+ constructor(route){
+  this.clock=new TripClock();
+  this.route=route;this.car=new CarPhysics();this.traffic=new Traffic(route);this.pilot=new Pilot(route);
+  this.trams=new TramLine(route);this.traffic.setTrams(this.trams.live);
+  this.assist=false;
+  this.start(0)
+ }
+ get trafficDensity(){return this.traffic.density}
+ setTrafficDensity(value){
+  const previous=this.trafficDensity;
+  this.traffic.setDensity(Number(value),this.p.s);
+  if(!this.trafficDensity||!previous)this.resetTrams();
+  return this.trafficDensity
+ }
+ resetTrams(){
+  if(this.trafficDensity)this.trams.reset(this);
+  else{
+   this.trams.running=false;
+   for(const v of this.trams.live)v.active=v.visible=false
+  }
+  this.traffic.setTrams(this.trams.live)
+ }
+ setSport(value){
+  this.sport=!!value;this.car.engineSpec=this.sport?JETTA_ENGINES.sport:JETTA_ENGINES.tsi125
+ }
+ start(s=0,winter=false,resume=null){
+  this.setSport(resume?.sport);this.clock.reset(resume?.minute,resume?.rate,resume?.clockFade);
+  this.route.winter=winter;
+  this.completed=!!resume?.completed;
+  this.fuel=clamp(Number.isFinite(resume?.fuel)?resume.fuel:18.5,0,TANK);
+  this.time=resume?.time??0;
+  this.travel=resume?.travel??0;
+  this.automatic=false;this.arrived=false;this.engine=true;
+  this.usedFuel=resume?.usedFuel??0;
+  this.refills=resume?.refills??0;
+  this.place(s,resume?.bay&&s>FINISH-60&&s<=FINISH+20?7.5:undefined);
+  if(resume?.bay&&this.completed&&this.parking)this.engine=false
+ }
+ place(s=0,d,keepTraffic=false){
+  const r=this.route;
+  s=clamp(s,0,WHEEL_BAY);
+  const a=r.at(s,d??width(s).drive);
+  r.station=s;this.car.reset(a.x,a.z,a.h);
+  this.car.step(0,{winter:r.winter,brake:1},r.surface);
+  this.p=r.past(a.x,a.z,s);
+  if(!keepTraffic){this.traffic.reset(s);this.resetTrams()}
+  this.pilot.reset();
+  this.turn=0;this.reverse=false;this.reverseWait=0;this.idle=true;this.refueling=0;this.hit=0;
+  this.engine=this.fuel>0;this.arrived=false;this.stopped=0;this.flooded=false;this.submerged=0;
+ }
+ recover(){
+  if(this.arrived||this.refueling)return false;
+  const r=this.route,maximum=this.p.s>=FINISH-12?WHEEL_BAY:FINISH-24,s0=clamp(this.p.s,0,maximum);
+  // Only an explicit reset moves the car. Search the real right lane for
+  // a clear spot, without respawning traffic or skipping a red light.
+  const vehicles=this.traffic.renderCars.concat(this.trams.live);
+  for(let offset=0;offset<=66;offset+=3)for(const sign of [-1,1]){
+   if(!offset&&sign===1)continue;
+   const s=s0+offset*sign;
+   if(s<0||s>maximum||r.signals.some(t=>Math.abs(t-s)<11||s0<t&&s>t-11))continue;
+   const w=width(s),a=r.at(s,w.drive);
+   if(!staticClear(r,a.x,a.z,a.h,a.y,.36))continue;
+   let blocked=false;
+   for(const v of vehicles){
+    if(!v.active||Math.abs(v.s-s)>147)continue;
+    const gap=s-v.s,side=Math.abs(v.d-width(v.s).drive);
+    if(side>2.65&&!v.pass&&!v.dynamic)continue;
+    const room=(v.len??15)*.5+4.81;
+    const approach=v.dir*gap>0?v.speed:0;
+    if(Math.abs(gap)<room+approach*.72+approach*approach/(r.winter?5.8:9.6)){
+     blocked=true;break
+    }
+   }
+   if(blocked)continue;
+   this.place(s,w.drive,true);
+   this.engine=this.fuel>0;
+   return true
+  }
+  return false
+ }
+ auto(state){
+  if(this.flooded||this.arrived||this.refueling||state&&(this.fuel<=0||this.p.s>=FINISH-3))return false;
+  this.pilot.reset();
+  if(state&&!this.pilot.prepare(this.car,this.p))return false;
+  this.automatic=state;this.engine=this.fuel>0;this.reverse=false;
+  this.turn=0;this.idle=false;
+  return true
+ }
+ get gas(){return atPump(this.p.s,this.p.d)}
+ get nearestFuel(){return nearestFuel(this.p.s)}
+ get requiredFuel(){return this.estimateFuel()}
+ estimateFuel(s=this.p.s,winter=this.winter){
+  return estimateFuel(s,winter,this.route.wetness,this.route.snowfall,this.sport)
+ }
+ get parking(){return this.p.s>FINISH-27&&this.p.s<FINISH+17&&this.p.d>4.5&&this.p.d<10.72}
+ get canExit(){return !this.flooded&&!this.refueling&&!this.automatic&&Math.abs(this.car.speed)<.35&&(this.completed||this.p.s>FINISH-32)}
+ get atPort(){return this.p.s>FINISH+17||this.completed}
+ park(){
+  this.engine=false;this.automatic=false;this.idle=true;this.arrived=true;
+  this.turn=0;this.reverse=false;this.reverseWait=0;this.stopped=0;
+  const c=this.car;
+  c.vx=c.vz=c.speed=c.yawRate=c.throttle=0;c.brake=1
+ }
+ resumeDrive(ignite=true){
+  this.arrived=false;this.idle=true;this.engine=ignite&&this.fuel>0;
+  this.stopped=0;this.automatic=false;this.pilot.reset()
+ }
+ get stoppedAtLake(){return this.parking&&Math.abs(this.car.speed)<.35}
+ get winter(){return this.route.winter}
+ saved(){
+  return {s:clamp(this.p.s,0,WHEEL_BAY),sport:this.sport,minute:this.clock.minute,rate:this.clock.speed,clockFade:this.clock.fade,completed:this.completed,bay:this.stoppedAtLake&&!this.engine,winter:this.winter,time:this.time,travel:this.travel,fuel:this.fuel,usedFuel:this.usedFuel,refills:this.refills}
+ }
+ interact(){
+  if(Math.abs(this.car.speed)>.45)return 'stop';
+  if(this.flooded)return 'water';
+  if(this.refueling||this.arrived)return '';
+  if(this.gas&&this.fuel<54.9){
+   this.engine=false;this.automatic=false;this.idle=true;this.refueling=4;
+   return 'fuel'
+  }
+  if(this.stoppedAtLake&&!this.completed){
+   this.completed=true;
+   this.park();
+   return 'finish'
+  }
+  this.engine=this.fuel>0&&!this.engine;this.idle=true;this.automatic=false;
+  return this.engine?'on':'off'
+ }
+ pedals(dt,keys){
+  const car=this.car,p=this.p;
+  let steer=keys.steer||0,throttle=keys.throttle||0,brake=keys.brake||0;
+  if(this.automatic&&(throttle||brake||steer||keys.handbrake))this.auto(false);
+  if(this.refueling||this.arrived||!this.engine){
+   return {steer:0,throttle:0,brake:1,handbrake:1}
+  }
+  if(this.automatic){
+   const {gap,speed}=this.traffic.lead(car,p,this.time);
+   return this.pilot.drive(car,p,dt,gap,speed,this.traffic.renderCars)
+  }
+  if(throttle||brake)this.idle=false;
+  if(throttle){this.reverse=false;this.reverseWait=0}
+  if(brake&&car.speed<.18&&!throttle){
+   this.reverseWait+=dt;
+   if(this.reverseWait>.62)this.reverse=true
+  }else if(!brake)this.reverseWait=0;
+  if(this.reverse&&brake&&!throttle){throttle=brake*.53;brake=0}
+  // Crossing the centre on opposite lock must be at least as fast as
+  // letting the rim spring back. Otherwise a quick correction feels stuck.
+  // Discard any queued keyboard travel when releasing or reversing
+  // at parking speed. Start the return at the actual column angle.
+  if(!keys.analog&&this.turn*steer<=0&&Math.abs(car.speed)<10)
+   this.turn=Math.sign(this.turn)*Math.min(Math.abs(this.turn),Math.abs(car.steer)/Math.max(.01,car.steerLimit));
+  const rate=steer!==0?(keys.analog?6.2:steer*this.turn<0?6.1:2.55):4.9;
+  this.turn+=clamp(steer-this.turn,-dt*rate,dt*rate);
+  let turn=this.turn;
+  // With the optional assist enabled the steering wheel centres the nearest
+  // lane only after the driver releases the wheel. The pedals stay manual.
+  if(this.assist&&!this.reverse&&Math.abs(turn)<.09&&p.d>=width(p.s).c&&p.d<width(p.s).r+.2&&car.speed>2){
+   const w=width(p.s),k=clamp(Math.round((w.drive-p.d)/(w.fw/w.n)),0,w.n-1);
+   const v=Math.abs(car.speed),l=3.1+v*.78,q=width(p.s+l);
+   const a=this.route.at(p.s+l,q.drive-Math.min(k,q.n-1)*q.fw/q.n);
+   const alpha=angle(Math.atan2(a.x-car.x,car.z-a.z)-car.heading);
+   const wanted=Math.atan(2*(2.651+.0032*v*v)*Math.sin(alpha)/l);
+   // At motorway speed the optional lane aid can trim a drift but
+   // cannot steer a sharp bend in place of the driver. This never
+   // changes manual lock, tyre grip or the separate automatic pilot.
+   const cap=.74-.43*smooth(v*3.6,105,178);
+   turn+=clamp(wanted/car.steerLimit,-cap,cap)*(1-smooth(Math.abs(turn),0,.09))
+  }
+  return {steer:turn,throttle,brake:this.idle?1:brake,handbrake:+!!keys.handbrake,reverse:this.reverse}
+ }
+ waterContact(dt){
+  const {s,d,bank}=this.p,c=this.car;
+  // Same water levels as the two water meshes. Bank distance and actual
+  // tyre height keep bridges, piers and dry hollow roads drivable.
+  const level=s<630?-32.8:0;
+  const depth=d>Math.max(4,bank-5)&&(s<630||s>14989&&bank<265)?level-c.height:0;
+  const drag=smooth(depth,.06,.78);
+  if(drag>0){
+   const damp=Math.exp(-dt*drag*(.9+.164*Math.hypot(c.vx,c.vz)));
+   c.vx*=damp;c.vz*=damp;c.speed*=damp;c.yawRate*=damp
+  }
+  this.submerged=depth>.59?this.submerged+dt:0;
+  if(this.submerged>=.22&&!this.flooded){
+   this.flooded=true;this.engine=this.automatic=false;this.idle=true;this.reverse=false
+  }
+ }
+ step(keys={},dt=STEP){
+  const car=this.car,r=this.route;
+  this.time+=dt;this.clock.step(dt);
+  if(this.refueling>0){
+   const f=Math.min(1,dt/this.refueling);
+   this.fuel=mix(this.fuel,TANK,f);
+   this.refueling=Math.max(0,this.refueling-dt);
+   if(!this.refueling){this.fuel=TANK;this.engine=true;this.refills++}
+  }
+  if(this.trafficDensity)this.trams.update(dt,this);
+  this.traffic.advance(dt,car,this.p,this.time);
+  if(this.arrived)return;
+  let controls=this.pedals(dt,keys);controls.winter=r.winter;
+  const before=car.distance;
+  car.step(dt,controls,r.surface);
+  this.travel+=car.distance-before;
+  this.p=r.past(car.x,car.z,r.station);
+  const hit=Math.max(this.traffic.collide(car,this.p),boundaries(r,car,this.p));
+  if(hit>0){this.p=r.past(car.x,car.z,r.station);this.hit=Math.max(hit,this.hit)}
+  // When far away, switch to the nearest mapped stretch. Avoid anchoring
+  // the car to the original street while crossing a hairpin on dirt.
+  if(this.p.dist>28&&(!this.checkGround||this.time>=this.checkGround)){
+   const near=r.past(car.x,car.z);
+   if(near.dist+1<this.p.dist)this.p=near;
+   this.checkGround=this.time+.18
+  }
+  r.station=this.p.s;
+  this.waterContact(dt);
+  if(this.engine){
+   // In-game litres per kWh, with idle losses, lift-off fuel cut and
+   // richer mixture under boost. Integrate actual output after traction control.
+   const kw=car.appliedPowerKW;
+   const idle=(this.sport?.813:.74)*(1-smooth(car.rpm,1130,1560)*(1-smooth(car.throttle,.009,.057)));
+   const rich=car.boost*car.throttle;
+   const rate=(idle+kw*((this.sport?.364:.34)+.079*rich*rich))*(r.winter?1.115:1)/3600;
+   this.fuel=Math.max(0,this.fuel-rate*dt);this.usedFuel+=rate*dt;
+   if(this.fuel===0){this.engine=false;this.automatic=false}
+  }
+  if(this.automatic&&this.stoppedAtLake&&this.p.s>FINISH-2.1){
+   this.stopped+=dt;
+   if(this.stopped>1.3){if(this.completed)this.auto(false);else this.interact()}
+  }else this.stopped=0;
+ }
+}

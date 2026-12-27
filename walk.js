@@ -1,0 +1,278 @@
+import * as T from 'three';
+import {angle,mix,clamp,smooth} from './route.js';
+import {TOP,GATE,BOTTOM,STEP,N,WALL,OUT,tread} from './lake-steps.js';
+import {footPoint,ground,pathTo} from './foot-path.js';
+import {createWalker} from './vehicle-person.js';
+
+const $=id=>document.getElementById(id);
+const PI=Math.PI,dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+const V=T.Vector3, damp=(x,y,n,t)=>x+angle(y-x)*(1-Math.exp(-n*t));
+function local(c,dx,dz){
+ const s=Math.sin(c.heading),u=Math.cos(c.heading);
+ return {x:c.x+dx*u+dz*s,z:c.z+dx*s-dz*u}
+}
+function smokeTrail(scene){
+ const canvas=document.createElement('canvas');canvas.width=canvas.height=64;
+ const g=canvas.getContext('2d'),cloud=g.createRadialGradient(32,32,1,32,32,32);
+ cloud.addColorStop(0,'#e5e9f4b0');cloud.addColorStop(.46,'#ccd5de6a');cloud.addColorStop(1,'#a4aabc00');
+ g.fillStyle=cloud;g.fillRect(0,0,64,64);
+ const map=new T.CanvasTexture(canvas),ps=Array.from({length:42},(_,i)=>{
+  const o=new T.Sprite(new T.SpriteMaterial({map,transparent:true,opacity:0,depthWrite:false,rotation:i*2.39}));
+  scene.add(o);o.visible=false;return o
+ });
+ let acc=0,id=0;
+ return (rig,dt,lit,puff)=>{
+  if(!rig){for(const p of ps)p.visible=false;return}
+  acc+=dt;
+  if(lit&&acc>.06){
+   acc=0;const p=ps[id++%ps.length];p.visible=true;p.age=0;p.thick=puff;
+   p.position.copy(puff?rig.mouth:rig.tip);rig.root.localToWorld(p.position);
+   p.dir=new V(.034,.12,puff?-.46:-.07).applyQuaternion(rig.root.quaternion)
+  }
+  for(const [i,p] of ps.entries())if(p.visible){
+   p.age+=dt;const t=p.age;
+   if(t>2.42){p.visible=false;continue}
+   p.position.addScaledVector(p.dir,dt*Math.exp(-t*.8));
+   p.position.x+=dt*(.19+.13*Math.sin(t*5+i));p.position.y+=dt*(.12+t*.08);
+   p.scale.setScalar((p.thick?.14:.053)+t*(p.thick?.34:.105));
+   p.material.opacity=(p.thick?.28:.147)*(1-t/2.42)
+  }
+ }
+}
+export class Walk {
+ constructor(stage){
+  this.stage=stage;this.sim=stage.sim;this.active=false;this.drag=false;this.input={};
+  this.ready=false;this.auto=[];this.mode='off';this.clock=0;
+  this.side=1;this.external=false;this.closeView=false;this.msgUntil=0
+ }
+ get atWater(){
+  return this.p&&(this.p.s>71623&&this.p.s<71671&&this.p.h<.65&&this.p.d>=15.85||
+   this.p.s>=71812&&this.p.d>this.p.bank-3.78||this.p.s>64400&&this.p.d>this.p.bank-1.94)
+ }
+ get nearCar(){return this.p&&dist(this.p,this.sim.car)<3.72}
+ get onSteps(){const {s,d}=this.p;return s>TOP-.46&&s<BOTTOM+.5&&d>WALL&&d<OUT}
+ get first(){return this.mode!=='film'&&(!this.external||this.mode==='exit'||this.mode==='enter')}
+ message(text,seconds=2.3){this.msg=text;this.msgUntil=this.clock+seconds}
+ begin(){
+  const {jet,scene,view}=this.stage,{car:c,p}=this.sim;
+  let door,side;
+  for(const sign of [-1,1]){
+   for(const d of [1.73,1.52,1.94,1.29]){
+    const v=local(c,d*sign,-.05);
+    door=footPoint(this.sim,v.x,v.z,p.s,c.height);
+    if(door){side=sign;break}
+   }
+   if(door)break
+  }
+  if(!door)return false;
+  this.returned=false;this.active=true;this.mode='exit';this.clock=0;this.side=side;this.age=0;this.msgUntil=0;
+  this.slot=side>0?1:0;this.door=this.p=door;this.backIn=false;this.path=null;
+  this.yaw=this.body=c.heading+side*1.17;this.pitch=-.15;
+  this.y=door.h;this.distance=0;this.speed=0;this.external=false;
+  this.here=false;this.shoot=false;this.stepId=0;this.puffDue=false;
+  this.mesh??=createWalker();this.trail??=smokeTrail(scene);
+  scene.add(this.mesh.root);this.mesh.root.visible=false;
+  jet.state.doorTargets[this.slot]=1;
+  view.set(true);jet.driver.setSeated(false);
+  return true
+ }
+ leave(){
+  if(!this.active)return;
+  const {jet,view}=this.stage;
+  this.active=false;this.mesh.root.visible=false;this.trail(null);
+  this.mode='off';this.path=null;this.drag=false;jet.driver.setSeated(true);
+  jet.state.doorTargets[this.slot]=0;
+  view.set(false);$('walkUi').classList.remove('filming')
+ }
+ move(dx,dy){
+  if(this.mode!=='walk')return;
+  this.yaw+=dx*.0052;this.pitch=clamp(this.pitch-dy*.0043,-1.23,.99);
+  this.path=null
+ }
+ follow(home=false){
+  if(this.mode!=='walk')return;
+  if(home&&dist(this.p,this.door)<.67)return this.enter();
+  if(this.path&&this.backIn===home){this.path=null;this.speed=0;return}
+  const path=pathTo(this.sim,this.p,this.door,home);
+  this.path=path?.length?path:null;this.backIn=home;this.blocked=0;
+  if(!this.path)this.message(home?'Подойди ближе к машине':'Пройди к воде вдоль берега')
+ }
+ enter(){
+  this.mode='enter';this.age=0;this.speed=0;this.path=null;this.external=false;this.shoot=false;
+  this.stage.jet.state.doorTargets[this.slot]=1;this.startYaw=this.yaw;this.stage.view.set(true);
+  this.startPos={...this.p}
+ }
+ shot(){
+  this.mode='film';this.age=0;this.path=null;this.shoot=false;this.speed=0;
+  this.filmYaw=this.p.yaw+PI*.5;
+  this.filmStart=this.stage.camera.position.clone();
+  this.filmRotation=this.stage.camera.quaternion.clone();
+  this.filmFov=this.stage.camera.fov;
+  $('walkUi').classList.add('filming');this.onLake?.()
+ }
+ endShot(){
+  this.mode='walk';this.shoot=false;this.age=0;this.yaw=this.body=this.filmYaw;this.pitch=-.087;
+  $('walkUi').classList.remove('filming')
+ }
+ key(code){
+  const pack=this.stage.smoke;
+  if(this.mode==='film'){
+   if(code==='KeyG')pack.action();
+   if(['KeyE','Enter','Escape','KeyC','KeyP'].includes(code))this.endShot();
+   return
+  }
+  if(this.mode!=='walk')return;
+  if(code==='KeyC')this.external=!this.external;
+  if(code==='KeyE'||code==='Digit5'||code==='Escape')this.follow(true);
+  if(code==='KeyP')this.atWater?this.shot():this.follow(false);
+  if(code==='KeyX'){this.shoot=false;this.puffDue=false;pack.putOut()}
+  if(code==='KeyG'){
+   const newOne=pack.phase==='idle';
+   if(newOne&&!pack.count)return this.message('Пачка пуста');
+   const used=pack.action();
+   if(used&&newOne){this.puffDue=true;this.external=false;this.message('В пачке осталось '+pack.count)}
+   if(this.atWater&&used)this.shoot=true
+  }
+ }
+ step(dt){
+  const {steer=0,brake=0,throttle=0,handbrake}=this.input;
+  let fore=throttle-brake,side=steer,mag=Math.hypot(fore,side);
+  if(mag>.08)this.path=null;
+  const p=this.p,s=this.onSteps,speed=s?.86:this.path?1.87:handbrake?3.12:1.55;
+  let theta=this.yaw+Math.atan2(side,fore),gap=Infinity;
+  if(this.path){
+   const q=this.path[0];gap=dist(q,p);
+   if(gap<.021){
+    this.path.shift();
+    if(!this.path.length){
+     this.path=null;this.speed=0;
+     if(this.backIn)this.enter();
+     else{this.yaw=p.yaw+PI*.5;this.pitch=-.112;this.message('G  Закурить  ·  P  Панорама Байкала',3.3)}
+    }
+    return
+   }
+   theta=Math.atan2(q.x-p.x,p.z-q.z);
+   this.yaw=damp(this.yaw,theta,7.8,dt);
+   this.pitch=mix(this.pitch,s?-.47:-.14,1-Math.exp(-dt*5));
+   mag=1
+  }
+  this.speed=mix(this.speed,speed*clamp(mag,0,1),1-Math.exp(-dt*(mag?10:21)));
+  if(!mag)theta=this.body;
+  if(this.speed>.07)this.body=damp(this.body,theta,13,dt);
+  else this.body=damp(this.body,this.yaw,5,dt);
+  const delta=Math.min(gap,this.speed*dt);
+  if(delta<.00012)return;
+  const dx=delta*Math.sin(theta),dz=-delta*Math.cos(theta);
+  const test=(x,z)=>footPoint(this.sim,p.x+x,p.z+z,p.s,p.h);
+  const q=test(dx,dz)||Math.abs(dx)>.0001&&test(dx,0)||Math.abs(dz)>.0001&&test(0,dz);
+  if(!q||dist(q,p)<delta*.21){
+   if(this.path&&(this.blocked+=dt)>.54){this.path=null;this.message('Обойди препятствие и продолжи путь')}
+   this.speed*=.49;return
+  }
+  this.blocked=0;this.distance+=dist(q,p);this.p=q;
+  const step=Math.floor(this.distance/(s?.34:.741));
+  if(step!==this.stepId){this.stepId=step;this.sound?.(s?'stone':this.atWater?'gravel':'pave')}
+ }
+ transition(cam){
+  const entering=this.mode==='enter',c=this.sim.car,jet=this.stage.jet,a=this.age;
+  const u=entering?2.36-a:a;
+  const reach=smooth(u,.595,1.718),stand=smooth(u,1.26,2);
+  const seat=jet.body.localToWorld(jet.eye.clone());
+  const step=this.door,k=entering?smooth(a,0,.68):1;
+  const dip=Math.sin(reach*PI);
+  const target=entering?this.startPos:step;
+  cam.position.set(mix(seat.x,mix(target.x,step.x,k),reach)+.112*dip*Math.sin(c.heading),
+   mix(seat.y,step.h+1.655,stand)-.181*dip,
+   mix(seat.z,mix(target.z,step.z,k),reach)-.112*dip*Math.cos(c.heading));
+  const yaw=c.heading+this.side*(1.145*smooth(u,.06,.858)+.42*dip);
+  cam.rotation.set(-.159-.284*dip,-(entering?damp(this.startYaw,yaw,5.55,a):yaw),-this.side*.079*dip,'YXZ');
+  cam.fov=71-5*stand;cam.near=.016;
+  if(entering){
+   if(a>1.17)jet.setCockpit(true);
+   if(a>1.57)jet.state.doorTargets[this.slot]=0;
+   if(a>2.42)this.returned=true
+  }else{
+   if(a>1.37)jet.setCockpit(false);
+   if(a>1.7)jet.state.doorTargets[this.slot]=0;
+   if(a>2.38){this.mode='walk';this.age=0;this.message('Мышью можно оглядеться · P  К воде',2.9)}
+  }
+ }
+ camera(dt,cam){
+  const p=this.p,s=this.onSteps;
+  this.y=mix(this.y,p.h,1-Math.exp(-dt*(s?10:17)));
+  const pulse=Math.sin(this.distance*8.81)*clamp(this.speed*.71,0,1);
+  const head=new V(p.x,this.y+1.656+.024*pulse+.004*Math.sin(this.clock*2.7),p.z);
+  const film=this.mode==='film',rig=this.mesh;
+  if(film){
+   const u=smooth(this.age,0,1.4),t=smooth(this.age,.38,10.8);
+   const roll=t*1.07,az=this.filmYaw-.09-roll;
+   const arm=.033+u*1.73+t*18.57;
+   // Rise above the sea wall before tracking back over the Jetta.
+   const rise=.64*u+12.84*(1-(1-t)**3);
+   cam.position.copy(head).add(new V(-Math.sin(az)*arm,rise,Math.cos(az)*arm));
+   const target=head.clone().add(new V(Math.sin(az)*t*7.9,-.36+1.6*t, -Math.cos(az)*t*7.9));
+   cam.lookAt(target);
+   const blend=smooth(this.age,0,1.17);
+   cam.position.lerp(this.filmStart,1-blend);
+   cam.quaternion.slerp(this.filmRotation,1-blend);
+   cam.fov=mix(this.filmFov,53.8,u)+t*3.1;cam.near=.019+u*.16+t*.92;
+   this.body=damp(this.body,this.filmYaw,2.77,dt)
+  }else if(this.external){
+   const angle=this.yaw,arm=3.12;
+   const aim=new V(p.x,this.y+1.235,p.z);
+   cam.position.set(p.x-arm*Math.sin(angle)*Math.cos(this.pitch),this.y+1.827-arm*Math.sin(this.pitch),p.z+arm*Math.cos(angle)*Math.cos(this.pitch));
+   const q=this.sim.route.past(cam.position.x,cam.position.z,p.s);
+   cam.position.y=Math.max(cam.position.y,ground(this.sim,cam.position.x,cam.position.z,q)+.418);
+   cam.lookAt(aim);cam.fov=54;cam.near=.077
+  }else{
+   cam.position.copy(head);
+   cam.rotation.set(this.pitch,-this.yaw,.006*pulse,'YXZ');
+   cam.fov=cam.aspect<1?78:66;cam.near=.016
+  }
+  rig.root.visible=film?this.age>.523:this.external;
+  if(rig.root.visible){
+   const r=this.sim.route,pack=this.stage.smoke;
+   const lit=['puff','smoke','exhale'].includes(pack.phase),drag=pack.phase==='puff'||film&&this.age<1.6;
+   rig.root.position.set(p.x,p.h,p.z);rig.root.rotation.y=-this.body;
+   const stairs=s&&Math.cos(p.yaw-this.body)>.94?{u:(p.s-TOP)/STEP,tread:STEP,rise:tread(r),count:N}:null;
+   const earth=(x,z)=>{
+    const v=local({x:p.x,z:p.z,heading:this.body},x,-z),q=r.past(v.x,v.z,p.s);
+    return clamp(ground(this.sim,v.x,v.z,q)-p.h,-.34,.34)
+   };
+   rig.update(dt,this.speed,lit?drag?1:.265:0,{stairs,ground:earth,remaining:pack.remaining});
+   this.trail(rig,dt,lit,pack.phase==='exhale'&&pack.elapsed<1.83||film&&this.age>1.57&&this.age<2.77)
+  }else this.trail(null)
+ }
+ update(dt,cam){
+  this.age+=dt;this.clock+=dt;
+  const pack=this.stage.smoke;
+  if(this.mode==='film'&&this.age>2.42&&this.age<4.2&&pack.canPuff)pack.action();
+  if(this.mode==='walk'){
+   const n=Math.max(1,Math.ceil(dt*60));for(let i=0;i<n&&this.mode==='walk';i++)this.step(dt/n);
+   if(this.puffDue&&pack.canPuff){pack.action();this.puffDue=false}
+   if(this.shoot&&!this.atWater)this.shoot=false;
+   if(this.shoot&&pack.phase==='puff'&&pack.elapsed>.299)this.shot()
+  }
+  if(this.mode==='enter'||this.mode==='exit')this.transition(cam);
+  else this.camera(dt,cam);
+  cam.updateProjectionMatrix();cam.updateMatrixWorld();
+  this.ui(pack)
+ }
+ ui(pack){
+  const film=this.mode==='film',free=this.mode==='walk';
+  const set=(id,txt)=>{if($(id).textContent!==txt)$(id).textContent=txt};
+  const text=film?'Байкал':this.mode==='enter'?'Возвращаемся в салон':!free?'Выходим из машины':
+   this.msgUntil>this.clock?this.msg:this.path?'WASD · Перейти на ручное управление':
+   this.atWater?'Листвянка  ·  На берегу Байкала':this.onSteps?'Спуск к воде':'WASD  Ходьба  ·  Мышь  Обзор  ·  C  Вид';
+  set('footTitle',text);
+  $('footBar').hidden=!free&&!film;
+  set('footBack',film?'К прогулке':this.path&&this.backIn?'Остановиться':dist(this.p,this.door)<.67?'E · Сесть в машину':'E · К машине');
+  set('footGo',this.atWater?'P · Панорама':this.path&&!this.backIn?'Остановиться':'P · К воде');
+  set('footSmoke',pack.phase==='idle'?'G · Закурить ('+pack.count+')':'G · Затяжка');
+  $('footOut').hidden=pack.phase==='idle';
+  $('footGo').hidden=film||!(this.atWater||this.p.s>71606&&this.p.s<71693||this.p.s>=71812&&this.p.s<72115);
+  $('footCamera').hidden=film;
+  $('footDrive').hidden=!free;
+  $('footMove').hidden=!free
+ }
+}

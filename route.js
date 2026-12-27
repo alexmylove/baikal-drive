@@ -1,0 +1,197 @@
+import {PORT,centre,halfWidth,portLevel} from './port-road.js';
+import {signedSpeeds,twoLaneTract,roadEdge} from './road-edge.js';
+export {roadEdge};
+import {lakeParking} from './lake-profile.js';
+import {shoreWidth} from './coast-level.js';
+import {START,END,tractProfile,onLane} from './tract.js';
+import {FUEL,serviceArea,serviceGrade,pavedAt} from './fuel-stops.js';
+export {FUEL,fuelLane,fuelPath} from './fuel-stops.js';
+export const clamp=(v,l,h)=>Math.max(l,Math.min(v,h));
+export const mix=(a,b,t)=>a+(b-a)*t;
+export const mod=(a,b)=>((a%b)+b)%b;
+export const angle=a=>Math.atan2(Math.sin(a),Math.cos(a));
+export const smooth=(x,a,b)=>{let t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)};
+export function rng(seed){let s=seed|0;return ()=>((s=(Math.imul(s,1664525)+1013904223)|0)>>>0)/4294967296}
+export const LENGTH=71663.5;
+export const FINISH=LENGTH-9;
+export const CHAPTERS=[
+ [0,'Московские ворота','Нижняя Набережная'],[861,'Сквер Кирова','Улица Ленина'],[1635,'Улица Горького','Трамваи на Ленина'],[2320,'130-й квартал','Поворот на Седова'],[2690,'Музыкальный театр','Театр им. Загурского и переход'],[3092,'Советская','Иерусалимская гора'],[3760,'МТЦ «Новый»','Поворот на Байкальскую'],[5549,'Байкальская','Городской проспект'],[7139,'АЗС «Ангара 38»','Байкальская · заезд справа'],[7501,'Байкальское кольцо','Третий съезд'],[11329,'Байкальский тракт','Выезд из Иркутска'],[13242,'Молодёжный','К развязке с Дорожной'],[16248,'Раздельные дороги','Спуск по Байкальскому тракту'],[21190,'Поворот на Патроны','Последний раздельный участок'],[22306,'ДНТ «Эвард»','Возвращение встречной полосы'],[30260,'Тайга','Дорога через лес'],[47189,'Тальцы','Подъезд к музею'],[53760,'АЗС · Большая Речка','Роснефть №66 · заезд слева'],[63320,'АЗС «ОМНИ»','ОМНИ №34 · заезд слева'],[64969,'Никола','Исток Ангары'],[68509,'Листвянка','Улица Горького'],[71509,'Причал','Парковка у Байкала'],[72034,'Колесо обозрения','Улица Горького · свободная поездка']
+];
+export const roads=[[0,'Нижняя Набережная'],[636,'Улица Ленина'],[2481,'Улица Седова'],[2947,'Улица 25 Октября'],[3142,'Советская улица'],[3817,'Байкальская'],[7536,'Байкальское кольцо'],[7830,'Байкальская'],[10745,'Байкальский тракт'],[56274,'Улица Лытина'],[56916,'Байкальский тракт'],[66921,'Улица Горького']];
+export const turns=[[620,'left','На Ленина'],[2430,'keepLeft','Левее к Бабру'],[2480,'keepRight','Правее на Седова'],[2946,'keepLeft','Левее на 25 Октября'],[3142,'straight','На Советскую'],[3817,'right','На Байкальскую'],[5120,'straight','По Байкальской'],[7536,'circle','Третий съезд'],[7828,'right','На Байкальскую'],[10745,'straight','Байкальский тракт'],[66921,'straight','На Горького'],[FINISH-6,'right','Парковка у воды']];
+// The fork at the Babr and the turn onto Sedova are only 50 m apart.
+// Both displays must change manoeuvres on the same simulation tick.
+export const upcomingTurn=s=>turns.find(t=>t[0]>s-4);
+// Width of each carriageway and its divider offset from the measured OSM way.
+// Divided streets follow the OSM forward carriageway. Positive local offsets are to the right.
+const profiles=[
+ [-1000,7.2,7.2,0],[585,7.2,7.2,0],[628,6.9,6.9,0],
+ [730,6.9,6.9,0],[760,6.7,3.8,0],[890,6.7,3.8,0],[912,13.2,0,-6.6],
+ [1220,13.2,0,-6.6],[1250,10,0,-5],[1290,10,0,-5],[1330,6.9,6.9,0],
+ [1660,6.9,6.9,0],[1700,7.2,7.2,-4.75],[1740,7.2,8.8,-4.75],[1770,7.2,8.8,-4.75],
+ [1795,7.2,8.05,-4.75],[1966,7.2,8.05,-4.75],[2004,9.12,8,-5.56],[2078,9.12,8,-5.56],
+ [2150,9.62,8,-5.56],[2255,9.02,8.95,-5.3],[2353,10.55,10.1,-5],[2381,10.55,10.1,-5],
+ [2442,7.2,8.65,-4.13],[2453,7.2,8.65,-4.13],[2484,7.1,10.35,-1.45],[2537,6.85,9.45,-0.18],
+ [2554,6.85,9.45,-0.18],[2593,7.35,7.35,0],[2890,7,7,0],[3140,6.9,6.9,0],[3560,6.9,6.9,0],[3680,9.78,6.8,-1.49],[3760,9.78,6.8,-1.49],[3800,7.21,6.81,-.19],[3880,6.8,6.8,0],[4036,6.8,6.8,0],[4100,9.68,6.8,-1.48],[4155,9.68,6.8,-1.48],[4210,6.9,6.9,0],[4584,6.9,6.9,0],[4645,6.9,9.68,1.35],[4710,6.9,9.68,1.35],[4760,6.9,6.9,0],[5000,6.9,6.9,0],[5054,6.95,6.94,-2.29],
+ // Baykalskaya. OSM 796676059 keeps three forward lanes past Lisikha.
+ // Add the fourth approach lane to the left, preserving the right kerb
+ // at +3.25 m through both bus stops and the fuel station entrance.
+ [5080,6.95,7.22,-2.9],[5150,10.4,9.98,-5.7],[5190,10.4,10.4,-5.7],[6439,10.4,10.4,-5.7],[6539,10.4,13.4,-7.15],[6669,10.4,13.4,-7.15],[6739,10.4,10.4,-7.15],[7299,10.4,10.4,-7.15],[7339,10.4,7.15,-7.15],[7419,13.55,7.15,-10.3],[7459,13.55,7.15,-10.3],
+ [7529,10,0,-5],[7799,10,0,-5],[7839,5.1,0,-2.55],[7899,5.1,0,-2.55],[7954,7.2,7.2,0],[9139,7.2,7.2,0],[9239,7.4,7.4,-4.1],[10629,7.4,7.4,-4.1],[10769,8.2,8.2,-5.2],
+ [22389,8.2,8.2,-5.2],[22504,4.35,4.35,0],[22594,3.61,3.61,0],
+ [53918,3.61,3.61,0],[53975,4.35,4.35,0],[54151,4.35,4.35,0],[54209,3.61,3.61,0],
+ [63555,3.61,3.61,0],[63612,4.35,4.35,0],[63740,4.35,4.35,0],[63800,3.61,3.61,0],
+ [64489,3.61,3.61,0],[64889,3.9,3.9,0],[67089,3.9,3.9,0],[67489,3.55,3.55,0],[73000,3.55,3.55,0]];
+// Signed distance to the ends of the central guardrails. OSM ways
+// 369253530, 369253565, 369253740, 369253741, projected onto our road.
+function railMargin(s){
+ return Math.max(Math.min(s-5137,5592-s),Math.min(s-5639,6416-s),
+                 Math.min(s-6453,6496-s),Math.min(s-6527,7447-s))
+}
+export const baikalRail=s=>railMargin(s)>=0||s>=9214&&s<10639;
+export function width(s,shared=false){
+ if(s>=PORT){
+  const c=centre(s),w=halfWidth(s);
+  return {c,fw:w,back:w,n:1,nb:1,l:c-w,r:c+w,edge:c+w,split:0,park:0,drive:c+w*.47,opposite:c-w*.47}
+ }
+ if(!shared&&s>=START&&s<END)return tractProfile(s);
+ let i=1;while(i<profiles.length-1&&s>profiles[i][0])i++;
+ const a=profiles[i-1],b=profiles[i],t=smooth(s,a[0],b[0]),fw=mix(a[1],b[1],t),back=mix(a[2],b[2],t),c=mix(a[3],b[3],t);
+ // Keep the opposite lane continuous at gaps in the barrier. The grass
+ // island widens where the opposing road curves away before the circle.
+ const split=s>5127&&s<7529?
+  Math.max(1.05*smooth(railMargin(s),-10,10),12*smooth(s,7417,7449)*(1-smooth(s,7503,7529))):
+  smooth(s,9198,9223)*(1-smooth(s,22339,22504))*1.05;
+ const park=s>68225?lakeParking(s):0;
+ const r=c+fw, l=c-back-split;
+ const n=s>=636&&s<2428?(s<911?2:s<1220.3?4:s<1310.9?3:s<1984?2:3):clamp(Math.round(fw/3.6),1,4);
+ const nb=s>=1311&&s<2593?(s>=2479&&s<2556?3:2):Math.round(back/3.6);
+ // Target lane for guidance and incoming traffic. Interpolate through lane merges.
+ const lane=f=>f-Math.min(f*.5,1.81);
+ return {l,r,c,fw,back,n,nb,split,park,edge:r+park,drive:c+mix(lane(a[1]),lane(b[1]),t),opposite:c-split-Math.min(1.91,back*.5)};
+}
+export function limit(s){
+ if(s>=3690&&s<3790)return 40;
+ if(s<10659)return s>7529&&s<7909?40:60;
+ for(let i=signedSpeeds.length-1;i>=0;i--)if(s>=signedSpeeds[i][0])return signedSpeeds[i][1];
+ return 60;
+}
+export function gradeNoise(x,z,s){
+ return Math.sin(s*.43)*.0024+Math.sin(x*1.35+z*.87)*.0019+Math.sin(s*.057)*.005+Math.sin(2.26*x-1.42*z)*.0011;
+}
+export function isTown(s){return s<10789||s>64639||(s>53889&&s<56989)}
+export function onCoast(s){return s<592||s>64789}
+export function fuelDepth(s){
+ // Leave the covered steps (OSM 384512054) at 7229–7249 clear.
+ return clamp((s-7251)*1.42,0,90)*clamp((FUEL+99-s)/66,0,1);
+}
+export function gasAccess(s,d){return s>7251&&s<FUEL+99&&d>=0&&d<=fuelDepth(s)+3.25}
+export const fuelSigns=[[-65,8.35,'entry'],[69,26.35,'exitLeft'],[23,45,'exitLeft']];
+export const fuelPylon=[-53.5,17];
+// Raised grass between the approach and departure. The verge is climbable
+// at low speed. All four contacts sample the same outline used by streets.
+export const fuelIsland=[
+ [-44,6.65,6.81],[-43.7,5.48,7.91],[-42.8,4.59,8.79],[-41.5,4.17,10.31],
+ [-24,4.17,30.5],[-21,4.17,33.2],[-17,4.17,34.4],[24,4.17,34.4],
+ [29,4.17,33.32],[61,4.17,9.86],[62.5,4.23,8.74],[63.42,4.75,8.03],
+ [63.92,5.77,7.06],[64,6.34,6.49]
+];
+export function islandInset(s,d){
+ const u=s-FUEL;
+ if(u< -44||u>64||d<4||d>35)return -1;
+ for(let i=1;i<fuelIsland.length;i++){
+  const b=fuelIsland[i];
+  if(u>b[0])continue;
+  const a=fuelIsland[i-1],f=(u-a[0])/(b[0]-a[0]);
+  return Math.min(u+44,64-u,d-mix(a[1],b[1],f),mix(a[2],b[2],f)-d)
+ }
+ return -1
+}
+export function zone(s){return roads.findLast(v=>s>=v[0])?.[1]||roads[0][1]}
+export class Route{
+ static async load(){
+  const [meta,bin,dem]=await Promise.all(['road.json','road.bin','dem.bin'].map((f,i)=>fetch(new URL('geo/'+f,import.meta.url)).then(r=>{if(!r.ok)throw Error(f);return i?r.arrayBuffer():r.json()})));
+  return new Route(meta,new Float32Array(bin),new Int16Array(dem));
+ }
+ constructor(meta,data,dem){
+  this.meta=meta;this.data=data;this.dem=dem;this.count=data.length>>2;this.grid=new Map();this.length=LENGTH;
+  this.signals=meta.signals;this.crossings=meta.crossings.filter(s=>meta.signals.every(k=>Math.abs(k-s)>36));
+  for(let i=0;i<this.count;i+=5){
+   const key=Math.floor(data[i*4]/80)*10000+Math.floor(data[i*4+1]/80);
+   let a=this.grid.get(key);if(!a)this.grid.set(key,a=[]);a.push(i)
+  }
+  this.last=0;this.station=0;this.winter=false;this.wetness=0;this.snowfall=0;this.far=new Map();
+ }
+ raw(s,k=0){
+  const u=clamp(s*.5,0,this.count-1.001),i=Math.floor(u),a=i*4+k;
+  return mix(this.data[a],this.data[a+4],u-i)
+ }
+ at(s,d=0){
+  const x=this.raw(s),z=this.raw(s,1),y=this.raw(s,2);
+  const base=clamp(s,0,LENGTH);
+  const ax=this.raw(base+2)-this.raw(base-2),az=this.raw(base+2,1)-this.raw(base-2,1),len=Math.hypot(ax,az)||1;
+  const fx=ax/len,fz=az/len,h=Math.atan2(fx,-fz),extra=s-clamp(s,0,LENGTH);
+  return {x:x+fx*extra-fz*d,z:z+fz*extra+fx*d,y,fx,fz,rx:-fz,rz:fx,h,s,d,bank:shoreWidth(s,this.raw(s,3)),slope:Math.atan2(this.raw(base+2,2)-this.raw(base-2,2),len)}
+ }
+ atLane(s,dir=1,index=0){return onLane(this,s,dir,index,width)}
+ past(x,z,seed){
+  let j=0,best=Infinity,b=this.data;
+  const consider=i=>{const a=b[i*4]-x,c=b[i*4+1]-z,r=a*a+c*c;if(r<best){best=r;j=i}};
+  if(seed!==undefined){
+    let centre=clamp(Math.round(seed*.5),0,this.count-1);
+    for(let i=Math.max(0,centre-12);i<=Math.min(this.count-1,centre+12);i+=3)consider(i)
+  }else{
+    const k=Math.floor(x/80)*10000+Math.floor(z/80);
+    for(let u=-1;u<=1;u++)for(let v=-1;v<=1;v++){
+     const a=this.grid.get(k+u*10000+v);if(a)for(let i of a)consider(i);
+    }
+    if(best>6000){
+     let indices=this.far.get(k);
+     if(!indices){
+      const X=Math.floor(x/80)*80+40,Z=Math.floor(z/80)*80+40;
+      let min=Infinity,idx=[];
+      for(let i=0;i<this.count;i+=24){
+       const d=(b[i*4]-X)**2+(b[i*4+1]-Z)**2;
+       if(d<min)min=d;
+       if(d<=(Math.sqrt(min)+164)**2)idx.push(i)
+      }
+      const m=(Math.sqrt(min)+164)**2;
+      indices=idx.filter(i=>(b[i*4]-X)**2+(b[i*4+1]-Z)**2<=m);
+      this.far.set(k,indices);
+     }
+     for(const i of indices)consider(i);
+    }
+  }
+  const span=seed===undefined?24:6,lo=Math.max(0,j-span),hi=Math.min(this.count-1,j+span);
+  for(let i=lo;i<=hi;i++)consider(i);
+  const a=this.at(j*2);
+  const s=j*2+(x-a.x)*a.fx+(z-a.z)*a.fz;
+  const t=this.at(s);
+  t.d=(x-t.x)*t.rx+(z-t.z)*t.rz;t.dist=Math.hypot(x-t.x,z-t.z);
+  return t
+ }
+ terrain(x,z){
+  const [x0,z0,k,w,h]=this.meta.dem,a=clamp((x-x0)/k,0,w-1.01),b=clamp((z-z0)/k,0,h-1.01);
+  const i=a|0,j=b|0,n=j*w+i,u=a-i,v=b-j,D=this.dem;
+  return .1*mix(mix(D[n],D[n+1],u),mix(D[n+w],D[n+w+1],u),v)-55
+ }
+ surface=(x,z,referenceY,station=this.station)=>{
+  const p=this.past(x,z,station??undefined),s=p.s,d=p.d,w=width(s),off=Math.max(w.l-d,d-w.edge,0),ramp=gasAccess(s,d);
+  const island=ramp?islandInset(s,d):-1;
+  const lip=off>0&&(twoLaneTract(s)||w.tract&&d>0&&s>=10790)?roadEdge(s,d<0?-1:1).hard:.22;
+  const rd=off<lip||ramp&&island<=0,wet=.5+.5*Math.sin(s*.14+Math.cos(d*.67)),grooves=Math.pow(Math.cos((d-w.c)*1.77),2);
+  const grip=rd?(this.winter?.37+.075*grooves-.05*wet-.026*this.snowfall:
+     .96-.075*wet-this.wetness*(.173+.064*wet)):this.winter?.23:.58-.13*this.wetness;
+  const noise=gradeNoise(x,z,s)*(this.winter?1.8:1);
+  const curb=rd?0:island>0?smooth(island,0,.24)*.117:smooth(off,lip,lip+.3)*(isTown(s)&&!twoLaneTract(s)?.117:-.035);
+  const base={height:(s>=PORT?portLevel(s,p.y):p.y)+noise+curb,grip,roughness:rd?(this.winter?.15:.04):.57};
+  const stop=serviceArea(s,d);
+  if(stop&&pavedAt(stop,s,d))return {
+   height:serviceGrade(this,stop,s,d)+noise*.31,
+   grip:this.winter?.382-.026*this.snowfall:.928-.192*this.wetness,
+   roughness:this.winter?.147:.06
+  };
+  return this.contacts?this.contacts.surface(x,z,p,w,base,referenceY):base
+ }
+}
+

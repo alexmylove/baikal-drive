@@ -1,0 +1,76 @@
+import {mix} from './route.js';
+import {portShore} from './port-shore.js';
+import {axis,at,quadRoad} from './mesh.js';
+import {shoreGround} from './coast-level.js';
+import {lakeSteps} from './lake-steps.js';
+import {lakeFurniture} from './lake-street.js';
+
+import {centre,halfWidth,portLevel,villageRoad} from './port-road.js';
+function terminal(world,b,g){
+ const r=world.route,winter=world.winter,snow=0xdadfe5;
+ const grey=winter?0xfefefe:0xd0d1d8,tile=winter?snow:0xbdb6a9;
+ const point=s=>{
+  const d=centre(s),p=r.at(s,d),w=halfWidth(s);
+  p.y=portLevel(s,p.y);p.w=w;
+  return p
+ };
+ for(let s=71696,t;s<72050.1;s=t){
+  t=Math.min(72050.1,s+2);
+  const a=point(s),q=point(t),u=a.w,v=q.w;
+  quadRoad(b.road,a,q,-u,u,-v,v,0,0,grey,[-u/6.4,s/6.4,u/6.4,t/6.4]);
+  if(s<71980&&(s%10)<4)quadRoad(b.paint,a,q,-.06,.06,-.06,.06,.016,.016,winter?0xaaa79b:0xc9c7b9);
+  for(const side of [-1,1]){
+   const x=side*(u-.31),y=side*(v-.31);
+   if(s<71980||side>0&&s<72033)quadRoad(b.paint,a,q,x-.06,x+.06,y-.06,y+.06,.017,.017,0xcccabb);
+   if(s>=71812){
+    // Edge of the downhill ramp meets the lower waterfront promenade.
+    const ds=a.d+u,de=q.d+v;
+    const h=shoreGround(r.at(s,ds))+.13,k=shoreGround(r.at(t,de))+.13;
+    if(side>0&&h<a.y)b.solid.quad(at(a,u,h-a.y-.12),at(q,v,k-q.y-.12),at(q,v,.012),at(a,u,.012),0x8d8982);
+    continue
+   }
+   const lo=side*u,hi=side*v,span=side<0?-4.85:2.134;
+   quadRoad(b.sidewalk,a,q,Math.min(lo,lo+span),Math.max(lo,lo+span),Math.min(hi,hi+span),Math.max(hi,hi+span),.12,.12,tile,[0,s/3.15,Math.abs(span)/3.15,t/3.15]);
+   const tint=side<0?0xabaaa4:(s%4?0xc2c3bd:0x434847);
+   b.solid.quad(at(a,lo,-.17),at(q,hi,-.17),at(q,hi,.123),at(a,lo,.123),tint);
+   quadRoad(b.solid,a,q,lo-.11,lo+.11,hi-.11,hi+.11,.124,.124,tint)
+  }
+  if(s<71812){
+   const f=u+2.01,k=v+2.01;
+   if(s>=71782&&s<71790)continue;
+   for(let h of [.49,1.02])b.metal.rod(at(a,f,h),at(q,k,h),h>.7?.032:.019,0x41494e,5);
+   b.metal.rod(at(a,f,.06),at(a,f,1.06),.035,0x44484a,6)
+  }
+ }
+ // The through route bends behind the hotels (way 59933172), while the
+ // spur continues to the wheel. Subdivide by arc length for the climb.
+ const path=villageRoad;
+ let prev=null,arc=0;
+ for(let j=1;j<path.length;j++){
+  const [s,d]=path[j-1],[u,v]=path[j],len=Math.hypot(u-s,v-d);
+  for(let i=0,n=Math.ceil(len/2);i<=(j===path.length-1?n:n-1);i++){
+   const a=mix(s,u,i/n),c=mix(d,v,i/n),p=r.at(a,c);
+   let h=Math.atan2(v-d,u-s);
+   if(!i&&j>1)h=.5*(h+Math.atan2(d-path[j-2][1],s-path[j-2][0]));
+   const q=axis(p.x,shoreGround(p)+.066,p.z,p.h+h);
+   if(prev){
+    const l=arc+Math.hypot(q.x-prev.x,q.z-prev.z);
+    const roadway=(point,right,raise)=>{
+     const [x,,z]=at(point,right),project=r.past(x,z);
+     const level=Math.max(shoreGround(project)+.064,point.y-.006);
+     return [x,level+raise,z]
+    };
+    for(let k=-2;k<2;k++){
+     const x=1.806*k,y=x+1.806;
+     b.road.quad(roadway(prev,x,0),roadway(prev,y,0),roadway(q,y,0),roadway(q,x,0),grey,[x/6.4,arc/6.4,y/6.4,l/6.4],[0,1,0])
+    }
+    arc=l
+   }
+   prev=q
+  }
+ }
+}
+export function lakeRoad(world,b,g,i){
+ if(i===286){terminal(world,b,g);lakeSteps(world,b);portShore(world,b)}
+ lakeFurniture(world,b,g,i);
+}

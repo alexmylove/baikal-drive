@@ -1,0 +1,428 @@
+{
+  "source": "https://github.com/btahir/open-lofi",
+  "version": "1.0.0",
+  "license": "CC0-1.0",
+  "archiveSHA256": "0040fb9c8bcc22e5f91d1dbf3fb02b6ceff97e249588369bddf9c1fb26950550",
+  "tracks": [
+    {
+      "title": "Dust on the Morning Keys",
+      "filename": "dust-on-the-morning-keys.mp3",
+      "category": "chillhop",
+      "seconds": 152.77,
+      "bpm": 76,
+      "lu": -17.9,
+      "peak": -4.5,
+      "sha256": "2940b0042d554e695800352ab9cd9861b6848d1cf679a4812057e887907c511c"
+    },
+    {
+      "title": "Harbor Before Words",
+      "filename": "harbor-before-words.mp3",
+      "category": "jazzhop",
+      "seconds": 145.97,
+      "bpm": 73,
+      "lu": -17.9,
+      "peak": -4.6,
+      "sha256": "7b9f2dbfad5267a76aa393c68e3d8d0d18841ee937d63391758644e1ea561889"
+    },
+    {
+      "title": "Glow on the Overpass",
+      "filename": "glow-on-the-overpass.mp3",
+      "category": "chillhop",
+      "seconds": 159.14,
+      "bpm": 70,
+      "lu": -17.9,
+      "peak": -2.9,
+      "sha256": "1a4874f7244a2b8c76d8fc19695be50ec9f5855d3d8326864976e8ff5557e8d6"
+    },
+    {
+      "title": "Window Seat Daydream",
+      "filename": "window-seat-daydream.mp3",
+      "category": "chillhop",
+      "seconds": 139.99,
+      "bpm": 61,
+      "lu": -17.9,
+      "peak": -5.8,
+      "sha256": "0a0f7b8bdb34de4d9612ef35f9d3c7313d3812cda0ee3b2f7dfe4a3577873548"
+    },
+    {
+      "title": "Bloom Between Showers",
+      "filename": "bloom-between-showers.mp3",
+      "category": "seasonal-weather",
+      "seconds": 157.86,
+      "bpm": 73,
+      "lu": -17.9,
+      "peak": -4.0,
+      "sha256": "43036cc661bb81245907b32abf4530e43e62cdf37baa8c6ce6fe6355d22dbc6a"
+    },
+    {
+      "title": "Midnight Amber Room",
+      "filename": "midnight-amber-room.mp3",
+      "category": "jazzhop",
+      "seconds": 145.19,
+      "bpm": 69,
+      "lu": -18.0,
+      "peak": -5.1,
+      "sha256": "2bc1ea6a1b46d97942b13636571983c8cbf1d6812da6c43db383f1290d235f0b"
+    },
+    {
+      "title": "Sunset Offbeat",
+      "filename": "sunset-offbeat.mp3",
+      "category": "chillhop",
+      "seconds": 157.94,
+      "bpm": 70,
+      "lu": -17.9,
+      "peak": -3.8,
+      "sha256": "77b1f3fb3696096f10d6b520993812c7298c0d1562cf4e7b2f8cf1c211049b1b"
+    },
+    {
+      "title": "Warm Mile Markers",
+      "filename": "warm-mile-markers.mp3",
+      "category": "late-night",
+      "seconds": 169.82,
+      "bpm": 74,
+      "lu": -17.9,
+      "peak": -3.7,
+      "sha256": "5135f3790b805306e12e75159b22f1593ccd4c68ed36bbf47046bfcdd8ade996"
+    },
+    {
+      "title": "Fieldnotes at Dawn",
+      "filename": "fieldnotes-at-dawn.mp3",
+      "category": "seasonal-weather",
+      "seconds": 147.54,
+      "bpm": 69,
+      "lu": -18.0,
+      "peak": -5.1,
+      "sha256": "b4e02a6bcceca050a266c39e48bce9f2db850b34752ed84f05850b58368b04d9"
+    },
+    {
+      "title": "Dog Eared Pages",
+      "filename": "dog-eared-pages.mp3",
+      "category": "activities",
+      "seconds": 167.86,
+      "bpm": 67,
+      "lu": -17.9,
+      "peak": -4.7,
+      "sha256": "35e0c3ba16e5cc7d9d7f661cc7642bd93435b04f7b885ee4764cdb2f0faabac0"
+    },
+    {
+      "title": "Soft Gold Sky",
+      "filename": "soft-gold-sky.mp3",
+      "category": "chillhop",
+      "seconds": 142.94,
+      "bpm": 67,
+      "lu": -17.9,
+      "peak": -6.7,
+      "sha256": "a856854f03a20cf3cc8a8b69641f27ef368f500fd5efd8107d8194932e858d29"
+    },
+    {
+      "title": "Platform After Rain",
+      "filename": "platform-after-rain.mp3",
+      "category": "late-night",
+      "seconds": 173.64,
+      "bpm": 68,
+      "lu": -18.0,
+      "peak": -7.5,
+      "sha256": "48ffc6366e02490f42238818611770c6f2d0cf47912cbbc81328a992c2cbb012"
+    },
+    {
+      "title": "First Light on the Ridge",
+      "filename": "first-light-on-the-ridge.mp3",
+      "category": "ambient-lofi",
+      "seconds": 157.52,
+      "bpm": 65,
+      "lu": -17.9,
+      "peak": -2.0,
+      "sha256": "11a48c9e2c446fe9dd3846eb4167afe912e4a78d32cd1fa3bd9cfb604fe7b7ed"
+    },
+    {
+      "title": "Mist Over Green Fields",
+      "filename": "mist-over-green-fields.mp3",
+      "category": "seasonal-weather",
+      "seconds": 158.51,
+      "bpm": 68,
+      "lu": -17.9,
+      "peak": -4.1,
+      "sha256": "e0045b10dc32b4cffccbabc6734478bb38f90bf8a7dfc42e665112410239e558"
+    },
+    {
+      "title": "Misty Mountain Sunrise",
+      "filename": "misty-mountain-sunrise.mp3",
+      "category": "ambient-lofi",
+      "seconds": 138.95,
+      "bpm": 65,
+      "lu": -17.9,
+      "peak": -3.4,
+      "sha256": "9eda3e177127515b899d4ba2b23050c29e8a01cb10ef9f154ae831db4dbb0079"
+    },
+    {
+      "title": "Blue Below the Surface",
+      "filename": "blue-below-the-surface.mp3",
+      "category": "ambient-lofi",
+      "seconds": 176.54,
+      "bpm": 73,
+      "lu": -17.9,
+      "peak": -6.0,
+      "sha256": "4479a365287b693faa6238bc8e3fba871369960607311e3d84555ea38930d5e6"
+    },
+    {
+      "title": "Drifting Through Fog",
+      "filename": "drifting-through-fog.mp3",
+      "category": "ambient-lofi",
+      "seconds": 184.97,
+      "bpm": 74,
+      "lu": -17.9,
+      "peak": -3.2,
+      "sha256": "47eb3971957a52547d20676448af0ac5c5e9860f07416c1ffa25d193ddee8755"
+    },
+    {
+      "title": "Dust in the Curtains",
+      "filename": "dust-in-the-curtains.mp3",
+      "category": "activities",
+      "seconds": 185.94,
+      "bpm": 62,
+      "lu": -18.0,
+      "peak": -3.9,
+      "sha256": "43b7bdde4e03829b1d8f24115be61952334612abf071645c9ce1081d279f27b4"
+    },
+    {
+      "title": "Amber Windowpane",
+      "filename": "amber-windowpane.mp3",
+      "category": "seasonal-weather",
+      "seconds": 150.91,
+      "bpm": 70,
+      "lu": -18.0,
+      "peak": -3.3,
+      "sha256": "3778363341666728fd951739333114d7513d7cb19967cbfbc5db05c928342dfe"
+    },
+    {
+      "title": "Dust and Hardcovers",
+      "filename": "dust-and-hardcovers.mp3",
+      "category": "jazzhop",
+      "seconds": 208.56,
+      "bpm": 80,
+      "lu": -18.0,
+      "peak": -5.8,
+      "sha256": "ed0d7586be2f1bfae6fd4f1a260828bdc006b7c01ffb71f0f9e913499dd1acef"
+    },
+    {
+      "title": "Porchlight Golden Hour",
+      "filename": "porchlight-golden-hour.mp3",
+      "category": "chillhop",
+      "seconds": 129.91,
+      "bpm": 67,
+      "lu": -18.0,
+      "peak": -5.3,
+      "sha256": "680df14d4b0d65c9ea844936a8b67fa1836ffa19eed9626f24fc0e2bceb76107"
+    },
+    {
+      "title": "Brushstrokes and Rain",
+      "filename": "brushstrokes-and-rain.mp3",
+      "category": "activities",
+      "seconds": 146.34,
+      "bpm": 73,
+      "lu": -17.9,
+      "peak": -5.7,
+      "sha256": "00173af0709febf74feeff4e8c6c8356172daef9a89098b4bf340e45f8022c6a"
+    },
+    {
+      "title": "Midnight Window Glow",
+      "filename": "midnight-window-glow.mp3",
+      "category": "late-night",
+      "seconds": 135.24,
+      "bpm": 71,
+      "lu": -17.9,
+      "peak": -4.4,
+      "sha256": "6ae236a305c0a4bb9932c3fa693b1f79e1c38b4c2548b362201ea8d0b7bd27de"
+    },
+    {
+      "title": "Polar Afterglow",
+      "filename": "polar-afterglow.mp3",
+      "category": "ambient-lofi",
+      "seconds": 296.65,
+      "bpm": 73,
+      "lu": -18.0,
+      "peak": -5.3,
+      "sha256": "6acab7f5eaec7b22f45ee002824584d3c2699b3ad301510f73787f0943954540"
+    },
+    {
+      "title": "Almost Floating",
+      "filename": "almost-floating.mp3",
+      "category": "ambient-lofi",
+      "seconds": 200.15,
+      "bpm": 64,
+      "lu": -18.0,
+      "peak": -3.5,
+      "sha256": "33270dbdcc3a1d8468b1cd61cdbbdada6419b06cc4cb35e953450853510fe5f6"
+    },
+    {
+      "title": "Sea Glass Evening",
+      "filename": "sea-glass-evening.mp3",
+      "category": "ambient-lofi",
+      "seconds": 217.84,
+      "bpm": 64,
+      "lu": -17.9,
+      "peak": -3.6,
+      "sha256": "4ad9ad72c5a339da0c16008f63f997cdb4794059b1b5e85d474c657e68cef3ac"
+    },
+    {
+      "title": "Tide Pools at Twilight",
+      "filename": "tide-pools-at-twilight.mp3",
+      "category": "ambient-lofi",
+      "seconds": 186.75,
+      "bpm": 65,
+      "lu": -17.9,
+      "peak": -2.5,
+      "sha256": "8154d83c6257ed38d8fbf175dd26d2ef7f322130975892fcb8379f65a9883937"
+    },
+    {
+      "title": "Green After Midnight",
+      "filename": "green-after-midnight.mp3",
+      "category": "ambient-lofi",
+      "seconds": 184.45,
+      "bpm": 64,
+      "lu": -17.9,
+      "peak": -3.9,
+      "sha256": "82d5ac93a5ec484cc4b86e0ed68f44c2c9dd3bfcdd822092813faf2889c56441"
+    },
+    {
+      "title": "Sunrise Stretch Flow",
+      "filename": "sunrise-stretch-flow.mp3",
+      "category": "activities",
+      "seconds": 189.08,
+      "bpm": 63,
+      "lu": -17.9,
+      "peak": -4.9,
+      "sha256": "0ed2321b4e6b59035ac495ce746c1ec2a1f0ecf7ca1ad81d0d30dd0f8aa7c1e7"
+    },
+    {
+      "title": "Snow on the Needle",
+      "filename": "snow-on-the-needle.mp3",
+      "category": "seasonal-weather",
+      "seconds": 135.34,
+      "bpm": 65,
+      "lu": -17.9,
+      "peak": -3.9,
+      "sha256": "1c395fb4b4cba7f70bf904eb61949566104e005f3487aa3a48e7529e9b5aaf70"
+    },
+    {
+      "title": "Chapter By Lamplight",
+      "filename": "chapter-by-lamplight.mp3",
+      "category": "activities",
+      "seconds": 136.07,
+      "bpm": 67,
+      "lu": -17.9,
+      "peak": -3.5,
+      "sha256": "ba2be1f3f0500d0e59da9e5ea00713c3496fbaa62436d23e45d8c8d08c193144"
+    },
+    {
+      "title": "Blinds and Headlights",
+      "filename": "blinds-and-headlights.mp3",
+      "category": "late-night",
+      "seconds": 138.61,
+      "bpm": 73,
+      "lu": -17.9,
+      "peak": -4.5,
+      "sha256": "9684f734e226195238be272c11c9631a5c89165c09992e17a84eca3a46f367b8"
+    },
+    {
+      "title": "Last Train Home",
+      "filename": "last-train-home.mp3",
+      "category": "late-night",
+      "seconds": 184.71,
+      "bpm": 68,
+      "lu": -17.9,
+      "peak": -5.0,
+      "sha256": "97ae187aaa471d159139fd62b7d7a8d96268bee87bc56e3df8828fb461863cf8"
+    },
+    {
+      "title": "Autumn on the Window Glass",
+      "filename": "autumn-on-the-window-glass.mp3",
+      "category": "seasonal-weather",
+      "seconds": 192.31,
+      "bpm": 70,
+      "lu": -17.9,
+      "peak": -6.1,
+      "sha256": "54b1dc86ea8ade607713dbae24a382badb75389529019f7edd483c35c079a217"
+    },
+    {
+      "title": "Stacks of Quiet Books",
+      "filename": "stacks-of-quiet-books.mp3",
+      "category": "jazzhop",
+      "seconds": 178.57,
+      "bpm": 83,
+      "lu": -17.9,
+      "peak": -5.8,
+      "sha256": "3e13dcf80e15447dde5d2a1b28e12f83416c4a963ad0cca58bc10ac57c915022"
+    },
+    {
+      "title": "Rooftop Static Dreams",
+      "filename": "rooftop-static-dreams.mp3",
+      "category": "late-night",
+      "seconds": 144.98,
+      "bpm": 76,
+      "lu": -17.9,
+      "peak": -4.8,
+      "sha256": "877ba591f42d5a367daa8a0bb376e7114ac14b037bf9a70d395f8d7cf6133ee3"
+    },
+    {
+      "title": "Headlights on the Divider",
+      "filename": "headlights-on-the-divider.mp3",
+      "category": "late-night",
+      "seconds": 183.33,
+      "bpm": 74,
+      "lu": -17.9,
+      "peak": -4.5,
+      "sha256": "5502cbaed35c3e27de28dd875b912598aa7c54de7c1ff3ffa83255cb11c1a0f7"
+    },
+    {
+      "title": "Electric Puddles",
+      "filename": "electric-puddles.mp3",
+      "category": "late-night",
+      "seconds": 139.68,
+      "bpm": 76,
+      "lu": -18.0,
+      "peak": -3.9,
+      "sha256": "7d7962ae46409361263ed27dbc3e2389100a7967f69d7da01cdb8b48e18d8519"
+    },
+    {
+      "title": "Streetlights in the Rearview",
+      "filename": "streetlights-in-the-rearview.mp3",
+      "category": "late-night",
+      "seconds": 134.9,
+      "bpm": 72,
+      "lu": -18.0,
+      "peak": -4.3,
+      "sha256": "723a34ce5d8127a00a8a316e781ffb2875890d90ed15976df1d9ffa9ef4de68b"
+    },
+    {
+      "title": "Moonlit Moss",
+      "filename": "moonlit-moss.mp3",
+      "category": "ambient-lofi",
+      "seconds": 152.66,
+      "bpm": 68,
+      "lu": -17.9,
+      "peak": -4.5,
+      "sha256": "238dfef485bf3fe8d82ff74fdbdb4328a40fa01ff913824e2de0532e3417152e"
+    },
+    {
+      "title": "Soft Weightless Hours",
+      "filename": "soft-weightless-hours.mp3",
+      "category": "ambient-lofi",
+      "seconds": 221.83,
+      "bpm": 62,
+      "lu": -18.0,
+      "peak": -3.3,
+      "sha256": "731e9398add9c7b00c465e97d0099bb041424259d4dc0adc81e0cc652deb7a17"
+    },
+    {
+      "title": "Dusk Between Stoops",
+      "filename": "dusk-between-stoops.mp3",
+      "category": "chillhop",
+      "seconds": 132.26,
+      "bpm": 86,
+      "lu": -17.9,
+      "peak": -7.0,
+      "sha256": "857e43939ec632623b7872e78336c48831fcc8b2b47af1b31dd828776f3eae7b"
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+// Measurements in metres. Traffic and render meshes share one axle frame.
+// Running mass is an estimate, including a driver and fuel.
+const models={
+ kopek:    [4.073,1.611,1040,2.424,1.440,.294,.17],
+ seven:    [4.145,1.620,1140,2.424,1.446,.294,.17],
+ camry40:  [4.815,1.820,1590,2.775,1.480,.332,.154],
+ camry70:  [4.885,1.840,1645,2.825,1.455,.336,.155],
+ lacetti:  [4.515,1.725,1280,2.600,1.445,.304,.145],
+ gelik:    [4.762,1.867,2530,2.850,1.954,.388,.216],
+ cruiser:  [4.955,1.980,2740,2.850,1.945,.392,.232],
+ c5:       [4.400,1.830,1560,2.630,1.588,.339,.19]
+};
+const fleet={
+ 0:['camry70',0x353942],1:['cruiser',0xedece3],2:['lacetti',0xb7bdc0,'500'],
+ 4:['seven',0x651e26],7:['camry40',0xe8e8e3],9:['camry70',0x252c39],
+ 12:['kopek',0xe0d5aa],13:['gelik',0x171c20],14:['lacetti',0x923c39],
+ 16:['camry40',0x171d24],17:['camry40',0xffc225,'700'],19:['c5',0xe5e6e5],
+ 20:['seven',0x284e45],21:['c5',0x70a7ac],22:['camry40',0x898789],
+ 23:['lacetti',0xc3c6c9,'500'],24:['gelik',0x333635],25:['camry70',0xeeefea],
+ 26:['kopek',0x82acc0],27:['cruiser',0x171b1f],28:['camry40',0xffc225,'700'],
+ 29:['seven',0x3e5271],30:['c5',0x373f45],31:['kopek',0xc57545,'carpet']
+};
+export function localSpec(id){
+ const row=fleet[id];if(!row)return null;
+ const [model,color,extra]=row;
+ const dimensions=models[model];
+ const [length,width,mass,base,height,radius,clearance]=dimensions;
+ return {id,model,color,extra,dimensions,length,width,mass,base,height,radius,clearance}
+}

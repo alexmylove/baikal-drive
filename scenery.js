@@ -1,0 +1,394 @@
+import * as T from 'three';
+import {axis,at,raise,Batch,polyline,clearGeometry,boardTexture,roadSign} from './mesh.js';
+import {width,rng,clamp,mix,smooth,isTown,onCoast,FUEL,LENGTH,gasAccess} from './route.js';
+import {streets,setSignals} from './streets.js';
+import {createLandmark} from './landmarks.js';
+import {makeFuel,countryFuel} from './landmarks-fuel.js';
+import {makeEmbankment} from './landmarks-walk.js';
+import {makeKirov,kirovIds} from './landmarks-kirov.js';
+import {reservoirBed} from './landmarks-ring-level.js';
+import {landTone} from './land-tone.js';
+import {shoreGround,bankRidge} from './coast-level.js';
+import {makeRing,ringIds} from './landmarks-ring.js';
+import {makeBoulevard,boulevardIds} from './landmarks-boulevard.js';
+import {theatre,theatreIds} from './city-theatre.js';
+import {otherRoad,reverseCut} from './tract-world.js';
+import {lightPoints} from './night-lights.js';
+import {TerrainContact} from './terrain-contact.js';
+import {Distant} from './distant.js';
+import {fuelStops,serviceGround,serviceClearing,serviceBuildings} from './fuel-stops.js';
+import {sovetskaya,sovietIds} from './city-sovetskaya.js';
+import {sedova,timberIds} from './city-sedova.js';
+import {dressLenina} from './city-street.js';
+import {leninaIds,makeLenina} from './city-lenina.js';
+import {outerIds,outerStreet,forecourtNoise} from './outskirts.js';
+import {bayIds,bayStreet} from './vehicle-bay.js';
+import {birch as drawTree,undergrowth,bush,clearing} from './verge.js';
+import {makeQuay,quayIds} from './landmarks-quay.js';
+import {curbReserved,streetLife} from './vehicle-park.js';
+import {streetFile,pavingLevel,layOut,chevrons,exitNear} from './crossings.js';
+import {shoreVisual} from './landmarks-shore-level.js';
+import {shoreDetails} from './landmarks-shore.js';
+import {lakeHouse,cottageIds} from './lake-homes.js';
+import {lakeMonuments,shoreSites} from './lake-monuments.js';
+import {lakeRoad} from './listvyanka.js';
+import {branchNear} from './side-traffic.js';
+import {piers} from './lake-harbour.js';
+const shoreLot=(s,d)=>d>3.9&&(s>65520&&s<65625&&d<60||s>65665&&s<65752&&d<43||s>65750&&s<65842&&d<99||s>65993&&s<66057&&d<75||s>66724&&s<66895&&d<52||s>67496&&s<67543&&d<36||s>67029&&s<67162&&d<58)
+ ||d< -3&&(s>67731&&s<67826&&d> -54||s>71392&&s<71494&&d> -38||s>71708&&s<71760&&d> -32);
+let plantingData;
+function tree(b,p,h,idx,rnd,near,winter){
+ b.metal.contact?.circle(p[0],p[1]-.25,p[2],clamp(.015*h,.065,.37),h+.35,'tree');
+ drawTree(b,p,h,idx,rnd,near,winter)
+}
+async function planting(){
+ return plantingData??=(fetch(new URL('geo/planting.json',import.meta.url)).then(r=>r.json()));
+}
+function plantStands(world,i,b,list){
+ const r=world.route,rnd=rng(i*61+991);
+ for(const [x,z,height,kind,d] of list||[]){
+  const p=r.past(x,z),w=width(p.s),gap=d<0?w.l-d:d-w.edge;
+  if(shoreLot(p.s,d))continue;
+  if(gap<3.6&&curbReserved(r,p.s,Math.sign(d)))continue;
+  const y=world.ground(x,z,p);
+  if(p.s>7360&&p.s<8360&&reservoirBed(x,z,y)<-.42)continue;
+  if(kind<6){
+   const detail=Math.abs(d)<31;
+   tree(b,[x,y,z],height,kind,rnd,detail,world.winter);
+   if(detail&&gap<4.2){
+    const base=axis(x,p.y+.121,z,p.h);
+    b.solid.box(base,0,-.042,0,1.14,.046,1.14,world.winter?0xc1cfdb:0x433e37);
+    for(const k of [-.54,.54])b.metal.box(base,k,0,0,.043,.018,1.14,0x64635a);
+    for(const k of [-.54,.54])b.metal.box(base,0,0,k,1.13,.018,.043,0x64635a)
+   }
+  }else if(!world.winter)bush(b,[x,y+.12,z],height,kind-3,rnd,true);
+  else tree(b,[x,y,z],height*1.14,4,rnd,false,true)
+ }
+}
+const mid=(a,b,t=.5)=>a.map((v,i)=>mix(v,b[i],t));
+const palette=[0x675e55,0x69705d,0x535b61,0x6a453b,0x734b42,0x545e68,0x5d706a];
+const front=[0xe8ecf1,0xe3dbce,0xeee7d9,0xf5eddf,0xe8eeff,0xd4e5e0,0xfffcf6];
+const skip=new Set([...ringIds,...timberIds,...sovietIds,...kirovIds,...leninaIds,...outerIds,...boulevardIds,...theatreIds,...quayIds,...bayIds,...shoreSites,...cottageIds,156753648,161547494,121410047,161547511,80238973,263772988]);
+function house(b,r,world,d,detail,g){
+ const [id,levels,usage,path]=d;
+ if(path.length<8||serviceBuildings(id)||shoreSites.has(id))return;
+ const rnd=rng(id);
+ const poly=[];
+ const shop=id===139438890?r.at(5224):null;
+ for(let i=0;i<path.length-2;i+=2){
+  // The simplified street is 1.02 m wider than the OSM kerb here.
+  // Keep the entire shop, including its collider, behind the pavement.
+  poly.push([path[i]-(shop?1.84*shop.rx:0),path[i+1]-(shop?1.84*shop.rz:0)])
+ }
+ let x=0,z=0;
+ for(const p of poly){x+=p[0]/poly.length;z+=p[1]/poly.length}
+ const point=r.past(x,z),s=point.s,dist=point.dist;
+ if(Math.abs(s-FUEL)<66&&point.d>4&&point.d<95)return;
+ if(s<100&&dist>100&&point.d>0)return;
+ if(s>64739&&point.d>point.bank-1)return;
+ const near=dist<100,old=s<3150||usage===1||s>64789;
+ const area=Math.abs(T.ShapeUtils.area(poly.map(v=>new T.Vector2(...v))));
+ if(area<14)return;
+ const floors=levels||((usage===1||usage===4||area<78)?1:usage===2?5:old?2:(s>6489&&s<65989?2:3));
+ const low=usage===1||floors<=2;
+ let style=s>66989?(low?5:[5,9,10,7][Math.floor(rnd()*4)]):old?(usage===1||s>2580&&low&&rnd()>.22?5:Math.floor(rnd()*5)):6+(usage===3?5:Math.floor(rnd()*5));
+ if(s<210&&near&&point.d<0)style=0;
+ if(s>64489||s>14489&&low||usage===1&&s>2420&&low)style=Math.floor(rnd()*6);
+ const tall=style<5?4.05:style===5?3.14:3.05;
+ const h=floors*(s>64489&&low?3.13:tall)+.52;
+ let y=world.ground(x,z,point);
+ const drop=s>64989?18:6;
+ b.solid.contact?.house(id,poly,y-drop,drop+h);
+ if(s>68000&&lakeHouse(world,b,g,id,point,poly))return;
+ if(skip.has(id))return;
+ const corners=poly.map(([x,z])=>[x,y,z]);
+ const eave=world.winter?0xc6cdd6:palette[Math.floor(rnd()*palette.length)];
+ const color=front[Math.floor(rnd()*front.length)];
+ const pts=poly.map(v=>new T.Vector2(...v)),faces=T.ShapeUtils.triangulateShape(pts,[]);
+ const top=corners.map(v=>raise(v,h));
+ for(const [a,i,j] of faces)b.solid.tri(top[a],top[j],top[i],eave);
+ const village=(s>64489||s>14489&&low||usage===1&&s>2420&&low);
+ const tiles=village?b.wood:style<6?b.old:b.modern,row=style%6>=3?0:.5,col=(style%3)/3;
+ const rise=low&&area<1140?(usage===1||s>64589?1.82+rnd()*1.23:1.04):0;
+ let hasDoor=false;
+ for(let j=0;j<corners.length;j++){
+  const k=(j+1)%corners.length;
+  const a=corners[j],v=corners[k],dx=v[0]-a[0],dz=v[2]-a[2],len=Math.hypot(dx,dz);
+  if(len<.1)continue;
+  const sy=y+.43,baseA=[a[0],sy,a[2]],baseV=[v[0],sy,v[2]];
+  b.concrete.quad(raise(a,-(s>64989?18:6)),raise(v,-(s>64989?18:6)),baseV,baseA,0x8c827e,[0,0,len/3,1.8]);
+  if(style===5||low){
+   if(rise)b.solid.tri(top[j],top[k],[x,y+h+rise,z],eave,undefined,[.2,.96,.2])
+  }
+  if(len<1.6){
+    b.solid.quad(baseA,baseV,top[k],top[j],0xc6bdb2);continue
+  }
+  const num=Math.max(1,Math.round(len/(style<6?3.22:3.59))),red=near?1:0;
+  let horiz=near?Math.ceil(num/3):Math.max(1,Math.ceil(num/5));
+  const vert=near?Math.ceil(floors/3):Math.max(1,Math.ceil(floors/5));
+  for(let n=0;n<horiz;n++)for(let f=0;f<vert;f++){
+   const ta=n/horiz,tb=(n+1)/horiz;
+   const la=mid(baseA,baseV,ta),lb=mid(baseA,baseV,tb);
+   const ha=(h-.43)*f/vert,hb=(h-.43)*(f+1)/vert;
+   const repeat=clamp(Math.round(num/horiz),1,3),vrep=clamp(Math.round(floors/vert),1,3);
+   tiles.quad(raise(la,ha),raise(lb,ha),raise(lb,hb),raise(la,hb),color,[col+.002,row+.003,col+repeat/9-.002,row+vrep/6-.003],undefined,f===0?.78:1)
+  }
+  if(near){
+   const mx=(a[0]+v[0])*.5,mz=(a[2]+v[2])*.5;
+   const p=axis(mx,y,mz,Math.atan2(dz,dx));
+   b.solid.box(p,0,h-.19,0,len+.19,.27,.39,world.winter?0xf0f0ef:eave);
+   if(old&&style!==5)b.solid.box(p,0,sy-y-.06,0,len,.16,.17,0xb7af9f);
+   if(len>6.7&&dist<58&&style!==5){
+    const dark=usage===3?0x35414b:0x493f3b;
+    b.solid.box(p,0,-.17,0,1.83,2.77,.25,0xdbd1be);
+    b.solid.box(p,0,-.13,0,1.47,2.58,.29,dark);
+    b.solid.box(p,0,2.53,0,2.12,.13,1.53,eave);
+    b.solid.box(p,0,.03,0,1.85,.19,1.09,0x827d78);
+    b.solid.box(p,.39,.87,0,.055,.31,.36,0xc0ad87);
+    if(floors>=2&&len>13&&style<5)for(let k of [-.47,.47])b.solid.box(p,len*k,.46,0,.27,h-.65,.32,0xc3bbad)
+   }
+  }
+ }
+}
+function scatter(b,r,world,seg,roads){
+ const rnd=rng(seg*1294129+511),lo=seg*250;
+ const town=isTown(lo),step=town?7.34:5.16;
+ for(let s=lo;s<Math.min(lo+250,LENGTH+33);s+=step){
+  const u=s+rnd()*step;
+  const w=width(u),p=r.at(u),river=onCoast(u)||p.bank<100;
+  for(let sign of [-1,1]){
+   if(sign===1&&(u<535||u>67089||u>FUEL-105&&u<FUEL+110))continue;
+   if(u<10789)continue;
+   if(sign<0&&u>64470&&shoreLot(u,-8))continue;
+   if(town&&rnd()<.28&&!(u>830&&u<1340))continue;
+   let k=town?4:7;
+   if(u<590&&sign<0)k=2;
+   for(let j=0;j<k;j++){
+    const near=j<2,park=u>840&&u<1260&&sign<0;
+    let dist=town?(j===0?2.45+rnd()*1.7:8+j*4+rnd()*(park?35:13)):4.4+j*j*2.7+rnd()*4.8;
+    if(u>=22504&&u<64639&&j<2)dist+=1.25+1.22*Math.sin(u*.024+sign);
+    if(u>=22504&&u<64639){
+     if(sign>0&&Math.abs(u-56146)<15&&dist<9.5)continue;
+     if(u>53889&&u<56897&&j<2)dist+=3.8
+    }
+    if(sign<0&&u>64620){
+     if(u>68250&&u<69026||u>69170&&u<69874||u>70114)dist+=24;
+     else if(u>67540&&u<67721)dist+=8;
+     else dist+=1.55
+    }
+    const d=(sign===1?w.edge:w.l)+dist*sign;
+    if(serviceClearing(u,d)||shoreLot(u,d))continue;
+    if(dist<clearing(u,sign)||exitNear(u,sign,dist,3.8))continue;
+    if(sign>0&&river&&d>=p.bank-2)continue;
+    if(j<3&&town&&curbReserved(r,u,sign))continue;
+    if(town&&j===0&&roads.some(v=>Math.abs(v-u)<11))continue;
+    if(u<380&&sign<0&&(u<82||u>242))continue;
+    if(u>2420&&u<2600&&Math.abs(d)<36)continue;
+    if(u>70789&&town&&rnd()>.38)continue;
+    const [x,,z]=at(p,d,0,j?rnd()*8:0);
+    if(branchNear(r,x,z))continue;
+    if(u<22590&&sign<0){
+     if((otherRoad(r,x,z)?.off??1e3)<5.4)continue;
+     // Open cuttings and young scrub alternate with dense pine stands.
+     if(u<16634&&d>-30||u>=20100&&u<21004&&d>-89||u>21890&&d>-220)continue
+    }
+    const y=dist>10||u>64460?world.ground(x,z)-.35:p.y+(town?.05:-.16);
+    const id=town&&u<7189?Math.floor(rnd()*3):[4,3,4,1,3,4,5,4,3,3,4][Math.floor(rnd()*11)];
+    let height=town?6+rnd()*11:8+rnd()*15;
+    if(!town&&j>3)height*=1.43;
+    if(!town&&j<2)height*=.75+.27*rnd();
+    if(dist>15&&!town&&y<-1&&river)continue;
+    tree(b,[x,y,z],height,id,rnd,near,world.winter)
+   }
+  }
+ }
+}
+function groundMesh(world,cx,cz,size,n){
+ const mesh=new T.PlaneGeometry(size,size,n,n);mesh.rotateX(-Math.PI/2);
+ const pos=mesh.attributes.position,uv=mesh.attributes.uv,colors=[];
+ for(let i=0;i<pos.count;i++){
+  const x=pos.getX(i)+cx,z=pos.getZ(i)+cz;
+  const p=world.route.past(x,z);
+  const h=world.distant.blend(x,z,p,reservoirBed(x,z,world.ground(x,z,p)));
+  pos.setXYZ(i,x,p.s>68200?shoreVisual(p,h):h,z);uv.setXY(i,x/9,z/9);
+  const c=landTone(x,z,world.winter,isTown(p.s)?1-smooth(p.dist,7,23):0);
+  colors.push(c.r,c.g,c.b)
+ }
+ mesh.setAttribute('color',new T.Float32BufferAttribute(colors,3));mesh.computeVertexNormals();
+ const obj=new T.Mesh(mesh,world.distant.groundMaterial(cx,cz));
+ obj.receiveShadow=true;return obj
+}
+export class Scenery{
+ constructor(route,scene,mats,winter){
+  this.route=route;this.mats=mats;this.scene=scene;this.winter=winter;
+  this.contacts=new TerrainContact(this);
+  this.cells=new Map();this.segments=new Map();this.loading=new Map();this.parts=new Map();this.poi=new Map();
+  this.group=new T.Group();scene.add(this.group);this.inactive=false;this.pending=[];
+  this.distant=new Distant(this,skip);
+ }
+ ground(x,z,p){
+  const r=this.route;p=p||r.past(x,z);
+  const s=p.s,d=p.d,dist=p.dist,city=isTown(s),bank=p.bank;
+  let h0=p.y-.22;
+  const noise=(.68*Math.sin(x*.241+z*.073)*Math.cos(x*.054-z*.137)+.43*Math.sin(z*.197+x*.142))*forecourtNoise(s,d);
+  h0+=noise*smooth(dist,city?22:8,city?62:20)*(s<10889?.177:1);
+  if(d<0&&s>2485&&s<2644){
+   const hill=smooth(s,2485,2522)*(1-smooth(s,2597,2644))*smooth(dist,11.3,25);
+   h0+=hill*mix(4.3,3.8,smooth(dist,44,86))
+  }
+  if(s>9920&&s<10740){
+   // The road cuts into a slope below the blocks at 422 Baykalskaya.
+   const bankHeight=smooth(s,9920,10136)*(1-smooth(s,10522,10740));
+   const ramp=d<0?smooth(dist,17,37):smooth(dist,12,24);
+   h0+=bankHeight*ramp*(d<0?5.8:5.1)
+  }
+  if(s>64420){
+   const bankLevel=shoreGround(p);
+   if(bankLevel!==null)return bankLevel
+  }
+  const radius=city?20:11;
+  if(gasAccess(s,d))return h0;
+  if(dist<radius-1&&!(d>0&&bank<radius+5))return s>=10745&&s<22504&&d<0?reverseCut(r,x,z,p,h0):h0;
+  const dem=r.terrain(x,z),rise=s>64589&&d<-13?smooth(dist,15,140)*9:0;
+  let h=mix(h0,Math.max(dem+rise+noise*(s<10889?.27:1),h0-(city?7:20)),smooth(dist,radius,city?173:118));
+  if(d>0&&(onCoast(s)||bank<265&&s>14989)){
+    const water=s<630?-32.8:0;
+    const space=s>71558?13.5:s>64689?6.7:12;
+    const coast=clamp(bank,space+1,1000);
+    h=mix(h0,water-2,smooth(d,Math.max(space,coast-Math.min(coast*.45,11)),coast+3));
+    if(d>coast+5)h=water-3;
+  }
+  if(d<0&&s>64400&&s<=71664)h=bankRidge(s,-d,p.y,h,noise);
+  if(d<0&&s>2488&&s<2642)h=mix(h,this.route.raw(2580,2)+3.19,smooth(dist,48,77)*(1-smooth(dist,103,145))*smooth(s,2488,2536)*(1-smooth(s,2614,2642)));
+  if(d<0&&s<650)h=Math.max(h,h0-3);
+  if(s>10610&&s<22604)h=reverseCut(r,x,z,p,h);
+  return serviceGround(r,s,d,h)
+ }
+ paving(x,z){return pavingLevel(this,x,z)}
+ tile(ix,iz){
+  const key=ix+':'+iz;
+  if(this.cells.has(key))return;
+  const obj=groundMesh(this,ix*160+80,iz*160+80,160,40);
+  this.distant.detail(ix,iz,true);
+  this.group.add(obj);this.cells.set(key,{ix,iz,obj})
+ }
+ newLandmark(entry){
+  const [id,x,z,ang,label,s]=entry;
+  if(this.poi.has(id))return;
+  let g;
+  try{g=createLandmark(id,this.winter)}catch(e){if(!String(e).includes('Unknown landmark'))throw e;return}
+  const p=this.route.at(s);
+  g.position.set(x,id==='ferris'?3.3:p.y+(id==='cross'?3.3:id==='gate'?.112:-.02),z);
+  g.rotation.y=(id==='ferris'?39:ang)*Math.PI/180;this.group.add(g);
+  const box=new T.Box3().setFromObject(g);
+  const target=new T.Vector3(x,box.max.y-(box.max.y-box.min.y)*.17,z);
+  this.poi.set(id,{s,g,target,label,id})
+ }
+ async batch(n){
+  if(!this.parts.has(n))this.parts.set(n,fetch(new URL('geo/sector-'+String(n).padStart(3,'0')+'.json',import.meta.url)).then(r=>{if(!r.ok)throw Error('Не загружен участок №'+n);return r.json()}));
+  return this.parts.get(n)
+ }
+ async segment(i){
+  if(i<0||i>286||this.segments.has(i))return;
+  if(this.loading.has(i))return this.loading.get(i);
+  const job=(async()=>{
+   const [batch,extra,plants]=await Promise.all([this.batch(Math.floor(i/2)),i%2===0?streetFile(i/2):null,i<44?planting():null]);
+   if(this.inactive)return;
+   const lights=[],boats=[],g=new T.Group();
+   const b=Object.fromEntries(Object.keys(this.mats).map(k=>[k,new Batch()]));
+   const r=this.route,mid=i*250+125;
+   const contacts=this.contacts.begin(i,b);
+   const bulbs=[];Object.defineProperty(b,'bulbs',{value:bulbs});
+   streets(i,r,b,g,lights,this.winter);
+   if(i<=1)g.add(makeEmbankment(r,this.winter,i,this.mats));
+   if(i<=2)g.add(makeQuay(r,this.winter,i,this.mats));
+   streetLife(g,r,i,this.winter,this.mats,b,this);
+   const guide=chevrons(r,i,g);
+   if(extra)layOut(this,b,extra);
+   if(i===Math.floor(FUEL/250))g.add(makeFuel(r,this.winter,this.mats));
+   for(const stop of fuelStops)if(stop.side<0&&Math.floor(stop.s/250)===i)
+    g.add(countryFuel(r,stop,this.winter,this.mats,b.road));
+   const roads=[...r.signals,...r.crossings];
+   if(i%2===0){
+    for(let d of batch.b)house(b,r,this,d,true,g);
+   }
+   for(const a of [b.solid,b.concrete,b.brick,b.glass])if(a)a.firstFacade=a.idx.length;
+   for(const pin of r.meta.landmarks)if(Math.min(286,Math.floor(pin[5]/250))===i){
+    this.newLandmark(pin);
+    const model=this.poi.get(pin[0]);
+    if(model)contacts.landmark(model.g,pin[0])
+   }
+   if(plants)plantStands(this,i,b,plants[i]);
+   if(i>=43)scatter(b,r,this,i,roads);
+   if(i===8||i===9)g.add(makeBoulevard(r,this.winter,i,this.mats));
+   if(i>=3&&i<=5)g.add(makeKirov(r,this.winter,i,this.mats,this));
+   if(i>=3&&i<=9){makeLenina(this,b,g,i);dressLenina(this,b,g,i)}
+   if(i>=10&&i<=13)sedova(this,b,g,i);
+   if(i===11)theatre(this,b,g);
+   if(i>=11&&i<=15)sovetskaya(this,b,g,i);
+   if(i>=14&&i<31)bayStreet(this,b,g,i);
+   if(i>=29&&i<=32||i>=259&&i<=273||i===281||i>=284&&i<=286)g.add(makeRing(r,this.winter,i,this.mats,this,b));
+   if(i>=35&&i<=53)outerStreet(this,b,g,i);
+   if(i>=258){lakeRoad(this,b,g,i);lakeMonuments(this,b,g,i)}
+   if(i>=268)shoreDetails(this,b,g,i)
+   if(i>=44)undergrowth(b,r,this,i,roads);
+   if(i>=268)piers(this,b,g,i,boats);
+   this.contacts.commit(contacts,b,g);
+   for(const [kind,v] of Object.entries(b))v.emit(g,this.mats[kind],['lime','brick','log','solid','old','modern','tree','wood','trunk','concrete','metal'].includes(kind));
+   const shine=lightPoints(g,bulbs,r,i);
+   this.segments.set(i,{g,lights,boats,guide,bulbs,shine});this.group.add(g)
+  })();
+  this.loading.set(i,job);try{await job}finally{this.loading.delete(i)}
+ }
+ list(p){
+  let x=Math.floor(p.x/160),z=Math.floor(p.z/160),i=Math.floor(clamp(p.s,0,LENGTH)/250);
+  const jobs=[];
+  for(const [key,c] of this.cells)if(Math.abs(c.ix-x)>4||Math.abs(c.iz-z)>4){
+   this.distant.detail(c.ix,c.iz,false);clearGeometry(c.obj);this.cells.delete(key)
+  }
+  for(const [k,v] of this.segments)if(k<i-4||k>i+4){
+   clearGeometry(v.g);this.segments.delete(k);this.contacts.unload(k)
+  }
+  for(const k of this.parts.keys())if(k*2+1<i-4||k*2>i+4)this.parts.delete(k);
+  for(let k=i-3;k<=i+3;k++)if(k>=0&&k<=286&&!this.segments.has(k))jobs.push({d:Math.abs(k-i)*225,f:()=>this.segment(k)});
+  for(let ax=x-3;ax<=x+3;ax++)for(let az=z-3;az<=z+3;az++)if(!this.cells.has(ax+':'+az)){
+   const d=Math.hypot(ax*160+80-p.x,az*160+80-p.z);
+   if(d<540)jobs.push({d,f:()=>this.tile(ax,az)})
+  }
+  for(const entry of this.route.meta.landmarks)if(Math.abs(entry[5]-p.s)<720&&!this.poi.has(entry[0]))jobs.push({d:Math.abs(entry[5]-p.s),f:()=>this.newLandmark(entry)});
+  for(const [id,pin] of this.poi)if(Math.abs(pin.s-p.s)>970)pin.g.visible=false;else pin.g.visible=true;
+  this.distant.list(p,jobs);
+  return jobs.sort((a,b)=>a.d-b.d)
+ }
+ async prepare(p){
+  await this.distant.prepare(p);
+  if(this.inactive)return;
+  const jobs=this.list(p);
+  for(let j=0;j<jobs.length;j+=5){
+   await Promise.all(jobs.slice(j,j+5).map(job=>job.f()));
+   if(j%10===0)await new Promise(ok=>setTimeout(ok,1))
+  }
+  this.last=p;this.pending=[]
+ }
+ update(p,t,minute=615){
+  if(!this.last||Math.hypot(this.last.x-p.x,this.last.z-p.z)>28){
+   this.pending=this.list(p);this.last=p
+  }
+  if(this.pending.length){
+   const job=this.pending.shift();job.f()
+  }
+  for(let [i,{g,lights,boats,guide}] of this.segments){
+   g.visible=Math.abs(i*250+125-p.s)<(i%2===0?738:614);
+   if(g.visible){g.userData.clock?.(minute);guide?.(p.s,t);setSignals(lights,t);for(const {boat,h,s} of boats){
+    const scale=12/boat.userData.length;
+    boat.position.y=.058*Math.sin(t*1.72+s)+.025*Math.cos(t*2.47+s);
+    boat.rotation.set(.013*scale*Math.sin(t*1.93+s),h,.022*scale*Math.cos(t*2.01+s),"YXZ")
+   }}
+  }
+  for(let pin of this.poi.values())if(pin.g.visible)pin.g.userData.tick?.(t)
+ }
+ dispose(){
+  this.inactive=true;this.contacts.dispose();this.distant.dispose();clearGeometry(this.group);Object.values(this.mats).forEach(m=>m.dispose())
+ }
+}
+

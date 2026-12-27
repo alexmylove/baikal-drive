@@ -1,0 +1,44 @@
+НА БАЙКАЛ  ·  Иркутск — Листвянка
+Alex Mylove  /  Материалы игры
+
+Маршрут и берег
+© OpenStreetMap contributors. Данные дорог, водоёмов и зданий использованы с изменениями по Open Database License 1.0.
+https://www.openstreetmap.org/copyright
+https://opendatacommons.org/licenses/odbl/1-0/
+Игра предназначена для виртуальной поездки. Для навигации на местности она не подходит.
+
+Рельеф
+Mapzen Terrain Tiles, Tilezen / Joerd. Высоты интерполированы и адаптированы под профиль дороги.
+https://registry.opendata.aws/terrain-tiles/
+https://github.com/tilezen/joerd/blob/master/docs/attribution.md
+Copernicus DEM GLO-30, переработанный рельеф
+produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA
+Все права сохранены.
+https://registry.opendata.aws/copernicus-dem/
+https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Data/DEM.html
+
+Материалы и свет
+Часть текстур и HDR-карт окружения получена с Poly Haven, CC0.
+https://polyhaven.com/license
+Среди них Kloofendal 38d Partly Cloudy, Snow Field, Evening Road 01, Asphalt 02, Pine Bark и Sandy Gravel 02.
+
+Звук
+OpenLo-Fi, версия 1.0.0, лицензия CC0 1.0 по данным каталога. Список 42 треков и названия в assets/radio/manifest.json, текст лицензии в assets/radio/CC0-1.0.txt.
+https://github.com/btahir/open-lofi
+Записи дождя по крыше машины — Joseph SARDIN, BigSoundBank, CC0. Для игры подготовлены зацикленные фрагменты.
+https://bigsoundbank.com/rain-on-car-roof-s1293.html
+https://bigsoundbank.com/big-rain-on-car-roof-s1294.html
+
+Модель и голос
+Модели Jetta Web и Jetta Standard и рисунок автомобиля предоставлены владельцем проекта. Модели трафика подготовлены для этой игры. Природные атласы используют рендеры растений Mint (CC0 1.0): https://mint.gg/free-3d-models/png/collection/trees-and-foliage
+Записи голоса в публичную сборку не входят.
+
+Библиотеки
+Three.js, MIT — vendor/THREE-LICENSE.txt
+https://threejs.org/
+meshoptimizer, декодер Meshopt, MIT — vendor/MESHOPT-LICENSE.txt
+https://github.com/zeux/meshoptimizer
+
+Шрифты
+Manrope, SIL OFL 1.1 — assets/fonts/manrope-LICENSE.txt
+Inter Tight, SIL OFL 1.1 — assets/fonts/inter-tight-LICENSE.txt

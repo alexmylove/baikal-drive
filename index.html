@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#111a24">
+<title>На Байкал — Иркутск → Листвянка · Alex Mylove</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="assets/menu.png" as="image">
+<link rel="stylesheet" href="ui-kit.css">
+<link rel="stylesheet" href="game.css">
+<link rel="stylesheet" href="departure.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/addons/"}}</script>
+</head>
+<body class="am-air" data-state="home">
+<svg xmlns="http://www.w3.org/2000/svg" class="icons" aria-hidden="true">
+ <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4.2 4.2l1.5 1.5m12.6 12.6 1.5 1.5m0-15.6-1.5 1.5M5.7 18.3l-1.5 1.5"/></symbol>
+ <symbol id="i-snow" viewBox="0 0 24 24"><path d="M12 1v22M9 3l3 3 3-3M9 21l3-3 3 3M2.5 6.5l19 11M2.5 10l4.3-1.1L6 5m12 14-.8-3.9 4.3-1.1M2.5 17.5l19-11M2.5 14l4.3 1.1L6 19M18 5l-.8 3.9 4.3 1.1"/></symbol>
+ <symbol id="i-rain" viewBox="0 0 24 24"><path d="M6 14H5a4 4 0 0 1-.3-8A6 6 0 0 1 16 6a4 4 0 0 1 3 8h-1M8 16l-2 5m7-5-2 5m7-5-2 5"/></symbol>
+ <symbol id="i-storm" viewBox="0 0 24 24"><path d="M6 15H5a4 4 0 0 1-.3-8A6 6 0 0 1 16 7a4 4 0 0 1 3 8h-1M13 10l-4 6h5l-4 6"/></symbol>
+ <symbol id="i-radio" viewBox="0 0 24 24"><path d="M4 7l14-5m-8 9h8m-8 4h8"/><rect x="2" y="7" width="20" height="14" rx="3"/><circle cx="6" cy="14" r="1.5"/></symbol>
+ <symbol id="i-file" viewBox="0 0 24 24"><path d="M3 19V5h7l3 3h8v11zm9-8v6m-3-3h6"/></symbol>
+ <symbol id="i-play" viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z" fill="currentColor"/></symbol>
+ <symbol id="i-next" viewBox="0 0 24 24"><path d="M5 5l11 7-11 7z" fill="currentColor"/><path d="M19 5v14"/></symbol>
+ <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M2 12h19M14 5l7 7-7 7"/></symbol>
+ <symbol id="i-close" viewBox="0 0 24 24"><path d="M5 5l14 14m0-14L5 19"/></symbol>
+ <symbol id="i-resume" viewBox="0 0 24 24"><path d="M6 4v16l13-8z" fill="currentColor"/></symbol>
+ <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4"/></symbol>
+ <symbol id="i-camera" viewBox="0 0 24 24"><path d="M3 6h4l2-3h6l2 3h4q1 0 1 1v12q0 1-1 1H3q-1 0-1-1V7q0-1 1-1Z"/><circle cx="12" cy="13" r="4"/></symbol>
+ <symbol id="i-full" viewBox="0 0 24 24"><path d="M9 3H3v6m12-6h6v6M9 21H3v-6m12 6h6v-6"/></symbol>
+ <symbol id="i-exit" viewBox="0 0 24 24"><path d="M3 9h6V3m12 6h-6V3M3 15h6v6m12-6h-6v6"/></symbol>
+ <symbol id="i-mute" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 9l6 6m-6 0 6-6"/></symbol>
+ <symbol id="i-sound" viewBox="0 0 24 24"><path d="M2 9h4l6-5v16l-6-5H2zm14-1q4 4 0 8m3-11q6.7 7 0 14"/></symbol>
+ <symbol id="i-map" viewBox="0 0 24 24"><path d="M2 5l7-2 6 2 7-2v16l-7 2-6-2-7 2zM9 3v16m6-14v16"/></symbol>
+ <symbol id="i-flag" viewBox="0 0 24 24"><path d="M4 22V3h16v12H4" stroke-width="1.5"/><path d="M4 3h4v4H4zm8 0h4v4h-4zM8 7h4v4H8zm8 0h4v4h-4zM4 11h4v4H4zm8 0h4v4h-4z" stroke="none" fill="currentColor"/></symbol>
+ <symbol id="i-auto" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="2"/><path d="M3 12c4-3 14-3 18 0m-9 2v7M4 14q5 0 6 7m10-7q-5 0-6 7"/></symbol>
+ <symbol id="i-gear" viewBox="0 0 24 24"><path d="m9.5 2-.7 2.8-2.1 1.3L4 5.4 1.7 9.5l2 2v1.6l-2 1.9L4 19l2.9-.7 2 1.2.6 2.5h5l.6-2.5 2-1.2 2.9.7 2.3-4-2-1.9v-1.6l2-2L20 5.4l-2.7.7-2.1-1.3-.7-2.8Z"/><circle cx="12" cy="12" r="3.3"/></symbol>
+ <symbol id="i-left" viewBox="0 0 24 24"><path d="M19 21v-8Q19 8 14 8H4m6-6L4 8l6 6"/></symbol>
+ <symbol id="i-right" viewBox="0 0 24 24"><path d="M5 21v-8q0-5 5-5h10m-6-6 6 6-6 6"/></symbol>
+ <symbol id="i-keepLeft" viewBox="0 0 24 24"><path d="M17 22v-6a5 5 0 0 0-1.46-3.54L6 3m0 9V3h9"/></symbol>
+ <symbol id="i-keepRight" viewBox="0 0 24 24"><path d="M7 22v-6a5 5 0 0 1 1.46-3.54L18 3m0 9V3H9"/></symbol>
+ <symbol id="i-straight" viewBox="0 0 24 24"><path d="M12 22V2m-7 7 7-7 7 7"/></symbol>
+ <symbol id="i-circle" viewBox="0 0 24 24"><path d="M12 22v-5a6 6 0 1 0-6-6H2m3-4-3 4 3 4"/></symbol>
+ <symbol id="i-key" viewBox="0 0 24 24"><rect x="1.5" y="5" width="21" height="14" rx="3"/><path d="M5 9h.4m3 0h.4m3 0h.4m3 0h.4m3 0h.4M5 12h.4m3 0h.4m3 0h.4m3 0h.4m3 0h.4M8 15h8"/></symbol>
+ <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10l9-8 9 8v11h-7v-7h-4v7H3z"/></symbol>
+ <symbol id="i-gas" viewBox="0 0 24 24"><path d="M2 21h14M4 21V4q0-2 2-2h6q2 0 2 2v17M4 9h10m0 3h1q2 0 2 2v2q0 2 2 2t2-2V8l-4-4m4 6q-5 0-2-4"/></symbol>
+ <symbol id="i-back" viewBox="0 0 24 24"><path d="M2 11a10 10 0 1 1 2 7M2 4v7h7"/></symbol>
+</svg>
+<canvas id="view" aria-label="Дорога из Иркутска в Листвянку"></canvas>
+<div id="glass" aria-hidden="true"></div><div id="impactShade" aria-hidden="true"></div>
+<section id="home" class="screen" aria-label="Начать поездку">
+ <div class="wall summer"></div><div class="wall winter"></div>
+ <div class="brand">alex mylove<svg viewBox="0 0 32 28" aria-hidden="true"><path fill="currentColor" stroke="none" d="M16 27 3 15C-6 5 7-6 16 4 25-6 38 5 29 15Z"/></svg></div>
+ <div class="launch">
+  <div class="from"><i></i>Иркутск<svg><use href="#i-arrow"/></svg>Листвянка</div>
+  <h1 class="am-hero">На Байкал</h1>
+  <div class="trip-options" aria-label="Перед поездкой">
+   <div class="dep-time">
+    <div class="dep-row">
+     <label for="departureTime"><strong id="chosenTime">12:00</strong><span id="phaseName">День</span></label>
+     <button id="useDevice" aria-pressed="true" title="По часам устройства"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>Сейчас</button>
+     <select id="clockRate" aria-label="Скорость времени" title="Во сколько раз быстрее идёт время"><option value="1">1×</option><option value="5">5×</option><option value="15">15×</option><option value="30">30×</option><option value="60">60×</option></select>
+    </div>
+    <input id="departureTime" type="range" min="0" max="1439" step="1" value="720" aria-label="Время выезда">
+   </div>
+   <div class="dep-row dep-env">
+    <div class="seasons pick" role="group" aria-label="Время года">
+     <button id="summer" aria-pressed="true">Лето</button>
+     <button id="winter" aria-pressed="false">Зима</button>
+    </div>
+    <div class="climate pick" role="group" aria-label="Погода">
+     <button data-forecast="sun" aria-pressed="true" ><svg><use href="#i-sun"/></svg><span>Ясно</span></button>
+     <button data-forecast="rain" aria-pressed="false" ><svg><use href="#i-rain"/></svg><span>Дождь</span></button>
+     <button data-forecast="storm" aria-pressed="false" ><svg><use href="#i-storm"/></svg><span>Гроза</span></button>
+     <button data-forecast="snow" aria-pressed="false" hidden><svg><use href="#i-snow"/></svg><span>Снег</span></button>
+    </div>
+   </div>
+   <div class="dep-row dep-power">
+    <div class="dep-model">Jetta <span id="powerText">1.4 TSI · 125 л.с.</span></div>
+    <div class="pick" role="group" aria-label="Мощность Jetta">
+     <button id="standardDrive" aria-pressed="true">Стандарт</button>
+     <button id="sportDrive" aria-pressed="false">Спорт</button>
+    </div>
+   </div>
+   <div class="dep-row dep-vol">
+    <label for="startMusic"><span>Музыка<output id="startMusicValue">29%</output></span><input id="startMusic" type="range" min="0" max="100" step="1"></label>
+    <label for="startWorld"><span>Окружение<output id="startWorldValue">86%</output></span><input id="startWorld" type="range" min="0" max="100" step="1"></label>
+   </div>
+  </div>
+  <p class="fuel-alert" id="startAlert" role="status" hidden></p>
+  <div class="launch-actions">
+   <button id="start" class="cta">Поехали<svg><use href="#i-arrow"/></svg></button>
+   <button id="continue" class="pill" hidden>Продолжить</button>
+  </div>
+ </div>
+ <div class="home-bottom"><button id="homeHelp" class="quiet"><svg><use href="#i-key"/></svg>Управление</button>
+ <button id="homeSound" class="quiet"><svg><use href="#i-sound"/></svg>Звук</button>
+ <button id="homeMap" class="quiet"><svg><use href="#i-map"/></svg>Карта и перемещение</button></div>
+</section>
+<section id="loading" class="screen" aria-live="polite" hidden>
+ <div class="load-content"><div class="load-title"><span id="loadText">Собираем маршрут</span><strong id="percent">0%</strong></div>
+ <div class="rail"><i id="progress"></i></div><p id="loadHint">W или ↑ — газ. Нажми C, чтобы сесть за руль.</p>
+ <button id="retry" class="cta" hidden>В меню</button></div>
+</section>
+<nav id="tools" aria-label="Быстрые действия">
+ <button class="round road-only" id="pilot" title="Автопилот (P)" aria-label="Автопилот" aria-pressed="false"><svg><use href="#i-auto"/></svg></button>
+ <button class="round road-only" id="camera" title="Сменить камеру (C)" aria-label="Сменить камеру"><svg><use href="#i-camera"/></svg></button>
+ <button class="round road-only" id="forecast" title="Сменить погоду (T)" aria-label="Сменить погоду"><svg><use href="#i-sun"/></svg></button>
+ <button class="round road-only" id="stereo" title="Магнитола и салон (U)" aria-controls="dash" aria-expanded="false" aria-label="Магнитола и салон"><svg><use href="#i-radio"/></svg></button>
+ <button class="round" id="sound" title="Звук (V)" aria-label="Звук" aria-pressed="true"><svg><use href="#i-sound"/></svg></button>
+ <button class="round" id="full" title="Полный экран (F)" aria-label="Полный экран"><svg><use href="#i-full"/></svg></button>
+ <button class="round road-only" id="pause" title="Меню (Esc)" aria-label="Пауза"><svg><use href="#i-pause"/></svg></button>
+</nav>
+<div id="hud" hidden>
+ <div class="destination">
+  <button id="distance" class="glass" title="Открыть маршрут (M)"><svg><use href="#i-flag"/></svg>Листвянка <em>·</em> <span>71 км</span></button>
+  <div id="next" class="glass" hidden><svg><use href="#i-left"/></svg><div><b></b><small></small></div></div>
+ </div>
+ <aside id="shortcuts" aria-label="Быстрые действия">
+  <div id="keyCard" class="glass">
+   <button id="keyFold" aria-expanded="true" aria-controls="keyList" title="Показать или скрыть подсказки"><svg><use href="#i-key"/></svg>Управление<svg class="fold-icon" viewBox="0 0 16 16"><path d="M3 6l5 5 5-5"/></svg></button>
+   <div id="keyList">
+    <div><kbd>W</kbd><kbd>S</kbd><span>Вперёд / назад</span></div>
+    <div><kbd>A</kbd><kbd>D</kbd><span>Влево / вправо</span></div>
+    <div><kbd>Пробел</kbd><span>Ручник</span></div>
+    <button id="keySmoke"><kbd>G</kbd><span>Закурить</span></button>
+    <button id="keyCam"><kbd>C</kbd><span>Сменить вид</span></button>
+    <button id="hintPilot"><kbd>P</kbd><span>Автопилот</span></button>
+    <button id="keyMap"><kbd>M</kbd><span>Карта</span></button>
+   </div>
+  </div>
+  <button id="jump" class="glass" aria-keyshortcuts="J"><kbd>J</kbd><svg><use href="#i-map"/></svg>Быстрое перемещение</button>
+ </aside>
+ <div id="marker" hidden><span></span><i></i></div>
+ <div id="map-box"><button id="map" aria-label="Открыть карту" title="Маршрут (M)"><canvas id="radar" width="420" height="420"></canvas></button><span id="street"></span></div>
+ <div class="meter">
+  <div id="lampReadout" hidden></div>
+  <div class="speed"><span id="speed">0</span><small>км/ч</small></div>
+  <div class="tach"><div><i id="tach"></i></div><b id="gear">D1</b></div>
+  <div class="details"><svg><use href="#i-gas"/></svg><span id="liters">18,5 л</span><span id="odo">0,0 км</span></div>
+ </div>
+ <div id="subtitle" role="status" hidden></div>
+ <div id="note" role="status" hidden></div>
+ <button id="stepOutside" class="pill" hidden>5 · Выйти из машины</button>
+ <button id="action" class="pill" hidden></button>
+
+ <div id="touch">
+  <div class="steer-pad"><button data-control="left" aria-label="Влево">‹</button><button data-control="right" aria-label="Вправо">›</button></div>
+  <div class="pedal-pad"><button data-control="brake">Тормоз</button><button data-control="gas">Газ</button></div>
+ </div>
+</div>
+<aside id="dash" class="glass" hidden aria-label="Магнитола и салон">
+ <div class="dash-head"><b>Магнитола</b><button id="dashClose" class="round" aria-label="Скрыть магнитолу"><svg><use href="#i-close"/></svg></button></div>
+ <div class="mix-tabs" aria-label="Источник музыки">
+  <button data-mix="road" aria-pressed="true">Байкал FM</button>
+  <button data-mix="beat" aria-pressed="false">Чиллхоп</button>
+  <button data-mix="air" aria-pressed="false">Эмбиент</button>
+  <button data-mix="files" aria-pressed="false">Файлы</button>
+ </div>
+ <div class="media-screen">
+  <div class="track-meta"><small id="source">Байкал FM</small><span id="trackTime"></span></div>
+  <div id="track" role="status">Выбери музыку с устройства</div>
+  <input id="seek" type="range" min="0" max="1" step=".001" value="0" disabled aria-label="Позиция в треке">
+  <div class="player">
+   <button id="choose" title="Выбрать файлы" aria-label="Выбрать музыку"><svg><use href="#i-file"/></svg></button>
+   <button id="prev" title="Предыдущий трек" aria-label="Предыдущий трек" disabled><svg><use href="#i-next"/></svg></button>
+   <button id="listen" title="Играть или приостановить (N)" aria-label="Играть или приостановить"><svg><use href="#i-play"/></svg></button>
+   <button id="skip" title="Следующий трек" aria-label="Следующий трек" disabled><svg><use href="#i-next"/></svg></button>
+   <input type="range" id="volume" min="0" max="1" step=".01" value=".4" aria-label="Громкость музыки">
+   <input id="files" type="file" accept="audio/*,.wav,.mp3,.ogg,.flac,.m4a,.aac" multiple hidden>
+  </div>
+ </div>
+ <div class="station-title">Иркутск FM <small>Эфир на сайте станции ↗</small></div>
+ <div class="stations">
+  <a href="https://relax-fm.ru/" target="_blank" rel="noopener noreferrer">100.9<small>Relax FM</small></a>
+  <a href="https://mcm.fm/" target="_blank" rel="noopener noreferrer">102.1<small>Радио МСМ</small></a>
+  <a href="https://www.loveradio.ru/" target="_blank" rel="noopener noreferrer">104.2<small>Love Radio</small></a>
+ </div>
+ <div class="cabin-access">
+  <div class="station-title">Свет и камера</div>
+  <div class="lamp-grid">
+   <button id="beamCycle" aria-pressed="false">L · Свет выключен</button>
+   <button id="fogCycle" aria-pressed="false">Z · ПТФ выкл.</button>
+   <button id="lensCycle">Q · Сменить ракурс</button>
+  </div>
+  <div class="station-title">Стёкла <small>1 – 4 по одному · Y все</small></div>
+  <div class="door-grid"><button data-win="0">Переднее Л</button><button data-win="1">Переднее П</button><button data-win="2">Заднее Л</button><button data-win="3">Заднее П</button></div>
+  <div class="station-title">Двери <small>На стоянке</small></div>
+  <div class="door-grid"><button data-door="0">O · Водитель</button><button data-door="1">K · Пассажир</button></div>
+ </div>
+ <div class="cab-row"><b id="packLabel">В пачке 19</b><button id="lightUp" class="quiet">Закурить</button><button id="out" class="quiet" disabled>Потушить</button></div>
+</aside>
+<section id="modal" class="screen" role="dialog" aria-modal="true" aria-labelledby="modalHeading" hidden>
+ <div class="panel">
+  <header><h2 id="modalHeading">Пауза</h2><button class="round" id="close" aria-label="Закрыть"><svg><use href="#i-close"/></svg></button></header>
+  <div id="settings">
+   <div id="pause-row"><button id="resume" class="cta">Продолжить<svg><use href="#i-arrow"/></svg></button><button id="routeBtn" class="pill"><svg><use href="#i-map"/></svg>Карта и перемещение</button></div>
+   <div class="panel-tabs" role="tablist" aria-label="Настройки">
+    <button id="tabGame" role="tab" aria-selected="true" aria-controls="gamePanel">Поездка</button>
+    <button id="tabSound" role="tab" aria-selected="false" aria-controls="soundPanel">Звук</button>
+   </div>
+   <div id="soundPanel" role="tabpanel" aria-labelledby="tabSound" hidden>
+    <div class="mix-controls">
+     <label for="voiceVolume" hidden>Комментарии<input type="range" id="voiceVolume" min="0" max="100" step="1"><output id="voiceVolumeValue" for="voiceVolume"></output></label>
+     <label for="musicVolume">Музыка<input type="range" id="musicVolume" min="0" max="100" step="1"><output id="musicVolumeValue" for="musicVolume"></output></label>
+     <label for="worldVolume">Окружение<input type="range" id="worldVolume" min="0" max="100" step="1"><output id="worldVolumeValue" for="worldVolume"></output></label>
+    </div>
+    <div id="soundMessage" role="status"></div>
+    <button class="quiet" id="openTakes" hidden aria-expanded="false" aria-controls="takePlayer"><svg><use href="#i-sound"/></svg>Проверить реплики <small>47</small></button>
+    <section id="takePlayer" aria-label="Проверка реплик" hidden>
+     <div class="take-head">
+      <label id="takePick"><span id="takeNumber">01 / 47</span><span class="down">⌄</span><select id="takeIndex" title="Открыть список реплик" aria-label="Выбрать реплику"></select></label>
+      <span id="takeState">Пауза</span>
+      <label><input id="consecutive" type="checkbox">Слушать подряд</label>
+     </div>
+     <p id="takeText" aria-live="polite"></p>
+     <div class="take-track"><button class="round" id="takePlay" aria-label="Слушать"><svg><use href="#i-resume"/></svg></button><input id="takeSeek" type="range" min="0" max="1000" value="0" aria-label="Позиция в записи"><output id="takeTime" for="takeSeek"></output></div>
+     <div class="take-buttons"><button id="takeBack" class="quiet">← Назад</button><button id="takeRepeat" class="quiet">Повторить</button><button id="takeNext" class="cta">Дальше →</button></div>
+    </section>
+   </div>
+   <div class="settings-grid" id="gamePanel" role="tabpanel" aria-labelledby="tabGame">
+    <div><h3>Управление</h3>
+     <div class="keys">
+      <div><div><kbd>W</kbd><kbd>S</kbd></div>Газ и тормоз</div>
+      <div><div><kbd>A</kbd><kbd>D</kbd></div>Руль</div>
+      <div><kbd>Пробел</kbd>Ручник</div>
+      <div><kbd>C</kbd>Салон / снаружи</div>
+      <div><kbd>Q</kbd>Ракурс камеры</div>
+      <div><kbd>P</kbd>Автопилот</div>
+      <div><kbd>M</kbd>Карта</div>
+      <div><kbd>J</kbd>Быстрое перемещение</div>
+      <div><kbd>E</kbd>Мотор / заправка</div>
+      <div><kbd>R</kbd>Вернуть на дорогу</div>
+      <div><kbd>H</kbd>Сигнал</div>
+      <div><kbd>L</kbd>Габариты / ближний / дальний</div>
+      <div><kbd>Z</kbd>Противотуманные фары</div>
+      <div><kbd>T</kbd>Сменить погоду</div>
+      <div><div><kbd>U</kbd><kbd>N</kbd></div>Магнитола и пауза</div>
+      <div><kbd>G</kbd>Закурить / затяжка</div>
+      <div><kbd>X</kbd>Потушить</div>
+      <div><div><kbd>1</kbd> – <kbd>4</kbd></div>Стёкла по одному</div>
+      <div><kbd>Y</kbd>Все стёкла</div>
+      <div><kbd>O</kbd>Дверь водителя</div>
+      <div><kbd>K</kbd>Дверь пассажира</div>
+      <div><kbd>5</kbd>Выйти у финиша</div>
+      <div><kbd>P</kbd>Пешком к воде</div>
+     </div>
+     <p class="fine">Работают и стрелки. Для заднего хода удерживай тормоз после остановки. Потяни мышью, чтобы оглядеться. Колесо меняет расстояние до машины. Зажми B для взгляда назад.</p>
+    </div>
+    <div class="options"><h3>Настройки</h3>
+     <label class="traffic-option" for="gameHour"><span>Время суток <output for="gameHour" id="gameHourText"></output></span><input type="range" min="0" max="1439" step="1" id="gameHour"></label>
+     <label>Скорость времени<select id="gameRate"><option value="1">1×</option><option value="5">5×</option><option value="15">15×</option><option value="30">30×</option><option value="60">60×</option></select></label>
+     <label>Мощность<select id="driveMode"><option value="standard">Стандарт · 125 л.с.</option><option value="sport">Спорт · 265 л.с.</option></select></label>
+     <label>Время года<select id="season"><option value="summer">Лето</option><option value="winter">Зима</option></select></label>
+     <label>Погода<select id="weather"><option value="sun">Ясно</option><option value="rain">Дождь</option><option value="storm">Гроза</option><option value="snow">Снегопад</option></select></label>
+     <label class="traffic-option" for="density"><span>Трафик <output for="density" id="densityReadout">100%</output></span>
+      <input type="range" min="0" max="120" step="5" id="density" value="100" aria-describedby="trafficHelp"></label>
+     <p id="trafficHelp" class="fine">На двухполосном тракте машин на 30% меньше.</p>
+     <label>Бензин на старте<select id="initialFuel"><option value="5">5 л · Резерв</option><option value="10">10 л</option><option value="18.5">18,5 л</option><option value="55">55 л · Полный бак</option></select></label>
+     <label>Звук<input type="checkbox" id="soundSetting" checked></label>
+     <label>Помощь рулём<input type="checkbox" id="assist"></label>
+     <label>Руки на руле<input type="checkbox" id="hands" checked></label>
+     <label>Сенсорные кнопки<input type="checkbox" id="touchSetting"></label>
+     <h3 class="graphics-title">Графика</h3>
+     <label>Окружение<select id="quality"><option value="auto">Авто</option><option value="high">Высокая</option><option value="low">Лёгкая</option></select></label>
+     <label>Автомобиль<select id="carQuality"><option value="web">Jetta Web · 5,7 МБ</option><option value="standard">Jetta Standard · 17,8 МБ</option></select></label>
+     <label>Размытие в движении<select id="motion"><option value="off">Выкл.</option><option value="normal">Короткое</option><option value="strong">Длинное</option></select></label>
+     <div id="carStatus" role="status" hidden></div>
+     <p class="fine">На геймпаде левый стик управляет рулём, RT и LT — педалями. Y меняет камеру, X включает ручник, A управляет мотором.</p>
+    </div>
+   </div>
+   <footer><button id="toHome" class="quiet"><svg><use href="#i-home"/></svg>Главное меню</button><button id="reset" class="quiet"><svg><use href="#i-back"/></svg>На дорогу</button><a href="credits.txt" download="На Байкал — материалы.txt">Материалы</a></footer>
+  </div>
+  <div id="mapPage" hidden>
+   <div class="map-grid">
+    <div id="chart"><canvas id="overview" aria-label="Маршрут поездки"></canvas><div id="regions" aria-label="Масштаб карты"><button data-region="all">Весь путь</button><button data-region="city">Город</button><button data-region="road">Тракт</button><button data-region="forest">Тайга</button><button data-region="lake">Байкал</button></div><div id="mapCaption"></div><a class="attribution" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></div>
+    <div class="chapters"><p id="placesTitle">Выбери место старта</p><div id="places"></div></div>
+   </div>
+  </div>
+ </div>
+</section>
+<section id="walkUi" hidden aria-label="Прогулка">
+ <div id="footTitle" role="status" class="glass"></div>
+ <div id="footBar">
+  <button class="pill" id="footGo">P · К воде</button>
+  <button class="pill" id="footSmoke">G · Закурить</button>
+  <button class="pill" id="footOut">X · Потушить</button>
+  <button class="pill" id="footCamera">C · Вид</button>
+  <button class="pill" id="footBack">E · К машине</button>
+ </div>
+ <button class="pill" id="footDrive">Вернуться в салон</button>
+ <div id="footMove"><button data-control="left">←</button><button data-control="gas">↑</button><button data-control="brake">↓</button><button data-control="right">→</button></div>
+</section>
+<section id="arrived" hidden>
+ <div id="arrivalText"><div class="from"><i></i>Листвянка</div><h2>Ты на Байкале</h2><p></p></div>
+ <div id="arrivalButtons">
+  <button id="driveOn" class="cta">Продолжить поездку<svg><use href="#i-arrow"/></svg></button>
+  <button id="stayInside" class="pill">Остаться в салоне</button>
+  <button id="walkOut" class="pill">Выйти из машины</button>
+  <button id="look" class="pill">Осмотреться</button>
+  <button id="again" class="pill">В меню</button>
+ </div>
+</section>
+<button id="returnEnd" class="pill" hidden>К итогам поездки</button>
+<noscript>Для запуска поездки включи JavaScript и открой игру через локальный сервер.</noscript>
+<script type="module" src="main.js"></script>
+</body></html>

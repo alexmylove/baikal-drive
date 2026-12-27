@@ -1,0 +1,212 @@
+// Footprints and orientations projected from the local OSM extract.
+// A landing and its gangway are independent; only the vessel heaves.
+import {axis,at,raise,boardTexture,roadSign} from './mesh.js';
+import {clamp,smooth,mix,rng} from './route.js';
+import {createShip} from './landmarks-ships.js';
+import {streams,shoreGround} from './coast-level.js';
+
+const steel=0x5c6363, paint=0xa7bacc, timber=0x97856e, dark=0x262b30;
+export const berths=[
+ // id, first and last station/offset, width, deck, construction.
+ [867248539,67185.2,73.2,67185.4,75.74,1.63,.69,'wood'],
+ [263775273,67612.1,58.06,67609.46,72.06,8.29,1.94,'stone'],
+ [681625637,67766.1,33.23,67765.96,50.48,2.67,.82,'wood'],
+ [361826642,68420,12.76,68420.03,24.39,5.08,2.47,'truss'],
+ [867218625,68687.46,19.89,68686.55,28.51,2.29,.87,'wood'],
+ [867218624,68695.78,19.91,68695.67,22.86,1.85,.61,'wood'],
+ [867222162,69444.93,16.18,69445.28,20.23,3.01,.71,'wood'],
+ [867217157,70689.88,8.67,70691.56,24.39,1.38,.54,'blue'],
+ [867217158,70946.15,8.68,70946.39,19.91,1.99,.64,'blue'],
+ [263772996,71160.4,16.67,71170.59,55.25,5.56,1.59,'stone'],
+ [263772996,71169,55.67,71187.58,50.62,4.14,1.59,'branch'],
+ [263772997,71310.05,27.56,71308,53,2.5,1.48,'wood'],
+ [263772997,71308,52.64,71352.55,58.74,4.18,1.48,'branch'],
+ [263772997,71308,52.64,71306.3,61.63,3.05,1.48,'branch'],
+ [263772997,71307.45,61.68,71304.45,91.54,5.25,1.48,'stone'],
+ [864525027,71352.6,29.89,71351.65,35.86,3.25,.84,'wood'],
+ [864524493,71386.49,31.33,71386.14,44.05,3.35,.96,'wood'],
+ [864524492,71438.58,41.9,71438.4,44.71,.86,.51,'blue'],
+ [263776753,71452.9,102.91,71530.17,99.63,3.96,1.32,'mole']
+];
+function alignment(r,s,d,t,e){
+ const a=r.at(s,d),c=r.at(t,e),len=Math.hypot(c.x-a.x,c.z-a.z);
+ return [axis(a.x,0,a.z,Math.atan2(c.x-a.x,a.z-c.z)),len]
+}
+function tyre(b,p,x,h,z,r){
+ const v=(ang,r)=>at(p,x,h+Math.cos(ang)*r,z+Math.sin(ang)*r);
+ for(let i=0;i<12;i++){
+  const a=i*Math.PI/6,k=a+Math.PI/6;
+  b.solid.quad(v(a,r*.59),v(a,r),v(k,r),v(k,r*.59),0x21242a);
+  const a1=v(a,r),a2=v(k,r);
+  b.solid.quad(a1,a2,at(p,x-.14*Math.sign(x),a2[1],z+r*Math.sin(k)),at(p,x-.14*Math.sign(x),a1[1],z+r*Math.sin(a)),0x292a2b)
+ }
+}
+function landing(r,b,row,winter){
+ const [id,s,d,t,e,width,h,mode]=row,[p,len]=alignment(r,s,d,t,e);
+ const wood=mode==='wood',floating=mode==='blue',solid=mode==='stone'||mode==='mole',ice=winter?0xc8d1d7:0;
+ const j=Math.ceil(len/(floating?1.75:solid?4.6:2.86)),n=len/j;
+ const deck=ice||(floating?0x558192:wood?timber:solid?0x918c84:steel);
+ const lip=solid?.36:.15,half=width*.5;
+ b.solid.box(p,0,h-lip,len*.5,width,lip,len,deck);
+ if(solid){
+  for(const side of [-1,1]){
+   const x=side*half;
+   for(let i=0;i<j;i++){
+    const z=i*n;
+    b.concrete.quad(at(p,x,-.69,z),at(p,x,-.69,z+n),at(p,x,h-.18,z+n),at(p,x,h-.18,z),
+     0x9ca094,[0,0,n/3,h/3],null,.35);
+   }
+  }
+  for(const z of [0,len])b.solid.box(p,0,-.8,z,width,h+.59,.21,steel)
+ }else if(wood){
+  for(let i=.08;i<len;i+=.237)b.solid.box(p,0,h-.006,i,width+.044,.026,.214,winter?0xe6e6e3:i%1.3<.5?0x92816d:0x887662)
+ }
+ for(let side of [-1,1]){
+  const x=side*(half-.105);
+  for(let i=0;i<=j;i++){
+   const z=i*n;
+   if(floating){
+    if(i===j)continue;
+    const c=i%4===0?0xc5cacf:0x214c8d;
+    b.solid.rod(at(p,x-.088*side,h-.4,z+.047),at(p,x-.088*side,h-.4,z+n-.047),.257,c,8);
+    b.solid.box(p,0,h+.016,z+.041,width,.036,.044,0x243650)
+   }else if(!solid){
+    b.metal.rod(at(p,x,-1.34,z),at(p,x,h+.126,z),.116,0x645c54,7);
+    if(i<j)b.metal.rod(at(p,x,h-.511,z),at(p,x,h-.24,z+n),.079,steel,4)
+   }
+   if(!floating&&(i%2===0||i===j)){
+    b.metal.rod(at(p,x,h,z),at(p,x,h+.271,z),.081,dark,7);
+    b.metal.rod(at(p,x,h+.241,z),at(p,x,h+.291,z),.133,steel,7);
+    if(h>1.17&&i>0)tyre(b,p,side*(half+.169),h-.589,z-.26,.417)
+   }
+  }
+ }
+ if(mode==='truss'){
+  b.metal.box(p,0,1.13,3.8,1.85,1.29,1.67,0x6a7074);
+  for(let side of [-1,1])rails(b,p,side*(half-.1),0,len,h,h,0x33404a);
+ }
+ if(mode==='mole'){
+  for(let [s,c] of [[0,0xb03c32],[len,0x487847]]){
+   b.solid.rod(at(p,0,h,s),at(p,0,h+2.55,s),.433,0xbbbdbb,10,.253);
+   b.metal.rod(at(p,0,h+1.5,s),at(p,0,h+2.04,s),.351,c,10,.301);
+   b.lit.box(p,0,h+2.56,s,.313,.425,.313,c)
+  }
+ }
+}
+function rails(b,p,x,start,end,ha,hh,col=paint){
+ const n=Math.max(1,Math.ceil((end-start)/2.58));
+ const pos=(t,k)=>at(p,x,mix(ha,hh,t)+k,mix(start,end,t));
+ for(let k=0;k<=n;k++){
+  const t=k/n;
+  b.metal.rod(pos(t,-.12),pos(t,1.087),.038,col,5);
+  if(k===n)continue;
+  for(const h of [.46,1.047])b.metal.rod(pos(t,h),pos((k+1)/n,h),.034,col,5)
+ }
+}
+function walkdown(r,b,s,d,t,e,y0,y1,w,winter,dual=true){
+ const [p,len]=alignment(r,s,d,t,e),n=Math.max(1,Math.round((y0-y1)/.179));
+ const step=len/n,thick=clamp((y0-y1)/n+.07,.11,.38);
+ for(let i=0;i<n;i++){
+  const z=(i+.5)*step,h=mix(y0,y1,(i+1)/n);
+  b.solid.box(p,0,h-thick,z,w,thick,step+.011,winter?0xc4c9c6:i%6?0x8c877d:0xa8a297)
+ }
+ for(const sign of [-1,1]){
+  if(dual||sign>0)rails(b,p,sign*(w*.5-.087),0,len,y0,y1,0x484745);
+  const u=sign*(w*.5-.09);
+  b.metal.rod(at(p,u,y0-.309),at(p,u,y1-.309,len),.138,steel,5)
+ }
+}
+
+function barge(r,b,g,winter){
+ const [p,len]=alignment(r,68417.55,33.45,68482,33.53);
+ p.y=0;
+ const charcoal=0x32383c;
+ b.metal.box(p,0,-.58,len*.5,14.18,2.669,len,0x353943);
+ b.metal.box(p,0,1.98,len*.5,14.48,.204,len+.12,charcoal);
+ b.solid.box(p,0,2.18,len*.5,14.04,.126,len-.073,winter?0xc7d2d3:0x78797a);
+ for(const side of [-1,1]){
+  const x=side*7.07;
+  for(let i=0;i<13;i++){
+   const k=i*4.88+.886;
+   b.metal.box(p,x,.053,k,.258,1.962,.226,charcoal);
+   tyre(b,p,side*7.386,1.41,k,.508)
+  }
+  rails(b,p,side*6.858,0,len,2.31,2.31,0x8e988d)
+ }
+ const grey=winter?0xe4e9e9:0xbdb9ad;
+ b.metal.box(p,-2.047,2.269,18.79,4.987,2.27,8.29,grey);
+ b.solid.box(p,-2.047,4.498,18.79,5.534,.176,8.814,steel);
+ for(let i=0;i<5;i++)b.glass.box(p,-4.58,3.203,15.752+i*1.52,.118,.911,1.22,0x264252);
+ for(const u of [4,35,57]){
+  b.metal.rod(at(p,-1.7,2.23,u),at(p,-1.7,8.28,u),.086,steel,7,.051);
+  for(const s of [-1,1]){
+   b.metal.rod(at(p,-1.7,7.88,u),at(p,-1.7+s*.98,8.7,u),.058,steel,5);
+   b.lit.box(p,-1.7+s*1.07,8.664,u,.34,.123,.211,0xe6e1d5)
+  }
+ }
+ const u=axis(...at(p,-7.252,.023,13.43),p.h-Math.PI/2);
+ roadSign(g,u,0,1.206,0,5.211,.729,boardTexture(768,106,(ctx,w,h)=>{
+  ctx.fillStyle='#242931';ctx.fillRect(0,0,w,h);ctx.fillStyle='#e3dac7';ctx.font='bold 62px Arial';
+  ctx.textAlign='center';ctx.fillText('ВСРП   № 2501',w*.5,h*.754)
+ }));
+ const top=r.at(68420).y+.118;
+ walkdown(r,b,68420,8.5,68420,12.95,top,2.47,2.72,winter);
+ walkdown(r,b,68420,24.25,68420,27.12,2.47,2.31,3.33,winter)
+}
+function moor(r,g,boats,type,s,d,angle){
+ const p=r.at(s,d),boat=createShip(type);
+ boat.position.set(p.x,0,p.z);
+ const h=-p.h-angle;
+ boat.rotation.y=h;g.add(boat);boats.push({boat,h,s})
+}
+function estuary(r,b,s,w,winter){
+ const p=r.at(s),side=s<68200?4.37:s<71200?8.67:5.82,k=s===69303?6.95:side;
+ const lintel=Math.min(p.y-.406,2.456);
+ // Face of the concrete culvert under the inland street. Splay the
+ // wing-walls to join the gravel bank and leave a continuous stream.
+ const atD=(u,y,z)=>at(p,u,y-p.y,z);
+ const m=0x908676;
+ const top=p.y+.119;
+ b.concrete.quad(atD(k,-.38,-w),atD(k,-.38,w),atD(k,top,w),atD(k,top,-w),m,[0,0,1.9,1.3]);
+ b.solid.quad(atD(k+.018,-.22,-w*.722),atD(k+.018,-.22,w*.722),atD(k+.018,lintel,w*.722),atD(k+.018,lintel,-w*.722),0x1e2526);
+ for(const side of [-1,1]){
+  const a=side*w*.764,c=side*(w+1.946);
+  b.concrete.quad(atD(k,-.7,a),atD(k+3.204,-.7,c),atD(k+3.204,.556,c),atD(k,top,a),0xb3b4ac,[0,0,1.7,1]);
+  b.solid.rod(atD(k,top,a),atD(k+3.204,.556,c),.113,0x8a8680,5)
+ }
+ const n=Math.max(2,Math.ceil(p.bank-k+.91));
+ for(let step=0;step<n;step++){
+  const u=k+step,v=u+1;
+  const h=mix(.28,-.015,step/n),l=mix(.28,-.015,(step+1)/n);
+  const c=w*.722;
+  b.glass.quad(atD(u,h,-c),atD(v,l,-c),atD(v,l,c),atD(u,h,c),winter?0xa9bbc0:0x355868,undefined,[0,1,0]);
+  for(let side of [-1,1])b.gravel.quad(atD(u,h-.258,side*(c-.166)),atD(v,l-.258,side*(c-.166)),
+   atD(v,l+.657,side*(w+.9)),atD(u,h+.634,side*(w+.9)),0xb7bcc7,[0,u/2,1,v/2],null,.55)
+ }
+}
+export function piers(world,b,g,index,boats){
+ const lo=index*250,r=world.route,here=s=>s>=lo&&s<lo+250;
+ for(const row of berths)if(here(row[1]))landing(r,b,row,world.winter);
+ if(here(68420))barge(r,b,g,world.winter);
+ for(const [s,w] of streams)if(here(s))estuary(r,b,s,w,world.winter);
+ for(const [s,d,t,e,h,width] of [[67612,51,67611.7,60,1.94,3.25],[67766,28.6,67765.9,34,.82,1.62],
+  [68687,8.527,68687.4,20,.87,1.88],[69316,8.56,69316.2,15,.58,1.67],[70689.85,8.55,70690.56,13.31,.54,1.37],
+  [70946.12,8.618,70946.21,13.421,.64,1.971],[71160.8,11.56,71160.233,17,1.59,2.43],[71310.45,23.5,71309.681,28.62,1.48,2.26]]){
+  if(!here(s))continue;
+  const a=r.at(s,d),p=shoreGround(a);
+  const y=d<9?a.y+.118:Math.max(h+.092,(p??a.y)+.177);
+  walkdown(r,b,s,d,t,e,y,h,width,world.winter)
+ }
+ if(!world.winter){
+  const PI=Math.PI;
+  for(const [s,d,h,type] of [
+   [67144,84,PI*.89,'tug'],[67602,73,PI*.51,'fishing'],[67760,46,PI*1.52,'fishing'],
+   [68454,45.68,-.031,'passenger'],[68681,26,PI*.47,'fishing'],[69359,37,PI*1.07,'passenger'],
+   [69454,25,PI*.94,'fishing'],[70696,19.5,PI*.48,'fishing'],[70938.2,24,PI*.93,'fishing'],
+   [71159,43,PI*.431,'tug'],[71187.4,64,PI*1.921,'passenger'],[71337,68,PI*.043,'passenger'],
+   [71313.4,81,PI*1.47,'fishing'],[71380.3,40.5,-PI*.49,'fishing'],[71477,91,-.037,'tug'],
+   [71514,81,PI*.09,'fishing'],[71721,48,PI*1.083,'passenger']]){
+   if(here(s))moor(r,g,boats,type,s,d,h)
+  }
+ }
+}

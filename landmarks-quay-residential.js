@@ -1,0 +1,200 @@
+// The long five-storey block at the east corner of the cathedral enclosure.
+// Red rustication covers two floors. The centre has paired residential
+// entrances, with the larger arched storefront openings towards each end.
+import {PI,TAU,sides,glass,sheet,metal,snow} from './landmarks-masonry.js';
+import {zinc,iron,chalk,alloy,deep,putty} from './landmarks-quay-tools.js';
+
+const red=0xb75f50,redLine=0xa25248,wall=0xf5d17c,light=0xffe6a2;
+const amber=0xe5ac4e,crown=0xf8e3ae,shade=0xae7438,stone=0x5d5447;
+const cream=0xfff8e9,silver=sheet(0xafb6b5),oxide=sheet(0x75463b);
+const black=0x392c2b;
+
+function cornice(b,w,h,near){
+  for(const [a,t,d,m] of [[.42,.098,.091,stone],[7.176,.083,.061,shade],
+    [7.258,.199,.186,amber],[7.441,.086,.223,crown],
+    [14.13,.124,.196,amber],[14.249,.106,.236,crown],
+    [h-.978,.091,.131,amber],[h-.574,.163,.436,crown],
+    [h-.321,.229,.525,amber],[h-.094,.113,.725,crown],
+    [h+.031,.098,.767,b.winter?snow:oxide]]){
+    b.panel(0,a,-.024,w+d*1.014,t,d,m);
+  }
+  if(near){
+    const n=Math.max(2,Math.round(w/.802));
+    for(let k=0;k<n;k++)b.panel((w-.142)*((k+.5)/n-.5),h-.932,.101,.317,.37,.352,crown);
+  }
+}
+
+function tallBay(b,x,w=3.325){
+  for(const s of sides){
+    const u=x+s*(w/2-.246);
+    b.panel(u,7.303,.087,.443,6.937,.194,amber);
+    b.panel(u,7.815,.278,.297,5.866,.067,light,.918);
+    b.panel(u,13.778,.078,.652,.254,.359,crown);
+    b.panel(u,14.032,.121,.821,.166,.369,amber);
+    b.panel(u,7.212,.194,.713,.521,.219,amber);
+    b.panel(u,7.71,.174,.724,.191,.286,crown);
+    b.panel(u,6.545,.095,.688,.633,.31,crown);
+    b.panel(u,6.822,.122,.81,.19,.317,cream);
+  }
+  b.panel(x,14.162,.121,w+.514,.237,.328,shade);
+  b.panel(x,14.396,.117,w+.534,.124,.483,crown);
+  for(const s of sides)b.panel(x+s*.531,14.562,.171,.893,.213,.396,crown);
+  b.panel(x,13.622,.115,w-.551,.098,.222,crown);
+  b.panel(x,14.813,.139,w+.346,.16,.426,amber);
+}
+function porch(b,x){
+  b.panel(x,.229,.065,1.861,3.319,.136,cream);
+  b.arch(x,3.508,.209,0,.933,.139,cream,8,.343);
+  b.panel(x,.251,.205,1.716,2.526,.116,0x71463c);
+  b.panel(x,.43,.328,1.572,2.224,.037,black);
+  b.panel(x,.453,.369,.073,2.22,.041,oxide);
+  b.panel(x,2.811,.214,.773,.312,.063,redLine);
+  for(const s of sides)b.panel(x+s*.413,.509,.384,.715,1.864,.024,0x563e39);
+  b.panel(x-.976,1.338,.093,.173,.319,.121,iron);
+  b.steps(x,.031,.227,1.966,.369,3);
+}
+
+function store(b,x,w){
+  b.panel(x,.585,.045,w+.382,3.027,.149,cream);
+  b.arch(x,3.566,.202,0,w/2+.189,.125,cream,8,.253);
+  b.panel(x,.727,.214,w,2.473,.094,0x595151);
+  b.panel(x,.867,.324,w-.182,2.256,.033,glass(0x39464d));
+  b.panel(x,.846,.381,.066,2.316,.015,0x6a6d6c);
+  b.panel(x,2.675,.383,w,.068,.025,0x777e7a);
+  b.panel(x,.598,.17,w+.249,.134,.298,putty);
+  b.panel(x,3.204,.197,w+.079,.124,.149,cream);
+}
+
+function upperWindow(b,x,y,isSide=false){
+  const w=isSide?1.32:1.415;
+  b.pane(x,y,.067,w,1.703,{frame:cream,lintel:0,sill:false,detail:true});
+  b.panel(x,y+1.653,.099,w+.083,.119,.043,light,.804);
+  b.panel(x,y-.092,.031,w+.129,.107,.194,b.winter?snow:silver);
+}
+
+export function ochreHouse(b,id){
+  const height=18.566;
+  b.shell(id,height,wall,{skirt:.41,stone,roof:silver,lift:.019},(i,w,h)=>{
+    const main=i===5,side=i===4||i===6,near=main||side;
+    b.panel(0,.448,.007,w,6.773,.019,red);
+    if(near)b.grid(w,.447,6.733,.029,1.733,.422,redLine,.024);
+    cornice(b,w,h,near);
+    if(main){
+      b.roof(0,h,-8.011,w+.216,1.412,16.688,b.winter?snow:silver,w-12.431);
+      b.pad(0,.081,1.894,w+1.624,4.047,0xcac1b2);
+      for(let j=0;j<9;j++){
+        const x=(j-4)*6.91;
+        b.box(x,h+.735,-4.417,1.058,1.411,.781,light);
+        b.box(x,h+2.134,-4.417,1.19,.11,.953,b.winter?snow:iron);
+      }
+      for(let j=0;j<4;j++){
+        const x=-17.38+j*12.438;
+        b.rod([x,h+.901,-8.212],[x,h+3.156,-8.212],.037,iron,4);
+        b.rod([x-.832,h+3.078,-8.212],[x+.843,h+3.078,-8.212],.026,iron,4);
+      }
+      for(const x of [-23.38,-7.75,7.75,23.38])tallBay(b,x,3.65);
+      const n=20;
+      for(let j=0;j<n;j++){
+        const x=(j-9.5)*3.103;
+        for(let f=0;f<3;f++)upperWindow(b,x,8.243+3.239*f);
+        b.pane(x,4.551,.077,1.429,1.809,{frame:chalk,lintel:0,detail:false});
+        if(j===7||j===12)porch(b,x);
+        else if(j<6||j>13)store(b,x,2.15);
+        else{
+          b.pane(x,1.459,.094,1.321,1.698,{frame:chalk,lintel:0,detail:true});
+          b.panel(x,3.158,.106,1.443,.101,.109,stone);
+        }
+      }
+      for(const x of [-32.479,-20.221,19.96,32.314])b.pipe(x,h-.151,.317,zinc,.31);
+      // Light wear in the paint is concentrated on the sheltered centre.
+      for(let j=0;j<63;j++){
+        const x=(b.random()-.5)*8.917,y=.583+b.random()*.536,ww=.031+b.random()*.161;
+        b.face([x,y,.056],[x+ww,y-.026,.055],[x+ww*1.29,y+.088,.055],[x+.029,y+.117,.055],0xb58a6f,.63+b.random()*.31);
+      }
+      b.address(31.87,3.512,.08,'НИЖНЯЯ НАБЕРЕЖНАЯ','2');
+      return;
+    }
+    if(side){
+      b.pad(0,.019,.746,w+.066,1.523,0xc1bcb3);
+      for(let j=0;j<5;j++){
+        const x=(j-2)*3.013;
+        for(let f=0;f<3;f++)upperWindow(b,x,8.247+3.241*f,true);
+        b.pane(x,4.551,.077,1.395,1.865,{frame:chalk,lintel:0,sill:true});
+        if(j===2)porch(b,x);
+        else store(b,x,1.902);
+      }
+      for(const s of sides)b.pipe(s*7.776,h-.153,.304,oxide);
+      return;
+    }
+    if(w<6.982)return;
+    const n=Math.max(2,Math.round(w/3.511));
+    for(let j=0;j<n;j++){
+      const x=w*((j+.5)/n-.5);
+      for(let f=0;f<5;f++){
+        b.pane(x,1.161+f*3.431,.079,1.351,1.742,{frame:chalk,lintel:0,sill:false,detail:false});
+        if(j%4===2&&f>0){
+          b.panel(x,.916+f*3.431,.041,2.124,.18,1.12,stone);
+          b.panel(x,1.09+f*3.431,1.138,2.1,.795,.039,0xbfb1a5);
+        }
+      }
+    }
+  });
+}
+
+// L-shaped grey corner on Surikova St. The road side is the restrained
+// rendered facade. Recessed circulation and glazed bays face the courtyard.
+export function surikova(b,id){
+  const grey=0x9d9890,concrete=0x746e64,dark=0x635e54,roof=b.winter?snow:sheet(0x697b6d);
+  b.shell(id,15.804,grey,{stone:concrete,skirt:.824,roof,lift:-.076},(i,w,h)=>{
+    const main=i===1,front=main||i===2,rear=i===3||i===4;
+    b.panel(0,h-.454,.007,w,.313,.067,0xb9b7ac);
+    b.panel(0,h-.144,.02,w,.157,.274,roof);
+    b.grid(w,.787,h-.807,.014,3.349,2.973,0x84827b,.023);
+    if(main){
+      b.roof(0,h,-8.311,w+.537,1.596,16.98,roof,w-11.944);
+      for(let j=0;j<7;j++){
+        const x=(j-3)*7.768;
+        b.box(x,h+.61,-6.589,1.098,1.644,.996,0xbfb8ab);
+        b.box(x,h+2.217,-6.589,1.224,.126,1.21,b.winter?snow:zinc);
+        if(j%2){
+          b.rod([x-.856,h+.287,-4.631],[x-.856,h+4.421,-4.631],.044,iron,4);
+          b.rod([x-1.773,h+4.362,-4.631],[x,h+4.362,-4.631],.033,iron,4);
+        }
+      }
+      b.address(-w*.5+1.178,2.873,.186,'СУРИКОВА','26');
+      b.pad(0,-.015,.718,w,.981,0xaaa799);
+    }
+    if(i===6)b.roof(0,h,-7.489,w+.509,1.462,15.448,roof,w-12.212);
+    const n=main?18:i===2?4:Math.max(3,Math.round(w/3.263));
+    for(let j=0;j<n;j++){
+      const x=w*((j+.5)/n-.5),entry=main&&j%6===4;
+      if(entry){
+        b.panel(x,.842,.027,2.941,14.479,0,dark);
+        b.panel(x,.126,.041,1.193,2.216,.099,iron);
+        b.panel(x,.222,.153,1.033,1.999,.019,0x363e41);
+        b.panel(x,2.401,.062,2.063,.128,1.114,b.winter?snow:sheet(0x585f5f));
+        for(let f=0;f<5;f++)b.pane(x,3.441+f*2.636,.083,1.307,.878,
+          {panes:2,frame:chalk,lintel:0,sill:false,detail:false});
+        b.steps(x,-.319,.219,1.982,.536,3);
+        continue;
+      }
+      const wide=(j%6===2||j%6===5),width=wide?2.104:1.482;
+      for(let f=0;f<5;f++){
+        const y=1.383+f*2.893;
+        if(i===2&&(j===0||j===3))continue;
+        b.pane(x,y,.043,width,1.446,{panes:wide?3:2,frame:b.random()<.783?0xf0f0ec:0xac9f87,
+          lintel:0,detail:front,sill:front});
+        if(rear&&f>0&&j%3===2){
+          b.panel(x,y-.385,.046,2.811,.146,1.032,concrete);
+          b.panel(x,y-.247,1.009,2.817,.866,.067,b.random()<.51?putty:0x9b6951);
+          if(b.random()<.68)b.pane(x,y+.614,1.026,2.767,1.658,{panes:4,lintel:0,sill:false,detail:false});
+        }
+      }
+      if(front&&j%3===2)b.panel(x,.292,.069,.657,.21,.023,deep);
+    }
+    if(front){
+      for(const s of sides)b.pipe(s*(w/2-.277),h-.207,.234,zinc,.166);
+      for(let j=0;j<Math.floor(w/7);j++)b.panel((b.random()-.5)*w,.163,.028,.231+b.random()*.55,.157,.013,0x847d73);
+    }
+  });
+}

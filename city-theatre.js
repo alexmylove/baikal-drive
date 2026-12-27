@@ -1,0 +1,240 @@
+// Загурского. Both public walkways were measured separately, OSM ways
+// 1546532181 and 165373704. Coordinates in the street frame at Sedova, 26.
+import {at} from './mesh.js';
+import {band,frame,half,post,ball,ribbon,sign,steps,pin} from './city-parts.js';
+import {rng} from './route.js';
+export const theatreIds=[1495929071,727086191,232983999,232983995,727086189,125726886];
+const concrete=0xd4cbb8,trim=0xefe9de,stone=0x9f9e98,steel=0x536779,black=0x364048,glass=0x384950;
+const deck=9.76;
+function rails(b,p,width,z,winter){
+ for(let h of [.12,.89,1.08])b.metal.box(p,0,h,z,width,.045,.06,black);
+ const N=Math.round(width/.149);
+ for(let j=0;j<=N;j++){
+  const x=(j/N-.5)*width;
+  if(j%10===0||j===N)b.metal.box(p,x,0,z,.06,1.12,.07,black);
+  else band(b.metal,p,x,.12,z,.027,.96,black);
+ }
+ if(winter)b.snow.box(p,0,1.125,z,width,.03,.095,0xf5f8ff)
+}
+function globe(b,p,x,y,z,height=2.3){
+ post(b,p,x,y,z,height,black,.058);
+ b.metal.rod(at(p,x,y+height-.19,z),at(p,x,y+height,z),.055,0x353c3d,8,.139);
+ ball(b.solid,p,x,y+height+.171,z,.196,0xf8f2e7)
+}
+function crossing(b,p,x,z,u,v,w,winter){
+ const len=Math.hypot(u-x,v-z),q=frame(p,(x+u)*.5,deck,(z+v)*.5,-Math.atan2(v-z,u-x));
+ b.solid.box(q,0,-.35,0,len,.342,w,0xb6b8b1);
+ if(winter)b.snow.box(q,0,-.01,0,len,.052,w,0xf1f6ff);
+ for(let k of [-1,1]){
+  const offset=k*(w*.5-.17),c=k*(w*.5-.55);
+  b.metal.box(q,0,-.4,offset,len,.119,.21,steel);
+  b.metal.box(q,0,-1.21,c,len,.89,.147,steel);
+  for(let h of [-1.25,-.515])b.metal.box(q,0,h,c,len,.095,.43,steel);
+  for(let d=-len*.5+.5;d<len*.5;d+=2.9)b.metal.box(q,d,-1.17,c,.084,.78,.344,steel);
+  rails(b,q,len,offset,winter);
+  for(let t=0;t<=4;t++)globe(b,q,len*(t/4-.5),0,offset,2.34)
+ }
+ const n=Math.floor(len/3.6),span=len/n;
+ for(let j=0;j<n;j++){
+  const a=-len*.5+j*span,c=w*.5-.63;
+  b.metal.box(q,a,-1.1,0,.12,.74,c*2,steel);
+  for(let k of [-1,1])b.metal.rod(at(q,a,-1.134,c*k),at(q,a+span,-.97,-c*k),.064,steel,4)
+ }
+ for(let d of [-11.4,10.48]){
+  let s=(d-(x+u)*.5)/Math.cos(q.h-p.h);
+  for(let k of [-1,1]){
+   let z=k*w*.26;
+   b.concrete.rod(at(q,s,-10.7,z),at(q,s,-1.65,z),.417,0xe4e1d9,14);
+   b.solid.rod(at(q,s,-2.14,z),at(q,s,-1.6,z),.43,stone,14,.62);
+   b.metal.box(q,s,-1.42,z,.39,.2,.39,black)
+  }
+  b.concrete.box(q,s,-1.74,0,1.19,.351,w,0xe2e1d8)
+ }
+}
+// Flat limestone panels, set-back glass side walls and high stage house.
+function hall(world,b,g,p){
+ const winter=world.winter,S=b.solid,M=b.metal;
+ const block=(x,z,w,l,top,color=concrete,base=4)=>{
+  S.box(p,x,base,z,w,top-base,l,color);
+  S.box(p,x,top-.24,z,w+.14,.29,l+.13,trim);
+  M.box(p,x,top+.035,z,w+.21,.065,l+.21,winter?0xebf0f3:0x787777)
+ };
+ block(-92.6,61.9,62.3,36,23.2);
+ block(-117,61.9,19,29.3,21.2,0xc0baac);
+ block(-102.55,61.75,17.4,53.27,25.9);
+ block(-101.5,61.7,16.3,29.4,38.2,0xe5ddcb);
+ block(-101.5,61.7,14.4,27.3,39.2,0xc9c3b9,37.9);
+ block(-81.65,61.3,15.2,35.6,26.8,0xe7dac5);
+ block(-67.9,61.8,12.76,47.51,25.64,0xe7ddc9);
+ // Narrow precast fins on the tour are legible against the sky even from Babr.
+ for(let j=0;j<=9;j++){
+  S.box(p,-109.4+j*1.72,26,46.94,.104,11.86,.19,0xd3cbbd);
+  S.box(p,-93.32,26.13,48+j*3.1,.19,11.86,.1,0xd1c7b5)
+ }
+ for(let pos of [-110.6,-95.12,-67.61,-75.5,-87.66]){
+  let q=frame(p,pos,0,pos>-75?37.95:pos<-90?35.02:43.44);
+  band(M,q,0,9.3,-.08,1.34,15.86,glass);
+  S.box(q,0,9.4,-.07,.2,15.79,.16,trim);
+  for(let j=0;j<6;j++)band(S,q,0,10.1+j*2.7,-.15,1.37,.1,stone)
+ }
+ for(let j=0;j<14;j++){
+  band(M,p,-109+j*1.03,20.84,34.96,.79,2.54,glass);
+  band(M,p,-110+j*1.15,12.6,34.93,.74,2.04,glass)
+ }
+ const foy=frame(p,-48.98,deck,62.29,-half);
+ S.box(foy,0,-1,6.53,26.18,13.43,13.16,0x45535c);
+ for(let k of [-1,1]){
+  const a=frame(foy,k*13.15,0,-.11,k*-.304);
+  S.box(a,0,-3.93,6.54,.8,19.1,13.43,0xece1c9);
+ }
+ S.box(foy,0,11.84,6.21,27.78,3.54,13.58,0xe9dfca);
+ for(let j=0;j<25;j++)band(S,foy,-13.6+1.132*j,11.9,-.6,.027,3.2,0xc7bfad);
+ S.box(foy,0,15.34,6.25,28,.25,13.96,trim);
+ M.box(foy,0,15.56,6.25,28.16,.11,14.11,winter?trim:0x6a716c);
+ for(let j=0;j<16;j++){
+  const x=(j-7.5)*1.62;
+  band(b.glass,foy,x,.14,-.138,1.62,11.65,[0x617986,0x5b6d79,0x495d6a,0x535f68][j%4],undefined,.26);
+  M.box(foy,x-.81,.08,-.24,.104,11.97,.23,0xa9a7a0);
+  S.box(foy,x-.81,4.59,-.3,.148,7.36,.33,0xeae3d5);
+  if(j>=3&&j<13){
+   M.box(foy,x-.7,.04,-.225,.075,2.96,.12,0xb29a64);
+   M.box(foy,x+.48,1,-.28,.057,.69,.15,0xc7b38a)
+  }
+ }
+ for(let h of [2.91,4.8,7.18,9.56,11.75])M.box(foy,0,h,-.21,26.22,.119,.16,0xaca999);
+ S.box(foy,0,3.79,-1.48,27.42,.78,3.37,0xf1ead7);
+ M.box(foy,0,4.51,-1.49,27.56,.082,3.6,0x666456);
+ sign(g,foy,0,13.69,-.648,24.68,1.77,'МУЗЫКАЛЬНЫЙ ТЕАТР','#316653','','700 96px Georgia',6);
+ sign(g,foy,0,12.38,-.644,14.1,.98,'имени Н. М. Загурского','#406552','','600 91px Georgia',6);
+ for(let j=0;j<11;j++)band(M,p,-72.8+j*.92,14.78,37.91,.54,8.94,glass);
+ for(let j=0;j<8;j++){
+  S.box(p,-72.9+j*1.37,deck,37.84,.186,15.35,.32,concrete)
+ }
+ pin(world,g,'zagursky','Музыкальный театр им. Н. М. Загурского',2911,p,-51.5,25.66,55)
+}
+function plaza(world,b,g,p){
+ const S=b.solid,M=b.metal,snow=world.winter,surface=snow?0xe2e7ec:0xcac0ad;
+ // The north staircase goes uphill in five flights. The top forms the theatre square.
+ S.box(p,-73,-3,40.5,72,12.41,77,stone);
+ S.box(p,-54.4,deck-.69,36.9,71.9,.689,58.4,surface);
+ S.box(p,-47.5,deck-.68,25.9,60.9,.68,37.5,surface);
+ S.box(p,-51.8,deck-1.42,62.76,43.53,1.42,27.7,surface);
+ S.box(p,-37.4,-3,57,20.78,12.74,17.4,stone);
+ S.box(p,-27.9,-1,22.26,16.9,9.82,30.87,0x645f5a);
+ S.box(p,-27.5,-1,42.6,10.06,9.82,13.58,0x71675e);
+ // Maintain clearance following the curve at the lower end of ulitsa 25 Oktyabrya.
+ for(const [x,z,n] of [[-17.49,10,5],[-19.36,40,4],[-25.51,55,2]]){
+  for(let j=0;j<n;j++){
+   const v=z+j*5.34;
+   b.concrete.rod(at(p,x,-1.7,v),at(p,x,deck-.51,v),.52,0xdedbd2,12);
+   S.box(p,x,deck-1.1,v,1.28,.45,1.41,0xcacac6)
+  }
+ }
+ for(const [x,v,span] of [[-19.32,21.32,26.8],[-22.3,42.46,12.3]]){
+  let q=frame(p,x,0,v,-half),n=Math.floor(span/1.53);
+  let y=world.route.at(2850+v).y-p.y;
+  S.box(q,0,deck-2.37,0,span,1.72,.41,0x827871);
+  for(let j=0;j<n;j++){
+   let x=span*((j+.5)/n-.5);
+   band(b.glass,q,x,y-.22,-.32,span/n,5.72,0x3c484b,undefined,.4);
+   M.box(q,x-span/(n*2),y,-.34,.093,5.77,.16,0x9c9b95);
+   if(j%5===3)band(S,q,x,y+.81,-.37,.95,1.69,j%2?0xa75536:0xd9c282)
+  }
+  M.box(q,0,y+3.1,-.38,span,.135,.136,0x8e8f91);
+  M.box(q,0,y+4.41,-.49,span,.09,1.4,0x595b60);
+ }
+ const start=-32.7,end=7.68,length=end-start;
+ let y=-.59,high=(deck-y)/5;
+ for(let j=0;j<5;j++){
+  const z=start+length*j/5,a=6.01,land=length/5-a;
+  steps(b,p,-29.22,y,z,23.14,a,high,13,snow);
+  S.box(p,-29.22,-1.6,z+a+land*.5,23.14,y+high+1.6,land+.05,surface);
+  S.box(p,-29.22,-1.6,z+a*.5,23.14,y+1.55,a+.04,0xc6c0b9);
+  for(let k of [-1,1]){
+   for(let d of [4.1,5.8,11.38]){
+    let x=-29.22+k*d;
+    ribbon(S,p,x,y,z,x,y+high,z+a,.44,.63,trim);
+    ribbon(S,p,x,y+.59,z,x,y+high+.59,z+a,.49,.084,snow?0xf9fcff:0xaca8a2);
+    S.box(p,x,y+high,z+a+land*.5,.47,.671,land+.018,trim)
+   }
+   const x=-29.22+k*4.97;
+   ribbon(S,p,x,y+.02,z,x,y+high+.02,z+a,1.61,.39,snow?0xeaeff4:0x6d7f44);
+   S.box(p,x,y+high,z+a+land*.5,1.69,.374,land+.04,snow?0xe6e7ea:0x6c834b);
+   for(let p0=0;p0<5&&!snow;p0++){
+    let f=(p0+.5)/5;
+    S.rod(at(p,x,y+f*high+.27,z+f*a),at(p,x,y+f*high+.63,z+f*a),.38,p0%2?0x5c773b:0x567138,7,.28)
+   }
+   if(j%2===0)globe(b,p,-29.22+k*11.41,y+high+.54,z+a+land*.5)
+  }
+  y+=high
+ }
+ for(let z of [15.6,35.6,56.2]){
+  for(let x of [-43.3,-29.2])globe(b,p,x,deck,z,3.8)
+ }
+ for(let x of [-15.79,-13.6,-11.4]){
+  const y=world.route.at(2854).y-p.y;
+  M.box(p,x,y,3.82,.12,3,.12,black);
+  M.box(p,x,y+1.1,3.82,1.95,2.38,.22,black);
+  const c=x>-13?'#782730':x>-15?'#3b4962':'#b3854e';
+  sign(g,p,x,y+2.32,3.68,1.75,2.15,x>-13?'ТЕАТР':x>-15?'БАЛЕТ':'АФИША','#efe7ce',c,'bold 32px Georgia',3)
+ }
+ for(let [x,z,len] of [[-17.04,15.2,15.1],[-17.04,33.8,11.1],[-18.49,52.4,12.4]]){
+  rails(b,frame(p,x,deck,z,-half),len,0,snow)
+ }
+ // Shopfronts and the public stairs at the 130th quarter end.
+ S.box(p,23.72,deck-.91,43.26,21.1,.9,14.68,surface);
+ S.box(p,23.8,-1,43,15.91,9.86,14.01,0x695a51);
+ S.box(p,21.02,deck-.66,34.1,10.38,.65,6,0xcfc7b8);
+ for(let z of [37.82,48.39]){
+  b.concrete.rod(at(p,13.9,-.84,z),at(p,13.9,deck-.83,z),.553,trim,12);
+  S.box(p,13.9,deck-1.39,z,1.33,.53,1.45,0xc2bdb6)
+ }
+ for(let k=0;k<8;k++){
+  const q=frame(p,15.73,1.1,37.23+k*1.65,half);
+  band(b.glass,q,0,0,0,1.65,5.91,0x4c6066);
+  M.box(q,.8,0,-.074,.095,6.45,.16,0x9f9e94)
+ }
+ const q=frame(p,16.8,0,13.67);
+ S.box(q,0,-1.6,0,5.94,5.03,6.61,0x958469);
+ S.box(q,0,3.4,0,6.21,.34,6.99,0x72695f);
+ for(let j=0;j<3;j++)band(b.glass,q,-1.88+j*1.88,.18,-3.36,1.65,2.88,0x465059);
+ steps(b,p,21.77,.62,11.65,4.23,19.5,deck-.62,52,snow);
+ for(let x of [19.6,23.94]){
+  ribbon(S,p,x,.41,11.65,x,deck-.2,31.15,.42,.76,surface);
+  M.rod(at(p,x,1.6,11.65),at(p,x,deck+1,31.15),.049,black,6)
+ }
+ for(let [x,z,len] of [[13.19,42.97,5.26],[23.25,50.6,17.63]]){
+  rails(b,frame(p,x,deck,z,x<15?half:Math.PI),len,0,snow)
+ }
+}
+function mall(world,b,g,p){
+ const S=b.solid,M=b.metal;
+ const r=rng(3112),snow=world.winter;
+ const body=frame(p,36.38,0,26.44,half-.283);
+ function wing(q,l,top,name){
+  S.box(q,0,-1,30.2,l,top+1,60.36,0xcaae88);
+  S.box(q,0,top-.69,30.2,l+.81,.72,60.95,0xe3c7a2);
+  M.box(q,0,top,30.2,l+.94,.23,61.1,snow?trim:0x615f55);
+  const n=Math.round(l/4.5);
+  for(let j=0;j<n;j++){
+   let x=l*((j+.5)/n-.5);
+   S.box(q,x-l/(2*n),3,-.17,.54,top-3.74,.61,0xe2caa5);
+   for(let k=0;k<4;k++){
+    band(b.glass,q,x,2+k*4.54,-.061,l/n-.66,k===0?3.5:3.26,r()>.6?0x516063:0x485352,undefined,.62);
+    M.box(q,x,2+k*4.54,-.11,.095,3.2,.15,0x353c3a)
+   }
+  }
+  if(name)sign(g,q,0,top-1.79,-.56,l*.73,1.83,'МОДНЫЙ КВАРТАЛ','#92413b','','bold 98px Arial',10)
+ }
+ wing(body,51.25,21.25,true);
+ wing(frame(p,48.3,0,79.7,half-.283),51,19.58,false);
+ wing(frame(p,44.08,0,122.87,half-.283),44.81,20.76,false)
+}
+export function theatre(world,b,g){
+ const p=world.route.at(2850);
+ hall(world,b,g,p);
+ plaza(world,b,g,p);
+ crossing(b,p,-17.1,26,14.23,38.2,4.04,world.winter);
+ crossing(b,p,-22.61,42.81,13.51,48,4.07,world.winter);
+ mall(world,b,g,p)
+}

@@ -1,0 +1,181 @@
+import {at} from './mesh.js';
+import {band,tint,pin,frame,ball,steps,sign} from './city-parts.js';
+import {roofHip,storey} from './city-parcels.js';
+import {windowBay,ogee,pediment,balcony,shop,pane} from './city-windows.js';
+const bone=0xfdebd1,bronze=0xad8a4c,green=0x45665a,copper=0x5f615f;
+function dome(b,p,x,y,z,r,h,c,spike=false){
+ const rings=[[0,1.016],[.071,1.07],[.119,.992],[.35,.942],[.605,.76],[.826,.44],[.922,.252],[.969,.27],[1,.1]];
+ for(let k=1;k<rings.length;k++){
+  const [a,u]=rings[k-1],[d,v]=rings[k];
+  b.metal.rod(at(p,x,y+a*h,z),at(p,x,y+d*h,z),u*r,c,16,r*v)
+ }
+ if(spike){
+  b.metal.rod(at(p,x,y+h,z),at(p,x,y+h+r*1.14,z),r*.053,bronze,8,.014);
+  ball(b.metal,p,x,y+h+.32*r,z,.138*r,bronze)
+ }
+}
+function column(b,p,x,y,z,h,r,c=bone,cap=bone){
+ const S=b.solid;
+ S.rod(at(p,x,y+.12,z),at(p,x,y+h-.29,z),r,c,10,r*.813);
+ for(let [bottom,rim,t] of [[.018,1.62,.109],[.114,1.4,.173],[.286,1.117,.089],[h-.461,.971,.084],[h-.328,1.19,.114],[h-.21,1.39,.222]]){
+  S.rod(at(p,x,y+bottom,z),at(p,x,y+bottom+t,z),rim*r,bottom>h*.5?cap:c,9,rim*r*1.021)
+ }
+}
+function flag(b,p,x,h,z,variant){
+ b.metal.rod(at(p,x,h,z),at(p,x,h+1.723,z-1.6),.028,0xcead65,5);
+ const colors=[[0xf8f8f2,0x26569c,0xa42b24],[0xe5e5e6,0xe4e6e3,0x367a50],[0x3f7db0,0xf5ebca,0x337bac]][variant];
+ for(let i=0;i<3;i++)for(let k=0;k<6;k++){
+  const v=(u,j)=>at(p,x-u*.202,h+1.72-.11*Math.sin(u*.625)-j*.287,z-1.61-.171*Math.sin(u*1.27)+u*.035);
+  b.solid.quad(v(k,i+1),v(k+1,i+1),v(k+1,i),v(k,i),colors[i])
+ }
+}
+function duma(b,g,o,H){
+ const p=o.main.p,S=b.solid;
+ for(let k of [-1,1]){
+  const x=k*5.153;
+  S.box(p,x,.31,-.23,1.1,H-.76,.491,0xad9986);
+  for(let y=.62;y<H-.84;y+=.71)S.box(p,x,y,-.398,1.19,.663,.276,0xcab4a1);
+  S.box(p,x,.293,-.35,1.61,.812,.755,0x786355);
+  S.box(p,x,H-.914,-.39,1.65,.421,.67,0xead8bc)
+ }
+ S.box(p,0,H-.111,-.1,10.5,1.788,1,0xc7b19c);
+ for(let y of [H+.166,H+1.56])S.box(p,0,y,-.28,11.413,.193,1.053,0xe7d6bc);
+ S.box(p,0,.104,-.158,8.94,4.608,.516,0x8c7661);
+ for(let k=-1;k<=1;k++){
+  let x=k*2.365;
+  shop(b,p,x,.617,-.362,1.921,3.83,k+1,false,0x584236);
+  b.solid.box(p,x,.689,-.66,.111,3.019,.09,0x6b4f35);
+  flag(b,p,x,5.646,-.83,k===0?0:k<0?1:2)
+ }
+ for(let x of [-4.16,4.16]){
+  S.box(p,x,1.85,-.481,.842,1.06,.1,0xcba25f);
+  for(let z=0;z<5;z++)band(b.metal,p,x,2.1+z*.102,-.54,z===2?.611:.42,.04,0x453222)
+ }
+ S.box(p,0,4.332,-1.276,9.3,.554,2.85,0xb7a18c);
+ b.metal.box(p,0,4.858,-1.265,9.73,.186,2.94,0x634d3e);
+ sign(g,p,0,4.608,-2.729,7.99,.436,'АДМИНИСТРАЦИЯ ГОРОДА ИРКУТСКА','#3c3024','','bold 99px Arial',3);
+ for(let k of [-3.82,-1.2,1.2,3.82])column(b,p,k,.6,-2.084,3.71,.222,0xbda288);
+ steps(b,p,0,-.17,-4.01,8.21,1.5,.786,5,o.snow);
+ S.box(p,0,-.266,-1.221,8.22,.887,2.556,0x9a8b7f);
+ for(let k of [-1,1])S.box(p,k*4.299,-.19,-1.973,.391,1.129,4.12,0x897566)
+}
+function youth(b,g,o,H){
+ const S=b.solid,M=b.metal,p=o.main.p,l=o.main.l;
+ const roof=o.snow?0xf0f4f4:0x507264,brick=0xbd5942;
+ roofHip(b,p,0,H,7.1,l+.12,14.206,2.86,roof);
+ S.box(p,0,.178,-.768,14.6,H-.149,1.82,brick);
+ for(let x of [-4.4,0,4.4]){
+  shop(b,p,x,.674,-1.69,3.03,4.1,1,true,0x65443a);
+  ogee(b.glass,p,x,4.881,-1.756,1.455,1.485,-1.45,0x39464c);
+  ogee(S,p,x,4.869,-1.837,1.532,1.499,.234,0xe3aa70,17,true);
+  for(let k of [-1,1])column(b,p,x+1.776*k,.522,-1.877,7.044,.237,0xb55a3e,0xe9bf7f)
+ }
+ steps(b,p,0,-.62,-4.824,14.581,2.381,1.303,8,o.snow);
+ S.box(p,0,-1.32,-1.2,14.6,2.02,2.57,0xb9a68c);
+ for(let [y,h] of [[7.305,.23],[7.74,.146],[H-.356,.359],[H,.155]])S.box(p,0,y,-.92,15.41,h,2.261,0xe6b77f);
+ S.box(p,0,7.937,-1.736,14.876,1.934,.222,0xc2754a);
+ for(let k=-2;k<=2;k++){
+  const x=k*2.78;
+  S.rod(at(p,x,8.865,-1.796),at(p,x,8.865,-2.076),.911,0xf6c289,20);
+  b.glass.rod(at(p,x,8.865,-2.076),at(p,x,8.865,-2.1),.681,0x354549,20);
+  for(let f of [-1,1])S.rod(at(p,x-.485,8.865-f*.489,-2.126),at(p,x+.485,8.865+f*.489,-2.126),.034,0x91694c,5)
+ }
+ sign(g,p,0,7.043,-2.19,12.25,.857,'ТЕАТР ЮНОГО ЗРИТЕЛЯ','#ffe2ab','#75372a','bold 83px Georgia',4);
+ for(let i of [-1,1]){
+  const x=l*.367*i;
+  S.rod(at(p,x,-.4,.326),at(p,x,H+1.471,.326),1.69,0xb95d42,14);
+  for(let h of [.88,6.98,7.41,H+.343,H+1.18])S.rod(at(p,x,h,.326),at(p,x,h+.19,.326),1.82,0xedc389,14);
+  for(let j of [-.7,0,.7]){
+   const q=frame(p,x,0,.326,j);
+   column(b,q,0,1.118,-1.679,5.87,.132,0xc66747,0xeab579);
+   band(b.glass,q,0,8.03,-1.706,.56,2,0x48515a)
+  }
+  dome(b,p,x,H+1.39,.326,1.785,2.572,roof,true)
+ }
+ for(let y of [H+.245,H+.95])M.box(p,0,y,-.065,l,.065,.037,green);
+ for(let x=-(l/2)+.24;x<l/2;x+=.231)band(M,p,x,H+.1,-.078,.034,.939,0x284038);
+ S.box(p,-2.32,1,35.81,31.54,16.9,45.45,0xa55640);
+ S.box(p,-2.32,17.89,35.81,31.74,.38,45.65,roof)
+}
+export function accents(world,b,g,o,c){
+ const {id,main:{p,l},snow}=o,[n,H,,tone,,type,f]=c;
+ const S=b.solid,M=b.metal;
+ if(f.cityHall)duma(b,g,o,H);
+ if(f.theatre)youth(b,g,o,H);
+ if(f.campus)for(let {p,l,front} of o.edges){
+  if(!front||l<13||l>22)continue;
+  const w=l-.8;
+  S.box(p,0,H-.616,-1.194,w+1,.65,2.77,bone);
+  for(let i=0;i<6;i++)column(b,p,w*(i/5-.5),.83,-1.979,H-1.42,.482,0xf6e6c6);
+  S.box(p,0,.074,-1.17,w+1,.782,2.48,0xb7a58d);
+  steps(b,p,0,-.46,-4.413,w+.691,2,1.3,7,snow);
+  pediment(b,p,0,H,-2.636,w+1,2.27,0xe3c184,bone,true)
+ }
+ if(f.university){
+  const u=l*.5-5.48,middle=l*.077;
+  for(let x of [-u,middle,u]){
+   const w=x===middle?14.12:10;
+   S.box(p,x,.154,-.666,w,H+.591,1.563,tone);
+   S.box(p,x,.021,-.698,w,7.36,1.598,0xbd765e);
+   for(let j of [-1,0,1]){
+    let v=x+j*(w*.267);
+    if(!j&&x===middle){
+     shop(b,p,v,.411,-1.49,2.812,4.432,2,true);
+     sign(g,p,x,6.115,-1.699,10.57,.79,'ИРКУТСКИЙ ГОСУДАРСТВЕННЫЙ УНИВЕРСИТЕТ','#f7d8a1','#84392e','bold 92px Arial',3)
+    }else windowBay(b,p,v,1.21,-1.56,1.65,4.17,'arch',3+j,bone,true);
+    windowBay(b,p,v,8.489,-1.519,1.74,4.43,'arch',6+j,bone,true)
+   }
+   for(let h of [6.82,7.03,H-.67,H+.315])S.box(p,x,h,-.983,w+.493,.29,1.561,bone);
+   for(let k of [-1,1])column(b,p,x+k*w*.445,7.372,-1.549,H-7.922,.25,0xffe6c1);
+   const roof=snow?0xe5e9f1:0x505150;
+   roofHip(b,p,x,H+.541,3.051,w+.61,9.633,2.708,roof);
+   for(let side of [-1,1]){
+    const a=x+side*(w*.5-.752);
+    S.box(p,a,H-.87,-.761,1.697,1.931,1.942,0xe8c59d);
+    dome(b,p,a,H+1.013,-.76,1.16,1.963,roof,true)
+   }
+  }
+ }
+ if(f.historic){
+  const W=l*.216;
+  for(let side of [-1,1]){
+   const x=side*l*.293;
+   pediment(b,p,x,H-.073,-.357,W,2.61,tone,0xffdcb3,true);
+   for(let a of [-1,1]){
+    const u=x+a*W*.498;
+    S.box(p,u,.165,-.271,.497,H+.67,.553,0xffd5a5);
+    for(let y=.942;y<H;y+=.572)S.box(p,u,y,-.395,.603,.52,.396,0xf5c797);
+    S.box(p,u,H+.64,-.286,.87,.226,.88,0xffddb4)
+   }
+  }
+  sign(g,p,0,3.9,-1.043,7.06,.642,'КЛИНИКА ГЛАЗНЫХ БОЛЕЗНЕЙ','#f8eaca','#602b28','700 83px Arial',2)
+ }
+ if(f.bank){
+  const q=frame(p,-l*.5-1.537,0,3.718,-.53);
+  const c=snow?0xe1e6e8:0x536154;
+  S.rod(at(q,0,-.7,0),at(q,0,H+.86,0),4.821,0xecb3a5,16);
+  for(let h of [.31,5.62,10.99,H-.32,H+.581])S.rod(at(q,0,h,0),at(q,0,h+.269,0),5.03,bone,16);
+  for(let j=-3;j<=3;j++){
+   const k=frame(q,0,0,0,(j+.5)*Math.PI/8);
+   for(let y of [1.36,6.55,11.56])windowBay(b,k,0,y,-4.761,1.19,3.91,'arch',j+4,bone,true)
+  }
+  dome(b,q,0,H+.816,0,4.98,5.081,c,true);
+  roofHip(b,p,0,H,5.7,l+.13,11.6,2.252,c)
+ }
+ if(f.corner){
+  const e=id===830618290?o.edges[1]:o.edges[6];
+  const q=e.p,x=id===830618290?0:-e.l*.5+3.516;
+  S.box(q,x,H-.121,1.222,5.11,1.29,3.09,tone);
+  S.box(q,x,H+1.09,1.22,5.404,.281,3.372,snow?0xf9fbff:bone);
+  S.rod(at(q,x,H+.84,-.299),at(q,x,H+.84,-.557),.812,bone,16);
+  S.rod(at(q,x,H+.84,-.558),at(q,x,H+.84,-.587),.656,tone,16);
+  for(let k of [-1,1])S.box(q,x+2.344*k,H-.34,-.156,.375,1.427,.515,bone)
+ }
+ if(id===109084649){
+  for(let x of [-l*.322,l*.322]){
+   S.box(p,x,H-.82,-1.07,8.81,.89,2.426,0xf8eede);
+   for(let j of [-1.5,-.5,.5,1.5])column(b,p,x+j*2.236,.184,-1.64,H-.942,.398);
+   pediment(b,p,x,H,-2.173,8.856,1.759,tone,0xffeed9)
+  }
+ }
+}

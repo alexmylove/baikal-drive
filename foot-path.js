@@ -1,0 +1,128 @@
+import {clamp} from './route.js';
+import {beachLevel,TOP,GATE,BOTTOM,WALL,OUT} from './lake-steps.js';
+
+const sq=x=>x*x;
+function box(x,z,c,yaw,w,l){
+ const dx=x-c.x,dz=z-c.z,s=Math.sin(yaw),t=Math.cos(yaw);
+ return Math.abs(dx*t+dz*s)<w*.5+.255&&Math.abs(dx*s-dz*t)<l*.5+.255
+}
+function inside(x,z,o){
+ if(o.kind==='box')return box(x,z,o,o.h,o.wid,o.len);
+ const X=x-o.x,Z=z-o.z,r=o.r+.23;
+ if(o.kind==='circle')return X*X+Z*Z<r*r;
+ const a=o.x2-o.x,b=o.z2-o.z,t=clamp((a*X+b*Z)/(a*a+b*b||1),0,1);
+ return sq(X-a*t)+sq(Z-b*t)<r*r
+}
+export function ground(sim,x,z,p,linear=false){
+ const r=sim.route,{d,s}=p;
+ const level=beachLevel(r,s,d,linear);
+ if(level!=null)return level;
+ if(s>71812&&s<72117.1&&d>7&&d<p.bank+.4)return 3.315;
+ if(s>72050&&s<72117.1&&d>=-10&&d<=7)return 3.315;
+ return r.surface(x,z,sim.car.height,s).height
+}
+export function footPoint(sim,x,z,seed,y,traffic=true){
+ const c=sim.car,r=sim.route;
+ const pad=traffic?0:.22;
+ if(box(x,z,c,c.heading,1.81+pad,4.7+pad))return null;
+ const p=r.past(x,z,seed),{s,d,bank}=p;
+ if(s>64450&&d>bank-.31||s<590&&d>bank-1.6)return null;
+ const h=ground(sim,x,z,p);
+ if(Math.abs(h-y)>.317)return null;
+ if(traffic)for(const v of sim.traffic.renderCars){
+  if(v.active&&Math.abs(v.y-h)<2&&box(x,z,v,v.h,v.wid,v.len))return null
+ }
+ let hit=false;
+ r.obstacles?.(x,z,.39,o=>{
+  if(hit||o.maxY<h+.21||o.minY>h+1.79)return;
+  // A foot can cross low kerbs and shallow roadside drains.
+  if(inside(x,z,o))hit=true
+ });
+ return hit?null:{x,z,h,s,d,bank,yaw:p.h}
+}
+
+// Local walk mesh search. Sample just the near field around an obstacle,
+// preserving the actual Jetta pose, lamp posts and other parked cars.
+function via(sim,start,end){
+ const step=.46,dx=end.x-start.x,dz=end.z-start.z;
+ if(Math.hypot(dx,dz)>79)return null;
+ const tx=Math.round(dx/step),tz=Math.round(dz/step),open=[],seen=new Map();
+ const push=n=>{
+  n.f=n.cost+1.027*Math.hypot(n.i-tx,n.j-tz);
+  let u=open.length;
+  while(u>0&&open[(u-1)>>1].f>n.f){open[u]=open[(u-1)>>1];u=(u-1)>>1}
+  open[u]=n;seen.set(n.i*4096+n.j,n.cost)
+ };
+ const take=()=>{
+  const n=open[0],q=open.pop();
+  if(open.length){
+   let i=0;
+   while(i*2+1<open.length){
+    let j=i*2+1;if(j+1<open.length&&open[j+1].f<open[j].f)j++;
+    if(open[j].f>=q.f)break;
+    open[i]=open[j];i=j
+   }
+   open[i]=q
+  }
+  return n
+ };
+ push({i:0,j:0,p:start,cost:0});
+ for(let k=0;k<4600&&open.length;k++){
+  const n=take();
+  if(n.cost>seen.get(n.i*4096+n.j))continue;
+  if(n.i===tx&&n.j===tz||Math.hypot(n.p.x-end.x,n.p.z-end.z)<.34){
+   const path=[];let a=n,di,dj;
+   while(a.prev){
+    const u=a.i-a.prev.i,v=a.j-a.prev.j;
+    if(u!==di||v!==dj)path.unshift(a.p);
+    di=u;dj=v;a=a.prev
+   }
+   let at=start;
+   for(let j=0;j<path.length-1;j++){
+    // Discard the grid staircase only when the straight chord is clear.
+    for(let i=path.length-1;i>j;i--){
+     const target=path[i],n=Math.ceil(Math.hypot(target.x-at.x,target.z-at.z)/.134);
+     let p=at;
+     for(let k=1;k<=n&&p;k++)p=footPoint(sim,at.x+(target.x-at.x)*k/n,at.z+(target.z-at.z)*k/n,p.s,p.h,false);
+     if(p){path.splice(j,i-j);break}
+    }
+    at=path[j]
+   }
+   return path
+  }
+  for(let u=-1;u<=1;u++)for(let v=-1;v<=1;v++){
+   if(!u&&!v)continue;
+   const i=n.i+u,j=n.j+v,cost=n.cost+(u&&v?1.414214:1);
+   if(cost>=(seen.get(i*4096+j)??Infinity)-1e-5)continue;
+   const x=start.x+i*step,z=start.z+j*step;
+   const mid=footPoint(sim,(x+n.p.x)*.5,(z+n.p.z)*.5,n.p.s,n.p.h,false);
+   if(!mid)continue;
+   const p=footPoint(sim,x,z,mid.s,mid.h,false);
+   if(p)push({p,i,j,prev:n,cost})
+  }
+ }
+ return null
+}
+export function pathTo(sim,from,door,home){
+ const r=sim.route,pt=(s,d)=>r.at(s,d),d=(WALL+OUT)*.5;
+ const near=from.s>71606&&from.s<71693&&door.s>71583&&door.s<71698;
+ const down=[pt(GATE,12.31),pt(GATE,d),pt(TOP-.26,d),pt(BOTTOM+.8,d),pt(BOTTOM+2.55,16.9)];
+ const lower=from.d>WALL&&from.h<1.6,stair=near&&from.d>WALL&&from.d<OUT&&from.s>=TOP&&from.s<BOTTOM;
+ if(home){
+  if(near&&(stair||lower||from.s>=71632.5&&from.d>WALL&&from.s<TOP)){
+   const tail=via(sim,{...down[0],h:down[0].y+.118},door);
+   return tail&&[...!lower?[]:[pt(BOTTOM+1.32,d)],...stair||lower?[down[2]]:[],down[1],down[0],...tail,door]
+  }
+  const route=via(sim,from,door);return route&&[...route,door]
+ }
+ if(near){
+  if(stair)return down.slice(3);
+  if(lower)return [down.at(-1)];
+  const path=via(sim,from,down[0]);return path&&[...path,...down]
+ }
+ if(from.s>71812&&from.s<72115){
+  const u=clamp(from.s,71820,72110);
+  return via(sim,from,pt(u,r.at(u).bank-1.53))
+ }
+ return null
+}

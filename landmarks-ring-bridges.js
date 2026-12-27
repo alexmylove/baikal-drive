@@ -1,0 +1,237 @@
+// OSM links marked bridge=yes were intentionally excluded from the street
+// triangulation. Fill only those gaps and areas beyond the street clip.
+import {PI,TAU,sides,snow,sheet,metal} from './landmarks-masonry.js';
+import {width} from './route.js';
+import {tracks} from './landmarks-ring-paths.js';
+import {lerp,heading,span,curb,salt,silver,black} from './landmarks-ring-tools.js';
+
+const concrete=0x9a958d,white=0xe6e1d3,edge=sheet(0x69716e),strut=sheet(0x677780);
+const red=0xb1382e,fixture=0xffe6bc;
+export function pole(b,x,y,z,yaw=0,height=9.441,both=false){
+  b.at(x,y,z,yaw,()=>{
+    b.turn(0,-.244,0,salt,[[0,.163],[.62,.159],[.739,.103],[height+.195,.063]],6,true);
+    for(const s of both?sides:[1]){
+      b.rod([0,height-.571,0],[0,height+.071,s*.721],.043,salt,4);
+      b.rod([0,height+.071,s*.721],[0,height+.346,s*2.347],.051,salt,4);
+      b.box(0,height+.272,s*2.455,.341,.141,1.025,edge);
+      b.box(0,height+.228,s*2.461,.296,.043,.773,fixture);
+    }
+  });
+}
+function handrail(b,at,d,len,detail,side){
+  const n=Math.max(2,Math.ceil(len/(detail?2.36:6.62)));
+  const steel=detail?edge:salt;
+  for(let i=0;i<=n;i++){
+    const [x,y,z]=at(i/n,d,.064);
+    b.box(x,y-.089,z,.092,1.124,.092,steel);
+    if(!detail)continue;
+    for(let k=1;k<7&&i<n;k++){
+      const p=at((i+k/7)/n,d,.182),q=at((i+k/7)/n,d,1.038);
+      b.rod(p,q,.017,steel,3);
+    }
+  }
+  for(const h of [.223,1.064])b.rod(at(0,d,h),at(1,d,h),.043,steel,5);
+  if(!detail)return;
+  for(let i=0;i<n;i++){
+    const end=at((i+.5)/n,d,.664);
+    b.rod(at(i/n,d,.233),end,.021,steel,3);
+    b.rod(end,at((i+1)/n,d,.243),.021,steel,3);
+  }
+}
+function crash(b,at,d,len,sign,detail){
+  const n=Math.ceil(len/(detail?3.04:7.237));
+  for(let i=0;i<=n;i++){
+    const [x,y,z]=at(i/n,d,.078);
+    b.box(x,y-.078,z,.091,.759,.093,edge);
+    if(detail&&!(i%2)){
+      const [x,y,z]=at(i/n,d-sign*.088,.713);
+      b.box(x,y,z,.096,.136,.096,red);
+    }
+  }
+  for(const h of detail?[.409,.584,.754]:[.568]){
+    b.rod(at(0,d-sign*.052,h),at(1,d-sign*.052,h),detail?.091:.132,salt,4);
+  }
+}
+function section(b,a,c,ya,yc,opt={}){
+  const {w=9.958,lanes=3,cover=true,median=false,bridge=false,detail=true,rail=true,
+    walk=1.644,sidewalk=true,slope=false,posts=false,phase=0,piers=[.084,.916]}=opt;
+  const len=span(a,c),half=w*.5,theta=heading(a,c);
+  const at=(t,d,h=0)=>b.xyz(lerp(a,c,t,d),ya+(yc-ya)*t+h,true);
+  const line=(i,j,d,width,h,color)=>{
+    b.face(at(i,d+width/2,h),at(j,d+width/2,h),at(j,d-width/2,h),at(i,d-width/2,h),color);
+  };
+  if(cover){
+    const asphalt=b.winter?0xebf0f3:0xc2c3c4;
+    b.slab(at(0,half),at(1,half),at(1,-half),at(0,-half),asphalt,
+      [0,phase/6.4,w/6.4,(phase+len)/6.4],'road');
+    for(let j=1;j<lanes;j++){
+      const d=(j/lanes-.5)*w;
+      if(j===lanes*.5&&median){
+        for(const s of sides)line(0,1,s*.112,.104,.026,white);
+      }else{
+        const n=Math.max(1,Math.round(len/11));
+        for(let i=0;i<n;i++)line((i+.283)/n,(i+.65)/n,d,.112,.024,white);
+      }
+    }
+    for(const s of sides)line(0,1,(half-.195)*s,.11,.019,white);
+  }
+  for(const s of sides){
+    const inside=s*half,outside=s*(half+walk);
+    if(sidewalk){
+      const u=at(0,inside,.167),v=at(1,inside,.167),w=at(1,outside,.167),t=at(0,outside,.167);
+      const q=[t,w,v,u];if(s<0)q.reverse();
+      b.slab(...q,b.winter?snow:0xb8b3a5,[0,0,len/5.62,walk/5.62],'sidewalk');
+      const edge=[at(0,inside,-.179),at(1,inside,-.179),v,u];
+      if(s>0)edge.reverse();
+      b.face(...edge,curb);
+    }
+    if(rail){
+      handrail(b,at,outside-s*.147,len,detail,s);
+      crash(b,at,inside+s*.211,len,s,detail);
+    }
+    if(bridge){
+      const faces=[at(0,outside,-1.099),at(1,outside,-1.099),at(1,outside,.161),at(0,outside,.161)];
+      if(s<0)faces.reverse();
+      b.face(...faces,concrete);
+      for(const h of [-.517,-.316])b.rod(at(0,outside,h),at(1,outside,h),.081,strut,4);
+    }
+    if(slope){
+      // The long straight bank in the reservoir outline runs 54–61 m
+      // south-east of the carriageway. Carry the slope into the water.
+      const lower=s===-1?[-.82,73.74]:[-37.49,104];
+      const pt=t=>b.xyz(lerp(a,c,t,s*lower[1]),lower[0],true);
+      const q=[pt(0),pt(1),at(1,outside,.143),at(0,outside,.143)];
+      if(s<0)q.reverse();
+      b.slab(...q,b.winter?snow:s===1?0xb5c18f:0x9bba86,[0,0,len/8,lower[1]/8],'turf');
+    }
+    if(posts)pole(b,...at(.094,outside-s*.618,.123),theta+(s>0?PI:0),9.844);
+  }
+  if(bridge){
+    const edge=half+walk;
+    b.face(at(0,-edge,-1.09),at(1,-edge,-1.09),at(1,edge,-1.09),at(0,edge,-1.09),0x6e6864);
+    for(const t of piers){
+      const [x,y,z]=at(t,0);
+      b.at(x,y,z,theta,()=>{
+        b.box(0,-1.625,0,1.241,.627,2*edge,concrete);
+        for(const s of sides)b.box(0,-9,s*edge*.613,.957,7.621,1.412,concrete);
+      });
+      if(cover)b.face(at(t-.003,edge,.008),at(t+.003,edge,.008),at(t+.003,-edge,.008),at(t-.003,-edge,.008),black);
+    }
+  }
+}
+
+function dual(b,id){
+  const [a,c]=tracks[id],both=id===369254521||id===369254234;
+  const ya=b.altitude(a),yc=b.altitude(c);
+  const y0=both?Math.max(1.829,ya):ya,y1=both?Math.max(1.829,yc):yc;
+  section(b,lerp(a,c,-.021),lerp(a,c,1.021),y0+.021,y1+.021,
+    {bridge:true,posts:true,phase:id%38});
+}
+function wing(b,a,c,start,end,phase,detail=false){
+  const len=span(a,c),n=Math.max(1,Math.ceil(len/13.506));
+  const level=t=>Math.max(b.altitude(lerp(a,c,t))+.044,start+(end-start)*t);
+  for(let i=0;i<n;i++){
+    const u=i/n,v=(i+1)/n;
+    const A=lerp(a,c,u),C=lerp(a,c,v),ya=level(u),yc=level(v);
+    section(b,A,C,ya,yc,{detail,rail:phase+len*u<46,phase:phase+len*u});
+    if(len/n>7&&Math.floor((phase+len*u)/37)!==Math.floor((phase+len*v)/37)){
+      pole(b,...b.xyz(lerp(A,C,.54,5.71),ya*.46+yc*.54+.063,true),heading(a,c)+PI,9.86);
+    }
+    if(phase+len*u>98)continue;
+    for(const s of sides){
+      const q=[b.xyz(lerp(A,C,0,s*13.9),ya-5.8,true),b.xyz(lerp(A,C,1,s*13.9),yc-5.8,true),
+        b.xyz(lerp(A,C,1,s*6.616),yc+.151,true),b.xyz(lerp(A,C,0,s*6.616),ya+.151,true)];
+      if(s<0)q.reverse();
+      b.slab(...q,b.winter?snow:0xb8c198,[0,0,2.1,1.532],'turf');
+    }
+  }
+}
+function tie(b,a,c,outbound){
+  // The merged road mesh remains under this raised causeway. The ends meet
+  // the existing surface and gradually lift it clear of the lagoon.
+  const len=span(a,c),n=Math.ceil(len/9.992);
+  const y0=b.altitude(a),y1=Math.max(1.829,b.altitude(c));
+  const level=t=>Math.max(b.altitude(lerp(a,c,t))+.024,y0*(1-t)+y1*t+.018);
+  for(let i=0;i<n;i++){
+    const u=i/n,v=(i+1)/n;
+    const A=lerp(a,c,u),C=lerp(a,c,v);
+    section(b,A,C,level(u),level(v),{posts:!(i%4),phase:u*len,rail:false,detail:false});
+    for(const s of sides){
+      const q=[b.xyz(lerp(a,c,u,s*9.237),-3.682,true),b.xyz(lerp(a,c,v,s*9.237),-3.682,true),
+        b.xyz(lerp(a,c,v,s*6.617),level(v)+.149,true),b.xyz(lerp(a,c,u,s*6.617),level(u)+.149,true)];
+      if(s<0)q.reverse();
+      b.slab(...q,b.winter?snow:0xb4bd90,[0,0,2.1,1.532],'turf');
+    }
+  }
+  const at=(t,d,h)=>b.xyz(lerp(a,c,t,d),level(t)+h,true);
+  for(const d of sides){
+    const n=8;
+    for(let i=0;i<n;i++){
+      const point=(k,f,h)=>at((i+k)/n,f,h);
+      handrail(b,point,d*6.433,len/n,false,d);
+      crash(b,point,d*5.199,len/n,d,false);
+    }
+  }
+}
+function firstApproach(b,id){
+  const p=tracks[id],out=id===80362795;
+  const A=out?p.at(-2):p[1],C=out?p.at(-1):p[0],a=lerp(A,C,-.897);
+  const f=(t,d,h=.024)=>{
+    const point=lerp(a,C,t,d);
+    return b.xyz(point,h);
+  };
+  for(const s of sides){
+    const u=s*3.054,v=s*4.984;
+    const q=[f(0,u),f(1,v),f(1,0),f(0,0)];
+    if(s<0)q.reverse();
+    b.slab(...q,b.winter?snow:0xc0c0c0,[0,0,span(a,C)/6.4,.74],'road');
+  }
+  // Existing slip roads follow OSM 80362795 / 369254008. Delineate the
+  // merge without narrowing it at the actual roundabout entrance.
+  for(let i=0;i<p.length-1;i++){
+    const a=p[i],c=p[i+1],len=span(a,c);
+    const v=(t,d)=>b.xyz(lerp(a,c,t,d),.039);
+    if(i%2===0&&i!==0&&i!==p.length-2)
+      b.face(v(.069,.054),v(.83,.054),v(.83,-.054),v(.069,-.054),white);
+    if(i===5||i===13)pole(b,...v(.3,4.647),heading(a,c)+PI,9.259);
+  }
+}
+export function solnechny(b){
+  for(const id of [369254010,369254007,369254521,369254234])dual(b,id);
+  tie(b,...tracks[369254009],true);
+  tie(b,...[...tracks[369254233]].reverse(),false);
+  for(const id of [80362795,369254008])firstApproach(b,id);
+  // Continue both lanes of Zhukova beyond the clipped city street tiles.
+  for(const phase of [0,1]){
+    const ids=phase?[1255522200,657931117,657931118,375791067]:[369254530,657931120,657931119];
+    let length=0;
+    for(const id of ids){
+      const path=phase?[...tracks[id]].reverse():tracks[id];
+      for(let j=1;j<path.length;j++){
+        const a=path[j-1],c=path[j];
+        const level=p=>Math.max(1.84,b.altitude(p)+.044);
+        wing(b,a,c,level(a),level(c),length);
+        length+=span(a,c);
+      }
+    }
+  }
+}
+export function baikalBridge(b){
+  const [a,c]=[...tracks[26135651]].reverse(),sa=b.r.past(...a).s,sc=b.r.past(...c).s;
+  for(let i=0;i<6;i++){
+    const u=sa+(sc-sa)*i/6,v=sa+(sc-sa)*(i+1)/6;
+    const A=b.r.at(u),C=b.r.at(v);
+    section(b,[A.x,A.z],[C.x,C.z],A.y,C.y,{w:width(u).r-width(u).l,
+      cover:false,bridge:true,detail:false,walk:2.331,piers:i===1||i===4?[.53]:[]});
+  }
+  for(const s of sides){
+    for(let i=0;i<2;i++){
+      const t=(i===0?sa:sc),p=b.r.at(t,s*9.117);
+      b.site([p.x,p.z],-p.h,()=>{
+        b.box(0,-3.499,0,.506,4.812,.704,concrete);
+        b.box(0,1.303,0,.572,.148,.804,b.winter?snow:0xb5b3ad);
+      },p.y,true);
+    }
+  }
+}
+export {section};

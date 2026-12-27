@@ -1,0 +1,329 @@
+import * as T from 'three';
+import {angle,clamp,smooth,mix,zone,width,LENGTH,FUEL} from './route.js';
+import {makeMaterials,Daylight} from './lighting.js';
+import {Scenery} from './scenery.js';
+import {Water} from './water.js';
+import {createTrafficCar} from './vehicle-traffic.js';
+import {TramView} from './landmarks-tram-view.js';
+import {Weather} from './weather.js';
+import {VehicleSmoke} from './vehicle-smoke.js';
+import {Walk} from './walk.js';
+import {parkingLight} from './finish-marker.js';
+import {Film} from './film.js';
+import {VehicleFX} from './vehicle-fx.js';
+import {NavigatorPhone} from './driver-phone.js';
+import {createBeams} from './jetta-optics.js';
+import {createJetta} from './driver-jetta.js';
+
+const UP=new T.Vector3(0,1,0),aim=new T.Vector3(),eye=new T.Vector3(),temp=new T.Vector3();
+const follow=(a,b,k,dt)=>mix(a,b,1-Math.exp(-dt*k));
+const arc=(a,b,k,dt)=>a+angle(b-a)*(1-Math.exp(-dt*k));
+const cssColor=v=>'rgb('+v.map(n=>Math.round(n)).join(' ')+')';
+
+class DriverCamera{
+ constructor(renderer,car,compact){
+  this.renderer=renderer;this.car=car;this.mode=0;this.effects=matchMedia('(prefers-reduced-motion: reduce)').matches?.28:1;
+  this.fade=document.getElementById('impactShade');this.main=new T.PerspectiveCamera(46,1,.115,3700);
+  this.cockpit=false;this.orbit=0;this.lift=0;this.delay=0;this.back=false;this.drag=false;this.distance=this.defaultDistance=6.38;
+  this.compact=compact;this.lastMirror=-10;
+  this.reset();
+  const sy=compact?128:240;
+  this.mirror=new T.WebGLRenderTarget(sy*5,sy,{colorSpace:T.SRGBColorSpace,depthBuffer:true});
+  this.rear=new T.PerspectiveCamera(29,5,.25,2900);
+  for(const face of car.mirrors){
+   const m=face.material;
+   m.map=this.mirror.texture;m.toneMapped=false;m.color.setHex(0xf0f6ff);
+   m.needsUpdate=true
+  }
+ }
+ reset(){
+  this.yaw=null;this.pitch=0;this.sway=0;this.shock=0;this.orbit=0;this.lift=0;this.drag=false;
+  this.delay=0;this.back=false;this.lastMirror=-10;
+  this.reverseLook=0;this.reverseTimer=0;this.reverseLock=false;this.reverseSide=1;
+  this.zoom=0;this.long=0;this.speedMemory=0;this.lastSpeed=null;this.jolt=0;this.hitAt=-5;this.kick=0;this.chaseRate=0;this.yawLag=0;this.flash=0;
+  if(this.fade)this.fade.style.opacity=0;
+ }
+ set(inside){
+  this.cockpit=inside;this.car.setCockpit(inside);this.reset();
+  document.body.classList.toggle('cockpit',inside)
+ }
+ cycle(){
+  this.mode=this.cockpit?0:(this.mode+1)%5;this.set(false);
+  return ['Камера сзади','Низкая камера','Дальний вид','Вид с капота','Камера у бампера'][this.mode]
+ }
+ move(x,y){
+  this.orbit+=x*.0054;this.lift=clamp(this.lift+y*.0031,-.38,.79);
+  if(this.cockpit)this.orbit=clamp(this.orbit,-2.16,2.77);
+  this.delay=2.5
+ }
+ update(sim,dt){
+  const c=sim.car,cam=this.main,jet=this.car;
+  const first=this.yaw===null;
+  if(first){this.yaw=c.heading;this.pitch=c.slopePitch}
+  const v=Math.abs(c.speed),wide=cam.aspect>1.55,vertical=cam.aspect<.9;
+  const park=sim.arrived&&!this.cockpit,mode=this.cockpit||park||this.back?0:this.mode;
+  // A hard stop from walking pace has little energy. Remember some of the
+  // approach speed through the last metres, and release gently at rest.
+  this.speedMemory=Math.max(v,this.speedMemory*Math.exp(-dt*1.21));
+  const garage=.045+.955*smooth(this.speedMemory,1.35,12.8);
+  const launch=!sim.reverse&&c.accel>0?smooth(c.throttle,.44,.94):0;
+  const weight=Math.max(garage,launch),fx=this.effects;
+  const loss=this.lastSpeed===null?0:this.lastSpeed-v;
+  this.lastSpeed=v;
+  this.zoom=follow(this.zoom,smooth(v,2,43)*fx,4.35,dt);
+  this.long=follow(this.long,clamp(c.accel/5,-1.16,1)*fx*weight,c.accel<0&&garage>.45?7.4:5.6,dt);
+
+  if(sim.hit>1.3){
+   this.hitAt=sim.time;this.jolt=Math.max(this.jolt,clamp(sim.hit/11,.1,1)*fx);
+   // A blackout requires BOTH actual collision impulse and abrupt speed
+   // loss. Braking, ABS, steering and road bumps can never trigger it.
+   if(sim.hit>6.1&&loss>2.4)this.flash=Math.max(this.flash,smooth(sim.hit,6.1,14)*smooth(loss,2.4,6.3)*.65*fx)
+  }
+  const age=Math.max(0,sim.time-this.hitAt);
+  this.jolt*=Math.exp(-dt*5.36);this.flash*=Math.exp(-dt*3.86);
+  const nod=this.jolt*Math.sin(age*20.8),shake=this.jolt*Math.sin(age*47.6);
+  const aimLift=this.long*.026-nod*.12;
+  if(this.fade){
+   const shade=this.flash*smooth(age,0,.068);
+   if(shade>.003||this.fade.style.opacity!=='0')this.fade.style.opacity=shade<.003?0:shade.toFixed(3);
+  }
+  this.delay-=dt;
+  if(!this.drag&&this.delay<=0&&!park){
+   this.orbit=arc(this.orbit,0,4.7,dt);this.lift=follow(this.lift,0,5,dt)
+  }
+  if(park&&!this.drag&&this.delay<=0){
+   const relative=angle(sim.p.h+Math.PI*.47-c.heading);
+   this.orbit=arc(this.orbit,relative,1.08,dt);
+   this.lift=follow(this.lift,this.cockpit?-.04:.18,1.08,dt)
+  }
+  const opening=!mode&&!this.cockpit&&sim.p.s<38&&!this.drag&&this.delay<=0?1-smooth(sim.p.s,4,36):0;
+  // A short correction while parking should never swing the camera.
+  // Wait for sustained rearward travel before easing past the quarter panel.
+  const reverse=sim.reverse&&c.speed< -1.32&&!park&&mode<3&&!this.cockpit;
+  this.reverseTimer=reverse?this.reverseTimer+dt:0;
+  if(this.reverseTimer>.22&&!this.reverseLock){
+   if(this.reverseLook<.035)this.reverseSide=c.steer<-.02?-1:1;
+   this.reverseLock=true
+  }
+  if(!sim.reverse||c.speed>.18||park||this.cockpit||mode>=3)this.reverseLock=false;
+  const target=this.back||this.reverseLock?1:0;
+  const speed=this.back?3.2:this.reverseLock?.91:1.04;
+  this.reverseLook+=clamp(target-this.reverseLook,-speed*dt,speed*dt);
+  const orbitRatio=smooth(this.reverseLook,0,1);
+  const theta=this.orbit+this.reverseSide*Math.PI*orbitRatio+.229*opening*(1-orbitRatio);
+  this.shock=Math.max(sim.hit*.009,this.shock*Math.exp(-dt*5.2));
+  const bump=fx*Math.min(.09,this.shock)*Math.sin(sim.time*57)+shake*.054;
+  this.sway=follow(this.sway,clamp(c.lateralAccel,-7,7)*garage,6,dt);
+  // Critical damping on heading only. Keep the horizon and the point on
+  // the chassis steady. Filter angular velocity as well as position so a
+  // steering input cannot snap the camera to the new heading.
+  const chase=smooth(v,.65,9.7);
+  const omega=mix(18.5,9.35,chase)+smooth(v,25,48)*2.1;
+  const error=angle(this.yaw-c.heading),rate=this.chaseRate+omega*error;
+  const decay=Math.exp(-omega*dt);
+  this.yaw=c.heading+(error+rate*dt)*decay;
+  this.chaseRate=(this.chaseRate-omega*rate*dt)*decay;
+  const maxLag=mix(.047,.198,chase);
+  this.yawLag=maxLag*Math.tanh((this.yaw-c.heading)/maxLag)*fx;
+  this.pitch=follow(this.pitch,c.slopePitch,6.4,dt);
+  if(this.cockpit){
+   eye.copy(jet.eye);
+   // As the shoulders turn, the driver leans towards the centre aisle.
+   const glance=smooth(Math.abs(theta),.73,2.6);
+   eye.x+=glance*(theta>0?.149:-.051);
+   const consoleLook=smooth(this.lift,.19,.77)*smooth(theta,.05,.47)*(1-smooth(theta,1,1.51));
+   eye.z-=glance*.036+consoleLook*.04;
+   eye.x+=consoleLook*.112;
+   eye.y+=consoleLook*.026;
+   eye.z+=Math.min(.027,this.long*.024-nod*.083);
+   eye.x+=shake*.018;
+   eye.y-=Math.max(0,nod)*.044;
+   jet.body.localToWorld(eye);
+   cam.position.copy(eye);
+   const h=c.heading+theta*.98;
+   cam.position.x-=Math.cos(h)*this.sway*.004;cam.position.z-=Math.sin(h)*this.sway*.004;
+   cam.position.y+=bump*.19;
+   cam.rotation.set(c.slopePitch*.89+c.pitch*(.19+.57*weight)-.152-this.lift*.69+bump*.3+aimLift*.69,
+    -h-clamp(c.yawRate*.057,-.083,.083),c.slopeRoll+c.roll*(.19+.64*garage)+this.sway*.00117*fx+shake*.012,'YXZ');
+   cam.fov=(vertical?82:wide?68.5:72.5)+this.zoom*6.52+this.long*1.72;
+   cam.near=.016;
+   if(vertical)cam.rotateY(-.138)
+  }else if(mode>=3){
+   const hood=mode===3;
+   jet.body.localToWorld(eye.set(0,hood?1.074:.553,hood?-1.018:-2.266));
+   cam.position.copy(eye);
+   cam.rotation.set(c.slopePitch+c.pitch*(.21+.79*weight)-.052-this.lift*.76+aimLift*.37+bump*.16,
+    -c.heading-clamp(theta,-1.42,1.42),c.slopeRoll+c.roll+shake*.009,'YXZ');
+   cam.fov=(vertical?78:hood?55.5:61)+this.zoom*8.74+this.long*1.44;
+   cam.near=.04
+  }else{
+   const h=c.heading+theta+this.yawLag,dx=Math.sin(h),dz=-Math.cos(h);
+   const multiplier=mode===1?.865:mode===2?1.68:1;
+   const crossing=4*orbitRatio*(1-orbitRatio);
+   const radius=multiplier*this.distance*(1-.105*crossing)+(vertical?3.04:0)+this.zoom*.73+this.long*.39-nod*.59;
+   const a=clamp(this.lift+(mode===1?.082:mode===2?.254:.198)-this.pitch*Math.cos(theta)-opening*.049-this.zoom*.027-aimLift*.48,-.02,.88);
+   const l=radius*Math.cos(a);
+   const side=(wide?-.16:-.075)-this.sway*.007*fx;
+   const y=c.height+.96;
+   cam.position.set(c.x-dx*l-side*dz,y+Math.max(.14,radius*Math.sin(a))+bump+c.heave*.36,c.z-dz*l+side*dx);
+   const q=sim.route.past(cam.position.x,cam.position.z,sim.p.s);
+   cam.position.y=Math.max(cam.position.y,((q.s>71696||q.dist>12||q.s<-90)?sim.route.surface(cam.position.x,cam.position.z,c.height).height:q.y)+1.04);
+   const focus=park?2.3:((mode===1?3.7:mode===2?6.2:4.7)+this.zoom*2.7)*(1-.7*crossing);
+   const look=h-this.yawLag*.32;
+   aim.set(c.x+Math.sin(look)*focus-side*dz,y+focus*this.pitch*Math.cos(theta)+.11+c.heave*.27,c.z-Math.cos(look)*focus+side*dx);
+   cam.lookAt(aim);cam.rotateZ(this.sway*.00055*fx+bump*.24+shake*.014);
+   cam.fov=(vertical?57:wide?45:49)+this.zoom*9.52+this.long*2.26+opening*4.2;
+   cam.near=.156
+  }
+  cam.updateProjectionMatrix();cam.updateMatrixWorld()
+ }
+ mirrors(scene,sim){
+  if(!this.cockpit||sim.time-this.lastMirror<(this.compact?.095:.052))return;
+  this.lastMirror=sim.time;
+  const cam=this.rear,c=sim.car,jet=this.car.root,r=this.renderer;
+  cam.position.copy(jet.localToWorld(temp.set(0,1.35,1.86)));
+  cam.rotation.set(-c.slopePitch-.037,-c.heading+Math.PI,0,'YXZ');
+  jet.visible=false;
+  const previous=r.getRenderTarget(),shadows=r.shadowMap.autoUpdate;
+  r.shadowMap.autoUpdate=false;
+  r.setRenderTarget(this.mirror);
+  r.render(scene,cam);
+  r.setRenderTarget(previous);r.shadowMap.autoUpdate=shadows;jet.visible=true
+ }
+}
+export class Stage{
+ constructor(canvas,sim,compact=false){
+  const renderer=this.renderer=new T.WebGLRenderer({canvas,antialias:true,stencil:false,powerPreference:'high-performance',alpha:false});
+  renderer.info.autoReset=false;renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;
+  renderer.toneMapping=T.ACESFilmicToneMapping;
+  this.scene=new T.Scene();this.sim=sim;
+  this.finishLight=parkingLight(this.scene,sim.route);
+  this.compact=compact;this.quality=1;this.style="auto";
+  this.film=new Film(renderer);
+  this.carQuality="web";this.jet=createJetta();this.scene.add(this.jet.root);
+  this.phone=new NavigatorPhone(this.jet.body);
+  this.fx=new VehicleFX(this.scene,this.jet,sim.route);
+  this.view=new DriverCamera(renderer,this.jet,compact);this.camera=this.view.main;
+  this.walk=new Walk(this);
+  this.smoke=new VehicleSmoke(this.scene,this.jet,this.camera);
+  this.weather=new Weather(this.scene,this.jet,compact);
+  this.light=new Daylight(this.scene,renderer,compact);
+  this.sea=new Water(this.scene,this.light,compact,sim.route);
+  this.others=(sim.traffic.renderCars??sim.traffic.cars).map(v=>{
+   const obj=createTrafficCar(v.type,v.color,v.variantId??v.id);
+   this.scene.add(obj);return obj
+  });
+  this.winter=null;this.world=null;
+  this.beam=0;this.fogs=0;
+  this.projectors=createBeams(this.jet);this.headlights=this.projectors.lamps;
+  this.resize();
+ }
+ resize(){
+  const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight);
+  const max=this.compact?1470:2520;
+  let dpr=Math.max(.56,Math.min(devicePixelRatio||1,max/w,(this.compact?1000:1540)/h,1.8)*this.quality);
+  if(this.renderer.getPixelRatio()!==dpr)this.renderer.setPixelRatio(dpr);
+  this.renderer.setSize(w,h,false);this.camera.aspect=w/h;
+  this.camera.updateProjectionMatrix()
+ }
+ setEnvironment(mode){
+  if(mode===this.style&&this.envConfigured)return;
+  this.envConfigured=true;this.style=mode;
+  const low=mode==='low',high=mode==='high';
+  this.quality=low?.73:1;
+  const sun=this.light.sun,shadow=sun.shadow;
+  const pixels=low?1024:high?3584:this.compact?1536:3072;
+  const span=low?37:high?72:this.compact?43:62;
+  if(pixels!==shadow.mapSize.x){
+   if(shadow.map){shadow.map.dispose();shadow.map=null}
+   shadow.mapSize.setScalar(Math.min(pixels,this.renderer.capabilities.maxTextureSize));
+   Object.assign(shadow.camera,{left:-span,right:span,top:span,bottom:-span});
+   shadow.camera.updateProjectionMatrix();shadow.needsUpdate=true
+  }
+  this.view.compact=low||(!high&&this.compact);
+  this.resize()
+ }
+ async prepare(loading=()=>{},refresh=false,keepDamage=false){
+  const sim=this.sim,route=sim.route;
+  if(this.winter!==sim.winter){
+   this.tramView?.dispose();this.tramView=new TramView(this.scene,sim.winter);
+   this.world?.dispose();this.world=null;
+   const [mats]=await Promise.all([makeMaterials(sim.winter),this.light.set(sim.winter)]);
+   this.world=new Scenery(route,this.scene,mats,sim.winter);
+   this.winter=sim.winter
+  }
+  loading(.37,'Загружаем Jetta '+(this.carQuality==='standard'?'Standard':'Web'));
+  const ready=this.jet.load(this.carQuality).catch(e=>{
+   if(this.carQuality!=='standard')throw e;
+   console.warn('Jetta Standard недоступна, загружаем Web',e);
+   this.carQuality='web';return this.jet.load('web')
+  });
+  await Promise.all([this.world.prepare(sim.p),ready]);
+  if(!refresh){this.view.reset();if(!keepDamage)this.jet.resetDamage?.()}
+  this.fx?.reset();
+  loading(.73,'Настраиваем свет');
+  this.tick(.001,false);
+  await new Promise(resolve=>requestAnimationFrame(resolve));
+  if(!this.warmed){
+   await this.renderer.compileAsync(this.scene,this.camera);
+   this.warmed=true
+  }
+  loading(.93,'Запускаем двигатель');
+  this.tick(0,true);
+  await new Promise(resolve=>requestAnimationFrame(resolve));
+ }
+ tick(dt,render=true){
+  const sim=this.sim,c=sim.car,r=this.renderer,view=this.view,jet=this.jet,p=sim.p;
+  const winter=sim.winter,walk=this.walk.active,cockpit=!walk&&view.cockpit,time=sim.time;
+  jet.root.position.set(c.x,c.height+.008,c.z);
+  jet.root.rotation.set(c.slopePitch,-c.heading,c.slopeRoll,'YXZ');
+  c.winter=winter;c.time=time;c.engine=sim.engine;c.beam=this.beam;c.fogs=this.fogs;c.lights=c.beam>0;
+  if(c.lastImpact){
+   const {x,z,nx,nz,speed}=c.lastImpact,dx=x-c.x,dz=z-c.z,sn=Math.sin(c.heading),cs=Math.cos(c.heading);
+   jet.damage?.({x:cs*dx+sn*dz,y:.58,z:-sn*dx+cs*dz,impact:speed,nx:-cs*nx-sn*nz,nz:sn*nx-cs*nz});
+   this.dropped=this.smoke.impact?.(speed,Math.sign(cs*dx+sn*dz))||false;
+   c.lastImpact=null
+  }
+  jet.update(c,sim,dt);
+  this.projectors.tick(c);this.finishLight.update(sim);
+  const renderCars=sim.traffic.renderCars??sim.traffic.cars;
+  for(let i=0;i<renderCars.length;i++){
+   const car=renderCars[i],obj=this.others[i];
+   obj.visible=car.active&&Math.abs(car.s-p.s)<(this.style==='low'?195:this.style==='high'?450:this.compact?230:385);
+   if(!obj.visible){if(!car.active)obj.userData.setDents?.(null);continue}
+   sim.traffic.position(car);
+   obj.position.set(car.x,car.y+.009,car.z);
+   obj.rotation.set(car.slope+(car.pitch||0),-car.h,car.roll||0,'YXZ');
+   obj.userData.setLights(car.braking,this.weather.cloud>.34||winter||this.light.dusk>.4||this.light.night>.24,car.turn||0);
+   obj.userData.setDistance?.(Math.hypot(car.x-c.x,car.z-c.z));
+   obj.userData.setDents?.(car.dents);
+   obj.userData.setTravel?.(car.distance??car.dir*car.s);
+   obj.userData.setDoor?.(car.door||0);
+   obj.userData.setWire?.(sim.route,car)
+  }
+  this.tramView.update(sim.trams.live,c);
+  const here={...p,x:c.x,y:c.height,z:c.z};
+  if(walk){
+   this.walk.update(dt,this.camera);
+   const v=this.walk.p;
+   Object.assign(here,{x:v.x,y:v.h,z:v.z,s:v.s,d:v.d,bank:v.bank})
+  }else view.update(sim,dt);
+  this.world.update(here,time,sim.clock?.minute);
+  this.phone.tick(this,dt);
+  this.light.update(here,dt,this.camera,sim.clock?.minute,this.world);
+  this.weather.update(this,dt);
+  this.smoke.update({dt,time,cockpit:walk?this.walk.first:cockpit,winter,mirror:false});
+  this.sea.update(here,time,this.camera);
+  this.fx?.update(c,{dt,time,winter,weather:this.weather,engine:sim.engine,cockpit,roughness:sim.route.surface(c.x,c.z).roughness});
+  if(!render)return;
+  r.info.reset();
+  // The initial shadow depth target is allocated by the main pass. An
+  // earlier reflection with autoUpdate off binds a non-shadow placeholder.
+  if(this.light.sun.shadow.map){
+   this.sea.reflect(this,dt);this.weather.puddles.draw(this);
+   if(!walk)view.mirrors(this.scene,sim)
+  }
+  if(this.style==="low"||this.compact&&this.style!=="high")r.render(this.scene,this.camera);
+  else this.film.render(r,this.scene,this.camera,this.light,c.speed,cockpit,c,jet.root,this.motion)
+ }
+}

@@ -1,0 +1,126 @@
+import * as T from 'three';
+import {windows} from './night-lights.js';
+import {DayCycle} from './day-cycle.js';
+import {wetUniforms,wetRoad} from './puddles.js';
+import {HDRLoader} from 'three/addons/loaders/HDRLoader.js';
+import {mix,smooth,clamp,rng} from './route.js';
+const envLoader=new HDRLoader(),imgLoader=new T.TextureLoader();
+const textureBank=new Map();
+export function texture(url,linear=false){
+ if(!textureBank.has(url)){
+  const request=imgLoader.loadAsync(new URL('assets/'+url,import.meta.url).href).then(t=>{
+   t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=8;if(!linear)t.colorSpace=T.SRGBColorSpace;return t
+  });textureBank.set(url,request);
+ }
+ return textureBank.get(url)
+}
+const mat = a=>new T.MeshStandardMaterial({roughness:.82,vertexColors:true,side:T.DoubleSide,...a});
+const ground=(name,kind='diff')=>texture('material/'+name+'_'+kind+'.jpg',kind!=='diff');
+export async function makeMaterials(winter){
+ const wallTextures=Promise.all(['lime','brick','log'].map(async name=>{
+  const [map,normalMap]=await Promise.all([ground('irk_'+name),ground('irk_'+name,'nor_gl')]);
+  const strength=name==='lime'?.36:name==='log'?.81:.61;
+  return [name,mat({map,normalMap,normalScale:new T.Vector2(strength,strength),roughness:.89})]
+ }));
+ const rd=winter?'asphalt_snow':'asphalt_02';
+ const [asphalt,normal,rough,grass,paving,gravel,concrete,tree,old,modern,snow]=await Promise.all([
+  ground(rd),ground(rd,'nor_gl'),ground('asphalt_02','rough'),ground(winter?'snow_02':'grass_ground'),ground(winter?'snow_02':'pavement_02'),
+  ground(winter?'snow_02':'sandy_gravel_02'),ground('concrete_wall_004'),texture(winter?'winter.png':'summer.png'),texture('historic.png'),texture('residential.png'),ground('snow_02')]);
+ const [bark,barkN,bushes,wood,paveN,forest,smN]=await Promise.all([
+   ground('pine_bark'),ground('pine_bark','nor_gl'),winter?null:texture('undergrowth.png'),texture('wooden.png'),
+   ground(winter?'snow_02':'pavement_02','nor_gl'),ground('forest_ground_04'),ground('snow_02','nor_gl')
+  ]);
+ const road=mat({map:asphalt,normalMap:normal,normalScale:new T.Vector2(.29,.29),roughnessMap:rough,roughness:winter?.88:.81,envMapIntensity:winter?.7:1.04});
+ const puddle=road.userData.puddle=wetUniforms();
+ road.onBeforeCompile=shader=>{
+  shader.uniforms.uSnow={value:snow};
+  shader.fragmentShader='uniform sampler2D uSnow;\n'+shader.fragmentShader
+   .replace('#include <map_fragment>',`#include <map_fragment>
+    float rWidth=vMapUv.x*6.4;
+    float centerLine=abs(mod(rWidth+1.75,3.54)-1.77);
+    float grooves=1.-smoothstep(.056,.41,abs(centerLine-.91+.036*sin(vMapUv.y*.53)));
+    vec3 second=texture2D(map, vMapUv.yx*.264).rgb;
+    float patchTone=clamp(.65+second.r*2.7,.58,1.32);
+    diffuseColor.rgb*=patchTone*(.94+.08*grooves);
+    ${winter?'diffuseColor.rgb=mix(diffuseColor.rgb*.42,texture2D(uSnow,vMapUv*1.35).rgb,.075+.32*(1.-grooves)+.025*patchTone);':''}`)
+   .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+    roughnessFactor=clamp(roughnessFactor*.65+(.13*patchTone)-.09*grooves,.235,.89);`);
+  wetRoad(shader,puddle);
+ };
+ road.customProgramCacheKey=()=>winter?'winter':'summer';
+ const paint=mat({roughness:.76,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+ const trees=mat({map:tree,alphaTest:.43,roughness:1,emissiveMap:tree,emissive:0x535353,envMapIntensity:.35});
+ trees.forceSinglePass=true;
+ // Cards have crown normals facing the sky even when seen from the reverse.
+ trees.onBeforeCompile=s=>{s.vertexShader=s.vertexShader.replace('#include <beginnormal_vertex>','vec3 objectNormal=vec3(0.,1.,0.);');s.fragmentShader=s.fragmentShader.replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\nnormal=normalize(vNormal);')};
+ const facades=[old,modern,wood].map(map=>mat({map,roughness:.8}));
+ facades.forEach(windows);
+ const grassCards=mat({map:bushes,alphaTest:.32,roughness:1,emissiveMap:bushes,emissive:0x434343,envMapIntensity:.35});
+ grassCards.onBeforeCompile=trees.onBeforeCompile;
+ const trunk=mat({map:bark,normalMap:barkN,normalScale:new T.Vector2(.42,.42),roughness:.94});
+ const gravelM=mat({map:gravel,roughness:.963});
+ if(!winter){
+  gravelM.onBeforeCompile=shader=>{
+   shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+    float grit=dot(diffuseColor.rgb,vec3(.31,.582,.108));
+    vec3 granules=texture2D(map,vMapUv*3.4).rgb;
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(grit)*vec3(1.09,1.02,.918),.77)*(.834+.87*granules.g);`)
+  };
+  gravelM.customProgramCacheKey=()=> 'gravel'
+ }
+ const snowM=mat({map:snow,normalMap:smN,normalScale:new T.Vector2(.52,.52),roughness:.84});
+ return {...Object.fromEntries(await wallTextures),glass:mat({roughness:.185,metalness:.27,envMapIntensity:1.04}),road,paint,trunk,wood:facades[2],herb:grassCards,forest:mat({map:forest}),tree:trees,old:facades[0],modern:facades[1],turf:mat({map:grass,roughness:1}),sidewalk:mat({map:paving,normalMap:paveN,normalScale:new T.Vector2(.36,.36)}),gravel:gravelM,concrete:mat({map:concrete}),metal:mat({roughness:.48,metalness:.45}),solid:mat({}),lit:new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}),snow:snowM}
+}
+const environments={};
+async function environment(winter,dusk=false,custom){
+ const id=custom||(dusk?'industrial_sunset_puresky':winter?'qwantani_late_afternoon_puresky':'kloppenheim_06_puresky');
+ if(!environments[id])environments[id]=envLoader.loadAsync(new URL('assets/material/'+id+'.hdr',import.meta.url).href).then(t=>{
+  t.mapping=T.EquirectangularReflectionMapping;
+  let m=0,ix=0;const {data,width}=t.image;
+  for(let i=1;i<data.length;i+=16)if(data[i]>m){m=data[i];ix=Math.floor(i/4)%width}
+  t.userData.sun=2*Math.PI*(ix/width-.5);return t
+ });return environments[id]
+}
+export class Daylight{
+ constructor(scene,renderer,compact){
+  this.scene=scene;this.renderer=renderer;this.compact=compact;
+  const sun=new T.DirectionalLight(0xffe6c6,2.7);sun.castShadow=true;
+  const v=compact?43:62;
+  Object.assign(sun.shadow.camera,{left:-v,right:v,top:v,bottom:-v,near:1,far:300});
+  sun.shadow.camera.updateProjectionMatrix();sun.shadow.mapSize.setScalar(compact?1536:3072);
+  sun.shadow.bias=-.00015;sun.shadow.normalBias=.021;sun.shadow.radius=2;
+  this.hemi=new T.HemisphereLight(0xe4efff,0x948174,.89);
+  this.sun=sun;scene.add(sun,sun.target,this.hemi);scene.fog=new T.FogExp2(0xc8d7e3,.0021);
+  this.direction=new T.Vector3(-.72,.66,-.24).normalize();this.dusk=false
+ }
+ async set(winter,dusk=false,custom){
+  const gen=this.generation=(this.generation??0)+1;
+  const scene=this.scene,[tex,set]=await Promise.all([environment(winter,dusk,custom),environment(false,true)]);
+  if(gen!==this.generation)return;
+  this.cycle??=new DayCycle(this);this.cycle.set(tex,set);
+  this.cycle.dome.visible=false;
+  const a=dusk?1.97:winter?.95:Math.PI*.947;
+  scene.background=scene.environment=tex;
+  const rotation=a-tex.userData.sun;
+  scene.backgroundRotation.y=scene.environmentRotation.y=rotation;
+  this.direction.set(Math.cos(a),dusk?.189:winter?.351:.41,Math.sin(a)).normalize();
+  scene.backgroundIntensity=dusk?.72:winter?.73:.8;
+  scene.environmentIntensity=dusk?.43:winter?.535:.396;
+  this.renderer.toneMappingExposure=dusk?1.09:winter?.97:1.015;
+  this.sun.color.setHex(dusk?0xff9455:winter?0xffdbb8:0xffdbab);
+  this.sun.intensity=dusk?2.68:winter?3.62:5.7;
+  this.hemi.intensity=dusk?.81:winter?1.24:1.12;
+  scene.fog.color.setHex(dusk?0xefada1:winter?0xcbd6e3:0xbacfe2);
+  this.winter=winter;this.dusk=dusk;
+  this.baseline={sun:this.sun.intensity,sky:scene.backgroundIntensity,hemi:this.hemi.intensity,
+    fog:scene.fog.color.clone(),sunColor:this.sun.color.clone(),environment:scene.environmentIntensity};
+ }
+ update(p,dt,camera,minute,world){
+  this.cycle?.frame(minute,p,camera,world);
+  const sun=this.sun,dir=this.direction;
+  const x=p.x+p.fx*18,z=p.z+p.fz*18,k=.05;
+  sun.target.position.set(Math.round(x/k)*k,p.y,Math.round(z/k)*k);sun.position.copy(sun.target.position).addScaledVector(dir,126);
+  this.scene.fog.density=(this.winter?.0029:.00203)*(p.s>64789||p.s<580?.77:1);
+ }
+}
+

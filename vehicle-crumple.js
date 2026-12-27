@@ -1,0 +1,339 @@
+// Local plastic deformation for both of the owner's GLBs. Only external
+// panels, lamp assemblies and brightwork are eligible. Original GLTF buffers
+// are retained intact, including quantisation, normals and per-vertex colours.
+import * as T from 'three';
+import {clamp,smooth} from './vehicle-mesh.js';
+import {identify,hinges,bend,breakaway,LEFT} from './vehicle-joints.js';
+
+const sq=x=>x*x;
+const deformable=/^(?:Frame_(?:CandyWhite|Seal|BlackPiano|Steel|Deep|BlackTrim|Alloy|BrightChrome|Letters|Retroreflective|Reflector|Bezel|Amber|Garnet|Ruby|Chalk|BlackMetal)|Door_[LR]_(?:CandyWhite|Grain|SoftTouch|Alloy|BlackPiano|BrightChrome|Steel|BlackTrim|Indicator)|OwnerPlate_[FR]|OwnerLight_.+|Crystal_(?:Front|Rear)_.+)$/;
+const paint=/_CandyWhite$/;
+const threshold=2.1,capacity=18;
+
+// Work in the rest coordinates of the sprung body. An open door keeps its
+// local dent when it moves, and changing the render preset does not place
+// dents in the coordinate system of a partly opened door or a spinning tyre.
+function bodyFrame(mesh,model){
+  const matrix=new T.Matrix4(),hinge=new T.Matrix4();
+  for(let o=mesh;o;o=o.parent){
+    if(/^Door_[LR]$/.test(o.name))matrix.premultiply(hinge.makeTranslation(...o.position));
+    else{o.updateMatrix();matrix.premultiply(o.matrix)}
+    if(o===model)break;
+  }
+  return matrix;
+}
+function scan(rig){
+  const layers=[];
+  rig.model.traverse(o=>{
+    if(!o.isMesh||!deformable.test(o.name)||o.geometry.morphAttributes.position)return;
+    const source=o.geometry,frame=bodyFrame(o,rig.model);
+    if(!source.boundingBox)source.computeBoundingBox();
+    const box=source.boundingBox.clone().applyMatrix4(frame);
+    if(box.min.y>1.085||box.max.y<.122)return;
+    const mirrorOnly=/^Door_[LR]_(?:Grain|SoftTouch|Alloy|BlackPiano|Indicator)$/.test(o.name);
+    layers.push({o,source,frame,box,paint:paint.test(o.name),dirty:false,
+      mirrorOnly:mirrorOnly?o.name[5]==='L'?LEFT:LEFT+1:0});
+  });
+  return {rig,layers,lights:layers.filter(o=>/^OwnerLight_|^Crystal_Front_[LR]_(?:Fog|H7)Lens|^Crystal_Rear_[LR]_RedPMMA/.test(o.o.name))};
+}
+
+// Use the same longest-edge rule on both faces sharing an edge. In particular
+// the numberplate, door skins and strips of trim contain edges over 50 cm long.
+// Subdividing just these edges prevents a straight triangle bridging the dent.
+function refine(layer){
+  const {source,frame,o}=layer;
+  const attr=source.attributes,geo=new T.BufferGeometry();
+  const threshold=layer.paint?.103:o.name==='Frame_Retroreflective'?.047:
+    o.name==='Frame_Letters'?.058:/_(?:BlackTrim|Seal)$/.test(o.name)?.147:0;
+  let index=source.index?.array||Uint32Array.from({length:attr.position.count},(_,i)=>i),split=null;
+  if(threshold){
+    const p=attr.position,limit=sq(threshold/frame.getMaxScaleOnAxis());
+    const coords=[];
+    for(let i=0;i<p.count;i++)coords.push(p.getX(i),p.getY(i),p.getZ(i));
+    const edges=new Map(),tri=[];
+    split=[];
+    function mid(a,b){
+      const k=a<b?a*1048576+b:b*1048576+a;
+      let id=edges.get(k);
+      if(id===undefined){
+        id=coords.length/3;edges.set(k,id);split.push(a,b);
+        for(let i=0;i<3;i++)coords.push((coords[3*a+i]+coords[3*b+i])*.5);
+      }
+      return id;
+    }
+    function distance(a,b){
+      return sq(coords[a*3]-coords[b*3])+sq(coords[a*3+1]-coords[b*3+1])+sq(coords[a*3+2]-coords[b*3+2]);
+    }
+    function divide(a,b,c){
+      const ab=distance(a,b),bc=distance(b,c),ca=distance(c,a);
+      if(ab<=limit&&bc<=limit&&ca<=limit){tri.push(a,b,c);return}
+      if(bc>ab&&bc>=ca){const f=mid(b,c);divide(b,f,a);divide(f,c,a)}
+      else if(ca>ab){const f=mid(c,a);divide(c,f,b);divide(f,a,b)}
+      else{const f=mid(a,b);divide(a,f,c);divide(f,b,c)}
+    }
+    for(let i=0;i<index.length;i+=3)divide(index[i],index[i+1],index[i+2]);
+    index=tri;
+  }
+  geo.setIndex(Array.isArray(index)?index:new T.BufferAttribute(index.slice(),1));
+  // Web uses signed shorts in mesh-local units. Writing a dent back to
+  // those arrays would wrap at 32767, especially on the tiny lamp meshes.
+  for(const name in attr){
+    const src=attr[name],n=src.itemSize,original=src.count;
+    const array=new Float32Array((original+(split?split.length/2:0))*n);
+    for(let i=0;i<original;i++)for(let j=0;j<n;j++)
+      array[n*i+j]=src.getComponent(i,j);
+    if(split)for(let k=0;k<split.length;k+=2){
+      const dest=(original+k/2)*n,a=n*split[k],b=n*split[k+1];
+      for(let j=0;j<n;j++)array[dest+j]=.5*(array[a+j]+array[b+j]);
+    }
+    geo.setAttribute(name,new T.BufferAttribute(array,n));
+  }
+  layer.geo=geo;
+  const {position,normal,color}=geo.attributes;
+  layer.rest=position.array.slice();layer.norm=normal?.array.slice();
+  layer.rgb=layer.paint&&color?color.array.slice():null;
+  layer.world=position.clone().applyMatrix4(frame).array;
+  layer.normalFrame=new T.Matrix3().getNormalMatrix(frame);
+  layer.inverseNormal=layer.normalFrame.clone().invert();
+  layer.inverseOffset=new T.Matrix3().setFromMatrix4(frame.clone().invert());
+  identify(layer);
+  return geo;
+}
+
+const put=(out,x,y,z)=>{out.x=x;out.y=y;out.z=z};
+function sheet(x,y,z,list,out){
+  put(out,0,0,0);
+  const ax=Math.abs(x),az=Math.abs(z);
+  if(y<.115||y>1.095||ax<.587&&az<1.267)return 0;
+  const apron=smooth(1.267,1.938,az);
+  const side=smooth(.587,.843,ax);
+  const belt=.87+apron*(z<0?.045:.211);
+  if(y>belt)return 0;
+  const well=Math.sqrt(sq(az-1.3255)+sq(Math.max(0,y-.3305)));
+  const guard=1-smooth(.532,.319,well)*smooth(.51,.705,ax);
+  const scale=Math.max(side,apron)*guard*smooth(.116,.208,y)*smooth(belt,belt-.132,y);
+  if(scale<=.00001)return 0;
+  let dx=0,dy=0,dz=0,dark=0;
+  for(let i=0;i<list.length;i++){
+    const h=list[i],X=x-h.x,Y=y-h.y,Z=z-h.z;
+    if(Math.abs(X)>.891||Math.abs(Y)>h.height||Math.abs(Z)>.891)continue;
+    const u=(X*h.nz-Z*h.nx)/h.width;
+    const v=Y/h.height,d=(X*h.nx+Z*h.nz)/.859;
+    const r=u*u+v*v+d*d;
+    if(r>=1)continue;
+    const shape=sq(1-r)*(1+.85*r);
+    const seam=v+.19*u+.041*Math.sin(6*u+.271);
+    const crease=Math.exp(-sq(seam/.196));
+    const fold=Math.exp(-sq((v-.387*u-.19)/.178));
+    const ridge=.116*Math.exp(-sq((r-.61)/.172))*smooth(1,.714,r);
+    const pressure=h.depth*scale;
+    const inward=pressure*(shape*(.814+.173*crease+.086*fold+.034*Math.sin(14*u+4*v))-ridge);
+    dx-=h.nx*inward;dz-=h.nz*inward;
+    dy+=pressure*shape*(.059+.089*v+.045*Math.sin(7.5*u));
+    dark+=shape*scale*(.128+.187*crease+.074*fold)*clamp(h.depth/.139);
+  }
+  if(!dark)return 0;
+  const limitX=.103+.051*apron,limitZ=z<0?.26:.219;
+  put(out,limitX*Math.tanh(dx/limitX),.042*Math.tanh(dy/.042),limitZ*Math.tanh(dz/limitZ));
+  return Math.min(.497,dark);
+}
+
+// The thin registration plate and its glyphs bend as a sheet across
+// the holder. A common affine field stops a sparse dark support triangle
+// penetrating the white reflective film, which sits only 0.1 mm above it.
+function plateField(list,y,z){
+  const a=new T.Vector3(),b=new T.Vector3();
+  const active=sheet(-.267,y,z,list,a)+sheet(.267,y,z,list,b);
+  return active?{a,b,y,z}:null;
+}
+function field(x,y,z,list,out){
+  const dark=sheet(x,y,z,list,out);
+  if(Math.abs(x)>.483||Math.abs(z)<2.091)return dark;
+  const plate=z<0?list.front:list.rear;
+  if(!plate)return dark;
+  const w=smooth(.49,.276,Math.abs(x))*smooth(.163,.071,Math.abs(y-plate.y))*
+    smooth(.119,.041,Math.abs(z-plate.z));
+  if(!w)return dark;
+  const t=(.267+x)/.534;
+  const a=w*(1-t)*.914,b=w*t*.914;
+  out.x=out.x*(1-w)+plate.a.x*a+plate.b.x*b;
+  out.y=out.y*(1-w)+plate.a.y*a+plate.b.y*b;
+  out.z=out.z*(1-w)+plate.a.z*a+plate.b.z*b;
+  return Math.max(w*.002,dark);
+}
+const D=new T.Vector3(),e1=new T.Vector3(),e2=new T.Vector3(),N=new T.Vector3();
+const dx=new T.Vector3(),dy=new T.Vector3(),offset=new T.Vector3();
+const eps=.00131;
+function displace(layer,list,focus,states){
+  const geo=layer.geo||refine(layer);
+  const {position,normal,color}=geo.attributes;
+  const {world,rest,norm,rgb}=layer;
+  const partial=focus&&layer.dirty;
+  if(layer.written&&!partial){
+    position.array.set(rest);if(norm)normal.array.set(norm);
+    if(rgb)color.array.set(rgb);
+  }
+  let changed=!!partial;
+  const bounds=focus?.bounds,min=bounds?.min,max=bounds?.max;
+  for(let i=0;i<world.length;i+=3){
+    const x=world[i],y=world[i+1],z=world[i+2];
+    if(bounds&&(x<min.x||y<min.y||z<min.z||x>max.x||y>max.y||z>max.z))continue;
+    const part=layer.tags[i/3];
+    if(part>=LEFT||layer.door&&!layer.paint&&Math.abs(x)<.763)continue;
+    if(focus){
+      const forced=states[part]?.hit===focus;
+      const plate=Math.abs(z)>2.091&&Math.abs(x)<.49&&Math.abs(y-(z<0?.476:.7988))<.168;
+      if(!forced&&!plate){
+        const X=x-focus.x,Z=z-focus.z;
+        if(sq((X*focus.nz-Z*focus.nx)/focus.width)+sq((y-focus.y)/focus.height)+
+          sq((X*focus.nx+Z*focus.nz)/.859)>=1)continue;
+      }
+    }
+    const dark=field(x,y,z,list,D)+bend(x,y,z,part,states,D);
+    if(!dark)continue;
+    changed=true;
+    offset.copy(D).applyMatrix3(layer.inverseOffset);
+    position.array[i]=rest[i]+offset.x;position.array[i+1]=rest[i+1]+offset.y;position.array[i+2]=rest[i+2]+offset.z;
+    if(rgb){
+      const j=i/3*color.itemSize,t=1-dark;
+      color.array[j]=rgb[j]*t;color.array[j+1]=rgb[j+1]*t;color.array[j+2]=rgb[j+2]*t;
+    }
+    if(!norm)continue;
+    // Transport the authored split normals with the local deformation
+    // gradient. Recomputing smooth normals would erase the stamped chamfers.
+    N.fromArray(norm,i).applyMatrix3(layer.normalFrame).normalize();
+    if(Math.abs(N.y)<.886)e1.set(-N.z,0,N.x).normalize();
+    else e1.set(N.y,-N.x,0).normalize();
+    e2.crossVectors(N,e1);
+    e1.multiplyScalar(eps);e2.multiplyScalar(eps);
+    field(x+e1.x,y+e1.y,z+e1.z,list,dx);
+    field(x+e2.x,y+e2.y,z+e2.z,list,dy);
+    if(part){bend(x+e1.x,y+e1.y,z+e1.z,part,states,dx);bend(x+e2.x,y+e2.y,z+e2.z,part,states,dy)}
+    dx.sub(D).add(e1);dy.sub(D).add(e2);
+    N.crossVectors(dx,dy).applyMatrix3(layer.inverseNormal).normalize();
+    if(N.lengthSq()>.1)N.toArray(normal.array,i);
+  }
+  layer.written=changed;layer.dirty=changed||!!layer.mask;
+  layer.o.geometry=layer.dirty?geo:layer.source;
+  if(changed){
+    position.needsUpdate=true;
+    if(norm)normal.needsUpdate=true;
+    if(rgb)color.needsUpdate=true;
+    geo.computeBoundingBox();geo.computeBoundingSphere();
+  }
+}
+function undo(layer){
+  if(layer.mask){layer.geo.setIndex(layer.originalIndex);layer.mask=0}
+  if(layer.dirty){layer.o.geometry=layer.source;layer.dirty=false}
+}
+function draw(current,hits,parts,focus=null){
+  if(!current)return;
+  const states=hinges(hits);
+  const front=plateField(hits,.4757,-2.211),rear=plateField(hits,.7988,2.291);
+  for(const layer of current.layers){
+    if(layer.mirrorOnly){
+      if(states.detach&(1<<layer.mirrorOnly)&&!layer.geo)refine(layer);
+      continue;
+    }
+    if(focus&&!layer.box.intersectsBox(focus.bounds))continue;
+    const local=hits.filter(h=>layer.box.intersectsBox(h.bounds)&&(!focus||h.bounds.intersectsBox(focus.bounds)));
+    local.front=front;local.rear=rear;
+    if(local.length)displace(layer,local,focus,states);
+    else undo(layer);
+  }
+  for(const light of current.lights){
+    const fog=/Fog/.test(light.o.name);
+    light.o.userData.broken=!!(fog&&states[3]?.off)||hits.some(h=>{
+      if(h.impact<(fog?7.4:9.6))return false;
+      const spread=.136+clamp((h.impact-7.4)/14.41)*.235;
+      return light.box.distanceToPoint(new T.Vector3(h.x,h.y,h.z))<spread;
+    });
+  }
+  parts.apply(current,states);
+}
+function snap(current,p){
+  const q=new T.Vector3(),result=p.clone();
+  let best=Infinity;
+  for(const layer of current.layers){
+    if(!layer.paint)continue;
+    const positions=layer.source.attributes.position;
+    for(let i=0;i<positions.count;i++){
+      q.fromBufferAttribute(positions,i).applyMatrix4(layer.frame);
+      if(q.y<.176||q.y>.841||Math.abs(q.x)<.651&&Math.abs(q.z)<1.511)continue;
+      const d=sq(p.x-q.x)+.591*sq(p.y-q.y)+sq(p.z-q.z);
+      if(d<best){best=d;result.copy(q)}
+    }
+  }
+  return result;
+}
+
+export function createCrumple(){
+  const hits=[],cache=new Map(),parts=breakaway();
+  let current=null;
+  // Bake the largest connected shell in a browser idle slice. Collision
+  // handlers can still prepare a mesh synchronously on the very first frame.
+  function prime(entry){
+    if(typeof requestIdleCallback!=='function')return;
+    const queue=entry.layers.filter(layer=>!layer.geo&&!layer.mirrorOnly&&layer.source.attributes.position.count>512);
+    queue.sort((a,b)=>a.source.attributes.position.count-b.source.attributes.position.count);
+    const next=deadline=>{
+      if(current!==entry||!queue.length)return;
+      do{
+        const layer=queue.pop();
+        if(!layer.geo)refine(layer);
+      }while(queue.length&&deadline.timeRemaining()>8);
+      if(queue.length)requestIdleCallback(next);
+    };
+    if(queue.length)requestIdleCallback(next);
+  }
+  function attach(rig){
+    if(!rig){current=null;return}
+    if(!cache.has(rig))cache.set(rig,scan(rig));
+    current=cache.get(rig);draw(current,hits,parts);prime(current);
+  }
+  function damage({x,y=.522,z,impact,nx=0,nz=0}={}){
+    if(!current||![x,y,z,impact,nx,nz].every(Number.isFinite)||impact<threshold)return false;
+    const body=current.rig.model.parent;
+    if(body)body.updateMatrix();
+    const inverse=body?body.matrix.clone().invert():new T.Matrix4();
+    const p=snap(current,new T.Vector3(x,clamp(y,.211,.809),z).applyMatrix4(inverse));
+    const axis=new T.Vector3(Math.sign(p.x)*(Math.abs(p.x)/.889)**6,0,
+      Math.sign(p.z)*(Math.abs(p.z)/(p.z<0?2.206:2.435))**10).normalize();
+    const toward=new T.Vector3(nx,0,nz).transformDirection(inverse);
+    if(axis.dot(toward)>.261)axis.lerp(toward,.696);
+    axis.y=0;axis.normalize();
+    const power=clamp((impact-threshold)/15.4);
+    const h={x:p.x,y:p.y,z:p.z,nx:axis.x,nz:axis.z,impact,
+      depth:.011+.274*power**1.16,width:.373+.446*power,height:.257+.314*power,
+      bounds:new T.Box3().setFromCenterAndSize(p,new T.Vector3(1.785,1.156,1.785))};
+    if(Math.abs(h.z)>1.385){
+      h.bounds.min.x=-1.071;h.bounds.max.x=1.071;
+      h.bounds.min.y=.09;h.bounds.max.y=1.126;
+      if(h.z<0){h.bounds.max.z=-.736;h.bounds.min.z=-2.461}
+      else{h.bounds.min.z=1.306;h.bounds.max.z=2.561}
+    }
+    if(Math.abs(h.z+.641)<.615)h.bounds.max.y=1.172;
+    const same=hits.findIndex(k=>sq(k.x-h.x)+sq(k.y-h.y)+sq(k.z-h.z)<.043&&k.nx*h.nx+k.nz*h.nz>.706);
+    if(same>=0){
+      if(hits[same].impact>=h.impact)return false;
+      hits[same]=h;
+    }else{
+      if(hits.length>=capacity)return false;
+      hits.push(h);
+    }
+    draw(current,hits,parts,same<0?h:null);return true;
+  }
+  function resetDamage(){
+    hits.length=0;parts.reset();
+    for(const entry of cache.values()){
+      for(const layer of entry.layers)undo(layer);
+      for(const light of entry.lights)light.o.userData.broken=false;
+    }
+  }
+  function dispose(){
+    resetDamage();
+    for(const entry of cache.values())for(const layer of entry.layers)layer.geo?.dispose();
+    current=null;cache.clear();
+  }
+  return {attach,damage,resetDamage,dispose,update:parts.update};
+}
