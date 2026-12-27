@@ -233,7 +233,7 @@ export class Stage{
   const max=this.compact?1470:2520;
   let dpr=Math.max(.56,Math.min(devicePixelRatio||1,max/w,(this.compact?1000:1540)/h,1.8)*this.quality);
   if(phone){
-   const cap=this.style==='high'?1920:this.style==='low'?750:this.constrained?1100:1440;
+   const cap=this.style==='high'?1920:this.style==='low'?750:this.style==='medium'?1280:this.constrained?1100:1440;
    const scale=this.style==='high'?1.5:this.style==='low'?1:1.28;
    dpr=Math.min(Math.max(devicePixelRatio||1,scale),cap/Math.max(w,h),Math.sqrt(cap*cap*.52/(w*h)))*this.quality;
    if(this.renderer.domElement.width!==Math.floor(w*dpr)||this.renderer.domElement.height!==Math.floor(h*dpr))this.renderer.setDrawingBufferSize(w,h,dpr);
@@ -252,11 +252,11 @@ export class Stage{
  setEnvironment(mode){
   if(mode===this.style&&this.envConfigured)return;
   this.envConfigured=true;this.style=mode;this.slowDesktop=false;this.badWindows=this.goodWindows=0;
-  const low=mode==='low',high=mode==='high';
+  const low=mode==='low',high=mode==='high',medium=mode==='medium';
   this.quality=phone?(low?.9:1):1;
-  if(!phone){setDesktopTier(initialDesktopTier(mode,this.compact));this.slowDesktop=desktopTier>0;this.assetsLite=desktopTier>0}
+  if(!phone){setDesktopTier(initialDesktopTier(mode,this.compact));this.slowDesktop=desktopTier>0;this.assetsLite=desktopTier>0&&!medium}
   if(phone){
-   this.constrained=!high&&((navigator.deviceMemory||8)<=2||(navigator.hardwareConcurrency||6)<=2);
+   this.constrained=mode==='auto'&&((navigator.deviceMemory||8)<=2||(navigator.hardwareConcurrency||6)<=2);
    this.detailMaps=!low&&!this.constrained;
    this.sunTime=-10;
    this.renderer.shadowMap.enabled=this.detailMaps;
@@ -264,15 +264,15 @@ export class Stage{
    this.renderer.shadowMap.needsUpdate=this.detailMaps;
    this.light.sun.shadow.normalBias=high?.032:.045;
    this.light.sun.shadow.radius=high?1.6:1.25;
-   const height=low?84:high?152:116;
+   const height=low?84:high?152:medium?104:116;
    this.view.mirror.setSize(height*5,height);
    this.view.lastMirror=-10;
-   this.camera.far=this.view.rear.far=high?840:low?660:740;
+   this.camera.far=this.view.rear.far=high?840:low?660:medium?710:740;
    this.view.rear.updateProjectionMatrix();
    this.warmed=false
   }
   const sun=this.light.sun,shadow=sun.shadow;
-  const pixels=phone?(high?1536:low?768:1024):desktopTier===2?1024:desktopTier===1?1536:low?1024:high?3072:this.compact?1536:3072;
+  const pixels=phone?(high?1536:low||medium?768:1024):medium?2048:desktopTier===2?1024:desktopTier===1?1536:low?1024:high?3072:this.compact?1536:3072;
   const span=phone?(high?44:34):desktopTier===2?37:desktopTier===1?43:low?37:high?62:this.compact?43:62;
   if(pixels!==shadow.mapSize.x){
    if(shadow.map){shadow.map.dispose();shadow.map=null}
@@ -285,7 +285,7 @@ export class Stage{
   this.resize()
  }
  desktopPerformance(fps){
-  if(phone||this.style==='high')return;
+  if(phone||this.style==='high'||this.style==='medium')return;
   const auto=this.style==='auto';
   this.badWindows=fps<43?(this.badWindows||0)+1:0;
   this.goodWindows=fps>56?(this.goodWindows||0)+1:0;
@@ -364,7 +364,7 @@ export class Stage{
   const renderCars=sim.traffic.renderCars??sim.traffic.cars;
   for(let i=0;i<renderCars.length;i++){
    const car=renderCars[i],obj=this.others[i];
-   obj.visible=car.active&&Math.abs(car.s-p.s)<(phone?(this.style==='low'?118:this.style==='high'?240:184):desktopTier===2?145:desktopTier===1?220:this.style==='low'?195:this.style==='high'?450:this.compact?230:385);
+   obj.visible=car.active&&Math.abs(car.s-p.s)<(phone?(this.style==='low'?118:this.style==='high'?240:this.style==='medium'?164:184):desktopTier===2?145:desktopTier===1?220:this.style==='low'?195:this.style==='high'?450:this.compact?230:385);
    if(!obj.visible){obj.userData.releaseFleet?.();if(!car.active)obj.userData.setDents?.(null);continue}
    sim.traffic.position(car);
    obj.position.set(car.x,car.y+.009,car.z);
@@ -406,7 +406,7 @@ export class Stage{
   if(!phone)scheduleSun(this,dt);
   else if(this.renderer.shadowMap.enabled){
    this.light.sun.shadow.autoUpdate=false;
-   const period=this.style==='high'?.032:this.quality<.85?.12:.066;
+   const period=this.style==='high'?.032:this.style==='medium'?.09:this.quality<.85?.12:.066;
    const refresh=!dt||time<(this.sunTime??0)||time-(this.sunTime??-1)>=period;
    if(refresh){this.light.sun.shadow.needsUpdate=true;this.sunTime=time}
   }

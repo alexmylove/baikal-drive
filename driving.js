@@ -164,7 +164,7 @@ export class Drive{
   if(!keys.analog&&this.turn*steer<=0&&Math.abs(car.speed)<10)
    this.turn=Math.sign(this.turn)*Math.min(Math.abs(this.turn),Math.abs(car.steer)/Math.max(.01,car.steerLimit));
   const rate=steer!==0?(keys.analog?6.2:steer*this.turn<0?6.1:2.55):4.9;
-  const slew=dt*rate*(1+(keys.analog?.24:.205)*highwayResponse(car.speed));
+  const slew=dt*rate*(steer!==0?(keys.response??1):1)*(1+(keys.analog?.24:.205)*highwayResponse(car.speed));
   this.turn+=clamp(steer-this.turn,-slew,slew);
   let turn=this.turn;
   // With the optional assist enabled the steering wheel centres the nearest

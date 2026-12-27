@@ -27,6 +27,8 @@ try{
 }catch{}
 const listening=false;
 let prefs={density:100,initialFuel:18.5,soundSetting:true,narrationLevel:.92,volume:.58,music:true,program:'air',ambience:.86,weather:null,assist:false,narration:false,hands:true,touchSetting:mobile||matchMedia('(pointer:coarse)').matches,quality:'auto',carQuality:'web',snow:false,...getKey('prefs')};
+if(!['auto','low','medium','high'].includes(prefs.quality))prefs.quality='auto';
+prefs.response=Number.isFinite(prefs.response)?clamp(prefs.response,60,140):100;
 prefs.volume=Number.isFinite(prefs.volume)?clamp(prefs.volume,0,1):.58;
 prefs.carQuality=['standard','detail'].includes(prefs.carQuality)?'detail':'web';
 let state='home',returnTo='home',sim,stage,maps,hud,road,loadingJob;
@@ -155,8 +157,19 @@ function snow(val){
  $('#summer').setAttribute('aria-pressed',String(!val));$('#winter').setAttribute('aria-pressed',String(val));
  put('prefs',prefs);resumeButton()
 }
+function graphicsReadout(){
+ const level=profile();
+ $('#quality input[value="'+level+'"]').checked=true;
+ const tips={
+  auto:'Игра сама подбирает детализацию и разрешение под нагрузку.',
+  low:mobile?'Простые текстуры без динамических теней. До 30 кадров/с.':'Меньше дальних объектов и отражений. Сглаживание остаётся включённым.',
+  medium:mobile?'Детальные текстуры и мягкие тени. До 1280 пикселей по длинной стороне.':'Детальные текстуры и тени, умеренная дальность прорисовки и двойное сглаживание.',
+  high:mobile?'До 1920 пикселей по длинной стороне, самые чёткие тени и зеркала.':'Полная дальность прорисовки, детальные тени, отражения и эффекты освещения.'
+ };
+ $('#qualityHint').textContent=reducedMode?'После сбоя временно включено низкое качество. Выбери режим, чтобы сменить его.':tips[level]
+}
 function foldKeys(val){
- prefs.foldKeys=!!val;
+ prefs.foldKeys=!!val;$('#showKeys').checked=!prefs.foldKeys;
  $('#keyFold').setAttribute('aria-expanded',String(!prefs.foldKeys));
  $('#keyList').hidden=prefs.foldKeys
 }
@@ -174,7 +187,11 @@ function applySettings(gesture=false){
  stereo.refresh();
  document.body.classList.toggle('touch',mobile||prefs.touchSetting);
  for(const id of ['soundSetting','assist','hands','touchSetting'])$('#'+id).checked=prefs[id];
- $('#quality').value=profile();
+ graphicsReadout();
+ $('#response').value=prefs.response;$('#responseValue').textContent=prefs.response+'%';
+ for(const [id,cls] of [['showTurns','hide-turns'],['showPlaces','hide-places']]){
+  $('#'+id).checked=prefs[id]!==false;document.body.classList.toggle(cls,prefs[id]===false)
+ }
  $('#motion').value=prefs.motion??(matchMedia('(prefers-reduced-motion: reduce)').matches?'off':'normal');
  $('#carQuality').value=reducedCar?'web':prefs.carQuality;
  $('#initialFuel').value=String(prefs.initialFuel);
@@ -486,15 +503,22 @@ for(const [id,fn] of Object.entries({summer:()=>snow(false),winter:()=>snow(true
  homeHelp:help,homeSound:()=>help(true),menu:pause,homeMap:toggleMap,map:toggleMap,distance:toggleMap,routeBtn:toggleMap,close,resume:close,reset,repair,toHome:menuFromPlay,
  driveOn:()=>driveOn(),stayInside:()=>driveOn(false,true),walkOut:stepOutside,stepOutside,again:menuFromPlay,look:()=>{endLook=true;setMode('arrived')},returnEnd:()=>{endLook=false;setMode('arrived')}}))if($('#'+id))click('#'+id,fn);
 $('#modal').addEventListener('click',e=>{if(e.target===$('#modal'))close()});
-for(const id of ['soundSetting','assist','hands','quality','touchSetting']){
+$('#quality input[value=low]').addEventListener('click',()=>{
+ if(reducedMode){clearReducedMode();prefs.quality='low';applySettings(true)}
+});
+$('#response').oninput=e=>{
+ prefs.response=+e.target.value;$('#responseValue').textContent=prefs.response+'%';put('prefs',prefs)
+};
+$('#showKeys').onchange=e=>{foldKeys(!e.target.checked);put('prefs',prefs)};
+for(const id of ['soundSetting','assist','hands','quality','touchSetting','showTurns','showPlaces']){
  $('#'+id).addEventListener('change',async e=>{
   if(id==='quality')clearReducedMode();
   prefs[id]=id==='quality'?e.target.value:e.target.checked;applySettings(true);
-  if(!mobile||id!=='quality'||!stage||state!=='menu')return;
+  if(id!=='quality'||!stage||state!=='menu')return;
   slowPeriods=stablePeriods=frameCount=submitMs=frameSpan=0;
   setMode('loading');progress(.12,'Настраиваем графику');
   $('#loadHint').textContent='Положение автомобиля сохранится.';
-  try{await stage.prepare(progress,true);if(!contextLost)setMode('menu')}
+  try{await stage.prepare(progress,true);if(!contextLost){setMode('menu');mixer.tab('tabGraphics')}}
   catch(error){failed(error)}
  })
 }
@@ -567,7 +591,7 @@ addEventListener('pagehide',write);
 function clearReducedMode(car=false){
  if(!reducedMode&&!reducedCar)return;
  if(car)reducedCar=false;
- else{reducedMode=false;$('#quality').options[2].textContent='Лёгкая'}
+ else reducedMode=false
  try{
   if(reducedMode||reducedCar)sessionStorage.setItem('baikal:reduced',reducedMode?'scene':'car');
   else sessionStorage.removeItem('baikal:reduced')
@@ -610,7 +634,7 @@ function tick(now){
  const elapsed=last?Math.max(.0001,(now-last)/1000):1/60;
  const dt=Math.min(.097,elapsed);last=now;
  carry+=dt;
- const input=keys.poll();
+ const input=keys.poll();input.response=prefs.response/100;
  if(!['play','arrived','walk'].includes(state))return;
  if(state==='walk')stage.walk.input=input;
  const wasAuto=sim.automatic;
@@ -664,11 +688,7 @@ if(!document.documentElement.requestFullscreen&&!document.documentElement.webkit
 if(mobile){
  $('#touchSetting').parentElement.hidden=true;
  $('#touchSetting').checked=true;
- $('#quality').options[0].textContent='Авто · баланс';
- $('#quality').options[1].textContent='Высокая · детали';
- $('#quality').options[2].textContent='Лёгкая · экономия';
- $('#quality').parentElement.firstChild.textContent='Графика на телефоне';
- if(reducedMode)$('#quality').options[2].textContent='Лёгкая · восстановление'
+ $('#showKeys').parentElement.hidden=true;
 }
 if(mobile)phoneUI=phoneView({pause,clear:()=>keys.clear(),refresh:refreshSize});
 if(mobile)mobileControls({action,keys,getState:()=>state,getStage:()=>stage,getSim:()=>sim,stereo,prefs});

@@ -13,10 +13,11 @@ if(navigator.userAgentData?.mobile||/Android|iPhone|iPad|iPod/i.test(navigator.u
 </script>
 <link rel="preload" href="assets/menu.png?v=owner-r4-4" media="(pointer:fine)" as="image">
 <link rel="stylesheet" href="ui-kit.css">
-<link rel="stylesheet" href="game.css?v=integrated-r8-46">
-<link rel="stylesheet" href="departure.css?v=integrated-r8-46">
-<link rel="stylesheet" href="mobile-controls.css?v=43">
+<link rel="stylesheet" href="game.css?v=settings-r9-47">
+<link rel="stylesheet" href="departure.css?v=settings-r9-47">
+<link rel="stylesheet" href="mobile-controls.css?v=47">
 <link rel="stylesheet" href="mobile-view.css?v=43">
+<link rel="stylesheet" href="settings.css?v=47">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/addons/"}}</script>
 </head>
 <body class="am-air" data-state="home">
@@ -107,7 +108,7 @@ if(navigator.userAgentData?.mobile||/Android|iPhone|iPad|iPod/i.test(navigator.u
    <button id="continue" class="pill" hidden>Продолжить</button>
   </div>
  </div>
- <div class="home-bottom"><button id="homeHelp" class="quiet"><svg><use href="#i-key"/></svg>Управление</button>
+ <div class="home-bottom"><button id="homeHelp" class="quiet"><svg><use href="#i-key"/></svg>Настройки</button>
  <button id="homeSound" class="quiet"><svg><use href="#i-sound"/></svg>Звук</button>
  <button id="homeMap" class="quiet"><svg><use href="#i-map"/></svg>Карта и перемещение</button></div>
 </section>
@@ -206,27 +207,38 @@ if(navigator.userAgentData?.mobile||/Android|iPhone|iPad|iPod/i.test(navigator.u
 </aside>
 <section id="modal" class="screen" role="dialog" aria-modal="true" aria-labelledby="modalHeading" hidden>
  <div class="panel">
-  <header><h2 id="modalHeading">Пауза</h2><button class="round" id="close" aria-label="Закрыть"><svg><use href="#i-close"/></svg></button></header>
-  <div id="settings">
+  <header><h2 id="modalHeading">Пауза</h2>
    <div id="pause-row"><button id="resume" class="cta">Продолжить<svg><use href="#i-arrow"/></svg></button><button id="routeBtn" class="pill"><svg><use href="#i-map"/></svg>Карта и перемещение</button></div>
-   <div id="carService" hidden>
-    <button id="reset" class="quiet"><svg aria-hidden="true"><use href="#i-back"/></svg>Вернуться на дорогу<kbd>R</kbd></button>
-    <button id="repair" class="quiet"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M21 5a6 6 0 0 1-7.5 7.7l-8 8a2 2 0 0 1-2.8-2.8l8-8A6 6 0 0 1 18 2.5L14.5 6l.6 2.4 2.5.5Z"/></svg>Починить машину<kbd>0</kbd></button>
-   </div>
+   <button class="round" id="close" aria-label="Закрыть"><svg><use href="#i-close"/></svg></button></header>
+  <div id="settings">
    <div class="panel-tabs" role="tablist" aria-label="Настройки">
     <button id="tabGame" role="tab" aria-selected="true" aria-controls="gamePanel">Поездка</button>
-    <button id="tabSound" role="tab" aria-selected="false" aria-controls="soundPanel">Звук</button>
+    <button id="tabAssist" role="tab" aria-selected="false" aria-controls="assistPanel" tabindex="-1">Помощники</button>
+    <button id="tabGraphics" role="tab" aria-selected="false" aria-controls="graphicsPanel" tabindex="-1">Графика</button>
+    <button id="tabSound" role="tab" aria-selected="false" aria-controls="soundPanel" tabindex="-1">Звук</button>
    </div>
-   <div id="soundPanel" role="tabpanel" aria-labelledby="tabSound" hidden>
-    <div class="mix-controls">
-     <label for="musicVolume">Музыка<input type="range" id="musicVolume" min="0" max="100" step="1"><output id="musicVolumeValue" for="musicVolume"></output></label>
-     <label for="worldVolume">Окружение<input type="range" id="worldVolume" min="0" max="100" step="1"><output id="worldVolumeValue" for="worldVolume"></output></label>
-    </div>
-    <div id="soundMessage" role="status"></div>
-   </div>
-   <div class="settings-grid" id="gamePanel" role="tabpanel" aria-labelledby="tabGame">
-    <div><h3>Управление</h3>
-     <div class="keys">
+   <div id="gamePanel" role="tabpanel" aria-labelledby="tabGame">
+    <div class="trip-grid">
+     <div class="options">
+      <h3>Окружение</h3>
+      <label class="traffic-option" for="gameHour"><span>Время суток <output for="gameHour" id="gameHourText"></output></span><input type="range" min="0" max="1439" step="1" id="gameHour"></label>
+      <label>Скорость времени<select id="gameRate"><option value="1">1×</option><option value="5">5×</option><option value="15">15×</option><option value="30">30×</option><option value="60">60×</option></select></label>
+      <label>Время года<select id="season"><option value="summer">Лето</option><option value="winter">Зима</option></select></label>
+      <label>Погода<select id="weather"><option value="sun">Ясно</option><option value="rain">Дождь</option><option value="storm">Гроза</option><option value="snow">Снегопад</option></select></label>
+           <label class="traffic-option" for="density"><span>Трафик <output for="density" id="densityReadout">100%</output></span>
+      <input type="range" min="0" max="120" step="5" id="density" value="100" aria-describedby="trafficHelp"></label>
+     <p id="trafficHelp" class="fine">На двухполосном тракте машин на 30% меньше.</p>
+     </div>
+     <div class="options">
+      <h3>Автомобиль</h3>
+      <label>Мощность<select id="driveMode"><option value="standard">Стандарт · 125 л.с.</option><option value="sport">Спорт · 265 л.с.</option></select></label>
+      <label>Бензин на старте<select id="initialFuel"><option value="5">5 л · Резерв</option><option value="10">10 л</option><option value="18.5">18,5 л</option><option value="55">55 л · Полный бак</option></select></label>
+      <h3>Управление</h3>
+      <label class="traffic-option" for="response"><span>Чувствительность руля <output id="responseValue" for="response"></output></span>
+       <input id="response" type="range" min="60" max="140" step="5" value="100"></label>
+      <label>Сенсорные кнопки<input type="checkbox" id="touchSetting"></label>
+      <details class="bindings"><summary>Как управлять</summary>
+            <div class="keys">
       <div><div><kbd>W</kbd><kbd>S</kbd></div>Газ и тормоз</div>
       <div><div><kbd>A</kbd><kbd>D</kbd></div>Руль</div>
       <div><kbd>Пробел</kbd>Ручник</div>
@@ -254,28 +266,47 @@ if(navigator.userAgentData?.mobile||/Android|iPhone|iPad|iPod/i.test(navigator.u
       <div><kbd>P</kbd>Пешком к воде</div>
      </div>
      <p class="fine">Работают и стрелки. Для заднего хода удерживай тормоз после остановки. Потяни мышью, чтобы оглядеться. Колесо меняет расстояние до машины. Зажми B для взгляда назад.</p>
+       <p class="fine">На геймпаде левый стик управляет рулём, RT и LT — педалями. Y меняет камеру, X включает ручник, A управляет мотором.</p>
+      </details>
+     </div>
     </div>
-    <div class="options"><h3>Настройки</h3>
-     <label class="traffic-option" for="gameHour"><span>Время суток <output for="gameHour" id="gameHourText"></output></span><input type="range" min="0" max="1439" step="1" id="gameHour"></label>
-     <label>Скорость времени<select id="gameRate"><option value="1">1×</option><option value="5">5×</option><option value="15">15×</option><option value="30">30×</option><option value="60">60×</option></select></label>
-     <label>Мощность<select id="driveMode"><option value="standard">Стандарт · 125 л.с.</option><option value="sport">Спорт · 265 л.с.</option></select></label>
-     <label>Время года<select id="season"><option value="summer">Лето</option><option value="winter">Зима</option></select></label>
-     <label>Погода<select id="weather"><option value="sun">Ясно</option><option value="rain">Дождь</option><option value="storm">Гроза</option><option value="snow">Снегопад</option></select></label>
-     <label class="traffic-option" for="density"><span>Трафик <output for="density" id="densityReadout">100%</output></span>
-      <input type="range" min="0" max="120" step="5" id="density" value="100" aria-describedby="trafficHelp"></label>
-     <p id="trafficHelp" class="fine">На двухполосном тракте машин на 30% меньше.</p>
-     <label>Бензин на старте<select id="initialFuel"><option value="5">5 л · Резерв</option><option value="10">10 л</option><option value="18.5">18,5 л</option><option value="55">55 л · Полный бак</option></select></label>
-     <label>Звук<input type="checkbox" id="soundSetting" checked></label>
+   <div id="carService" hidden>
+    <button id="reset" class="quiet"><svg aria-hidden="true"><use href="#i-back"/></svg>Вернуться на дорогу<kbd>R</kbd></button>
+    <button id="repair" class="quiet"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M21 5a6 6 0 0 1-7.5 7.7l-8 8a2 2 0 0 1-2.8-2.8l8-8A6 6 0 0 1 18 2.5L14.5 6l.6 2.4 2.5.5Z"/></svg>Починить машину<kbd>0</kbd></button>
+   </div>
+   </div>
+   <div id="assistPanel" role="tabpanel" aria-labelledby="tabAssist" hidden>
+    <div class="options">
+     <h3>Помощь при вождении</h3>
      <label>Помощь рулём<input type="checkbox" id="assist"></label>
-     <label>Руки на руле<input type="checkbox" id="hands" checked></label>
-     <label>Сенсорные кнопки<input type="checkbox" id="touchSetting"></label>
-     <h3 class="graphics-title">Графика</h3>
-     <label>Окружение<select id="quality"><option value="auto">Авто</option><option value="high">Высокая</option><option value="low">Лёгкая</option></select></label>
-     <label>Модель Jetta<select id="carQuality"><option value="web">Лёгкая · 3,6 МБ</option><option value="detail">Детальная · 5,7 МБ</option></select></label>
-     <label>Размытие в движении<select id="motion"><option value="off">Выкл.</option><option value="normal">Короткое</option><option value="strong">Длинное</option></select></label>
-     <div id="carStatus" role="status" hidden></div>
-     <p class="fine">На геймпаде левый стик управляет рулём, RT и LT — педалями. Y меняет камеру, X включает ручник, A управляет мотором.</p>
+     <label>Подсказки перед поворотами<input id="showTurns" type="checkbox" checked></label>
+     <label>Названия достопримечательностей<input id="showPlaces" type="checkbox" checked></label>
+     <label>Список клавиш на экране<input id="showKeys" type="checkbox" checked></label>
     </div>
+   </div>
+   <div id="graphicsPanel" role="tabpanel" aria-labelledby="tabGraphics" hidden>
+    <h3>Качество окружения</h3>
+    <div id="quality" role="radiogroup" aria-label="Качество окружения" aria-describedby="qualityHint">
+     <label><input type="radio" name="quality" value="auto"><span>Авто</span></label>
+     <label><input type="radio" name="quality" value="low"><span>Низкая</span></label>
+     <label><input type="radio" name="quality" value="medium"><span>Средняя</span></label>
+     <label><input type="radio" name="quality" value="high"><span>Высокая</span></label>
+    </div>
+    <p id="qualityHint" class="fine" aria-live="polite"></p>
+    <div class="options">
+     <label>Модель Jetta<select id="carQuality"><option value="web">Лёгкая · 3,6 МБ</option><option value="detail">Детальная · 5,7 МБ</option></select></label>
+     <div id="carStatus" role="status" hidden></div>
+     <label>Размытие в движении<select id="motion"><option value="off">Выкл.</option><option value="normal">Короткое</option><option value="strong">Длинное</option></select></label>
+     <label>Руки на руле<input type="checkbox" id="hands" checked></label>
+    </div>
+   </div>
+   <div id="soundPanel" role="tabpanel" aria-labelledby="tabSound" hidden>
+    <div class="options"><label>Звук<input type="checkbox" id="soundSetting" checked></label></div>
+    <div class="mix-controls">
+     <label for="musicVolume">Музыка<input type="range" id="musicVolume" min="0" max="100" step="1"><output id="musicVolumeValue" for="musicVolume"></output></label>
+     <label for="worldVolume">Окружение<input type="range" id="worldVolume" min="0" max="100" step="1"><output id="worldVolumeValue" for="worldVolume"></output></label>
+    </div>
+    <div id="soundMessage" role="status"></div>
    </div>
    <footer><button id="toHome" class="quiet"><svg><use href="#i-home"/></svg>Главное меню</button><a href="credits.txt" download="На Байкал — материалы.txt">Материалы</a></footer>
   </div>
@@ -311,5 +342,5 @@ if(navigator.userAgentData?.mobile||/Android|iPhone|iPad|iPod/i.test(navigator.u
 </section>
 <button id="returnEnd" class="pill" hidden>К итогам поездки</button>
 <noscript>Для запуска поездки включи JavaScript и открой игру через локальный сервер.</noscript>
-<script type="module" src="main.js?v=integrated-r8-46"></script>
+<script type="module" src="main.js?v=settings-r9-47"></script>
 </body></html>

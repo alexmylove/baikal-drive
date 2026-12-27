@@ -1,0 +1,105 @@
+body.hide-turns #hud #next,body.hide-places #hud #marker{display:none}
+body.hide-turns #hud #shortcuts{margin-top:0}
+.panel:has(#settings:not([hidden])){
+ width:min(840px,96vw);padding:22px 26px 18px;display:flex;flex-direction:column;overflow:hidden;
+ height:min(646px,calc(100dvh - var(--pad)*2));
+ background:#161f2afa;overscroll-behavior:contain
+}
+.panel:has(#settings:not([hidden])) header{margin-bottom:16px;flex-shrink:0;gap:14px}
+.panel:has(#settings:not([hidden])) #close{width:44px;height:44px}
+.panel header #pause-row{margin:0 0 0 auto;gap:8px}
+.panel header #pause-row button{min-height:44px;padding:10px 16px;font-size:16px;gap:8px}
+#settings{min-height:0;overflow-y:auto;scrollbar-width:thin;scroll-padding-top:68px;display:flex;flex-direction:column}
+#settings>*{flex-shrink:0}
+#settings [role=tabpanel]{flex:1 0 auto}
+#settings .panel-tabs button:not([aria-selected=true]):hover{background:#ffffff0b}
+#settings .panel-tabs button:focus-visible{outline-offset:-3px}
+#settings .bindings summary{list-style-position:inside}
+#settings .panel-tabs{
+ position:sticky;top:0;z-index:3;display:grid;grid-template-columns:repeat(4,1fr);
+ width:100%;margin:0 0 20px;padding:4px;border-radius:17px;background:#25303b;
+ box-shadow:0 0 0 6px #161f2a
+}
+#settings .panel-tabs button{min-width:0;min-height:44px;padding:0 6px;color:#cbd2d9;border-radius:14px}
+#settings .panel-tabs button[aria-selected=true]{background:var(--lime);color:#152129}
+#settings :focus-visible,#quality input:focus-visible+span{outline:2px solid white;outline-offset:2px}
+#settings .trip-grid{display:grid;grid-template-columns:1fr 1fr;gap:36px}
+#settings [role=tabpanel]{min-width:0}
+#settings .options{margin:0;min-width:0}
+#settings h3{font-size:21px;letter-spacing:-.7px;margin:0 0 7px}
+#settings label+h3{margin-top:20px}
+#settings .options label{gap:10px;min-height:46px;padding:6px 0;letter-spacing:-.3px}
+#settings input[type=checkbox]{flex-shrink:0}
+#settings select{max-width:62%;min-width:0;min-height:34px;background:transparent;text-align:right}
+#settings option{background:#1b2330;color:#e8eef8}
+#settings .options label.traffic-option{display:grid;gap:0;padding:8px 0 0}
+#settings .traffic-option output{color:var(--lime);font-variant-numeric:tabular-nums}
+#settings .traffic-option input{width:100%;margin:0;height:32px;accent-color:var(--lime);touch-action:pan-y}
+#settings #carService{margin:18px 0 0}
+#settings footer,#settings:has(#soundPanel:not([hidden])) footer{display:flex;margin-top:18px;padding-top:14px}
+#settings .bindings{margin-top:6px}
+#settings .bindings summary{font-weight:550;cursor:pointer;line-height:44px;color:var(--lime)}
+#settings .bindings[open] .keys{margin-top:10px}
+#settings .fine{line-height:1.35;color:#abb8c4}
+#settings #quality{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:14px 0 10px}
+#quality label{position:relative;cursor:pointer}
+#quality input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+#quality span{display:flex;align-items:center;justify-content:center;min-height:48px;color:#d4dde6;background:#ffffff0b;
+ border:1px solid #ffffff1a;border-radius:13px;font:550 16px var(--am-text)}
+#quality input:checked+span{border-color:var(--lime);background:#c5f90012;color:var(--lime)}
+#settings #qualityHint{margin:0 0 14px;font-size:15px}
+#settings .mix-controls{margin-top:14px}
+#settings .mix-controls input{height:44px}
+#settings .quiet,#settings .pill,#settings .cta{min-height:44px}
+@media(max-width:740px),(max-height:540px){
+ .panel:has(#settings:not([hidden])){padding:10px 16px 12px;border-radius:20px}
+ .panel header #pause-row button{font-size:14px;padding:8px 12px;gap:5px}
+ .panel header #pause-row button svg{width:18px;height:18px}
+ #settings #quality{margin-top:8px}
+ #settings #qualityHint{margin-bottom:5px}
+ .panel:has(#settings:not([hidden])) header{margin-bottom:10px}
+ .panel:has(#settings:not([hidden])) h2{font-size:28px;letter-spacing:-1px}
+ #settings .panel-tabs{margin-bottom:12px;gap:2px;top:0}
+ #settings .trip-grid{gap:20px}
+ #settings .panel-tabs button,#settings #quality span{font-size:14px}
+ #settings .options label,#settings select{font-size:14px}
+ #settings h3{font-size:18px;margin-bottom:3px}
+ #settings #qualityHint,.bindings,.bindings summary{font-size:14px}
+}
+@media(max-width:620px){
+ .panel:has(#settings:not([hidden])) header{gap:6px;flex-wrap:wrap}
+ .panel:has(#settings:not([hidden])) header #pause-row{order:3;flex:0 0 100%;justify-content:space-between}
+ .panel:has(#settings:not([hidden])) header #pause-row button{flex:1;padding:6px 8px;line-height:16px;font-size:13px}
+ .panel header #pause-row button svg{display:none}
+}
+@media(min-width:480px) and (max-width:620px) and (orientation:landscape){
+ .panel:has(#settings:not([hidden])) header #pause-row{order:0;flex:1}
+}
+@media(max-width:685px){
+ #settings .trip-grid{grid-template-columns:1fr}
+ #settings select{max-width:60%}
+ #settings .panel-tabs{grid-template-columns:1fr 1.24fr 1fr .75fr}
+ #settings .panel-tabs button{font-size:13px;padding:0;letter-spacing:-.25px}
+ #settings #quality{gap:4px}
+ #settings #quality span{font-size:13px;letter-spacing:-.4px}
+}
+@media(max-width:365px){
+ #settings .panel-tabs,#settings #quality{grid-template-columns:repeat(2,1fr)}
+ #settings .panel-tabs{position:static;box-shadow:none}
+}
+
+@media(orientation:landscape) and (max-height:540px){
+ #graphicsPanel>h3{display:none}
+ #settings #quality{margin-top:0}
+ #settings .panel-tabs{margin-bottom:10px}
+ #settings #graphicsPanel label:not(#quality label){min-height:44px;padding:4px 0}
+ #settings #graphicsPanel .options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:24px}
+ #settings #graphicsPanel .options #carStatus{grid-column:1/-1;order:2}
+ #settings #graphicsPanel .options label:first-child{grid-column:1/-1}
+ #settings .trip-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+ #settings .options label{line-height:17px}
+}
+@media(orientation:landscape) and (max-width:685px){
+ #settings #graphicsPanel .options,#settings .trip-grid{grid-template-columns:1fr}
+ #settings #graphicsPanel .options{gap:0}
+}

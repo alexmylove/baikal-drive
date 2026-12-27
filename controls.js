@@ -7,7 +7,7 @@ export class Controls{
   this.action=action;this.view=view;this.keys=new Set();this.touch=new Map();this.previous=[];this.dragId=null;
   addEventListener('keydown',e=>{
    if(e.altKey||e.ctrlKey||e.metaKey)return;
-   if(e.code!=='Escape'&&(e.target instanceof HTMLSelectElement||e.target.matches('input[type=range]')&&e.code.startsWith('Arrow')))return;
+   if(e.code!=='Escape'&&(e.target instanceof HTMLSelectElement||e.target.matches('input,summary,[role=tab]')))return;
    if((e.code==='Enter'||e.code==='Space')&&e.target.matches('button:focus-visible, input:focus-visible,a:focus-visible'))return;
    if(driveKeys.includes(e.code)){
     if(this.active()){this.keys.add(e.code);e.preventDefault()}
