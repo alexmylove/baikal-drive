@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {desktopTier} from './desktop-quality.js';
 import {smooth} from './route.js';
 
 // A sun depth map follows the camera. Blend its PCF result to unshadowed
@@ -48,7 +49,7 @@ export function scheduleSun(stage,dt){
  // the Light preset. Reuse its last *paired* shadow texture/matrix briefly.
  // High (and healthy Auto) retain the original refresh behaviour.
  const budget=stage.style==='low'||stage.style==='auto'&&(stage.compact||stage.slowDesktop);
- if(budget&&s.map&&dt>0&&gap>=0&&gap<(stage.slowDesktop?1/15:1/24)&&Math.hypot(c.x-stage.sunX,c.z-stage.sunZ)<3.3)return;
+ if(budget&&s.map&&dt>0&&gap>=0&&gap<(desktopTier===2?.14:desktopTier===1?.095:stage.slowDesktop?1/15:1/24)&&Math.hypot(c.x-stage.sunX,c.z-stage.sunZ)<(desktopTier===2?4.8:3.3))return;
  if(!s.map||dt===0||gap<0||moved||Math.abs(c.speed)>1||Math.abs(c.roll)>.05||
     Math.abs(c.heave)>.02||Math.abs(c.yawRate)>.03||gap>=(sky.cloud>.75?.045:.031)){
   s.needsUpdate=true;stage.sunTime=t;stage.sunX=c.x;stage.sunZ=c.z

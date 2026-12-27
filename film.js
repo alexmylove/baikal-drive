@@ -38,7 +38,7 @@ const finish=`
    float height=dot(vec4(p,1.),roadPlane);
    return box*smoothstep(.026,.092,height);
  }
- uniform float sunZ,summer,dusk,aperture,velocity;
+ uniform float sunZ,summer,dusk,aperture,velocity,budget;
  float viewZ(vec2 uv){
    float d=textureLod(depthMap,uv,0.).r;
    return range.x*range.y/mix(range.y,range.x,d);
@@ -90,11 +90,11 @@ const finish=`
    vec2 distanceFromCenter=coord-vec2(.5,.53);
    float edge=dot(distanceFromCenter,distanceFromCenter);
    float grain=hash(gl_FragCoord.xy)-.5;
-   float shade=ambient(z,grain);
+   float shade=budget<.5?ambient(z,grain):1.;
    // Approximate a short shutter interval in camera space. Reconstruct in
    // metres, so a nearby pole streaks farther than a distant mountain. Reject
    // samples on the Jetta and on the far side of depth discontinuities.
-   if(velocity>.005&&z<180.&&z>1.3){
+   if(budget<.5&&velocity>.005&&z<180.&&z>1.3){
      vec3 P=reconstruct(coord,z);
      vec3 car=(cameraToCar*vec4(P,1.)).xyz;
      float player=vehicleMask(car);
@@ -129,8 +129,8 @@ const finish=`
     float sky=smoothstep(.03,.81,coord.y);
     c*=mix(vec3(1.),mix(vec3(.96,.985,1.05),vec3(.75,.89,1.04),summer),sky*(1.-dusk));
    }
-   vec3 glow=blur(coord);
-   c+=glow*vec3(.178,.148,.115);
+   if(budget<1.5){vec3 glow=budget<.5?blur(coord):texture2D(shine,coord).rgb;
+    c+=glow*vec3(.178,.148,.115);}
    vec2 uv=coord-source;
    uv.x*=px.y/px.x;
    float sr=length(uv);
@@ -164,14 +164,21 @@ export class Film{
   this.ready=renderer.extensions.has('EXT_color_buffer_float');
   if(!this.ready)return;
   this.screen=new T.Scene();this.camera=new T.OrthographicCamera(-1,1,1,-1,0,1);
-  this.hdr=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,samples:Math.min(4,renderer.capabilities.maxSamples),depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType)});
+  this.maxSamples=Math.min(4,renderer.capabilities.maxSamples);
+  this.hdr=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,samples:this.maxSamples,depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType)});
   this.glow=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:false});
   this.u=Object.fromEntries(Object.entries({hdr:this.hdr.texture,depthMap:this.hdr.depthTexture,shine:this.glow.texture,
-   px:new T.Vector2(),frustum:new T.Vector2(),source:new T.Vector2(),motion:new T.Vector3(),cameraToCar:new T.Matrix4(),roadPlane:new T.Vector4(0,0,0,1),range:new T.Vector2(),sunZ:0,velocity:0,summer:1,dusk:0,aperture:1}).map(([k,value])=>[k,{value}]));
+   px:new T.Vector2(),frustum:new T.Vector2(),source:new T.Vector2(),motion:new T.Vector3(),cameraToCar:new T.Matrix4(),roadPlane:new T.Vector4(0,0,0,1),range:new T.Vector2(),sunZ:0,velocity:0,summer:1,dusk:0,aperture:1,budget:0}).map(([k,value])=>[k,{value}]));
   this.extract=shader(gather,{hdr:this.u.hdr,px:this.u.px});this.finish=shader(finish,this.u);
   this.quad=new T.Mesh(new T.PlaneGeometry(2,2),this.finish);this.quad.frustumCulled=false;this.screen.add(this.quad);
   this.point=new T.Vector3();
   this.grade=new T.Euler();this.ground=new T.Vector3();this.inverse=new T.Quaternion()
+ }
+ setBudget(level,allocate=true){
+  if(!this.ready)return;
+  this.u.budget.value=level;if(!allocate)return;
+  const samples=level?Math.min(2,this.maxSamples):this.maxSamples;
+  if(this.hdr.samples!==samples){this.hdr.samples=samples;this.hdr.dispose()}
  }
  render(r,scene,cam,light,speed=0,cockpit=false,car=null,root=null,scale=1){
   if(!this.ready){r.render(scene,cam);return}
@@ -205,7 +212,7 @@ export class Film{
    if(v>.01)u.motion.value.transformDirection(cam.matrixWorldInverse).multiplyScalar(v)
   }
   r.setRenderTarget(this.hdr);r.render(scene,cam);
-  r.setRenderTarget(this.glow);this.quad.material=this.extract;r.render(this.screen,this.camera);
+  if(this.u.budget.value<1.5){r.setRenderTarget(this.glow);this.quad.material=this.extract;r.render(this.screen,this.camera)}
   r.setRenderTarget(null);this.quad.material=this.finish;r.render(this.screen,this.camera)
  }
  dispose(){

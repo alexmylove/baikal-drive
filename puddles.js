@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {desktopTier} from './desktop-quality.js';
 import {smooth} from './route.js';
 const UP=new T.Vector3(0,1,0);
 const mobile=typeof document!=='undefined'&&document.documentElement.hasAttribute('data-mobile');
@@ -84,13 +85,13 @@ export class Puddles{
   if(!this.enabled){u.sheen.value=0;this.reset();return}
   u.sheen.value=this.ready?wet:0;
   const slow=stage.style==='low'||this.compact;
-  this.period=stage.style==='auto'&&stage.slowDesktop?.20:slow?.14:Math.abs(stage.sim.car.speed)<1?.104:stage.style==='high'?.056:.078
+  this.period=desktopTier===2?.42:desktopTier===1?.25:stage.style==='auto'&&stage.slowDesktop?.20:slow?.14:Math.abs(stage.sim.car.speed)<1?.104:stage.style==='high'?.056:.078
  }
  draw(stage,lake=null){
   if(mobile||!this.enabled||this.age<this.period)return;
   const {renderer:r,view,sim,camera:cam,scene}=stage,p=sim.p,ground=lake?lake.position.y:p.y,eye=this.eye,n=this.n,q=this.q,clip=this.clip;
   const m=this.camera,t=this.params;
-  const w=this.compact||stage.style==='low'?288:lake?576:stage.style==='high'?480:400;
+  const w=stage.style==='auto'&&desktopTier&&this.rt?this.rt.width:desktopTier===2?224:desktopTier===1?320:this.compact||stage.style==='low'?288:lake?576:stage.style==='high'?480:400;
   if(!this.rt||this.rt.width!==w){
    this.rt?.dispose();
    this.rt=new T.WebGLRenderTarget(w,Math.round(w*.605),{type:r.extensions.has('EXT_color_buffer_float')?T.HalfFloatType:T.UnsignedByteType,depthBuffer:true});

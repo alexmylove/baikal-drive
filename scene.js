@@ -11,6 +11,7 @@ import {Walk} from './walk.js';
 import {parkingLight} from './finish-marker.js';
 import {scheduleSun} from './road-light.js';
 import {Film} from './film.js';
+import {desktopTier,initialDesktopTier,setDesktopTier} from './desktop-quality.js';
 import {VehicleFX} from './vehicle-fx.js';
 import {NavigatorPhone} from './driver-phone.js';
 import {createBeams} from './jetta-optics.js';
@@ -238,6 +239,12 @@ export class Stage{
    if(this.renderer.domElement.width!==Math.floor(w*dpr)||this.renderer.domElement.height!==Math.floor(h*dpr))this.renderer.setDrawingBufferSize(w,h,dpr);
    this.camera.aspect=w/h;this.camera.updateProjectionMatrix();return
   }
+  // Preserve a native-pixel base on weak laptops. Spend less GPU time on
+  // the scene before sacrificing crispness. Antialiasing remains enabled.
+  if(desktopTier){dpr=Math.max(.56,Math.min(devicePixelRatio||1,1920/w,1080/h,1)*this.quality);
+   if(this.renderer.domElement.width!==Math.floor(w*dpr)||this.renderer.domElement.height!==Math.floor(h*dpr)||this.renderer.getPixelRatio()!==dpr)this.renderer.setDrawingBufferSize(w,h,dpr);
+   this.camera.aspect=w/h;this.camera.updateProjectionMatrix();return
+  }
   if(this.renderer.getPixelRatio()!==dpr)this.renderer.setPixelRatio(dpr);
   this.renderer.setSize(w,h,false);this.camera.aspect=w/h;
   this.camera.updateProjectionMatrix()
@@ -246,7 +253,8 @@ export class Stage{
   if(mode===this.style&&this.envConfigured)return;
   this.envConfigured=true;this.style=mode;this.slowDesktop=false;this.badWindows=this.goodWindows=0;
   const low=mode==='low',high=mode==='high';
-  this.quality=phone?(low?.9:1):low?.73:1;
+  this.quality=phone?(low?.9:1):1;
+  if(!phone){setDesktopTier(initialDesktopTier(mode,this.compact));this.slowDesktop=desktopTier>0;this.assetsLite=desktopTier>0}
   if(phone){
    this.constrained=!high&&((navigator.deviceMemory||8)<=2||(navigator.hardwareConcurrency||6)<=2);
    this.detailMaps=!low&&!this.constrained;
@@ -264,8 +272,8 @@ export class Stage{
    this.warmed=false
   }
   const sun=this.light.sun,shadow=sun.shadow;
-  const pixels=phone?(high?1536:low?768:1024):low?1024:high?3072:this.compact?1536:3072;
-  const span=phone?(high?44:34):low?37:high?62:this.compact?43:62;
+  const pixels=phone?(high?1536:low?768:1024):desktopTier===2?1024:desktopTier===1?1536:low?1024:high?3072:this.compact?1536:3072;
+  const span=phone?(high?44:34):desktopTier===2?37:desktopTier===1?43:low?37:high?62:this.compact?43:62;
   if(pixels!==shadow.mapSize.x){
    if(shadow.map){shadow.map.dispose();shadow.map=null}
    shadow.mapSize.setScalar(Math.min(pixels,this.renderer.capabilities.maxTextureSize));
@@ -273,15 +281,41 @@ export class Stage{
    shadow.camera.updateProjectionMatrix();shadow.needsUpdate=true
   }
   this.view.compact=phone||low||(!high&&this.compact);
+  if(!phone){this.pendingDesktopTargets=false;this.film.setBudget(desktopTier);this.sea.setBudget(desktopTier);if(this.world)this.world.last=null}
   this.resize()
+ }
+ desktopPerformance(fps){
+  if(phone||this.style==='high')return;
+  const auto=this.style==='auto';
+  this.badWindows=fps<43?(this.badWindows||0)+1:0;
+  this.goodWindows=fps>56?(this.goodWindows||0)+1:0;
+  let tier=desktopTier;
+  if(auto&&this.badWindows>=2&&tier<2){tier++;this.badWindows=0}
+  // Hysteresis: don't toggle quality or allocate a render target for one hitch.
+  if(auto&&this.goodWindows>=8&&tier===2&&this.quality>=.99){tier=1;this.goodWindows=0}
+  if(tier!==desktopTier){setDesktopTier(tier);this.slowDesktop=tier>0;
+   // During driving, change sampling budgets and geometry visibility only.
+   // Defer texture/render-target allocation until the next loading screen.
+   this.pendingDesktopTargets=true;if(tier)this.assetsLite=true;
+   this.film.setBudget(tier,false);if(this.world)this.world.last=null;
+   this.quality=1;this.resize();return
+  }
+  if(tier===2&&this.badWindows>=4&&fps<26&&this.quality>.72){this.quality=Math.max(.72,this.quality-.08);this.badWindows=0;this.resize()}
+  else if(this.goodWindows>=4&&this.quality<1){this.quality=Math.min(1,this.quality+.06);this.goodWindows=0;this.resize()}
  }
  async prepare(loading=()=>{},refresh=false,keepDamage=false){
   const sim=this.sim,route=sim.route;
-  if(this.winter!==sim.winter||phone&&this.loadedDetail!==this.detailMaps){
+  if(!phone&&this.pendingDesktopTargets){
+   const s=this.light.sun.shadow,tier=desktopTier,span=tier===2?37:43,pixels=tier===2?1024:1536;
+   if(s.mapSize.x!==pixels){s.map?.dispose();s.map=null;s.mapSize.setScalar(Math.min(pixels,this.renderer.capabilities.maxTextureSize));
+    Object.assign(s.camera,{left:-span,right:span,top:span,bottom:-span});s.camera.updateProjectionMatrix();s.needsUpdate=true}
+   this.film.setBudget(tier);this.sea.setBudget(tier);this.pendingDesktopTargets=false;
+  }
+  if(this.winter!==sim.winter||phone&&this.loadedDetail!==this.detailMaps||!phone&&this.world&&this.loadedLite!==this.assetsLite){
    this.tramView?.dispose();this.tramView=new TramView(this.scene,sim.winter);
    this.world?.dispose();this.world=null;
-   const [mats]=await Promise.all([makeMaterials(sim.winter,this.detailMaps),this.light.set(sim.winter)]);
-   this.loadedDetail=this.detailMaps;
+   const [mats]=await Promise.all([makeMaterials(sim.winter,this.detailMaps,!!this.assetsLite),this.light.set(sim.winter,false,undefined,!!this.assetsLite)]);
+   this.loadedDetail=this.detailMaps;this.loadedLite=this.assetsLite;
    this.world=new Scenery(route,this.scene,mats,sim.winter);
    this.winter=sim.winter
   }
@@ -330,7 +364,7 @@ export class Stage{
   const renderCars=sim.traffic.renderCars??sim.traffic.cars;
   for(let i=0;i<renderCars.length;i++){
    const car=renderCars[i],obj=this.others[i];
-   obj.visible=car.active&&Math.abs(car.s-p.s)<(phone?(this.style==='low'?118:this.style==='high'?240:184):this.style==='low'?195:this.style==='high'?450:this.compact?230:385);
+   obj.visible=car.active&&Math.abs(car.s-p.s)<(phone?(this.style==='low'?118:this.style==='high'?240:184):desktopTier===2?145:desktopTier===1?220:this.style==='low'?195:this.style==='high'?450:this.compact?230:385);
    if(!obj.visible){obj.userData.releaseFleet?.();if(!car.active)obj.userData.setDents?.(null);continue}
    sim.traffic.position(car);
    obj.position.set(car.x,car.y+.009,car.z);

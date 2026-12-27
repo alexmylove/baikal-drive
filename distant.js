@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {desktopTier} from './desktop-quality.js';
 import {Batch,clearGeometry} from './mesh.js';
 import {rng,clamp,smooth,mix} from './route.js';
 import {landTone} from './land-tone.js';
@@ -386,7 +387,7 @@ export class Distant{
   const i=Math.floor(p.x/REGION),j=Math.floor(p.z/REGION);
   const distance=(x,z)=>Math.hypot(Math.max(0,Math.abs(x-p.x)-REGION*.5),
                                    Math.max(0,Math.abs(z-p.z)-REGION*.5));
-  const reach=this.world.mobile?690:1300;
+  const reach=this.world.mobile?690:desktopTier===2?690:desktopTier===1?880:1300;
   for(const [id,q] of this.parts)if(distance(q.x,q.z)>reach+180){
    clearGeometry(q.g);this.parts.delete(id)
   }

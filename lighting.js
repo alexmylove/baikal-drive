@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {desktopTier} from './desktop-quality.js';
 import {windows} from './night-lights.js';
 import {DayCycle} from './day-cycle.js';
 import {wetUniforms,wetRoad} from './puddles.js';
@@ -9,8 +10,8 @@ const mobile=typeof document!=='undefined'&&document.documentElement.hasAttribut
 // A single budget for JPEG/WebP decode and the HDR loader's staging buffers.
 const waiters=[];
 let pending=0;
-async function load(loader,url){
- if(!mobile)return loader.loadAsync(url);
+async function load(loader,url,lite=false){
+ if(!mobile&&!lite)return loader.loadAsync(url);
  if(pending>=3)await new Promise(ok=>waiters.push(ok));
  else pending++;
  try{return await loader.loadAsync(url)}
@@ -22,30 +23,33 @@ const extraNormals=new Set(['irk_brick','irk_log','snow_02','pavement_02']);
 function plusMap(path){
  return enhanced&&!/(?:pine_bark|concrete_wall_004)_/.test(path)
 }
-export function texture(url,linear=false){
- if(!textureBank.has(url)){
-  const file=mobile?(plusMap(url)?'plus/':'mobile/')+url.split('/').pop().replace(/\.(png|jpg)$/,'.webp'):url;
-  const request=load(imgLoader,new URL('assets/'+file,import.meta.url).href).then(t=>{
-   t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=mobile?(enhanced?(url.includes('asphalt')?8:4):2):8;if(!linear)t.colorSpace=T.SRGBColorSpace;return t
+export function texture(url,linear=false,lite=false){
+ const key=lite&&!mobile?'lite:'+url:url;
+ if(!textureBank.has(key)){
+  const file=mobile?(plusMap(url)?'plus/':'mobile/')+url.split('/').pop().replace(/\.(png|jpg)$/,'.webp'):lite?'mobile/'+url.split('/').pop().replace(/\.(png|jpg)$/,'.webp'):url;
+  const request=load(imgLoader,new URL('assets/'+file,import.meta.url).href,lite).then(t=>{
+   t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=mobile?(enhanced?(url.includes('asphalt')?8:4):2):lite?4:8;if(!linear)t.colorSpace=T.SRGBColorSpace;return t
   });
-  textureBank.set(url,request);
-  request.catch(()=>{if(textureBank.get(url)===request)textureBank.delete(url)});
+  textureBank.set(key,request);
+  request.catch(()=>{if(textureBank.get(key)===request)textureBank.delete(key)});
  }
- return textureBank.get(url)
+ return textureBank.get(key)
 }
 const mat = a=>new T.MeshStandardMaterial({roughness:.82,vertexColors:true,side:T.DoubleSide,...a});
-const ground=(name,kind='diff')=>mobile&&kind==='nor_gl'&&!name.startsWith('asphalt_')&&!(enhanced&&extraNormals.has(name))?null:texture('material/'+name+'_'+kind+'.jpg',kind!=='diff');
-export async function makeMaterials(winter,detail=false){
+export async function makeMaterials(winter,detail=false,lite=false){
  if(mobile&&enhanced!==detail){
   // Quality changes happen behind the loading screen after world disposal.
   enhanced=detail;
   for(const old of textureBank.values())old.then(t=>t.dispose(),()=>{});
   textureBank.clear()
  }
+ const tex=(url,linear=false)=>texture(url,linear,lite);
+ const ground=(name,kind='diff')=>(lite||mobile&&!(enhanced&&extraNormals.has(name)))&&kind==='nor_gl'&&!name.startsWith('asphalt_')?null:tex('material/'+name+'_'+kind+'.jpg',kind!=='diff');
  // The previous scenery has already been torn down by Stage.prepare().
  // Retain shared facades and the road roughness map, evict seasonal maps.
- if(mobile)for(const [url,request] of textureBank){
-  if(!(winter?/summer\.png|undergrowth|asphalt_02_(diff|nor_gl)|grass_ground|pavement_02|sandy_gravel/:/winter\.png|asphalt_snow/).test(url))continue;
+ for(const [url,request] of textureBank){
+  const wrongTier=!mobile&&(url.startsWith('lite:')!==lite);
+  if(!wrongTier&&(!(mobile||lite)||!(winter?/summer\.png|undergrowth|asphalt_02_(diff|nor_gl)|grass_ground|pavement_02|sandy_gravel/:/winter\.png|asphalt_snow/).test(url)))continue;
   textureBank.delete(url);request.then(t=>t.dispose(),()=>{});
  }
  const wallTextures=Promise.all(['lime','brick','log'].map(async name=>{
@@ -56,9 +60,9 @@ export async function makeMaterials(winter,detail=false){
  const rd=winter?'asphalt_snow':'asphalt_02';
  const [asphalt,normal,rough,grass,paving,gravel,concrete,tree,old,modern,snow]=await Promise.all([
   ground(rd),ground(rd,'nor_gl'),ground('asphalt_02','rough'),ground(winter?'snow_02':'grass_ground'),ground(winter?'snow_02':'pavement_02'),
-  ground(winter?'snow_02':'sandy_gravel_02'),ground('concrete_wall_004'),texture(winter?'winter.png':'summer.png'),texture('historic.png'),texture('residential.png'),ground('snow_02')]);
+  ground(winter?'snow_02':'sandy_gravel_02'),ground('concrete_wall_004'),tex(winter?'winter.png':'summer.png'),tex('historic.png'),tex('residential.png'),ground('snow_02')]);
  const [bark,barkN,bushes,wood,paveN,forest,smN]=await Promise.all([
-   ground('pine_bark'),ground('pine_bark','nor_gl'),winter?null:texture('undergrowth.png'),texture('wooden.png'),
+   ground('pine_bark'),ground('pine_bark','nor_gl'),winter?null:tex('undergrowth.png'),tex('wooden.png'),
    ground(winter?'snow_02':'pavement_02','nor_gl'),ground('forest_ground_04'),ground('snow_02','nor_gl')
   ]);
  const road=mat({map:asphalt,normalMap:normal,normalScale:new T.Vector2(.34,.34),roughnessMap:rough,roughness:winter?.9:.85,envMapIntensity:winter?.7:1.04});
@@ -108,15 +112,15 @@ export async function makeMaterials(winter,detail=false){
  return {...Object.fromEntries(await wallTextures),glass:mat({roughness:.185,metalness:.27,envMapIntensity:1.04}),road,paint,trunk,wood:facades[2],herb:grassCards,forest:mat({map:forest}),tree:trees,old:facades[0],modern:facades[1],turf:mat({map:grass,roughness:1}),sidewalk:mat({map:paving,normalMap:paveN,normalScale:new T.Vector2(.36,.36)}),gravel:gravelM,concrete:mat({map:concrete}),metal:mat({roughness:.48,metalness:.45}),solid:mat({}),lit:new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}),snow:snowM}
 }
 const environments={};
-async function environment(winter,dusk=false,custom){
+async function environment(winter,dusk=false,custom,lite=false){
  const id=custom||(dusk?'industrial_sunset_puresky':winter?'qwantani_late_afternoon_puresky':'kloppenheim_06_puresky');
- const folder=mobile&&!custom?'mobile':'material';
- if(!environments[id])environments[id]=load(envLoader,new URL('assets/'+folder+'/'+id+'.hdr',import.meta.url).href).then(t=>{
+ const folder=(mobile||lite)&&!custom?'mobile':'material',key=lite&&!mobile&&!custom?'lite:'+id:id;
+ if(!environments[key])environments[key]=load(envLoader,new URL('assets/'+folder+'/'+id+'.hdr',import.meta.url).href,lite).then(t=>{
   t.mapping=T.EquirectangularReflectionMapping;
   let m=0,ix=0;const {data,width}=t.image;
   for(let i=1;i<data.length;i+=mobile?4:16)if(data[i]>m){m=data[i];ix=Math.floor(i/4)%width}
   t.userData.sun=2*Math.PI*(ix/width-.5);return t
- },error=>{delete environments[id];throw error});return environments[id]
+ },error=>{delete environments[key];throw error});return environments[key]
 }
 export class Daylight{
  constructor(scene,renderer,compact){
@@ -130,19 +134,20 @@ export class Daylight{
   this.sun=sun;scene.add(sun,sun.target,this.hemi);scene.fog=new T.FogExp2(0xc8d7e3,.0021);
   this.direction=new T.Vector3(-.72,.66,-.24).normalize();this.dusk=false
  }
- async set(winter,dusk=false,custom){
+ async set(winter,dusk=false,custom,lite=false){
   const gen=this.generation=(this.generation??0)+1;
-  const scene=this.scene,[tex,set]=await Promise.all([environment(winter,dusk,custom),environment(false,true)]);
+  const scene=this.scene,[tex,set]=await Promise.all([environment(winter,dusk,custom,lite),environment(false,true,undefined,lite)]);
   if(gen!==this.generation)return;
   const previous=scene.environment;
   this.cycle??=new DayCycle(this);this.cycle.set(tex,set);
-  if(mobile&&previous&&previous!==tex&&previous!==set){
+  if((mobile||lite||this.wasLite)&&previous&&previous!==tex&&previous!==set){
    // Releases the renderer's PMREM cube as well as the raw sky texture.
    previous.dispose();
    for(const [key,request] of Object.entries(environments))request.then(t=>{
     if(t===previous&&environments[key]===request)delete environments[key]
    },()=>{});
   }
+  this.wasLite=lite;
   this.cycle.dome.visible=false;
   const a=dusk?1.97:winter?.95:Math.PI*.947;
   scene.background=scene.environment=tex;
@@ -167,6 +172,8 @@ export class Daylight{
   sun.target.position.set(Math.round(x/k)*k,p.y,Math.round(z/k)*k);sun.position.copy(sun.target.position).addScaledVector(dir,126);
   this.scene.fog.density=(this.winter?.00296:.00257)*(p.s>64789||p.s<580?.73:1);
   if(mobile)this.scene.fog.density=Math.max(this.scene.fog.density,2.2/Math.max(420,camera?.far||640));
+  // Fade the distant sector edge and no change to the near depth/camera.
+  if(desktopTier)this.scene.fog.density=Math.max(this.scene.fog.density,desktopTier===2?.0051:.0039);
  }
 }
 

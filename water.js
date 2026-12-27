@@ -2,6 +2,11 @@ import * as T from 'three';
 import {Puddles,wetUniforms} from './puddles.js';
 import {clamp,smooth,mix} from './route.js';
 const mobile=typeof document!=='undefined'&&document.documentElement.hasAttribute('data-mobile');
+import {desktopTier} from './desktop-quality.js';
+function surfaceMesh(n){const geo=new T.PlaneGeometry(2,2,n,n);geo.rotateX(-Math.PI/2);
+ const a=geo.attributes.position,expand=x=>x*(36+80*x*x+3100*x**8);
+ for(let i=0;i<a.count;i++){a.setX(i,expand(a.getX(i)));a.setZ(i,expand(a.getZ(i)))}return geo
+}
 
 // Gravity swell displaces the mesh. Its optical slope is evaluated per pixel:
 // interpolated vertex slopes would stretch into large stripes where the mesh
@@ -201,11 +206,7 @@ export class Water{
   this.route=route;this.shimmer=new Puddles(compact);
   this.light=light;
   const n=mobile?68:compact?132:224;
-  const geo=new T.PlaneGeometry(2,2,n,n);geo.rotateX(-Math.PI/2);
-  const a=geo.attributes.position;
-  // Concentrate vertices within a few dozen metres of the observer.
-  const expand=x=>x*(36+80*x*x+3100*x**8);
-  for(let i=0;i<a.count;i++){a.setX(i,expand(a.getX(i)));a.setZ(i,expand(a.getZ(i)))}
+  const geo=surfaceMesh(n);this.baseSegments=n;this.gridSegments=n;
   const fog=scene.fog.color;
   this.u=uniforms({time:0,storm:0,cloud:0,flow:0,ice:0,env:null,night:0,goldTex:null,eveningRot:0,sunlight:light.direction,haze:fog,skyRot:0,dusk:0,center:new T.Vector2(),normalBank:new T.Vector2()});
   this.u.shoreSamples={value:new Float32Array(25)};
@@ -216,6 +217,10 @@ export class Water{
   this.hills=new T.Mesh(mountain,new T.ShaderMaterial({side:T.BackSide,uniforms:uniforms({haze:fog,winter:0,city:0,dusk:0,night:0}),
     vertexShader:`varying vec2 ridgeUV;void main(){ridgeUV=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);${mobile?'gl_Position.z=.999997*gl_Position.w;':''}}`,fragmentShader:hillSource}));
   this.hills.renderOrder=4;scene.add(this.hills)
+ }
+ setBudget(tier){
+  if(mobile)return;const n=tier===2?76:tier===1?112:this.baseSegments;
+  if(n===this.gridSegments)return;this.mesh.geometry.dispose();this.mesh.geometry=surfaceMesh(n);this.gridSegments=n
  }
  reflect(stage,dt){
   const m=this.shimmer,u=this.u,p=stage.sim.p,style=stage.style;
@@ -229,7 +234,7 @@ export class Water{
   // The oblique lake pass redraws the whole shoreline. Keep its texture and
   // shader alive; on a struggling Auto desktop refresh it less often while
   // waves, lighting and the camera still advance on every rendered frame.
-  m.age+=dt;m.enabled=true;m.params=this.u;m.period=style==='auto'&&stage.slowDesktop?.32:style==='high'||stage.sim.arrived?.069:.124;
+  m.age+=dt;m.enabled=true;m.params=this.u;m.period=desktopTier===2?.55:desktopTier===1?.32:style==='auto'&&stage.slowDesktop?.32:style==='high'||stage.sim.arrived?.069:.124;
   if(Math.abs(p.s-(m.last??-800))>38){m.reset();m.last=p.s}
   u.wetness.value=1;
   m.draw(stage,this.mesh);

@@ -1,5 +1,6 @@
 // Shape replacement only. Physics, spawning and path following belong to the game.
 import * as T from 'three';
+import {desktopTier} from './desktop-quality.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from './vendor/addons/meshopt_decoder.module.js';
 import files from './fleet-index.js';
@@ -60,8 +61,13 @@ function borrow(id,k){
  e.refs++;residents.delete(name);residents.set(name,e);pump();
  return {promise:e.promise,release(){if(!--e.refs)trimFleet()}}
 }
+const desktopQueue=[];let desktopLoads=0;
+function pumpDesktop(){while(desktopLoads<2&&desktopQueue.length){const job=desktopQueue.shift();desktopLoads++;
+ loader.loadAsync(job.name).then(job.resolve,job.reject).finally(()=>{desktopLoads--;pumpDesktop()})}}
+function fetchDesktop(name){if(!desktopTier)return loader.loadAsync(name);
+ return new Promise((resolve,reject)=>{desktopQueue.push({name,resolve,reject});pumpDesktop()})}
 function load(id,k){
- const name=url(id,k);if(!cache.has(name))cache.set(name,loader.loadAsync(name).then(g=>{g.scene.updateMatrixWorld(true);return g.scene}).catch(e=>{cache.delete(name);throw e}));return cache.get(name)
+ const name=url(id,k);if(!cache.has(name))cache.set(name,fetchDesktop(name).then(g=>{g.scene.updateMatrixWorld(true);return g.scene}).catch(e=>{cache.delete(name);throw e}));return cache.get(name)
 }
 // Three's normal scene update walks hidden traffic and every inactive LOD.
 // A hidden branch cannot cast a shadow or enter a reflection; when re-enabled,
@@ -158,11 +164,11 @@ export function attachFleet(root,id,{wire=false}={}){
   live=versions[k];data.fleetLoading=false;live.body.matrixWorldAutoUpdate=true;live.body.visible=true;data.fleetLOD=k;data.fleetId=id;keepState()
  }
  function distance(d){
-  const k=wanted===0&&d<26?0:wanted===1&&d>21&&d<79?1:wanted===2&&d>69?2:d<24?0:d<75?1:2;
+  const k=desktopTier===2?(d<(wanted===1?20:14)?1:2):desktopTier===1?(d<(wanted===1?39:28)?1:2):wanted===0&&d<26?0:wanted===1&&d>21&&d<79?1:wanted===2&&d>69?2:d<24?0:d<75?1:2;
   // Begin the next mesh download before crossing an LOD boundary.
   // Keep the outgoing car and its marks until the correctly posed mesh exists.
-  if(k===2&&d<94&&!versions[1]&&!pending.has(1))load(id,1).catch(()=>{});
-  if(k===1&&d<34&&!versions[0]&&!pending.has(0))load(id,0).catch(()=>{});
+  if(!desktopTier&&k===2&&d<94&&!versions[1]&&!pending.has(1))load(id,1).catch(()=>{});
+  if(!desktopTier&&k===1&&d<34&&!versions[0]&&!pending.has(0))load(id,0).catch(()=>{});
   wanted=k;if(versions[k]){show(k);return}if(pending.has(k))return;
   pending.set(k,load(id,k).then(template=>{
    const v=instantiate(template);if(wire)for(const o of v.collectors)o.visible=false;
@@ -228,7 +234,7 @@ export function parkFleet(parent,placements,fallback){
   for(const lease of leases)lease.release();
   parent.removeEventListener('removed',dispose)
  }
- if(mobile)parent.addEventListener('sector-dispose',dispose);
+ parent.addEventListener('sector-dispose',dispose);
  parent.addEventListener('removed',dispose);
  for(let id=0;id<4;id++){
   const items=placements.filter(v=>v.style===id);if(!items.length)continue;
@@ -236,13 +242,16 @@ export function parkFleet(parent,placements,fallback){
   for(const v of items)centre.add(new T.Vector3().setFromMatrixPosition(v.matrix));centre.divideScalar(items.length);
   for(const v of items)radius=Math.max(radius,new T.Vector3().setFromMatrixPosition(v.matrix).distanceTo(centre));
   parent.add(lod);
+  const lazy=[],groups=[];
   for(const k of mobile?[2]:[2,1,0]){
    const group=new T.Group();lod.addLevel(group,mobile||k===0?0:k===1?18+radius*.3:43+radius,.1);
    const lease=mobile?borrow('park'+id,k):null;
    if(lease)leases.push(lease);
-   const proxy=mobile&&fallback?fallback(id,items,centre):[];
+   const proxy=(mobile||desktopTier)&&k===2&&fallback?fallback(id,items,centre):[];
    for(const mesh of proxy){own.add(mesh);group.add(mesh)}
-   (lease?.promise??load('park'+id,k)).then(model=>{if(gone)return;model.traverse(mesh=>{
+   groups[k]=group;
+   const start=()=>{if(gone)return;lazy[k]=null;
+    (lease?.promise??load('park'+id,k)).then(model=>{if(gone||!model)return;model.traverse(mesh=>{
     if(!mesh.isMesh||mesh.material.name.includes('Dynamic_Parking_Plate'))return;
     const batch=new T.InstancedMesh(mesh.geometry,mesh.material,items.length);batch.name='fleet-r4/park'+id+'/LOD'+k;
     batch.userData.keep=true;batch.castShadow=k===0&&!mesh.material.transparent;batch.receiveShadow=true;
@@ -251,7 +260,17 @@ export function parkFleet(parent,placements,fallback){
     batch.computeBoundingSphere();group.add(batch);own.add(batch)
    });
    for(const mesh of proxy){group.remove(mesh);own.delete(mesh);mesh.dispose()}
-   }).catch(e=>console.warn('Parking model unavailable',id,k,e.message))
+   }).catch(e=>console.warn('Parking model unavailable',id,k,e.message))};
+   lazy[k]=start;if(!desktopTier||mobile||k===2)start()
+  }
+  if(!mobile){const update=lod.update,point=new T.Vector3(),eye=new T.Vector3();
+   lod.update=function(camera){
+    if(!desktopTier){for(const start of lazy)start?.();update.call(this,camera);return}
+    this.getWorldPosition(point);camera.getWorldPosition(eye);
+    const distance=point.distanceTo(eye),target=desktopTier===1&&distance<22+radius*.3?1:2;
+    lazy[target]?.();const chosen=groups[target]?.children.length?target:2;
+    groups.forEach((g,k)=>g.visible=k===chosen)
+   }
   }
  }
 }

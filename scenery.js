@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {desktopTier} from './desktop-quality.js';
 import {axis,at,raise,Batch,polyline,clearGeometry,boardTexture,roadSign} from './mesh.js';
 import {width,rng,clamp,mix,smooth,isTown,onCoast,FUEL,LENGTH,gasAccess} from './route.js';
 import {localDetails,visualGrade} from './route-visual.js';
@@ -346,6 +347,10 @@ export class Scenery{
     return false
    };
    const lights=[],boats=[],g=new T.Group();
+   // Large streamed groups can be off-screen for many frames. Their transforms
+   // are immaterial until visible again, just as for hidden traffic.
+   const update=g.updateMatrixWorld;let skipped=false;
+   g.updateMatrixWorld=function(force){if(!this.visible){skipped=true;return}const refresh=force||skipped;skipped=false;return update.call(this,refresh)};
    const b=Object.fromEntries(Object.keys(this.mats).map(k=>[k,new Batch()]));
    const r=this.route,mid=i*250+125;
    const contacts=this.contacts.begin(i,b);
@@ -400,14 +405,17 @@ export class Scenery{
    if(stream&&performance.now()-start>2.5&&await yieldFrame())return;
    this.contacts.commit(contacts,b,g);
    this.contacts.extend(contacts,()=>localDetails(this,b,g,i,contacts));
-   for(const [kind,v] of Object.entries(b))v.emit(g,this.mats[kind],['lime','brick','log','solid','old','modern','tree','wood','trunk','concrete','metal'].includes(kind));
+   for(const [kind,v] of Object.entries(b)){
+    const m=v.emit(g,this.mats[kind],['lime','brick','log','solid','old','modern','tree','wood','trunk','concrete','metal'].includes(kind));
+    if(m&&kind==='herb')g.userData.undergrowth=m
+   }
    const shine=lightPoints(g,bulbs,r,i);
    this.segments.set(i,{g,lights,boats,guide,bulbs,shine});this.group.add(g)
   })();
   this.loading.set(i,job);try{await job}finally{this.loading.delete(i)}
  }
  drop(g){
-  if(this.mobile)g.traverse(o=>o.dispatchEvent({type:'sector-dispose'}));
+  g.traverse(o=>o.dispatchEvent({type:'sector-dispose'}));
   clearGeometry(g)
  }
  list(p,stream=false){
@@ -425,7 +433,7 @@ export class Scenery{
   for(let k=i-radius;k<=i+radius;k++)if(k>=0&&k<=286&&!this.segments.has(k))jobs.push({d:Math.abs(k-i)*225,sector:true,f:()=>this.segment(k,stream)});
   for(let ax=x-3;ax<=x+3;ax++)for(let az=z-3;az<=z+3;az++)if(!this.cells.has(ax+':'+az)){
    const d=Math.hypot(ax*160+80-p.x,az*160+80-p.z);
-   if(d<(this.mobile&&this.distant.data&&p.s<64220?365:540))jobs.push({d,f:()=>this.tile(ax,az)})
+   if(d<((this.mobile||desktopTier)&&this.distant.data&&p.s<64220?365:540))jobs.push({d,f:()=>this.tile(ax,az)})
   }
   for(const entry of this.route.meta.landmarks)if(Math.abs(entry[5]-p.s)<720&&!this.poi.has(entry[0]))jobs.push({d:Math.abs(entry[5]-p.s),f:()=>this.newLandmark(entry)});
   for(const [id,pin] of this.poi){
@@ -471,7 +479,11 @@ export class Scenery{
    }
   }
   for(let [i,{g,lights,boats,guide}] of this.segments){
-   g.visible=Math.abs(i*250+125-p.s)<(i%2===0?738:614);
+   const dist=Math.abs(i*250+125-p.s);
+   // Render radius only: all contact sectors and near road obstacles remain.
+   // Even sectors also own the cadastral meshes for the following 250m.
+   g.visible=dist<(desktopTier===2?(i%2===0?505:390):desktopTier===1?(i%2===0?600:480):i%2===0?738:614);
+   if(g.userData.undergrowth)g.userData.undergrowth.visible=!desktopTier||dist<(desktopTier===2?260:355);
    if(g.visible){g.userData.clock?.(minute);guide?.(p.s,t);setSignals(lights,t);for(const {boat,h,s} of boats){
     const scale=12/boat.userData.length;
     boat.position.y=.058*Math.sin(t*1.72+s)+.025*Math.cos(t*2.47+s);
@@ -482,7 +494,7 @@ export class Scenery{
  }
  dispose(){
   this.inactive=true;this.pending=[];this.contacts.dispose();this.distant.dispose();
-  if(this.mobile)for(const {g} of this.segments.values())this.drop(g);
+  for(const {g} of this.segments.values())this.drop(g);
   clearGeometry(this.group);Object.values(this.mats).forEach(m=>m.dispose());
   this.segments.clear();this.cells.clear();this.poi.clear();this.parts.clear()
  }
