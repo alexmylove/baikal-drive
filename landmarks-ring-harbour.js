@@ -8,19 +8,30 @@ import {shoreGround} from './coast-level.js';
 import {barrier,jetty,moor,finger} from './landmarks-ring-boats.js';
 
 export const harbourIds=Object.keys(harbour).map(Number);
+// The mapped outlines of these market sheds predate the final art/setbacks.
+export const modelledMarketIds=new Set(harbourIds.filter(id=>id!==287000365));
+// The same rotated primitive supplies the visible millwork and car contact.
+// Ground floors stay solid, but the air in front of a recessed facade stays free.
+function marketBox(b,id,x,y,z,w,h,d,m){
+  b.box(x,y,z,w,h,d,m);
+  const c=b.shared?.solid?.contact;
+  if(!id||!c)return;
+  const [u,v,t]=b.transform(x,y,z);
+  c.box(b.base.x+u,b.base.y+v,b.base.z+t,-Math.atan2(b.sin,b.cos),w,d,h,id);
+}
 const chalk=0xe9e5d8,white=0xf0f0eb,stone=0xb6aaa0,ochre=0xc9976d;
 const brown=0x5d392b,pine=0x8c5c37,frame=sheet(0x41332d),iron=sheet(0x50464a);
 const lake=glass(0x42545b),blue=sheet(0x39657c),cherry=sheet(0x843d3a);
 const sign=(b,y,z,w,h,text,tone=0x704126)=>{b.panel(0,y,z,w,h,.107,tone);
   b.sign(0,y+.031,z+.126,w-.19,h-.068,text,'#fff7e2','','Arial',.74)};
 
-function shed(b,x,z,w,d,height,wall,cap){
-  b.box(x,-2.716,z,w,height+2.716,d,wall);
+function shed(b,x,z,w,d,height,wall,cap,id){
+  marketBox(b,id,x,-2.716,z,w,height+2.716,d,wall);
   b.box(x,-1.976,z,w+.043,2.329,d+.041,0x806454);
   b.roof(x,height,z,w+.447,Math.min(w,d)*.209,d+.379,b.winter?snow:cap,w*.831);
   b.box(x,height-.173,z,w+.451,.186,d+.397,frame);
 }
-function display(b,w,z,text,tone=cherry){
+function display(b,w,z,text,tone=cherry,id){
   const n=Math.max(2,Math.floor(w/2.42));
   for(let j=0;j<n;j++){
     const x=w*((j+.5)/n-.5),door=j===Math.floor(n/2);
@@ -28,10 +39,10 @@ function display(b,w,z,text,tone=cherry){
       {frame:chalk,trim:.076,sill:false,panes:door?2:1,detail:false,lintel:door?.782:0});
     if(!door)b.panel(x,.393,z,w/n-.258,.364,.16,tone);
   }
-  b.box(0,-.469,z+.465,w,.654,.951,stone);
+  marketBox(b,id,0,-.469,z+.465,w,.654,.951,stone);
   if(text)sign(b,2.463,z+.101,w-.246,.723,text,tone);
   b.box(0,3.257,z+.559,w+.201,.083,1.455,b.winter?snow:tone);
-  for(const s of sides)b.box(s*(w/2-.133),.126,z+1.191,.091,3.172,.108,frame);
+  for(const s of sides)marketBox(b,id,s*(w/2-.133),.126,z+1.191,.091,3.172,.108,frame);
 }
 function rows(b){
   const market=[
@@ -45,20 +56,24 @@ function rows(b){
   for(const [suffix,h,m,roof,label] of market){
     const id=suffix<1000?287000000+suffix:suffix,[x,z,yaw,w,d,outline]=harbour[id];
     let y=suffix===375?3.305:suffix>1e6?6.286:suffix===348||suffix===378?5.013:4.642;
-    b.site([x,z],yaw,()=>{
+    // Baseline canopy corners projected 0.50 m/0.49 m into the road by
+    // Olga and the neighbouring cafe. Move each complete shop uphill; keep
+    // the original proportions rather than cutting another metre off the cafe.
+    const inset=suffix===345||suffix===346?1.31:0;
+    b.site([x-inset*Math.sin(yaw),z-inset*Math.cos(yaw)],yaw,()=>{
       // The cadastral ice-cream stalls touch the road in the old tracing.
       // Set back their awnings to preserve today's usable carriageway.
       const recess=suffix===346?4.119:suffix===345||suffix===349?3.227:0;
       const front=d/2-recess;
       if(outline){
-        shed(b,0,3.317,w,d-6.623,h,m,roof);
-        shed(b,5.426,-6.176,7.764,6.713,h-.145,m,roof);
-      }else shed(b,0,-recess*.5,w,d-recess,h,m,roof);
+        shed(b,0,3.317,w,d-6.623,h,m,roof,id);
+        shed(b,5.426,-6.176,7.764,6.713,h-.145,m,roof,id);
+      }else shed(b,0,-recess*.5,w,d-recess,h,m,roof,id);
       if(label!=null){
         const n=suffix===346||suffix===351||suffix===352?2:1;
         for(let l=0;l<n;l++)b.at(w*((l+.5)/n-.5),0,front,0,()=>{
           const second=suffix===346?'СУВЕНИРЫ':suffix===352?'КАФЕ':'БАЙКАЛ';
-          display(b,w/n-.109,.007,l?second:label,roof);
+          display(b,w/n-.109,.007,l?second:label,roof,id);
           if(h>5.841){
             const bays=Math.floor(w/n/2.587);
             for(let j=0;j<bays;j++)b.pane(w/n*((j+.5)/bays-.5),4.038,.017,1.702,1.841,

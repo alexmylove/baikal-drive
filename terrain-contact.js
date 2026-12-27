@@ -2,6 +2,7 @@
 // render meshes. Every lookup is in world metres, including the independent
 // alignment and height of the returning carriageway on the Baikal tract.
 import {isTown,gasAccess} from './route.js';
+import {upperTractFloor} from './tract-spans.js';
 import {fuelStops,serviceObstacles} from './fuel-stops.js';
 import {ringLevel,steleX,steleZ,steleY} from './landmarks-ring-level.js';
 
@@ -260,6 +261,10 @@ export class TerrainContact{
  surface(x,z,p,w,base,referenceY){
   const s=p.s,d=p.d,left=w.l-d,right=d-w.edge,off=Math.max(left,right);
   const r=this.world.route;
+  if((s>12017&&s<12214)||(s>15262&&s<15444)){
+   const h=upperTractFloor(this.world,x,z,s,referenceY);
+   if(h!==null)return {height:h,grip:r.winter?.374:.91-.18*r.wetness,roughness:r.winter?.147:.06,offroad:false};
+  }
   if(gasAccess(s,d))return base;
   // The mapped spur, its turn uphill and the quay use their own mesh
   // heights. The tangent of the old finish is no longer a surface.

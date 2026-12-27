@@ -633,8 +633,14 @@ function tick(now){
    else if(fps>29&&++stablePeriods>=4){q=Math.min(.91,q+.045);stablePeriods=0}
    else if(fps<=29)stablePeriods=0;
    if(q!==stage.quality){stage.quality=q;stage.resize()}
-  }else if(!mobile&&prefs.quality==='auto'&&fps<36&&stage.quality>.65&&frameCount>15){
-   stage.quality=Math.max(.62,stage.quality-.12);stage.resize()
+  }else if(!mobile&&prefs.quality==='auto'&&frameCount>15){
+   // Resolution alone cannot fix CPU-side traversal and draw submission.
+   // Require sustained pressure, not a single upload or menu transition.
+   stage.badWindows=fps<38?(stage.badWindows||0)+1:0;
+   stage.goodWindows=fps>54?(stage.goodWindows||0)+1:0;
+   if(stage.badWindows>=2)stage.slowDesktop=true;
+   if(stage.goodWindows>=7){stage.slowDesktop=false;stage.goodWindows=0}
+   if(fps<36&&stage.quality>.65){stage.quality=Math.max(.62,stage.quality-.12);stage.resize()}
   }
   frameCount=frameSpan=0
  }

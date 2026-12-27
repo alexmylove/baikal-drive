@@ -44,6 +44,11 @@ export function scheduleSun(stage,dt){
  s.autoUpdate=false;
  const gap=t-(stage.sunTime??-100);
  const moved=Math.abs(c.x-stage.sunX)+Math.abs(c.z-stage.sunZ)>.026;
+ // A moving car used to force a full sun-depth render every frame, even on
+ // the Light preset. Reuse its last *paired* shadow texture/matrix briefly.
+ // High (and healthy Auto) retain the original refresh behaviour.
+ const budget=stage.style==='low'||stage.style==='auto'&&(stage.compact||stage.slowDesktop);
+ if(budget&&s.map&&dt>0&&gap>=0&&gap<(stage.slowDesktop?1/15:1/24)&&Math.hypot(c.x-stage.sunX,c.z-stage.sunZ)<3.3)return;
  if(!s.map||dt===0||gap<0||moved||Math.abs(c.speed)>1||Math.abs(c.roll)>.05||
     Math.abs(c.heave)>.02||Math.abs(c.yawRate)>.03||gap>=(sky.cloud>.75?.045:.031)){
   s.needsUpdate=true;stage.sunTime=t;stage.sunX=c.x;stage.sunZ=c.z

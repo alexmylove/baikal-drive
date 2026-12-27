@@ -4,6 +4,7 @@ import {guardRails} from './guardrail.js';
 import {beams,bridges,concreteRuns,turnBoards,roadEdge,deckAt,beamAt,twoLaneTract} from './road-edge.js';
 import {at,boardTexture,roadSign} from './mesh.js';
 import {tractDisplay} from './tract-retail.js';
+import {drawTractSpans} from './tract-spans.js';
 import {exitNear} from './crossings.js';
 
 const sky=[0,1,0];
@@ -186,6 +187,7 @@ function lightRow(r,b,lo,hi,winter){
  }
 }
 export function tractDetails(r,b,g,lo,hi,winter){
+ if((hi>12111&&lo<12112)||(hi>15347&&lo<15348))drawTractSpans(b.solid.contact?.world,b,lo,hi,winter);
   if(lo<=14096&&hi>14096)tractDisplay(r,b,g);
  if(hi<=22504||lo>=64639)return;
  guardRails(r,b,lo,hi,beams,winter);

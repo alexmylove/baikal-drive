@@ -356,6 +356,9 @@ export class Traffic{
   }
  }
  setTrams(list){this.trams=list||[]}
+ // The surveyed Listvyanka entrance sign is at 66,869.2 m, after Nikola.
+ // Affect new vehicles only. Crossing the sign never deletes visible cars.
+ densityAt(station){return this.density*(station>=66869.2?.5:1)}
  setDensity(value,s){
   const density=clamp(Number.isFinite(value)?value:1,0,1.2);
   if(this.density===density)return;
@@ -436,6 +439,10 @@ export class Traffic{
   const placements=dual?[86,125,225,-78,392,352,-123,215,320,398,155,300,285,-136,33,66,474,482,-86,43]:
                       town?[43,63,105,-38,174,157,236,231,324,298,-67,392,389,-120,479,485,572,581,638,677]:
                       [86,138,248,-96,423,352,-123,561,640,755,-423,-323,832,890,972,1024,1111,1098,1240,1310];
+  // Thin confirmed spawn candidates, separately for both directions.
+  // Keep the outside generator and its RNG stream untouched. The viewport
+  // is being initialized: no already visible vehicle can disappear here.
+  const listed=[Math.floor(s/97)&1,1-(Math.floor(s/97)&1)];
   this.cars.forEach((v,i)=>{
    const offset=placements[i]/this.density;
    if(offset< -150||offset>(town?351:495))return;
@@ -444,6 +451,7 @@ export class Traffic{
    const index=dual&&width(at).tract?
     ([2,13,16,19].includes(i)?2:[1,4,7,10,17].includes(i)?1:0):i===1||i%4===0&&i!==0;
    this.spawn(v,at,index);
+   if(v.active&&this.densityAt(at)<this.density&&(listed[Number(v.dir>0)]++&1))v.active=false;
   })
  }
  position(v){
@@ -721,12 +729,16 @@ export class Traffic{
    const dual=!!width(s).tract;
    const far=city?334:492,near=city?-135:-174;
    const pitch=(city?52:dual?72:123)+this.rnd()*(city?45:dual?46:86);
-   const spacing=pitch/Math.max(.25,this.density);
+   const ahead=this.densityAt(s+far),behind=this.densityAt(s+near);
+   // The occupied window includes a previously spawned car at each end.
+   // Widen high-density entry gaps by this end correction, not the global slider.
+   const spacing=d=>(pitch/Math.max(.25*(d/this.density),d))*(d<this.density?1+.24*Math.min(1,this.density):1);
+   const demand=dir<0?ahead:behind;
    const k=dir>0?1:0;
    // At very low settings the intended gap exceeds the entire visible
    // road. Carry the remaining metres across updates instead of treating
    // an empty view as a request to spawn another car immediately.
-   if(this.density<.25){
+   if(demand<.25){
     this.delay[k]-=Math.abs(s-this.spawnS-dir*this.elapsed*limit(s)*.24);
     if(this.delay[k]>0)continue
    }
@@ -734,9 +746,9 @@ export class Traffic{
    const min=Math.min(far,...vehicles.map(v=>v.s-s));
    const slot=this.cars.find(v=>v.dir===dir&&!v.active&&eligible(v,s+far));
    if(!slot)continue;
-   if(max<far-spacing*.74)this.spawn(slot,s+far,dual&&width(s+far).tract?slot.id%3:slot.id%3===0);
-   else if(dir>0&&min>near+spacing*.91)this.spawn(slot,s+near,dual&&width(s+near).tract?slot.id%3:slot.id%4===1);
-   if(this.density<.25&&slot.active)this.delay[k]=pitch*.76/this.density
+   if(max<far-spacing(ahead)*.74)this.spawn(slot,s+far,dual&&width(s+far).tract?slot.id%3:slot.id%3===0);
+   else if(dir>0&&min>near+spacing(behind)*.91)this.spawn(slot,s+near,dual&&width(s+near).tract?slot.id%3:slot.id%4===1);
+   if(demand<.25&&slot.active)this.delay[k]=pitch*.76/demand
   }
  }
  tramGap(s,d,dir,len){

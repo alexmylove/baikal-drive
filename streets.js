@@ -6,6 +6,7 @@ import {at,raise,axis,Batch,quadRoad,roadSign,boardTexture} from './mesh.js';
 import {shoulderWalk,quay,hotelAccess} from './lake-profile.js';
 import {centreSolid,signedSpeeds,twoLaneTract} from './road-edge.js';
 import {tractDetails,shoulder as tractShoulder} from './tract-verge.js';
+import {underSpanPlan} from './tract-spans.js';
 import {dualRoad} from './tract-world.js';
 import {legacyLamp,accentPole} from './city-street.js';
 import {openings,exitNear} from './crossings.js';
@@ -317,6 +318,7 @@ export function streets(seg,r,b,group,lampList,winter){
   const p=r.at(s),w=width(s);
   if(s<545)lamp(b,p,p.bank-2.6,true);
   const post=d=>{
+   if(s>12000&&s<15500&&underSpanPlan(p.x+p.rx*d,p.z+p.rz*d,2.4))return;
    if(s>1086&&s<2020){legacyLamp(b,p,d,winter);b.bulbs?.push([...at(p,d,6.8),true])}
    else{
     lamp(b,p,d,false);

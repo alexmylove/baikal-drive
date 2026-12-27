@@ -63,6 +63,14 @@ function borrow(id,k){
 function load(id,k){
  const name=url(id,k);if(!cache.has(name))cache.set(name,loader.loadAsync(name).then(g=>{g.scene.updateMatrixWorld(true);return g.scene}).catch(e=>{cache.delete(name);throw e}));return cache.get(name)
 }
+// Three's normal scene update walks hidden traffic and every inactive LOD.
+// A hidden branch cannot cast a shadow or enter a reflection; when re-enabled,
+// force one full transform update so moving wheels/doors and world positions catch up.
+function skipHiddenMatrices(root){
+ const update=root.updateMatrixWorld;let skipped=false;
+ root.updateMatrixWorld=function(force){if(!this.visible){skipped=true;return}
+  const refresh=force||skipped;skipped=false;return update.call(this,refresh)}
+}
 const lamps=/^(?:Headlights|TailLights|IndicatorL|IndicatorR)$/;
 // Some R6 lamps combine their two lenses in one mesh without indicator
 // materials. Reserve the outside of each actual lens. No new geometry,
@@ -107,6 +115,7 @@ function instantiate(template){
   flash={value:0};
   body.traverse(n=>{if(n.isMesh&&lights.includes(n.material))signalSection(n,flash)})
  }
+ skipHiddenMatrices(body);
  return {body,wheels,doors,lights,skins,collectors,flash,dents:null}
 }
 function setHits(v,marks,length,width){
@@ -122,6 +131,7 @@ export function attachFleet(root,id,{wire=false}={}){
  id=String(id);if(!files[id])return root;
  const original=root.children.slice(),versions=[],pending=new Map(),data=root.userData;
  const wireNames=['Штанга','Трос штангоуловителя','Sliding shoe'];
+ skipHiddenMatrices(root);for(const child of original)if(child.children.length)skipHiddenMatrices(child);
  data.fleetLoading=true;
  const hooks={...data};let wanted=-1,live=null,meters=0,open=0,lighting=[false,true,0,false],marks=null;
  // One emitter update on state changes or LOD swaps. Brakes and turn signals

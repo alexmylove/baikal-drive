@@ -243,7 +243,7 @@ export class Stage{
  }
  setEnvironment(mode){
   if(mode===this.style&&this.envConfigured)return;
-  this.envConfigured=true;this.style=mode;
+  this.envConfigured=true;this.style=mode;this.slowDesktop=false;this.badWindows=this.goodWindows=0;
   const low=mode==='low',high=mode==='high';
   this.quality=phone?(low?.9:high?1:.91):low?.73:1;
   if(phone){

@@ -226,7 +226,10 @@ export class Water{
   // With the view facing inland the reflection target is out of frame.
   const e=stage.camera.matrixWorld.elements;
   if(e[8]*p.rx+e[10]*p.rz>.7){u.sheen.value=0;m.reset();return}
-  m.age+=dt;m.enabled=true;m.params=this.u;m.period=style==='high'||stage.sim.arrived?.069:.124;
+  // The oblique lake pass redraws the whole shoreline. Keep its texture and
+  // shader alive; on a struggling Auto desktop refresh it less often while
+  // waves, lighting and the camera still advance on every rendered frame.
+  m.age+=dt;m.enabled=true;m.params=this.u;m.period=style==='auto'&&stage.slowDesktop?.32:style==='high'||stage.sim.arrived?.069:.124;
   if(Math.abs(p.s-(m.last??-800))>38){m.reset();m.last=p.s}
   u.wetness.value=1;
   m.draw(stage,this.mesh);

@@ -84,7 +84,7 @@ export class Puddles{
   if(!this.enabled){u.sheen.value=0;this.reset();return}
   u.sheen.value=this.ready?wet:0;
   const slow=stage.style==='low'||this.compact;
-  this.period=slow?.14:Math.abs(stage.sim.car.speed)<1?.104:stage.style==='high'?.056:.078
+  this.period=stage.style==='auto'&&stage.slowDesktop?.20:slow?.14:Math.abs(stage.sim.car.speed)<1?.104:stage.style==='high'?.056:.078
  }
  draw(stage,lake=null){
   if(mobile||!this.enabled||this.age<this.period)return;

@@ -31,24 +31,31 @@ import {curbReserved,streetLife} from './vehicle-park.js';
 import {streetFile,pavingLevel,layOut,chevrons,exitNear} from './crossings.js';
 import {shoreVisual} from './landmarks-shore-level.js';
 import {shoreDetails} from './landmarks-shore.js';
+import {modelledMarketIds} from './landmarks-ring-harbour.js';
 import {lakeHouse,cottageIds} from './lake-homes.js';
 import {lakeMonuments,shoreSites} from './lake-monuments.js';
 import {lakeRoad} from './listvyanka.js';
 import {branchNear} from './side-traffic.js';
+import {underSpanPlan} from './tract-spans.js';
 import {piers} from './lake-harbour.js';
 const shoreLot=(s,d)=>d>3.9&&(s>65520&&s<65625&&d<60||s>65665&&s<65752&&d<43||s>65750&&s<65842&&d<99||s>65993&&s<66057&&d<75||s>66724&&s<66895&&d<52||s>67496&&s<67543&&d<36||s>67029&&s<67162&&d<58)
  ||d< -3&&(s>67731&&s<67826&&d> -54||s>71392&&s<71494&&d> -38||s>71708&&s<71760&&d> -32);
 let plantingData;
+const noTreeMesh={quad(){},rod(){},box(){}};
+const consumeTree={tree:noTreeMesh,trunk:noTreeMesh,solid:noTreeMesh,snow:noTreeMesh};
 function tree(b,p,h,idx,rnd,near,winter){
+ // Keep seeded positions everywhere else identical; omit geometry AND its collider.
+ if(underSpanPlan(p[0],p[2],2.7))return drawTree(consumeTree,p,h,idx,rnd,near,winter);
  b.metal.contact?.circle(p[0],p[1]-.25,p[2],clamp(.015*h,.065,.37),h+.35,'tree');
  drawTree(b,p,h,idx,rnd,near,winter)
 }
 async function planting(){
  return plantingData??=(fetch(new URL('geo/planting.json',import.meta.url)).then(r=>r.json()));
 }
-function plantStands(world,i,b,list){
- const r=world.route,rnd=rng(i*61+991);
- for(const [x,z,height,kind,d] of list||[]){
+function plantStands(world,i,b,list,from=0,to=list?.length??0,rnd=rng(i*61+991)){
+ const r=world.route;
+ for(let idx=from;idx<to;idx++){
+  const [x,z,height,kind,d]=list[idx];
   const p=r.past(x,z),w=width(p.s),gap=d<0?w.l-d:d-w.edge;
   if(shoreLot(p.s,d))continue;
   if(gap<3.6&&curbReserved(r,p.s,Math.sign(d)))continue;
@@ -73,7 +80,7 @@ const front=[0xe8ecf1,0xe3dbce,0xeee7d9,0xf5eddf,0xe8eeff,0xd4e5e0,0xfffcf6];
 const skip=new Set([...ringIds,...timberIds,...sovietIds,...kirovIds,...leninaIds,...outerIds,...boulevardIds,...theatreIds,...quayIds,...bayIds,...shoreSites,...cottageIds,156753648,161547494,121410047,161547511,80238973,263772988]);
 function house(b,r,world,d,detail,g){
  const [id,levels,usage,path]=d;
- if(path.length<8||serviceBuildings(id)||shoreSites.has(id))return;
+ if(path.length<8||serviceBuildings(id)||shoreSites.has(id)||modelledMarketIds.has(id))return;
  const rnd=rng(id);
  const poly=[];
  const shop=id===139438890?r.at(5224):null;
@@ -327,7 +334,7 @@ export class Scenery{
   if(this.loading.has(i))return this.loading.get(i);
   const job=(async()=>{
    const [batch,extra,plants]=await Promise.all([this.batch(Math.floor(i/2)),i%2===0?streetFile(i/2):null,i<44?planting():null]);
-   const stale=()=>this.inactive||this.mobile&&Math.abs(i-this.focus)>2;
+   const stale=()=>this.inactive||(this.mobile||stream)&&Math.abs(i-this.focus)>(this.mobile?2:4);
    if(stale())return;
    // During a trip, split expensive, still-distant sectors between frames.
    // Commit contact geometry and render meshes together, after the last yield.
@@ -348,6 +355,7 @@ export class Scenery{
    if(i<=2)g.add(makeQuay(r,this.winter,i,this.mats));
    streetLife(g,r,i,this.winter,this.mats,b,this);
    const guide=chevrons(r,i,g);
+   if(stream&&performance.now()-start>3&&await yieldFrame())return;
    if(extra)layOut(this,b,extra);
    if(stream&&performance.now()-start>2.5&&await yieldFrame())return;
    if(i===Math.floor(FUEL/250))g.add(makeFuel(r,this.winter,this.mats));
@@ -355,27 +363,37 @@ export class Scenery{
     g.add(countryFuel(r,stop,this.winter,this.mats,b.road));
    const roads=[...r.signals,...r.crossings];
    if(i%2===0){
-    for(let d of batch.b)house(b,r,this,d,true,g);
+    let n=0;for(let d of batch.b){house(b,r,this,d,true,g);
+     if(stream&&++n%8===0&&performance.now()-start>3&&await yieldFrame())return
+    }
    }
    for(const a of [b.solid,b.concrete,b.brick,b.glass])if(a)a.firstFacade=a.idx.length;
    for(const pin of r.meta.landmarks)if(Math.min(286,Math.floor(pin[5]/250))===i){
+    if(stream&&performance.now()-start>3&&await yieldFrame())return;
     this.newLandmark(pin);
     const model=this.poi.get(pin[0]);
     if(model)contacts.landmark(model.g,pin[0])
    }
-   if(plants)plantStands(this,i,b,plants[i]);
+   if(plants){const list=plants[i]||[],rnd=rng(i*61+991);
+    for(let n=0;n<list.length;n+=12){plantStands(this,i,b,list,n,Math.min(n+12,list.length),rnd);
+     if(stream&&performance.now()-start>3&&await yieldFrame())return
+    }
+   }
    if(i>=43)scatter(b,r,this,i,roads);
    if(stream&&performance.now()-start>2.5&&await yieldFrame())return;
    if(i===8||i===9)g.add(makeBoulevard(r,this.winter,i,this.mats));
    if(i>=3&&i<=5)g.add(makeKirov(r,this.winter,i,this.mats,this));
    if(i>=3&&i<=9){makeLenina(this,b,g,i);dressLenina(this,b,g,i)}
    if(i>=10&&i<=13)sedova(this,b,g,i);
+   if(stream&&performance.now()-start>3&&await yieldFrame())return;
    if(i===11)theatre(this,b,g);
    if(i>=11&&i<=15)sovetskaya(this,b,g,i);
+   if(stream&&performance.now()-start>3&&await yieldFrame())return;
    if(i>=14&&i<31)bayStreet(this,b,g,i);
    if(i>=29&&i<=32||i>=259&&i<=273||i===281||i>=284&&i<=286)g.add(makeRing(r,this.winter,i,this.mats,this,b));
    if(i>=35&&i<=53)outerStreet(this,b,g,i);
    if(i>=258){lakeRoad(this,b,g,i);lakeMonuments(this,b,g,i)}
+   if(stream&&performance.now()-start>3&&await yieldFrame())return;
    if(i>=268)shoreDetails(this,b,g,i)
    if(i>=44)undergrowth(b,r,this,i,roads);
    if(i>=268)piers(this,b,g,i,boats);
@@ -442,7 +460,7 @@ export class Scenery{
   if(this.pending.length){
    // Never accumulate several unfinished procedural city sectors. Keep
    // filling terrain while the previous sector fetches or yields.
-   const slot=this.mobile&&this.loading.size?this.pending.findIndex(j=>!j.sector):0;
+   const slot=this.loading.size?this.pending.findIndex(j=>!j.sector):0;
    if(slot>=0){
     const [job]=this.pending.splice(slot,1);
     const work=job.f();
@@ -469,4 +487,3 @@ export class Scenery{
   this.segments.clear();this.cells.clear();this.poi.clear();this.parts.clear()
  }
 }
-

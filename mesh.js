@@ -1,6 +1,8 @@
 import * as T from 'three';
 import {clamp} from './route.js';
 const rgb=new T.Color(),up=[0,1,0];
+let lastHex=NaN;
+const rodStart=new T.Vector3(),rodEnd=new T.Vector3(),rodDir=new T.Vector3(),rodX=new T.Vector3(),rodZ=new T.Vector3(),rodV=new T.Vector3(),rodUp=new T.Vector3(0,1,0),rodRight=new T.Vector3(1,0,0),rings=new Map();
 export const at=(p,d=0,h=0,s=0)=>[p.x+p.rx*d+p.fx*s,p.y+h,p.z+p.rz*d+p.fz*s];
 export const raise=([x,y,z],h)=>[x,y+h,z];
 export const axis=(x,y,z,h=0)=>({x,y,z,rx:Math.cos(h),rz:Math.sin(h),fx:Math.sin(h),fz:-Math.cos(h),h});
@@ -12,9 +14,11 @@ function normal(a,b,c){
 export class Batch{
  constructor(){this.pos=[];this.idx=[];this.nor=[];this.uv=[];this.color=[]}
  vertex(p,n,c,u,v,level=1){
-  this.pos.push(...p);this.nor.push(...n);this.uv.push(u,v);
-  if(typeof c==='number')rgb.setHex(c);else rgb.copy(c);
-  this.color.push(rgb.r*level,rgb.g*level,rgb.b*level)
+  this.pos.push(p[0],p[1],p[2]);this.nor.push(n[0],n[1],n[2]);this.uv.push(u,v);
+  // Every face repeats a colour for 3–4 vertices. Avoid re-running the
+  // sRGB conversion each time; mutable colour objects are always read directly.
+  const color=typeof c==='number'?(c===lastHex?rgb:(lastHex=c,rgb.setHex(c))):c;
+  this.color.push(color.r*level,color.g*level,color.b*level)
  }
  quad(a,b,c,d,col=0xffffff,uv=[0,0,1,1],n=null,shade=1){
   const k=this.pos.length/3,nn=n||normal(a,b,c);
@@ -35,13 +39,15 @@ export class Batch{
  }
  rod(a,b,r,col,sides=6,rt=r){
   this.contact?.rod(a,b,r,rt);
-  const from=new T.Vector3(...a),to=new T.Vector3(...b),dir=to.clone().sub(from).normalize();
-  const x=new T.Vector3().crossVectors(dir,Math.abs(dir.y)>.96?new T.Vector3(1,0,0):new T.Vector3(0,1,0)).normalize();
-  const z=new T.Vector3().crossVectors(dir,x).normalize();
+  const from=rodStart.fromArray(a),to=rodEnd.fromArray(b),dir=rodDir.subVectors(to,from).normalize();
+  const x=rodX.crossVectors(dir,Math.abs(dir.y)>.96?rodRight:rodUp).normalize();
+  const z=rodZ.crossVectors(dir,x).normalize();
+  let ring=rings.get(sides);
+  if(!ring){ring=[];for(let i=0;i<=sides;i++){const k=i*Math.PI*2/sides;ring.push(Math.cos(k),Math.sin(k))}rings.set(sides,ring)}
   let prev=null;
   for(let i=0;i<=sides;i++){
-   const k=i*Math.PI*2/sides,v=x.clone().multiplyScalar(Math.cos(k)).addScaledVector(z,Math.sin(k));
-   const a=from.clone().addScaledVector(v,r).toArray(),b=to.clone().addScaledVector(v,rt).toArray();
+   const v=rodV.copy(x).multiplyScalar(ring[2*i]).addScaledVector(z,ring[2*i+1]);
+   const a=[from.x+v.x*r,from.y+v.y*r,from.z+v.z*r],b=[to.x+v.x*rt,to.y+v.y*rt,to.z+v.z*rt];
    if(prev)this.quad(prev[0],a,b,prev[1],col);
    prev=[a,b];
   }
@@ -82,4 +88,3 @@ export function polyline(batch,path,y,w,color){
   batch.quad([x-ox,a,z-oz],[x+ox,a,z+oz],[x+dx+ox,b,z+dz+oz],[x+dx-ox,b,z+dz-oz],color,[0,0,w/4,L/4],up)
  }
 }
-

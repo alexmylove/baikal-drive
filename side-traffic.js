@@ -177,11 +177,11 @@ export class SideTraffic{
    this.next[i]=this.time+(this.next[i]-this.time)*before/after
  }
  refresh(p,time){
-  const density=this.host.density;
-  if(!density)return;
+  if(!this.host.density)return;
   this.time=time;
   for(const route of this.paths){
    const {station:s,id}=route;
+   const density=this.host.densityAt(s);
    const distance=s-p.s;
    if(distance< -135||distance>323||time<this.next[id])continue;
    const count=this.cars.filter(v=>v.active&&v.street?.path===route);
