@@ -89,7 +89,7 @@
   </div>
   <p class="fuel-alert" id="startAlert" role="status" hidden></p>
   <div class="launch-actions">
-   <button id="start" class="cta">Поехали<svg><use href="#i-arrow"/></svg></button>
+   <button id="start" class="cta" disabled aria-busy="true"><span id="boot-label" role="status">Загружаем игру…</span><svg><use href="#i-arrow"/></svg></button>
    <button id="continue" class="pill" hidden>Продолжить</button>
   </div>
  </div>
@@ -303,5 +303,5 @@
 </section>
 <button id="returnEnd" class="pill" hidden>К итогам поездки</button>
 <noscript>Для запуска поездки включи JavaScript и открой игру через локальный сервер.</noscript>
-<script type="module" src="main.js"></script>
+<script type="module" src="main.js?v=fleet-r4-2"></script>
 </body></html>

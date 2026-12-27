@@ -578,3 +578,6 @@ if(!document.documentElement.requestFullscreen&&!document.documentElement.webkit
 snow(prefs.snow);applySettings();setMode('home');requestAnimationFrame(frame);
 
 if(listening)help(true);
+
+// On a cold CDN/iframe load the HTML can appear before module listeners exist.
+const launchButton=document.getElementById('start');document.getElementById('boot-label').textContent='Поехали';launchButton.removeAttribute('aria-busy');launchButton.disabled=false;
