@@ -295,8 +295,8 @@ function sparkPool(){
 
 export function breakaway(){
   const loose=new Map();
-  let frame=null,active=null,flashes=null,mask=0,supportKey=0;
-  function apply(entry,states){
+  let frame=null,active=null,flashes=null,mask=0,supportKey=0,previousDamage=0;
+  function apply(entry,states,restoring=false){
     const body=entry.rig.model.parent;
     if(!body)return;
     const changed=active!==entry;
@@ -316,7 +316,10 @@ export function breakaway(){
     }
     if(!mask)return;
     const fresh=new Map();
-    for(let i=FRONT;i<=RIGHT;i++)if(mask&(1<<i)&&!loose.has(i))fresh.set(i,createBody(states[i]));
+    // Missing parts in a saved car have already fallen off in a previous
+    // session. Retain their mask without throwing them off a second time.
+    if(restoring)previousDamage=mask;
+    for(let i=FRONT;i<=RIGHT;i++)if((mask&~previousDamage)&(1<<i)&&!loose.has(i))fresh.set(i,createBody(states[i]));
     for(const layer of entry.layers){
       if(!layer.geo||!(layer.flags&mask)||layer.mask===mask)continue;
       const all=layer.originalIndex.array,remain=[],pieces=new Map();
@@ -360,7 +363,7 @@ export function breakaway(){
         mirror.visible=active.rig.model.getObjectByName('Rear view 0')?.visible??false;
       }
     }
-    flashes=null;frame=null;active=null;mask=0;
+    flashes=null;frame=null;active=null;mask=0;previousDamage=0;
   }
   return {apply,update,reset};
 }

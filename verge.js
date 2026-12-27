@@ -3,6 +3,7 @@ import {width,rng,clamp,smooth,isTown,onCoast,FUEL,LENGTH} from './route.js';
 import {twoLaneTract,roadEdge} from './road-edge.js';
 import {otherRoad} from './tract-world.js';
 import {exitNear} from './crossings.js';
+
 import {at} from './mesh.js';
 
 // Nearest trunks have real volume and surface normals. The crown is a
@@ -54,9 +55,17 @@ export function bush(b,xyz,h,idx,rnd,detail){
   b.herb.quad([x-X,y-.065,z-Z],[x+X,y-.065,z+Z],[x+X+lean,y+h,z+Z],[x-X+lean,y+h,z-Z],color,uv,[0,1,0],.28)
  }
 }
+export function courtyard(s,d){
+ return d>0&&s>15957&&s<16145&&d<58||
+  s>48408&&s<48494&&d>0&&d<50||
+  s>48441&&s<48497&&d<0&&d>-17
+}
+
 // Clearance behind the verge. The first stretch has frontage roads and
 // showrooms on the right, a motorway junction and pasture on the left.
 export function clearing(u,side){
+  if(side>0&&u>13805&&u<14047)return 118;
+  if(side>0&&u>=14047&&u<14125)return 12;
  if(u<10780||u>13640)return 0;
  if(side<0)return u<11500?104:u<12200?85:u<12730?22:14;
  if(u<11400)return 96;
@@ -76,6 +85,7 @@ export function undergrowth(b,r,world,seg,roads){
    const edge=side>0?w.edge:w.l;
    const verge=twoLaneTract(u)||w.tract&&side>0&&u>=10790?roadEdge(u,side):null;
    if(verge?.deck)continue;
+   const clearingSite=courtyard(u,side*7);
    if(clearing(u,side)>0&&side>0)continue;
    if(!world.winter){
     if(exitNear(u,side,6,6))continue;
@@ -89,9 +99,12 @@ export function undergrowth(b,r,world,seg,roads){
      const y=dist>5.85?world.ground(x,z):p.y-(dist<2.8?.058:.187);
      const id=weed?(rnd()<.08?1:patch<.18||rnd()<.13?2:0):low?0:3+Math.floor(rnd()*3);
      const h=low?(weed?verge?.16:.31:.58)+rnd()*(weed&&verge?.32:.54):(town?.79:1.04)+rnd()*(town?1.36:2.22);
-     bush(b,[x,y,z],h,id,rnd,!low)
+     // Maintain random consumption across both sides of the route.
+     if(clearingSite){rnd();rnd();rnd();continue}
+     const open=Math.abs(u-37500)<53||Math.abs(u-30250)<95;
+     bush(b,[x,y,z],open&&dist<7?h*.48:h,id,rnd,!low)
     }
-   }else if(!town){
+   }else if(!town&&!clearingSite){
     const dist=(verge?Math.max(3.12,verge.hard+verge.loose+1.6):3.12)+rnd()*10.7,[x,,z]=at(p,edge+side*dist);
     if(clearing(u,side)>0||exitNear(u,side,dist,4))continue;
     if(side<0&&u<22590&&(otherRoad(r,x,z)?.off??1e3)<2.71)continue;
@@ -127,7 +140,7 @@ function grassFringe(b,r,lo){
    const mood=.52+.21*Math.sin(station*.071+side)+.239*Math.cos(station*.183-side);
    if(rand()>mood+.148||exitNear(station,side,5,4))continue;
    const lip=roadEdge(station,side);
-   if(lip.deck||Math.abs(station-56146)<18)continue;
+   if(courtyard(station,side*7)||lip.deck||Math.abs(station-56146)<18)continue;
    if(side<0&&station>47986&&station<48258)continue;
    const w=width(station),edge=side>0?w.edge:w.l;
    for(let j=0,n=Math.round(3+rand()*6);j<n;j++){

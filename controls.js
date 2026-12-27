@@ -1,5 +1,5 @@
 import {clamp} from './route.js';
-const actionKeys=['Digit5','KeyQ','KeyI','KeyO','KeyK','KeyY','Digit1','Digit2','Digit3','Digit4','KeyJ','KeyG','KeyX','KeyT','KeyU','KeyN','KeyC','KeyR','KeyE','KeyH','KeyZ','KeyL','KeyP','KeyM','KeyV','KeyF','Escape','Enter'];
+const actionKeys=['Digit0','Digit5','KeyQ','KeyI','KeyO','KeyK','KeyY','Digit1','Digit2','Digit3','Digit4','KeyJ','KeyG','KeyX','KeyT','KeyU','KeyN','KeyC','KeyR','KeyE','KeyH','KeyZ','KeyL','KeyP','KeyM','KeyV','KeyF','Escape','Enter'];
 const driveKeys=['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','KeyB'];
 const read=(pad,i)=>pad.buttons[i]?.value||0;
 export class Controls{

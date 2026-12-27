@@ -180,7 +180,14 @@ function graph(ctx) {
     return Math.abs(x) < 0.78 ? x : Math.sign(x) * (0.78 + 0.22 * Math.tanh((Math.abs(x) - 0.78) / 0.22));
   });
   const damp = gain(1);
-  link(limiter, safety, damp, master, ctx.destination);
+  // Common stereo output for music and road sounds. Leave ordinary peaks
+  // untouched, including fades between decks. Only round peaks near full scale.
+  const output = ctx.createWaveShaper();
+  output.curve = Float32Array.from({ length: 4097 }, (_, i) => {
+    const x = i / 2048 - 1;
+    return Math.abs(x) <= .82 ? x : Math.sign(x) * (.82 + .16 * Math.tanh((Math.abs(x) - .82) / .16));
+  });
+  link(limiter, safety, damp, master, output, ctx.destination);
   const exterior = gain(1), windows = filter('lowpass', 14500, -1.5);
   link(exterior, windows, limiter);
 
@@ -271,7 +278,7 @@ function graph(ctx) {
   link(loop(air, 1.6), filter('lowpass', 1800), filter('peaking', 125, 1, 6), crash, limiter);
   link(loop(snow, 1.3), filter('bandpass', 180, 1.1), shift, limiter);
   return {
-    master, windows, exterior, motor, shell, fire, valves, tick, intake, intakeFilter,
+    master, output, windows, exterior, motor, shell, fire, valves, tick, intake, intakeFilter,
     turbo, compressor, release, damp, rain, roof, spray, patter, pour, strike, rumble, thunderFilter,
     road, asphalt, tyreFilter, wind, gust, crunch, crystals, slide, slideFilter, brake,
     disk, abs, water, pass, pan, traffic, whoosh, horn, bump, crash, shift,
@@ -312,6 +319,7 @@ export class DriveAudio {
     this._hornAt = this._impactAt = this._bumpAt = this._shiftAt = -10;
   }
 
+  get output(){return this._g?.output}
   setVolume(level){
     this.level=sat(level);
     if(this.ctx&&!this.paused&&this.enabled)target(this._g.master.gain,.84*this.level,this.ctx.currentTime,.025)
@@ -460,7 +468,8 @@ export class DriveAudio {
     set(g.tyreFilter.frequency, (winter ? 650 : 1150) + 1000 * roll);
     set(g.road.gain, moving * (0.045 + 0.26 * roll + 0.17 * rough) * (winter ? 0.8 : 1));
     set(g.gust.frequency, 1050 + roll * 2910);
-    set(g.wind.gain, 0.007 + 0.375 * roll * roll + 0.098 * sat((speed - 32) / 17));
+    const snowfall = winter ? sat(state.snow ?? 0) : 0;
+    set(g.wind.gain, 0.007 + snowfall * (0.017 + roll * 0.014) + 0.375 * roll * roll + 0.098 * sat((speed - 32) / 17));
     set(g.crystals.playbackRate, 0.41 + 0.85 * roll);
     set(g.crunch.gain, moving * ((winter ? 0.135 + roll * 0.18 + 0.32 * slip : 0) + rough * 0.23));
     set(g.slideFilter.frequency, (winter ? 290 : 840) + 490 * slip + roll * 225);
@@ -469,8 +478,8 @@ export class DriveAudio {
     set(g.brake.gain, brake * moving * (0.035 + 0.14 * sat(1 - speed / 14)), 0.035);
     set(g.abs.gain, car.absActive ? 0.19 * moving : 0, 0.03);
     set(g.water.gain, sat(state.water) * (winter ? 0.13 : 0.36) * (on ? 0.7 : 1), 0.21);
-    const rain = sat(state.rain), storm = sat(state.thunder);
-    const stormLevel=sat(state.storm??0);
+    const rain = winter ? 0 : sat(state.rain), storm = winter ? 0 : sat(state.thunder);
+    const stormLevel=winter ? 0 : sat(state.storm??0);
     if(rain>.01)g.patter.load();
     if(stormLevel>.05)g.pour.load();
     const downpour=g.pour.loaded?stormLevel:0, recorded=g.patter.loaded;

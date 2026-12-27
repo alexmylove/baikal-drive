@@ -29,9 +29,9 @@ https://github.com/btahir/open-lofi
 https://bigsoundbank.com/rain-on-car-roof-s1293.html
 https://bigsoundbank.com/big-rain-on-car-roof-s1294.html
 
-Модель и голос
-Модели Jetta Web и Jetta Standard и рисунок автомобиля предоставлены владельцем проекта. Модели трафика подготовлены для этой игры. Природные атласы используют рендеры растений Mint (CC0 1.0): https://mint.gg/free-3d-models/png/collection/trees-and-foliage
-Записи голоса в публичную сборку не входят.
+Модели
+Две версии Jetta Web (лёгкая и детальная) и рисунок автомобиля предоставлены владельцем проекта. Модели трафика подготовлены для этой игры. Природные атласы используют рендеры растений Mint (CC0 1.0): https://mint.gg/free-3d-models/png/collection/trees-and-foliage
+Личная озвучка в эту версию не входит.
 
 Библиотеки
 Three.js, MIT — vendor/THREE-LICENSE.txt

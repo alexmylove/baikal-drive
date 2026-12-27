@@ -78,6 +78,11 @@ export function railing(b,p,l,dy,style='iron',winter=false,end=false){
   const x=a+l*j/n,y=dy*j/n;
   band(I,p,x,base+y,0,.033,H-base,d);
   if(j%2===0)I.tri(at(p,x-.071,H+y-.01),at(p,x+.071,H+y-.01),at(p,x,H+y+.108),d,undefined,[-p.fx,0,-p.fz]);
+  if(museum&&j%3===0)for(let k of [-1,1]){
+   const z=-.027,X=x+k*.216;
+   I.quad(at(p,x,H+y-.318,z),at(p,X,H+y-.571,z),at(p,X,H+y-.615,z),at(p,x,H+y-.362,z),d);
+   I.quad(at(p,X,H+y-.571,z),at(p,x,H+y-.826,z),at(p,x,H+y-.872,z),at(p,X,H+y-.615,z),d)
+  }
   if(park&&j%3===0)for(let k of [-1,1]){
    const A=at(p,x,H+y-.323),B=at(p,x+k*.235,H+y-.608),C=at(p,x,H+y-.917);
    I.rod(A,B,.017,d,3);I.rod(B,C,.017,d,3)

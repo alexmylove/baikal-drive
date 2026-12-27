@@ -28,6 +28,16 @@ const finish=`
  uniform vec2 px,frustum,range,source;
  uniform vec3 motion;
  uniform mat4 cameraToCar;
+ uniform vec4 roadPlane;
+ // Coordinates follow the sprung body. The ground does not. Keep the
+ // road below the tyre contact plane out of the sharp-car region even
+ // when the rear suspension compresses. Feather near the tyre footprint.
+ float vehicleMask(vec3 p){
+   vec3 edge=abs(p-vec3(0.,.795,.12))-vec3(1.075,.827,2.4);
+   float box=1.-smoothstep(-.032,.034,max(edge.x,max(edge.y,edge.z)));
+   float height=dot(vec4(p,1.),roadPlane);
+   return box*smoothstep(.026,.092,height);
+ }
  uniform float sunZ,summer,dusk,aperture,velocity;
  float viewZ(vec2 uv){
    float d=textureLod(depthMap,uv,0.).r;
@@ -53,6 +63,7 @@ const finish=`
    for(int i=0;i<12;i++){
      float m=(float(i)+.33)/12.;
      vec2 q=coord+projected*dir*(.05+.95*m*m);
+     if(any(lessThan(q,vec2(0.)))||any(greaterThan(q,vec2(1.)))){dir=rotor*dir;continue;}
      float sampleZ=viewZ(q);
      vec3 V=reconstruct(q,sampleZ)-p;
      float L=max(.00001,length(V));
@@ -60,7 +71,7 @@ const finish=`
      occ+=normalTerm*(1.-smoothstep(.22,1.,L/radius))*(smoothstep(.002,.026,L/radius));
      dir=rotor*dir;
    }
-   return 1.-min(.47,occ*.124)*(1.-smoothstep(42.,105.,z));
+   return 1.-min(.35,occ*.10)*(1.-smoothstep(42.,105.,z));
  }
  vec3 blur(vec2 center){
    vec3 c=texture2D(shine,center).rgb*2.;
@@ -86,13 +97,13 @@ const finish=`
    if(velocity>.005&&z<180.&&z>1.3){
      vec3 P=reconstruct(coord,z);
      vec3 car=(cameraToCar*vec4(P,1.)).xyz;
-     bool player=abs(car.x)<1.07&&car.y>-.005&&car.y<1.6&&car.z> -2.265&&car.z<2.51;
-     if(!player){
+     float player=vehicleMask(car);
+     if(player<1.){
        vec2 pro=(coord-.5);
        float peripheral=smoothstep(.108,.43,length(pro*vec2(1.05,.95)));
        vec2 flow=-(motion.xy/(2.*frustum)+motion.z*pro)/z;
-       vec2 delta=flow*(.021*velocity*peripheral);
-       delta*=min(1.,.049/max(.0001,length(delta)));
+       vec2 delta=flow*(.016*velocity*peripheral);
+       delta*=min(1.,.039/max(.0001,length(delta)));
        if(length(delta/px)>.72){
         vec3 trails=c;float n=1.;
         for(int j=0;j<8;j++){
@@ -101,10 +112,10 @@ const finish=`
           float d=viewZ(pos);
           float same=(1.-smoothstep(.085,.59,abs(d-z)/max(1.,z)))*(1.-.44*abs(rate));
           vec3 q=(cameraToCar*vec4(reconstruct(pos,d),1.)).xyz;
-          if(abs(q.x)<1.07&&q.y>-.005&&q.y<1.6&&q.z> -2.265&&q.z<2.51)same=0.;
+          same*=1.-vehicleMask(q);
           trails+=textureLod(hdr,pos,0.).rgb*same;n+=same;
         }
-        c=trails/n;
+        c=mix(trails/n,c,player);
        }
      }
    }
@@ -141,8 +152,8 @@ const finish=`
    #include <tonemapping_fragment>
    #include <colorspace_fragment>
    float grey=dot(gl_FragColor.rgb,vec3(.27,.62,.11));
-   gl_FragColor.rgb=mix(vec3(grey),gl_FragColor.rgb,1.075);
-   gl_FragColor.rgb=gl_FragColor.rgb*1.025-.011+grain*.006;
+   gl_FragColor.rgb=mix(vec3(grey),gl_FragColor.rgb,1.032);
+   gl_FragColor.rgb=gl_FragColor.rgb*1.012-.005+grain*.004;
  }
 `;
 function shader(text,uniforms){
@@ -156,10 +167,11 @@ export class Film{
   this.hdr=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,samples:Math.min(4,renderer.capabilities.maxSamples),depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType)});
   this.glow=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:false});
   this.u=Object.fromEntries(Object.entries({hdr:this.hdr.texture,depthMap:this.hdr.depthTexture,shine:this.glow.texture,
-   px:new T.Vector2(),frustum:new T.Vector2(),source:new T.Vector2(),motion:new T.Vector3(),cameraToCar:new T.Matrix4(),range:new T.Vector2(),sunZ:0,velocity:0,summer:1,dusk:0,aperture:1}).map(([k,value])=>[k,{value}]));
+   px:new T.Vector2(),frustum:new T.Vector2(),source:new T.Vector2(),motion:new T.Vector3(),cameraToCar:new T.Matrix4(),roadPlane:new T.Vector4(0,0,0,1),range:new T.Vector2(),sunZ:0,velocity:0,summer:1,dusk:0,aperture:1}).map(([k,value])=>[k,{value}]));
   this.extract=shader(gather,{hdr:this.u.hdr,px:this.u.px});this.finish=shader(finish,this.u);
   this.quad=new T.Mesh(new T.PlaneGeometry(2,2),this.finish);this.quad.frustumCulled=false;this.screen.add(this.quad);
-  this.point=new T.Vector3()
+  this.point=new T.Vector3();
+  this.grade=new T.Euler();this.ground=new T.Vector3();this.inverse=new T.Quaternion()
  }
  render(r,scene,cam,light,speed=0,cockpit=false,car=null,root=null,scale=1){
   if(!this.ready){r.render(scene,cam);return}
@@ -179,6 +191,15 @@ export class Film{
   if(root&&car){
    root.updateMatrixWorld(true);
    u.cameraToCar.value.copy(root.matrixWorld).invert().multiply(cam.matrixWorld);
+   // Transform road normal into chassis coordinates. During a tumble
+   // the tyre plane no longer describes the ground beneath the vehicle.
+   if(car._flight||car.overturned)u.roadPlane.value.set(0,0,0,1);
+   else{
+    const n=this.ground.set(0,1,0).applyEuler(this.grade.set(car.slopePitch,-car.heading,car.slopeRoll,'YXZ'));
+    const offset=(root.position.y-car.height)*n.y;
+    n.applyQuaternion(this.inverse.copy(root.quaternion).invert());
+    u.roadPlane.value.set(n.x,n.y,n.z,offset)
+   }
    u.motion.value.set(car.vx,Math.sin(car.slopePitch)*speed,car.vz);
    const v=u.motion.value.length();
    if(v>.01)u.motion.value.transformDirection(cam.matrixWorldInverse).multiplyScalar(v)

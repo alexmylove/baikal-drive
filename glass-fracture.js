@@ -105,6 +105,20 @@ export function glassDamage(){
  return {
   masks,
   attach(next){rig=next;for(const i of masks.keys())show(i)},
+  snapshot(){
+   const list=[];
+   for(const [i,mask] of masks)for(const m of mask.marks)list.push([i,m.x,m.y,m.impact]);
+   return list
+  },
+  restore(list){
+   if(!Array.isArray(list))return;
+   for(const a of list.slice(0,18)){
+    if(!Array.isArray(a)||a.length!==4||!a.every(Number.isFinite))continue;
+    const [i,x,y,impact]=a;
+    if(![0,1,3,4,5,6].includes(i)||Math.abs(x)>1||y<0||y>1||impact<5||impact>300)continue;
+    stamp(i,x,y,impact);
+   }
+  },
   impact({x,z,impact,nx=0,nz=0}){
    if(!Number.isFinite(impact)||impact<5.4)return;
    const side=x<0?-1:1,energy=smooth(impact,6,24);

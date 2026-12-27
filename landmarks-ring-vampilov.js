@@ -9,7 +9,7 @@ export const memorialPoint=[19193.06,31251.44];
 export const shamanPoint=[18612.69,30950.08];
 const wood=0xb36a33,plank=0xd79352,rail=sheet(0x563627),dark=sheet(0x292f33);
 const bone=0xe3ded3,marble=0xeee9df,bronze=metal(0x786146),concrete=0xada7a1;
-const grid=sheet(0x343b3c);
+
 
 // Both gneiss tips are intentionally small. At normal reservoir levels,
 // only roughly a metre of the original ridge remains above the water.
@@ -102,7 +102,7 @@ function stone(b){
   b.box(-1.07,.529,1.214,.789,.115,.436,marble);
   for(const s of sides)b.box(-1.07+s*.191,.073,1.435,.092,.424,.044,marble);
   // Low square surround and posts at the edge of the paving.
-  const floor=b.winter?snow:0xc2bdb2;
+  const floor=b.winter?snow:0xe9e5db;
   for(let i=0;i<6;i++)for(let j=0;j<5;j++)b.box((i-2.5)*.718,.012,(j-1.633)*.729,.706,.107,.717,floor);
   for(let i=0;i<=6;i++){
     const x=(i-3)*.712;
@@ -138,7 +138,7 @@ function waveDeck(b){
   const wave=x=>-8.557+.93*Math.cos((x-2.441)*.396);
   const front=x=>-2.849;
   const hinge=(x,y,z)=>[x,y,z];
-  const mat=b.winter?snow:grid;
+  const mat=b.winter?snow:sheet(0x87674e);
   const lift=.167;
   const surface=(a,c,z,w)=>{
     const y=lift;
@@ -242,7 +242,16 @@ export function vampilov(b){
       paving(b,q,b.winter?snow:m,[0,0,w/4.871,d/4.871],kind);
     };
     terrain(2.237,2.273,15.683,10.229,.029,0xa2c384);
+    // Fine pale aggregate inside the existing iron enclosure.
+    const gravel=[[-5.39,.039,6.53],[9.65,.039,6.53],[9.65,.039,-2.62],[-5.39,.039,-2.62]];
+    b.face(...gravel,b.winter?snow:0xc8c6bc);
+    if(!b.winter)for(let j=0;j<420;j++){
+      const x=-5.31+14.89*((j*.61803399)%1),z=-2.56+9.01*((j*.338471)%1);
+      const size=.052+.065*(.5+.5*Math.sin(j));
+      b.face([x-size,.041,z],[x,.048,z+size],[x+size,.041,z],null,j%3?0xc7c5bb:0xf7f4ed);
+    }
     terrain(4.691,5.856,10.376,2.541,.071,0xddd8cf,'sidewalk');
+    b.box(4.691,.073,5.856,10.376,.024,2.541,b.winter?snow:marble);
     terrain(13.089,7.011,6.821,3.931,.052,0xbfb8ab,'sidewalk');
     for(let j=0;j<6;j++){
       const x=-1.173+j*.634;

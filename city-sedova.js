@@ -4,6 +4,7 @@ import {addressPlate,drain,districts,footprint,roofHip,storey} from './city-parc
 import {shop,pane,pediment,windowBay,ogee} from './city-windows.js';
 import {fence,streetGround,railing} from './city-street.js';
 import {rng,clamp,smooth} from './route.js';
+import {bush} from './verge.js';
 const ivory=0xf2e5c7,white=0xf4f3e5,blue=0x94b6b9,sage=0x789992;
 const ash=0x68594d,red=0x873a32,roof=0x5d6060,pine=0x41645c;
 const slate=0x716056,oak=0x8c5c39,coal=0x493024,larch=0x614032;
@@ -87,10 +88,13 @@ function ornate(b,p,x,y,w,h,style,variant,trim,f){
 function lateral(b,o,e,c,H){
  const [wall,trim,eave,n,base,title,f={}]=c;
  const {p,l,front}=e,S=b.solid;
- const low=f.mass==='brick'||o.s>2930?0x827268:0x9c5643;
+ const low=o.id===670641970?0x484441:f.mass==='brick'||o.s>2930?0x827268:0x9c5643;
  const end=f.end&&!front;
  storey(b,p,l,-.31,base+.345,'brick',low,.569);
- storey(b,p,l,base,H-base,f.mass||'log',tint(end?f.end:wall,1.132),.79);
+ if(o.id===670641970){
+  storey(b,p,l,base,3.54,'lime',0x635c58,.85);
+  storey(b,p,l,base+3.54,H-base-3.54,'lime',tint(wall,1.132),.79)
+ }else storey(b,p,l,base,H-base,f.mass||'log',tint(end?f.end:wall,1.132),.79);
  if(l<1.6)return;
  S.box(p,0,base-.068,-.027,l+.17,.115,.276,0x877363);
  S.box(p,0,H-.369,-.141,l+.203,.225,.414,tint(trim,.78));
@@ -138,6 +142,23 @@ function lateral(b,o,e,c,H){
   if(front&&base>.81&&j!==door&&j%2)band(b.glass,p,x,.17,-.021,.676,.326,0x313539)
  }
 }
+// These two plans have projecting wings. A single rectangle clipped to the
+// longest street edge leaves exposed roof decks and unsupported floating hips.
+// The coordinates below are the rectangles of ways 125726889 and 125726854
+// projected into the same local frame as the theatre across the street.
+const sedovaRoofs={
+ 125726889:[[16.2,24.4,-37.9,-31.5,2.24],[21.4,24.4,-33.5,-27.7,1.31]],
+ 125726854:[[14.75,22.5,-13.5,-1.6,2.72],[18.1,24.6,-16.9,-10.65,2.15],[19.1,25.4,-6.5,-1.6,1.74]]
+};
+function foldedRoof(world,b,o,H,steel){
+ const p={...world.route.at(2850),y:o.y},snow=o.snow;
+ for(const [x0,x1,z0,z1,rise] of sedovaRoofs[o.id]){
+  const x=(x0+x1)/2,z=(z0+z1)/2,w=x1-x0+.84,l=z1-z0+.84;
+  // A closed soffit is visible from a low camera on Sedova.
+  b.solid.box(p,x,H-.118,z,w,.16,l,snow?0xe5e7ee:0x585956);
+  roofHip(b,p,x,H+.04,z,w,l,rise,steel,.8);
+ }
+}
 function assemble(world,b,g,o,c){
  const [wall,trim,eave,n,base,title,f={}]=c;
  const {p,l}=o.main,S=b.solid,H=base+(f.chapel?4.682:f.mass?3.831:o.s>2960?3.009:3.532)*n+.37;
@@ -152,8 +173,9 @@ function assemble(world,b,g,o,c){
  left=Math.max(left,-l*.5-2.53);right=Math.min(right,l*.5+2.53);back=clamp(back,3,17);
  const center=(left+right)*.5;
  const w=right-left,rise=Math.min(w*.287,back*.354,3.396)*(.84+o.rnd()*.23);
- roofHip(b,p,center,H,back*.5,w+.94,back+.96,rise,steel,.876);
- if(l>=5.6){
+ if(sedovaRoofs[o.id])foldedRoof(world,b,o,H,steel);
+ else roofHip(b,p,center,H,back*.5,w+.94,back+.96,rise,steel,.876);
+ if(l>=5.6&&!sedovaRoofs[o.id]){
   const q=frame(p,center-w*.203,H,back*.45);
   S.box(q,0,.183,0,.737,rise+.638,.635,0xa37c5f);
   S.box(q,0,rise+.749,0,.95,.157,.879,steel);
@@ -234,6 +256,7 @@ function plaza(world,b){
   if(j%9===0||j%9===1||j%9===8)continue;
   S.box(v,0,-.41,0,1.011,.743,1.29,0x89756a);
   S.box(v,0,.321,0,.979,.092,1.189,snow?0xf4f7fb:0x556b33);
+  if(!snow)bush(b,at(v,0,.36,.25),.57,j%5,rng(718+j),true);
   for(let n=0;!snow&&n<16;n++){
    const a=(rnd()-.5)*.98,c=(rnd()-.5)*1.088;
    S.rod(at(v,a,.299,c),at(v,a,.56+rnd()*.124,c),.066,n%3?0xb73448:0xefd8cb,4,.119)

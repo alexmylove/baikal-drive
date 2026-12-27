@@ -2,6 +2,7 @@ import {clamp,width,isTown,baikalRail,limit,rng,angle,smooth,LENGTH,FUEL,fuelDep
 import {exchangeImpulse} from './physics.js';
 import {fuelStops,serviceObstacles} from './fuel-stops.js';
 import {SideTraffic} from './side-traffic.js';
+import {onReturn,returnLane,returnPose} from './landmarks-ring-return.js';
 import {localSpec} from './local-spec.js';
 import {TrolleyLine,trolleyOffset} from './trolley-line.js';
 
@@ -118,6 +119,7 @@ function carriageway(v,s,w=width(s)){
 }
 function lane(v,s,w=width(s)){
  if(v.type==='trolley')return trolleyOffset(s,v.dir,w);
+ if(v.dir<0&&onReturn(s))return returnLane(s,v.inner);
  if(w.tract&&v.laneAt)return carriageway(v,s,w).d;
  const tram=smooth(s,1650,1734)*(1-smooth(s,2455,2525));
  const pull=v.stop?1-smooth(Math.abs(s-v.stop.s),3,29):0;
@@ -139,6 +141,14 @@ function lane(v,s,w=width(s)){
 // On the last bend of the dual road, projecting onto the outbound axis
 // instead would jump 90 metres in station and rotate its lane reference.
 function dynamicPose(r,v){
+ if(v.dir<0&&onReturn(v.s)){
+  const a=returnPose(r,v.s,v.inner),fx=-Math.sin(a.h),fz=Math.cos(a.h);
+  const s=v.s+((v.x-a.x)*fx+(v.z-a.z)*fz)/a.scale;
+  if(!onReturn(s)){v.scale=1;return r.past(v.x,v.z,s)}
+  const p=returnPose(r,s,v.inner),rx=-Math.cos(p.h),rz=-Math.sin(p.h);
+  v.scale=p.scale;
+  return {s,d:p.d+(v.x-p.x)*rx+(v.z-p.z)*rz,y:p.y,h:p.h+Math.PI,slope:-v.slope,rx,rz,fx:rz,fz:-rx}
+ }
  if(v.dir>0||!v.tract||!width(v.s).tract)return r.past(v.x,v.z,v.s);
  const a=carriageway(v,v.s);
  const s=v.s+v.dir*((v.x-a.x)*a.fx+(v.z-a.z)*a.fz)/Math.max(.15,a.scale);
@@ -172,6 +182,7 @@ function mergeAhead(s,dir){
   // Stagger traffic through the right turn off Sovetskaya. Long buses
   // need room to swing their front overhang through the next lane.
   if(tightTurns(next))return true;
+  if(dir<0&&onReturn(next))continue;
   const w=width(next);
   if((dir<0?w.back:w.fw)<6.45)return true
  }
@@ -286,7 +297,7 @@ function post(a,o){
 }
 function scenery(route,a){
  if(!route.obstacles)return 0;
- const y=a.height??a.y??0,top=y+(a.type&&passenger(a)?3.22:a.type==='van'?2.43:1.55);
+ const y=a.contactBase??a.bodyHeight??a.height??a.y??0,top=a.contactTop??(y+(a.type&&passenger(a)?3.22:a.type==='van'?2.43:1.55));
  let hit=0;
  const radius=.5*Math.hypot(a.len??4.596,a.wid??1.782)+.2;
  route.obstacles(a.x,a.z,radius,o=>{
@@ -383,7 +394,7 @@ export class Traffic{
  spawn(v,s,inner,street=null){
   const w=width(s);
   v.active=false;v.street=street;
-  if(!this.density||!street&&(s< -72||s>LENGTH+98||v.dir<0&&w.back<3.12||!eligible(v,s)||
+  if(!this.density||!street&&(s< -72||s>LENGTH+98||v.dir<0&&w.back<3.12&&!onReturn(s)||!eligible(v,s)||
      !this.side.canSpawn(s,v.dir)))return;
   v.member=null;
   v.s=s;v.inner=passenger(v)?v.dir<0:!!inner;v.service=Math.floor(s/277)+v.id;
@@ -440,6 +451,12 @@ export class Traffic{
   if(v.street)return this.side.position(v);
   if(v.type==='trolley')return this.trolley.position(v);
   const w=width(v.s);
+  if(v.dir<0&&onReturn(v.s)){
+   const q=returnPose(this.route,v.s,v.inner);
+   v.poseS=v.s;v.d=q.d;v.x=q.x;v.z=q.z;v.y=q.y;v.h=q.h;v.scale=q.scale;
+   v.slope=Math.atan((returnPose(this.route,Math.max(7410,v.s-2),v.inner).y-q.y)*.5/q.scale);
+   v.vx=Math.sin(q.h)*v.speed;v.vz=-Math.cos(q.h)*v.speed;return
+  }
   if(v.dir<0&&w.back<2.78){v.active=false;return}
   if(w.tract&&v.laneAt){
    v.tract=true;v.index=tractLane(v,w);
@@ -455,7 +472,7 @@ export class Traffic{
    v.inner=v.dir>0?v.index>0:v.index===0;
    v.index=null;v.pass=null;v.turn=0;v.scale=1;v.tract=false
   }
-  v.d=lane(v,v.s,w);
+  v.d=lane(v,v.s,w);v.scale=1;
   const p=this.route.at(v.s,v.d);
   v.poseS=v.s;v.x=p.x;v.z=p.z;v.y=p.y;v.slope=p.slope*v.dir;
   v.h=p.h+Math.atan((lane(v,v.s+1)-lane(v,v.s-1))*.5)+(v.dir<0?Math.PI:0);
@@ -760,6 +777,7 @@ export class Traffic{
   const speed=v.vx*sn-v.vz*cs,side=v.vx*cs+v.vz*sn;
   const look=v.s+v.dir*(v.base+1.5+Math.abs(speed)*.72);
   const target=v.street?this.side.preview(v,Math.abs(look-v.s)):
+   v.dir<0&&onReturn(look)?returnPose(r,look,v.inner):
    v.tract&&width(look).tract?carriageway(v,look):r.at(look,lane(v,look));
   const dx=target.x-v.x,dz=target.z-v.z;
   const error=Math.atan2(dx*cs+dz*sn,dx*sn-dz*cs);
@@ -806,7 +824,7 @@ export class Traffic{
   const west=w.tract&&v.dir<0;
   if(r.freeDrive){
    if(!west||Math.abs(q.d-w.center)>w.back*.5)
-    v.y=r.surface(v.x,v.z,v.y,west?null:q.s).height;
+    v.y=r.surface(v.x,v.z,v.y,west||v.dir<0&&onReturn(q.s)?null:q.s).height;
    if(scenery(r,v)>0)v.wall=.24
   }
   const reach=v.street?Infinity:(r.freeDrive||0);
@@ -918,7 +936,7 @@ export class Traffic{
   for(const v of this.renderCars){
    if(!v.active)continue;
    if(Math.abs(v.x-car.x)<13&&Math.abs(v.z-car.z)<13&&
-      (car._sampled===false||!Number.isFinite(car.height)||Math.abs(v.y-car.height)<2.64))hit=Math.max(hit,contact(car,v));
+      (car._sampled===false||!Number.isFinite(car.height)||Math.abs(v.y-(car.contactBase??car.bodyHeight??car.height))<2.64))hit=Math.max(hit,contact(car,v));
    if(!v.dynamic&&!v.street)continue;
    for(const o of this.renderCars){
     if(o===v||!o.active||Math.abs(o.x-v.x)>12||Math.abs(o.z-v.z)>12||

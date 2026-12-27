@@ -1,3 +1,4 @@
+import {activity} from './activity.js';
 import {timeOfDay} from './trip-clock.js';
 import {departure} from './departure.js';
 import {WHEEL_BAY} from './port-road.js';
@@ -14,11 +15,10 @@ const $=q=>document.querySelector(q);
 const getKey=k=>{try{return JSON.parse(localStorage.getItem('baikal:'+k)||'null')}catch{return null}};
 const put=(key,value)=>{try{localStorage.setItem('baikal:'+key,JSON.stringify(value))}catch{}};
 const audio=new DriveAudio(),guide=new Guide();
-const params=new URLSearchParams(location.search);
-const qa=false,listening=false;
-document.querySelector('[for="voiceVolume"]').hidden=!listening;
-$('#openTakes').hidden=!listening;
-let prefs={density:100,initialFuel:18.5,soundSetting:true,narrationLevel:.92,volume:.29,ambience:.86,weather:null,assist:false,narration:false,hands:true,touchSetting:matchMedia('(pointer:coarse)').matches,quality:'auto',carQuality:'web',snow:false,...getKey('prefs')};
+const listening=false;
+let prefs={density:100,initialFuel:18.5,soundSetting:true,narrationLevel:.92,volume:.58,music:true,program:'air',ambience:.86,weather:null,assist:false,narration:false,hands:true,touchSetting:matchMedia('(pointer:coarse)').matches,quality:'auto',carQuality:'web',snow:false,...getKey('prefs')};
+prefs.volume=Number.isFinite(prefs.volume)?clamp(prefs.volume,0,1):.58;
+prefs.carQuality=['standard','detail'].includes(prefs.carQuality)?'detail':'web';
 let state='home',returnTo='home',sim,stage,maps,hud,road,loadingJob;
 let last=0,carry=0,saveAt=0,refills=0,autopause=false,endLook=false;
 let frameCount=0,frameSpan=0,fps=0;
@@ -31,7 +31,7 @@ const saved=()=>{
  const a=getKey('save');
  return a&&a.s>20&&a.s<=WHEEL_BAY&&Number.isFinite(a.s)&&a.winter===prefs.snow?a:null
 };
-function snapshot(){return {...sim.saved(),revision:2,smoke:stage.smoke.snapshot(),weather:prefs.weather}}
+function snapshot(){return {...sim.saved(),revision:3,damage:stage.jet.snapshotDamage?.()??null,smoke:stage.smoke.snapshot(),weather:prefs.weather}}
 const weatherCycle=[['sun',false],['rain',false],['storm',false],['snow',true],['sun',true]];
 const cycleIndex=()=>weatherCycle.findIndex(([sky,winter])=>sky===(prefs.weather||'sun')&&winter===prefs.snow);
 const forecastNext=()=>weatherCycle[(cycleIndex()+1)%weatherCycle.length];
@@ -91,6 +91,7 @@ function write(){
  if(sim&&sim.p.s>20&&!sim.arrived&&state!=='home'&&state!=='loading'&&returnTo!=='arrived')put('save',snapshot())
 }
 function setMode(mode){
+ if(mode==='home')activity(false);
  state=mode;document.body.dataset.state=mode;
  if(['home','help','menu'].includes(mode))setup.sync();
  if(mode!=='play')stereo.show(false);
@@ -106,7 +107,7 @@ function setMode(mode){
  $('#mapPage').hidden=mode!=='map';$('#settings').hidden=mode==='map';
  $('#pause-row').hidden=mode!=='menu';
  $('#initialFuel').parentElement.hidden=mode==='menu';
- $('#toHome').hidden=mode==='help';$('#reset').hidden=mode==='help';
+ $('#toHome').hidden=mode==='help';$('#carService').hidden=mode!=='menu';
  if(!visible){keys.clear();guide.pause()}
  if(mode==='play')guide.resume();
  if(mode!=='help'&&mode!=='menu')mixer.open(false);
@@ -117,7 +118,7 @@ function setMode(mode){
 }
 function resumeButton(){
  const v=saved();$('#continue').hidden=!v;
- if(v)$('#continue').textContent='Продолжить · '+km(v.s)
+ if(v)$('#continue').title='Продолжить · '+km(v.s)
 }
 const litres=v=>v.toFixed(1).replace('.',',')+' л';
 function fuelCheck(){
@@ -163,7 +164,7 @@ function applySettings(gesture=false){
  for(const id of ['soundSetting','assist','hands','touchSetting'])$('#'+id).checked=prefs[id];
  $('#quality').value=prefs.quality;
  $('#motion').value=prefs.motion??(matchMedia('(prefers-reduced-motion: reduce)').matches?'off':'normal');
- $('#carQuality').value=prefs.carQuality==='standard'?'standard':'web';
+ $('#carQuality').value=prefs.carQuality;
  $('#initialFuel').value=String(prefs.initialFuel);
  $('#initialFuel').parentElement.hidden=state==='menu';
  const density=trafficLabel();
@@ -191,14 +192,17 @@ async function needRoute(){
  return loadingJob
 }
 function failed(error){
+ activity(false);
  console.error(error);
  setMode('loading');progress(0,'Не удалось запустить');
  $('#loadHint').textContent=String(error).includes('WebGL')?
  'Нужен браузер с WebGL 2. Проверь аппаратное ускорение в настройках браузера.':
- 'Не загрузился участок игры. Открой «Запустить игру.cmd» из распакованной папки и повтори запуск.';
+ 'Не загрузился участок игры. Проверь подключение к интернету и повтори запуск.';
  $('#retry').hidden=false
 }
 async function start(s=0,opt={}){
+ if(state==='loading')return;
+ try{
  const previous=opt.keep?snapshot():null;
  const resume=opt.resume||previous;
  const auto=opt.keep&&sim?.automatic;
@@ -207,8 +211,7 @@ async function start(s=0,opt={}){
  $('#retry').hidden=true;
  $('#loadHint').textContent=prefs.touchSetting?'Удерживай тормоз для заднего хода. Потяни по дороге, чтобы оглядеться.':'W или ↑ — газ. Нажми C, чтобы сесть за руль.';
  audio.enable(prefs.soundSetting);stereo.init();
- setMode('loading');progress(.04,'Открываем маршрут');
- try{
+ activity(true);setMode('loading');progress(.04,'Открываем маршрут');
   await nextFrame();
   const [,mod]=await Promise.all([needRoute(),import('./scene.js')]);
   progress(.18,winter?'Готовим зимнюю дорогу':'Готовим летнюю дорогу');
@@ -239,6 +242,7 @@ async function start(s=0,opt={}){
    stage.manualBeam=false;lampReadout()
   }
   await stage.prepare(progress,false,!!opt.keep);
+  if(opt.resume&&!opt.keep)stage.jet.restoreDamage(opt.resume.damage??null);
   if(prefs.carQuality!==stage.jet.kind){prefs.carQuality=stage.jet.kind;applySettings()}
   progress(1,'В путь');saveAt=sim.time+6;refills=sim.refills;
   await nextFrame();stage.tick(0);hud.draw(sim,stage);
@@ -319,8 +323,14 @@ function toggleMap(quick=false){
 function reset(){
  if(!sim)return;
  if(!sim.recover()){setMode('play');return hud.notify(sim.refueling?'Идёт заправка':'Дорога занята. Попробуй ещё раз',sim)}
- stage.view.reset();stage.fx?.reset();stage.jet.resetDamage?.();
- hud.reset(sim);setMode('play');hud.notify('Снова на дороге',sim)
+ stage.view.reset();stage.fx?.reset();
+ hud.reset(sim);setMode('play');hud.notify('Снова на дороге',sim);write()
+}
+function repair(){
+ if(!stage||!sim||!['play','menu'].includes(state))return;
+ sim.car.lastImpact=null;
+ stage.jet.resetDamage();stage.fx?.reset();
+ setMode('play');hud.notify('Машина отремонтирована',sim);write()
 }
 function finish(){
  const mins=Math.floor(sim.time/60),sec=Math.floor(sim.time%60);
@@ -346,7 +356,7 @@ function stepOutside(){
  sim.park();setMode('walk')
 }
 function interact(){
- if(sim.flooded){reset();return}
+ if(sim.flooded||sim.car.overturned){reset();return}
  if(!sim.engine&&sim.fuel<=0&&!sim.refueling){
   const station=sim.nearestFuel;sim.fuel=3;sim.place(station.s,station.d);sim.auto(false);sim.idle=true;hud.reset(sim);stage.view.reset();
   stage.world.prepare(sim.p).then(()=>hud.notify('У колонки. Нажми E для заправки',sim)).catch(failed);return
@@ -421,6 +431,7 @@ function action(code){
   case 'KeyN':stereo.toggle();break;
   case 'Escape':if(stereo.shown)stereo.show(false);else pause();break;
   case 'KeyR':reset();break;
+  case 'Digit0':repair();break;
   case 'KeyH':audio.horn();break;
   case 'KeyG':cigarette(false);break;
   case 'KeyX':cigarette(true);break;
@@ -447,7 +458,7 @@ function action(code){
 for(const [id,code] of Object.entries({footBack:'KeyE',footCamera:'KeyC',footSmoke:'KeyG',footOut:'KeyX',footGo:'KeyP',beamCycle:'KeyL',fogCycle:'KeyZ',lensCycle:'KeyQ',keySmoke:'KeyG',keyCam:'KeyC',keyMap:'KeyM',jump:'KeyJ',pilot:'KeyP',forecast:'KeyT',hintPilot:'KeyP',camera:'KeyC',sound:'KeyV',full:'KeyF',pause:'Escape',action:'KeyE'}))click('#'+id,()=>action(code));
 click('#footDrive',()=>driveOn(false,true));
 for(const [id,fn] of Object.entries({summer:()=>snow(false),winter:()=>snow(true),start:()=>start(),continue:()=>{const v=saved();if(v)start(v.s,{resume:v})},retry:()=>location.reload(),
- homeHelp:help,homeSound:()=>help(true),menu:pause,homeMap:toggleMap,map:toggleMap,distance:toggleMap,routeBtn:toggleMap,close,resume:close,reset,toHome:menuFromPlay,
+ homeHelp:help,homeSound:()=>help(true),menu:pause,homeMap:toggleMap,map:toggleMap,distance:toggleMap,routeBtn:toggleMap,close,resume:close,reset,repair,toHome:menuFromPlay,
  driveOn:()=>driveOn(),stayInside:()=>driveOn(false,true),walkOut:stepOutside,stepOutside,again:menuFromPlay,look:()=>{endLook=true;setMode('arrived')},returnEnd:()=>{endLook=false;setMode('arrived')}}))if($('#'+id))click('#'+id,fn);
 $('#modal').addEventListener('click',e=>{if(e.target===$('#modal'))close()});
 for(const id of ['soundSetting','assist','hands','quality','touchSetting']){
@@ -511,7 +522,7 @@ function refreshSize(){
 }
 addEventListener('resize',refreshSize);
 document.addEventListener('fullscreenchange',()=>{$('#full use').setAttribute('href',document.fullscreenElement?'#i-exit':'#i-full');refreshSize()});
-addEventListener('blur',()=>{keys.clear();if(state==='play'&&!qa){autopause=true;pause()}});
+addEventListener('blur',()=>{keys.clear();if(state==='play'){autopause=true;pause()}});
 document.addEventListener('visibilitychange',()=>{
  if(document.hidden){keys.clear();if(state==='play')pause();audio.pause(true)}
  else if(['arrived','walk'].includes(state))audio.pause(false)
@@ -545,7 +556,7 @@ function tick(now){
  else if(wasAuto&&!sim.automatic&&!sim.arrived)hud.notify('Ты за рулём',sim,1.2);
  if(sim.refills!==refills){refills=sim.refills;guide.announce(38,sim);hud.notify('Полный бак · 55 л',sim)}
  if(sim.time>=saveAt){saveAt=sim.time+6;write()}
- if(sim.hit>1.3){audio.impact(sim.hit);if(sim.hit>4.7)hud.notify('R · Вернуть на дорогу',sim)}
+ if(sim.hit>1.3){audio.impact(sim.hit);if(sim.hit>4.7&&!sim.car.overturned)hud.notify('R · Вернуться на дорогу',sim)}
  if(!stage.manualBeam&&!sim.arrived&&stage.light.dayFactor!=null){
   const next=stage.light.dayFactor<.72?2:stage.light.dayFactor>.89?0:stage.beam;
   if(stage.beam!==next){stage.beam=next;lampReadout()}
@@ -558,7 +569,7 @@ function tick(now){
  const p=sim.p,c=sim.car,b=sim.traffic;
  audio.update(c,{dt,throttle:c.throttle,brake:c.brake,engine:sim.engine,cockpit:stage.view.cockpit,winter:sim.winter,
   roughness:road.surface(c.x,c.z).roughness,water:stage.walk.active&&stage.walk.atWater?1:(1-clamp((p.bank-12)/88,0,1))*(sim.winter&&p.s>67289?.12:1),
-  rain:stage.weather.rain,storm:stage.weather.storm,thunder:stage.weather.thunder,open:stage.jet.air,
+  snow:stage.weather.snow,rain:stage.weather.rain,storm:stage.weather.storm,thunder:stage.weather.thunder,open:stage.jet.air,
   pass:b.pass,passPan:b.passPan});
  frameSpan+=elapsed;frameCount++;
  if(frameSpan>2.3){
@@ -573,11 +584,10 @@ function frame(now){
  try{tick(now)}catch(e){failed(e)}
  requestAnimationFrame(frame)
 }
-if(qa)window.game={get sim(){return sim},get stage(){return stage},get maps(){return maps},get fps(){return fps},get state(){return state},get hud(){return hud},start,action,keys,prefs,applySettings,setWeather,stereo,audio,mixer,guide};
 if(!document.documentElement.requestFullscreen&&!document.documentElement.webkitRequestFullscreen)$('#full').hidden=true;
 snow(prefs.snow);applySettings();setMode('home');requestAnimationFrame(frame);
 
-if(listening)help(true);
+
 
 // On a cold CDN/iframe load the HTML can appear before module listeners exist.
 const launchButton=document.getElementById('start');document.getElementById('boot-label').textContent='Поехали';launchButton.removeAttribute('aria-busy');launchButton.disabled=false;

@@ -139,6 +139,27 @@ export function setSignals(lights,time){
   })
  }
 }
+// Parallel service aisles on OSM ways 355435454 → 677267712 and
+// 355435453 → 677267714. Split the drivable pad in the existing road
+// batch. Keep UVs continuous and no stacked surfaces at lane seams.
+function stationPad(road,a,q,edge,edge2,far,far2,winter){
+ const slab=(l,r,m,n,c)=>quadRoad(road,a,q,l,r,m,n,-.01,-.01,c,
+  [(l-edge)/5,a.s/5,(r-edge)/5,q.s/5]);
+ const pad=0xd9d7d3;
+ if(a.s<7284||a.s>=7378){slab(edge,far,edge2,far2,pad);return}
+ const cuts=(s,e,f)=>{
+  const first=29.3-(s-7284.5)*.052;
+  const second=36.1-(s-7289.9)*.044;
+  const u=3.12*smooth(s,7284,7290)*(1-smooth(s,7370,7378));
+  const v=3.09*smooth(s,7288,7294)*(1-smooth(s,7362,7368));
+  return [e,first-u,first+u,second-v,second+v,f]
+ };
+ const left=cuts(a.s,edge,far),right=cuts(q.s,edge2,far2);
+ for(let i=0;i<5;i++){
+  if(left[i]===left[i+1]&&right[i]===right[i+1])continue;
+  slab(left[i],left[i+1],right[i],right[i+1],i%2?(winter?0xc6c7ca:0xb1b1b2):pad)
+ }
+}
 function stationVerge(r,b,winter){
  const surface=winter?b.snow:b.turf,random=rng(4041);
  const point=(u,l,h)=>({a:r.at(FUEL+u),u,l,h});
@@ -169,7 +190,9 @@ function stationVerge(r,b,winter){
   for(let i=0;i<92;i++){
    const u=FUEL-39+random()*93,d=5+random()*29;
    if(islandInset(u,d)<1||Math.sin(.21*u-.41*d)>.49)continue;
-   bush(b,at(r.at(u),d,.117),.34+random()*.46,i%6,random,true)
+   const height=.34+random()*.46;
+   if(u>=7341&&u<=7364&&d<width(u).edge+8.1){random();random();random();continue}
+   bush(b,at(r.at(u),d,.117),height,i%6,random,true)
   }
  }
 }
@@ -198,7 +221,8 @@ export function streets(seg,r,b,group,lampList,winter){
    const rightLot=side>0&&((s<66748&&t>66738)||(s<66885&&t>66876));
    const opening=rightLot||side>0&&hotelAccess(s+step*.5)||mouth||exitNear(s+step*.5,side,0,1.75)||(side>0&&s>1733&&s<1744);
    const waterside=shoulderWalk(s,side),shelf=waterside===0;
-   const noCurb=(nearGas&&side>0)||opening||shelf;
+   const ringMouth=side<0&&(s>=7446&&s<7476||s>=7890&&s<7954);
+   const noCurb=(nearGas&&side>0)||opening||shelf||ringMouth;
    const shoulder=waterside!==null?waterside||1.293:city?(side>0&&s>67889?1.57:s<575&&side>0?Math.max(4,a.bank-A.edge-1.4):s>884&&s<1260?7:4.85):1.68+.21*Math.sin((s+t)*.36)+.11*rnd();
    const h=city&&!noCurb?.118:-.017;
    const outside=waterside!==null?(shoulderWalk(t,side)||1.293):shoulder;
@@ -210,7 +234,9 @@ export function streets(seg,r,b,group,lampList,winter){
     tractShoulder(b,a,q,edge,edge2,side,winter,opening)
    }else if(nearGas&&side===1){
     const far1=A.r+fuelDepth(s),far2=B.r+fuelDepth(t);
-    quadRoad(b.road,a,q,edge,far1,edge2,far2,-.01,-.01,0xd9d7d3,[0,s/5,(far1-edge)/5,t/5])
+    stationPad(b.road,a,q,edge,edge2,far1,far2,winter)
+   }else if(ringMouth){
+    // The true return roadway is drawn across this opening by ringPaint.
    }else if(!noCurb&&city){
     if(s>=10779||s<0||s<586&&side>0||s>=2476&&s<2610)connect(b.sidewalk,winter?0xcbd1d7:0xd3dfeb);
     const color=s>66489&&side===1?(Math.floor(s/2)%2?0xd4d3d0:0x404040):0xa9a7a4;
@@ -222,7 +248,7 @@ export function streets(seg,r,b,group,lampList,winter){
      b.snow.quad(at(a,edge+side*.49,bank),at(q,edge2+side*.49,bank),at(q,edge2+side*.81,.13),at(a,edge+side*.81,.13),0xe6eaf0)
     }
    }else{
-    if(!opening||s>10779)connect(!city||shelf&&!opening?b.gravel:b.road,winter?0xd5d8d8:shelf?0xb1aaa3:city?0xb5b2ab:0x9d9a8f);
+    if(!opening||s>10779)connect(!city||shelf&&!opening?b.gravel:b.road,winter?0xd5d8d8:shelf?(s>=64900&&s<65000||s>=67480&&s<67542?0x949c9d:0xb1aaa3):city?0xb5b2ab:0x9d9a8f);
     if(!city&&!opening){
      const f=edge+side*(1.12+.17*Math.sin(s*.37)),g=edge2+side*(1.12+.17*Math.sin(t*.37));
      const cover=winter?b.snow:b.forest;
@@ -243,11 +269,13 @@ export function streets(seg,r,b,group,lampList,winter){
    if(!opening&&!junction&&!nearGas&&(!city||s>64609)){
     if(A.park>.12&&side>0){
      if(s%2===0)lines(a,r.at(s+.81),A,B,A.r,A.r,.11,col)
+    }else if(side>0&&s>=55176&&s<55220){
+     if(s%6<2)lines(a,q,A,B,edge-.09,edge2-.09,.106,col)
     }else if(!(quay(s)&&side<0&&s>69288&&s<70082))lines(a,q,A,B,edge-side*(tract?.078:.26),edge2-side*(tract?.078:.26),tract?.106:.12,col)
    }
   }
   if(!junction){
-   if(A.back>1&&(!tract||s%12<4||centreSolid(r,s))&&(!(quay(s)&&s<69937||s>70272&&s<71201||s>71340&&s<71543)||s%10<4)){
+   if(A.back>1&&!(s>7450&&s<7529)&&(!tract||s%12<4||centreSolid(r,s))&&(!(quay(s)&&s<69937||s>70272&&s<71201||s>71340&&s<71543)||s%10<4)){
     lines(a,q,A,B,A.c,B.c,.125,col);
     if(A.back>5.5)lines(a,q,A,B,A.c-.19-A.split,B.c-.19-B.split,.125,col);
     if(A.split>.4&&s>=10639){
@@ -257,7 +285,7 @@ export function streets(seg,r,b,group,lampList,winter){
    }
    if((s%10+10)%10<4){
     for(let i=1;i<A.n;i++)lines(a,q,A,B,A.c+i*A.fw/A.n,B.c+i*B.fw/A.n,.115,col);
-    if(A.back>6){
+    if(A.back>6&&!(s>=7428&&s<7954)){
      const n=clamp(A.nb,2,4);
      for(let k=1;k<n;k++)lines(a,q,A,B,A.c-A.split-A.back*k/n,B.c-B.split-B.back*k/n,.119,col)
     }
@@ -296,7 +324,7 @@ export function streets(seg,r,b,group,lampList,winter){
    }
   };
   const stop=serviceArea(s,-4.35);
-  if(!(stop&&pavedAt(stop,s,-4.35))&&!exitNear(s,-1,.85,1.3))post(w.l-.85);
+  if(!(stop&&pavedAt(stop,s,-4.35))&&!exitNear(s,-1,.85,1.3)&&!(s>=7886&&s<=7954))post(w.l-.85);
   if(town&&!exitNear(s,1,.92,1.35)&&s>640&&s<10499&&w.fw>6&&!(s>2945&&s<2975))post(w.r+.92);
   if(s<7503&&(s+pitch<400||s>=606)){
    const q=r.at(s+pitch);

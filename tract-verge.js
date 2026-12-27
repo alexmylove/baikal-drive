@@ -3,6 +3,7 @@ import {landTone} from './land-tone.js';
 import {guardRails} from './guardrail.js';
 import {beams,bridges,concreteRuns,turnBoards,roadEdge,deckAt,beamAt,twoLaneTract} from './road-edge.js';
 import {at,boardTexture,roadSign} from './mesh.js';
+import {tractDisplay} from './tract-retail.js';
 import {exitNear} from './crossings.js';
 
 const sky=[0,1,0];
@@ -34,6 +35,18 @@ export function shoulder(b,p,q,edge,next,k,winter,opening){
   ribbon(b.concrete,f,f+.41,g,g+.41,-.09,-.193,0x928e85);
   ribbon(b.concrete,f+.41,f+.88,g+.41,g+.88,-.193,.034,0xb4b0a7);
   ribbon(winter?b.snow:b.turf,f+.88,5.4,g+.88,5.4,.034,-.24,winter?0xedeeeb:0x9ca578,5);
+  return
+ }
+ // Drainage swale between the mineral shoulder and the forest track.
+ if(p.s>=55176&&p.s<55256&&(k<0||p.s>=55220)){
+  // Preserve the original contact triangles at the gravel lip.
+  const x=f+.22+.137*Math.sin(p.s*.72),y=g+.22+.137*Math.sin(q.s*.72);
+  if(!winter)ribbon(b.gravel,f,x,g,y,-.089,-.115,0xafbabd);
+  const turf=winter?b.snow:b.turf;
+  const h=winter?.12:.08;
+  ribbon(turf,f,f+.75,g,g+.75,-.088,-.192,winter?0xd5dce1:0x809267);
+  ribbon(turf,f+.75,f+1.54,g+.75,g+1.54,-.192,h,winter?0xe2e6e9:0xb0c598);
+  ribbon(turf,f+1.54,4.52,g+1.54,4.52,h,-.22,winter?0xdbe0e6:0xbbc69d);
   return
  }
  const x=f+.22+.137*Math.sin(p.s*.72),y=g+.22+.137*Math.sin(q.s*.72);
@@ -97,11 +110,12 @@ function blocks(b,r,lo,hi,a,z,winter){
  }
 }
 
-function bendBoards(b,r,g,lo,hi){
- for(const [a,z,k] of turnBoards){
+export function bendBoards(b,r,g,lo,hi,runs=turnBoards){
+ // The existing centreline bends left from 143° at 30200 to 118.5° at 30350.
+ for(const [a,z,k] of runs){
   if(z<lo||a>=hi)continue;
   for(let s=a;s<=z;s+=26){
-   if(s<lo||s>=hi||exitNear(s,k,2,4)||!beamAt(s,k))continue;
+   if(s<lo||s>=hi||exitNear(s,k,2,4)||a!==30209&&!beamAt(s,k))continue;
    const p=r.at(s),d=k*(width(s).fw+1.74),dir=-k;
    b.metal.rod(at(p,d,-.19),at(p,d,2.4),.042,0x93999a);
    const tex=boardTexture(192,192,c=>{
@@ -111,7 +125,8 @@ function bendBoards(b,r,g,lo,hi){
     c.beginPath();c.moveTo(-68,-81);c.lineTo(-8,-81);c.lineTo(66,0);
     c.lineTo(-8,81);c.lineTo(-68,81);c.lineTo(5,0);c.closePath();c.fillStyle='#fffef6';c.fill();c.restore()
    });
-   roadSign(g,p,d,2.19,-.077,.941,.941,tex,-k*.32)
+   const size=a===30209?1.18:.941;
+   roadSign(g,p,d,2.19,-.077,size,size,tex,-k*.32)
   }
  }
 }
@@ -171,6 +186,7 @@ function lightRow(r,b,lo,hi,winter){
  }
 }
 export function tractDetails(r,b,g,lo,hi,winter){
+  if(lo<=14096&&hi>14096)tractDisplay(r,b,g);
  if(hi<=22504||lo>=64639)return;
  guardRails(r,b,lo,hi,beams,winter);
  for(const span of bridges)bridge(b,r,lo,hi,span,winter);

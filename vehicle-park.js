@@ -321,13 +321,15 @@ function stop(route,item,b,winter){
   const d=edge(s,side)+offset*side,point=route.at(s,d);
   const y=Math.max(point.y,route.at(s-3).y,route.at(s+3).y)+(town?.139:.081);
   const p=axis(point.x,y,point.z,point.h+(side<0?PI:0));
-  const frame=round?0x57382e:city?0x34434f:0x335273,roof=city?0x323d46:0x285892;
+  const taltsy=key===48474||key===48446;
+  const frame=taltsy?0x9ca5a7:round?0x57382e:city?0x34434f:0x335273;
+  const roof=taltsy?0xd4d6ce:city?0x323d46:0x285892;
   const depth=city?.863:.77,half=long?4.7:city?2.206:1.75;
   // Level concrete platform, with a short paved walk to the kerb where
   // the measured shelter stands behind the main sidewalk.
   const pad=2*half+2.015;
   b.solid.box(p,-.203,-.806,0,3.126,.79,pad,0x828580);
-  b.sidewalk.quad(at(p,-1.766,0,-pad/2),at(p,1.36,0,-pad/2),at(p,1.36,0,pad/2),at(p,-1.766,0,pad/2),winter?0xf9fafb:0xc9c4b8,[0,0,1.2,2.4]);
+  b.sidewalk.quad(at(p,-1.766,0,-pad/2),at(p,1.36,0,-pad/2),at(p,1.36,0,pad/2),at(p,-1.766,0,pad/2),winter?0xf9fafb:key===55202?0x888d90:0xc9c4b8,[0,0,1.2,2.4]);
   b.paint.box(p,-1.543,.008,0,.215,.009,2*half+.686,winter?0xccba81:0xd9ac43);
   if(offset>3.9){
     const walk=offset-1.752-(town?3.42:.342);
@@ -344,7 +346,7 @@ function stop(route,item,b,winter){
       b.solid.quad(down(a),down(q),q,a,0x787970);
       b.solid.quad(down(e),down(d),d,e,0x787970);
       b.solid.quad(down(d),down(a),a,d,0x787970);
-      b.sidewalk.quad(a,q,e,d,0xebe6d9,[0,0,walk*.4,(z1-z0)*.4]);
+      b.sidewalk.quad(a,q,e,d,key===55202||key===48474?0x8c949d:0xebe6d9,[0,0,walk*.4,(z1-z0)*.4]);
     }
   }
   // Slim glazed walls, internal rails, a timber bench and a waste bin.
@@ -353,7 +355,7 @@ function stop(route,item,b,winter){
     bench(b,p,.313,0x552c26,true,-.779);
     bin(b,p,-.694,half+.823);
   }else{
-  const glass=city?0x9cbace:0xadc2c4;
+  const glass=taltsy?0xe4e7e4:city?0x9cbace:0xadc2c4;
   for(let k of [-1,1]){
     const z=k*half;
     for(let x of [-depth+.046,depth-.046]){
@@ -400,6 +402,22 @@ function stop(route,item,b,winter){
   const x=1.056-offset,z=nearLamp?-pole:pole;
   b.metal.rod(at(p,x,-.762,z),at(p,x,3.127,z),.044,steel);
   trafficBoard(b,p,x,2.185,z-.046,.651,.972,key===1534||key===1592?'trolley':'bus');
+  if(key===4872||key===4950){
+    // Both sides serve Diagnostichesky Tsentr by the cinema. The narrow
+    // side plate remains legible along the avenue, on the existing canopy.
+    const side=axis(...at(p,0,0,-half-.064),p.h);
+    b.metal.box(side,0,2.212,0,2.025,.239,.062,frame);
+    b.paper.quad(at(side,-.988,2.23,-.033),at(side,.988,2.23,-.033),
+      at(side,.988,2.438,-.033),at(side,-.988,2.438,-.033),0xffffff,uv('name'+id));
+  }
+  if(key===5804){
+    // Narrow violet totem between the subway and the shelter. Its single
+    // column is the rendered box registered by the sector contact callback.
+    const q=axis(...at(p,-.31,0,-4.32),p.h+.43);
+    b.metal.box(q,0,-.224,0,.81,2.536,.172,0x44424e);
+    b.paint.box(q,0,.226,-.093,.736,2.035,.023,0x695283);
+    for(let n=0;n<3;n++)b.paint.box(q,-.058,.67+n*.102,-.108,.482,.033,.016,0xe7d5ed);
+  }
 }
 
 // Form the visible top of a pedestrian subway without cutting a hole

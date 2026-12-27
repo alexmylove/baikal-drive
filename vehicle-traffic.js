@@ -19,10 +19,10 @@ export function contactShadow(parent,length,width,y=.023,car=false) {
       const img=g.createImageData(w,h);
       for(let j=0;j<h;j++)for(let i=0;i<w;i++){
         const x=Math.abs((i+.5)*2/w-1),z=Math.abs((j+.5)*2/h-1);
-        const d=Math.hypot(Math.max(0,x-.465),Math.max(0,z-.632)*2);
-        let a=.68*smooth(.464,.052,d)+.205*smooth(.315,.131,d);
+        const d=Math.hypot(Math.max(0,x-.34),Math.max(0,z-.534)*1.84);
+        let a=.53*smooth(.648,.006,d)+.165*smooth(.46,.036,d);
         const wheel=Math.hypot((x-.576)*9,(z-.46)*12);
-        a+=.39*smooth(1.69,.2,wheel);
+        a+=.52*smooth(1.89,.16,wheel);
         img.data.set([9,11,15,Math.round(255*clamp(a))],(j*w+i)*4);
       }
       g.putImageData(img,0,0);
@@ -73,9 +73,9 @@ export function createTrafficCar(type='sedan',color=0xc7c8c8,id) {
     wheels.instanceMatrix.needsUpdate=true;
   };
   obj.userData.setTravel(0);
-  obj.userData.setLights=(braking=false,lights=true,turn=0)=>{
-    r.emissiveIntensity=braking?2.45:lights?.274:.06;
-    f.emissiveIntensity=lights?1.62:.145;
+  obj.userData.setLights=(braking=false,lights=true,turn=0,running=false)=>{
+    r.emissiveIntensity=braking?2.45:lights?.274:running?.22:.06;
+    f.emissiveIntensity=lights?1.62:running?.92:.145;
     l.emissiveIntensity=turn<0?2.75:.04;
     p.emissiveIntensity=turn>0?2.75:.04;
   };

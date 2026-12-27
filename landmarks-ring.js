@@ -2,6 +2,8 @@
 // Listvyanka sign. Coordinates are in world metres. See qa/landmarks/RING.md.
 import * as T from 'three';
 import {District} from './landmarks-ring-tools.js';
+import {ringPaint} from './landmarks-ring-return.js';
+import {forecourt} from './tract-retail.js';
 import {labour} from './landmarks-ring-stele.js';
 import {solnechny,baikalBridge} from './landmarks-ring-bridges.js';
 import {localWater} from './landmarks-ring-water.js';
@@ -32,6 +34,8 @@ export function makeRing(route,winter=false,index=30,mats=null,world=null,shared
   if(index>=259&&!lakeNames[index])return g;
   const b=new District(route,winter,index,mats,world);
   b.shared=shared;
+  if(world&&shared&&index>=29&&index<=31)ringPaint(world,shared,index);
+  if(world&&shared&&index===29)forecourt(world,shared,g);
   if(index===29){dam(b);outerBank(b,false)}
   if(index===30){labour(b);electricity(b);g.add(localWater(winter))}
   if(index===31){solnechny(b);museum(b);outerBank(b,true)}

@@ -1,4 +1,4 @@
-// The steering shaft is expressed in the common Jetta-Web/Standard body frame.
+// The steering shaft is expressed in the common Jetta-Web/Detail body frame.
 // The hands follow the wheel at the actual contact patch, including its 8 mm
 // eccentricity. During a large lock they let go and re-grip in alternation.
 import * as T from 'three';

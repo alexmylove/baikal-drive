@@ -43,7 +43,9 @@ function massing(b){
   }
   // Radial stairways and their granite return walls at the south entrance.
   const a=tracks[1531497381][0],c=tracks[1531497382][0];
-  const gate=tracks[1531497388][1];
+  // Stop the broad plaza on the inside of the ring. The final mapped
+  // centreline of the narrow footway is too close for a 22 m wide apron.
+  const gate=lerp(tracks[1531497388][0],tracks[1531497388][1],.32);
   b.cover(gate,lerp(a,c,.477),21.896,0xa18b7e,.163);
   b.cover(lerp(a,c,.5),lerp(tracks[1531497392][0],tracks[1531497391][0],.5),14.117,0xa58373,.151);
   const stair=(id)=>{

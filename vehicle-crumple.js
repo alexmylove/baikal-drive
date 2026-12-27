@@ -4,6 +4,7 @@
 import * as T from 'three';
 import {clamp,smooth} from './vehicle-mesh.js';
 import {identify,hinges,bend,breakaway,LEFT} from './vehicle-joints.js';
+import {bootHinge,createOpenings} from './vehicle-latches.js';
 
 const sq=x=>x*x;
 const deformable=/^(?:Frame_(?:CandyWhite|Seal|BlackPiano|Steel|Deep|BlackTrim|Alloy|BrightChrome|Letters|Retroreflective|Reflector|Bezel|Amber|Garnet|Ruby|Chalk|BlackMetal)|Door_[LR]_(?:CandyWhite|Grain|SoftTouch|Alloy|BlackPiano|BrightChrome|Steel|BlackTrim|Indicator)|OwnerPlate_[FR]|OwnerLight_.+|Crystal_(?:Front|Rear)_.+)$/;
@@ -34,7 +35,7 @@ function scan(rig){
     layers.push({o,source,frame,box,paint:paint.test(o.name),dirty:false,
       mirrorOnly:mirrorOnly?o.name[5]==='L'?LEFT:LEFT+1:0});
   });
-  return {rig,layers,lights:layers.filter(o=>/^OwnerLight_|^Crystal_Front_[LR]_(?:Fog|H7)Lens|^Crystal_Rear_[LR]_RedPMMA/.test(o.o.name))};
+  return {rig,layers,boot:bootHinge(rig),lights:layers.filter(o=>/^OwnerLight_|^Crystal_Front_[LR]_(?:Fog|H7)Lens|^Crystal_Rear_[LR]_RedPMMA/.test(o.o.name))};
 }
 
 // Use the same longest-edge rule on both faces sharing an edge. In particular
@@ -226,7 +227,7 @@ function undo(layer){
   if(layer.mask){layer.geo.setIndex(layer.originalIndex);layer.mask=0}
   if(layer.dirty){layer.o.geometry=layer.source;layer.dirty=false}
 }
-function draw(current,hits,parts,focus=null){
+function draw(current,hits,parts,focus=null,restoring=false){
   if(!current)return;
   const states=hinges(hits);
   const front=plateField(hits,.4757,-2.211),rear=plateField(hits,.7988,2.291);
@@ -249,7 +250,7 @@ function draw(current,hits,parts,focus=null){
       return light.box.distanceToPoint(new T.Vector3(h.x,h.y,h.z))<spread;
     });
   }
-  parts.apply(current,states);
+  parts.apply(current,states,restoring);
 }
 function snap(current,p){
   const q=new T.Vector3(),result=p.clone();
@@ -268,28 +269,37 @@ function snap(current,p){
 }
 
 export function createCrumple(){
-  const hits=[],cache=new Map(),parts=breakaway();
+  const hits=[],cache=new Map(),parts=breakaway(),openings=createOpenings();
   let current=null;
   // Bake the largest connected shell in a browser idle slice. Collision
   // handlers can still prepare a mesh synchronously on the very first frame.
   function prime(entry){
     if(typeof requestIdleCallback!=='function')return;
     const queue=entry.layers.filter(layer=>!layer.geo&&!layer.mirrorOnly&&layer.source.attributes.position.count>512);
+    const plans=[];
     queue.sort((a,b)=>a.source.attributes.position.count-b.source.attributes.position.count);
     const next=deadline=>{
-      if(current!==entry||!queue.length)return;
+      if(current!==entry)return;
       do{
-        const layer=queue.pop();
-        if(!layer.geo)refine(layer);
-      }while(queue.length&&deadline.timeRemaining()>8);
-      if(queue.length)requestIdleCallback(next);
+        if(queue.length){
+          const layer=queue.pop();
+          if(!layer.geo)refine(layer);
+          plans.push(layer);
+        }else entry.boot.prime(plans.shift());
+      }while((queue.length||plans.length)&&deadline.timeRemaining()>8);
+      if(queue.length||plans.length)requestIdleCallback(next);
     };
     if(queue.length)requestIdleCallback(next);
   }
   function attach(rig){
     if(!rig){current=null;return}
     if(!cache.has(rig))cache.set(rig,scan(rig));
-    current=cache.get(rig);draw(current,hits,parts);prime(current);
+    current=cache.get(rig);draw(current,hits,parts);syncBoot();prime(current);
+  }
+  function syncBoot(){
+    if(!current||!openings.latches[2])return;
+    current.boot.sync(current.layers,refine);
+    current.boot.pose(openings.angles[2]);
   }
   function damage({x,y=.522,z,impact,nx=0,nz=0}={}){
     if(!current||![x,y,z,impact,nx,nz].every(Number.isFinite)||impact<threshold)return false;
@@ -302,8 +312,21 @@ export function createCrumple(){
     const toward=new T.Vector3(nx,0,nz).transformDirection(inverse);
     if(axis.dot(toward)>.261)axis.lerp(toward,.696);
     axis.y=0;axis.normalize();
+    const h=makeHit(p,axis.x,axis.z,impact);
+    const same=hits.findIndex(k=>sq(k.x-h.x)+sq(k.y-h.y)+sq(k.z-h.z)<.043&&k.nx*h.nx+k.nz*h.nz>.706);
+    if(same>=0){
+      if(hits[same].impact>=h.impact)return false;
+      hits[same]=h;
+    }else{
+      if(hits.length>=capacity)return false;
+      hits.push(h);
+    }
+    openings.hit(h);
+    draw(current,hits,parts,same<0?h:null);syncBoot();return true;
+  }
+  function makeHit(p,nx,nz,impact){
     const power=clamp((impact-threshold)/15.4);
-    const h={x:p.x,y:p.y,z:p.z,nx:axis.x,nz:axis.z,impact,
+    const h={x:p.x,y:p.y,z:p.z,nx,nz,impact,
       depth:.011+.274*power**1.16,width:.373+.446*power,height:.257+.314*power,
       bounds:new T.Box3().setFromCenterAndSize(p,new T.Vector3(1.785,1.156,1.785))};
     if(Math.abs(h.z)>1.385){
@@ -313,19 +336,35 @@ export function createCrumple(){
       else{h.bounds.min.z=1.306;h.bounds.max.z=2.561}
     }
     if(Math.abs(h.z+.641)<.615)h.bounds.max.y=1.172;
-    const same=hits.findIndex(k=>sq(k.x-h.x)+sq(k.y-h.y)+sq(k.z-h.z)<.043&&k.nx*h.nx+k.nz*h.nz>.706);
-    if(same>=0){
-      if(hits[same].impact>=h.impact)return false;
-      hits[same]=h;
-    }else{
-      if(hits.length>=capacity)return false;
-      hits.push(h);
+    return h;
+  }
+  function snapshot(){
+    return hits.map(h=>[h.x,h.y,h.z,h.impact,h.nx,h.nz]);
+  }
+  function restore(saved,latches){
+    if(!Array.isArray(saved))return false;
+    // Replay the already snapped body-space contacts in one pass. Snapping
+    // again to the other Web mesh would move the impact on every reload.
+    for(const a of saved.slice(0,capacity)){
+      if(!Array.isArray(a)||a.length!==6||!a.every(Number.isFinite))continue;
+      const [x,y,z,impact,nx,nz]=a;
+      if(Math.abs(x)>1.12||Math.abs(z)>2.6||y<.15||y>.86||impact<threshold||
+        impact>300||Math.abs(Math.hypot(nx,nz)-1)>.001)continue;
+      hits.push(makeHit(new T.Vector3(x,y,z),nx,nz,impact));
     }
-    draw(current,hits,parts,same<0?h:null);return true;
+    if(!hits.length)return false;
+    openings.restore(latches);
+    draw(current,hits,parts,null,true);syncBoot();return true;
+  }
+  function update(dt,sim,root){
+    openings.update(dt,sim.car.speed);
+    if(openings.latches[2])current?.boot.pose(openings.angles[2]);
+    parts.update(dt,sim,root);
   }
   function resetDamage(){
-    hits.length=0;parts.reset();
+    hits.length=0;parts.reset();openings.reset();
     for(const entry of cache.values()){
+      entry.boot.reset();
       for(const layer of entry.layers)undo(layer);
       for(const light of entry.lights)light.o.userData.broken=false;
     }
@@ -335,5 +374,5 @@ export function createCrumple(){
     for(const entry of cache.values())for(const layer of entry.layers)layer.geo?.dispose();
     current=null;cache.clear();
   }
-  return {attach,damage,resetDamage,dispose,update:parts.update};
+  return {attach,damage,resetDamage,dispose,update,openings,snapshot,restore};
 }

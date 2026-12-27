@@ -2,7 +2,7 @@ import * as T from 'three';
 
 // Both exports batch all fabric by material. Split only triangles of the
 // driver's pad and its two pins, in metres in the unrotated GLB frame.
-// Web has quantised positions and Standard has float ones. No vertex or
+// Both GLBs use Meshopt with quantised attributes. No vertex or
 // surface of the passenger seats, seatbacks or rear bench is removed.
 export function splitHeadrest(get){
  const pieces=[];

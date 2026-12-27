@@ -1,7 +1,7 @@
 import {angle,clamp,smooth,mix,FINISH,width} from './route.js';
 import {atPump,nearestFuel,estimateFuel} from './fuel-stops.js';
 import {TripClock} from './trip-clock.js';
-import {CarPhysics,JETTA_ENGINES} from './physics.js';
+import {CarPhysics,JETTA_ENGINES,highwayResponse} from './physics.js';
 import {Traffic,boundaries,staticClear} from './traffic.js';
 import {TramLine} from './landmarks-tram.js';
 import {WHEEL_BAY} from './port-road.js';
@@ -91,7 +91,7 @@ export class Drive{
   return false
  }
  auto(state){
-  if(this.flooded||this.arrived||this.refueling||state&&(this.fuel<=0||this.p.s>=FINISH-3))return false;
+  if(this.flooded||this.car.overturned||this.arrived||this.refueling||state&&(this.fuel<=0||this.p.s>=FINISH-3))return false;
   this.pilot.reset();
   if(state&&!this.pilot.prepare(this.car,this.p))return false;
   this.automatic=state;this.engine=this.fuel>0;this.reverse=false;
@@ -105,7 +105,7 @@ export class Drive{
   return estimateFuel(s,winter,this.route.wetness,this.route.snowfall,this.sport)
  }
  get parking(){return this.p.s>FINISH-27&&this.p.s<FINISH+17&&this.p.d>4.5&&this.p.d<10.72}
- get canExit(){return !this.flooded&&!this.refueling&&!this.automatic&&Math.abs(this.car.speed)<.35&&(this.completed||this.p.s>FINISH-32)}
+ get canExit(){return !this.car.overturned&&!this.flooded&&!this.refueling&&!this.automatic&&Math.abs(this.car.speed)<.35&&(this.completed||this.p.s>FINISH-32)}
  get atPort(){return this.p.s>FINISH+17||this.completed}
  park(){
   this.engine=false;this.automatic=false;this.idle=true;this.arrived=true;
@@ -123,6 +123,7 @@ export class Drive{
   return {s:clamp(this.p.s,0,WHEEL_BAY),sport:this.sport,minute:this.clock.minute,rate:this.clock.speed,clockFade:this.clock.fade,completed:this.completed,bay:this.stoppedAtLake&&!this.engine,winter:this.winter,time:this.time,travel:this.travel,fuel:this.fuel,usedFuel:this.usedFuel,refills:this.refills}
  }
  interact(){
+  if(this.car.overturned)return '';
   if(Math.abs(this.car.speed)>.45)return 'stop';
   if(this.flooded)return 'water';
   if(this.refueling||this.arrived)return '';
@@ -163,7 +164,8 @@ export class Drive{
   if(!keys.analog&&this.turn*steer<=0&&Math.abs(car.speed)<10)
    this.turn=Math.sign(this.turn)*Math.min(Math.abs(this.turn),Math.abs(car.steer)/Math.max(.01,car.steerLimit));
   const rate=steer!==0?(keys.analog?6.2:steer*this.turn<0?6.1:2.55):4.9;
-  this.turn+=clamp(steer-this.turn,-dt*rate,dt*rate);
+  const slew=dt*rate*(1+(keys.analog?.24:.205)*highwayResponse(car.speed));
+  this.turn+=clamp(steer-this.turn,-slew,slew);
   let turn=this.turn;
   // With the optional assist enabled the steering wheel centres the nearest
   // lane only after the driver releases the wheel. The pedals stay manual.
@@ -186,6 +188,25 @@ export class Drive{
   // Same water levels as the two water meshes. Bank distance and actual
   // tyre height keep bridges, piers and dry hollow roads drivable.
   const level=s<630?-32.8:0;
+  if(s>=64420&&d>Math.max(4,bank-27)){
+   const wet=c._w.filter(w=>w.waterDepth>0&&w.y-w.road<.06);
+   if(wet.length){
+    const submergedDepth=Math.max(...wet.map(w=>w.waterDepth));
+    const resistance=smooth(submergedDepth,.02,.72)*wet.length*.25;
+    const damp=Math.exp(-dt*resistance*(2+.25*Math.hypot(c.vx,c.vz)));
+    c.vx*=damp;c.vz*=damp;c.yawRate*=damp;
+    // In deep water lose only the component travelling further out:
+    // steering, reversing back onto the shore, and recovery still work.
+    const outward=c.vx*this.p.rx+c.vz*this.p.rz;
+    if(outward>0&&submergedDepth>.35){
+     const loss=outward*(1-Math.exp(-dt*18*resistance));
+     c.vx-=loss*this.p.rx;c.vz-=loss*this.p.rz;
+    }
+    const sn=Math.sin(c.heading),cs=Math.cos(c.heading);
+    c.speed=c.vx*sn-c.vz*cs;c.lateralSpeed=c.vx*cs+c.vz*sn;
+   }
+   this.submerged=0;return;
+  }
   const depth=d>Math.max(4,bank-5)&&(s<630||s>14989&&bank<265)?level-c.height:0;
   const drag=smooth(depth,.06,.78);
   if(drag>0){
@@ -214,7 +235,8 @@ export class Drive{
   car.step(dt,controls,r.surface);
   this.travel+=car.distance-before;
   this.p=r.past(car.x,car.z,r.station);
-  const hit=Math.max(this.traffic.collide(car,this.p),boundaries(r,car,this.p));
+  if(car.overturned)this.engine=this.automatic=false;
+  const hit=Math.max(car.landingHit,this.traffic.collide(car,this.p),boundaries(r,car,this.p));
   if(hit>0){this.p=r.past(car.x,car.z,r.station);this.hit=Math.max(hit,this.hit)}
   // When far away, switch to the nearest mapped stretch. Avoid anchoring
   // the car to the original street while crossing a hairpin on dirt.

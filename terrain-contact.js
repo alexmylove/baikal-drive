@@ -209,6 +209,15 @@ export class TerrainContact{
   }
   this.sectors.set(index,part)
  }
+ // Add explicit render-matched detail after commit, without registering
+ // the full decorative triangle/column stream. Existing cell arrays are
+ // already shared; only new cell keys need to be attached to the index.
+ extend(part,draw){
+  const known=new Set(part.map.keys());draw();
+  for(const [k,cell] of part.map)if(!known.has(k)){
+   let list=this.cells.get(k);if(!list)this.cells.set(k,list=[]);list.push(cell)
+  }
+ }
  unload(index){
   const part=this.sectors.get(index);if(!part)return;
   for(const [k,cell] of part.map){
@@ -241,7 +250,7 @@ export class TerrainContact{
  earth(x,z,p){
   const i=Math.floor(x/160),j=Math.floor(z/160);
   const g=this.world.cells?.get(i+':'+j)?.obj?.geometry;
-  if(!g)return this.world.ground(x,z,p);
+  if(!g)return this.world.contactGround?.(x,z,p)??this.world.ground(x,z,p);
   const a=g.attributes.position.array,u=x*.25-i*40,v=z*.25-j*40;
   const c=Math.floor(u),r=Math.floor(v),t=u-c,f=v-r,k=(41*r+c)*3+1;
   const left=a[k],right=a[k+3],lower=a[k+123],far=a[k+126];
@@ -278,6 +287,11 @@ export class TerrainContact{
   const nearCurb=nearWalk&&(nearStreet||!concrete)||off<.37&&isTown(s);
   const grip=r.winter?(paved?.374:concrete?.315:loose?.273:.229)-.029*r.snowfall:
    (paved?.91:concrete?.78:loose?.61:.52)-r.wetness*(paved?.18:concrete?.21:.152);
-  return {height:y,grip,roughness:paved?.061:concrete?.143:loose?.48:.76,nearCurb,offroad:!paved&&!concrete}
+  // Listvyanka: the painted lake is a plane at y=0, whereas its DEM
+  // is a submerged lake bed. Use shallow-water support only on the lake
+  // side of the surveyed bank; never move piers or the asphalt above it.
+  const waterDepth=s>=64420&&d>Math.max(4,p.bank-25)?Math.max(0,-y):0;
+  if(waterDepth)y=Math.max(y,-.11);
+  return {height:y,waterDepth,grip,roughness:paved?.061:concrete?.143:loose?.48:.76,nearCurb,offroad:!paved&&!concrete}
  }
 }

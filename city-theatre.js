@@ -1,6 +1,7 @@
 // Загурского. Both public walkways were measured separately, OSM ways
 // 1546532181 and 165373704. Coordinates in the street frame at Sedova, 26.
-import {at} from './mesh.js';
+import {MeshStandardMaterial} from 'three';
+import {at,Batch,boardTexture} from './mesh.js';
 import {band,frame,half,post,ball,ribbon,sign,steps,pin} from './city-parts.js';
 import {rng} from './route.js';
 export const theatreIds=[1495929071,727086191,232983999,232983995,727086189,125726886];
@@ -51,6 +52,36 @@ function crossing(b,p,x,z,u,v,w,winter){
   b.concrete.box(q,s,-1.74,0,1.19,.351,w,0xe2e1d8)
  }
 }
+// Changes of direction in the wings of way 1495929071, in the street
+// frame at 2850 m. The terrace below, the foyer and the tall fly tower
+// are separate. Roof levels are visual estimates, not survey heights.
+function wing(b,p,path,top,winter){
+ const pt=([x,z],h)=>at(p,x,h,z);
+ for(let i=0;i<path.length;i++){
+  const a=path[i],c=path[(i+1)%path.length];
+  b.solid.quad(pt(a,4),pt(c,4),pt(c,top),pt(a,top),0xdeceb6,undefined,null,.71);
+  b.solid.quad(pt(a,top),pt(c,top),pt(c,top+.29),pt(a,top+.29),trim);
+  if(i>0&&i<path.length-1)
+   b.solid.tri(pt(path[0],top+.29),pt(c,top+.29),pt(a,top+.29),winter?0xebf0f3:0x787777)
+ }
+}
+// One line on the limestone lintel, as seen from the square on 03.09.2025.
+// Parallel cutouts share a single alpha mask and draw call. A shallow dark
+// return gives the raised lettering depth at street angles without a font asset.
+function foyerLetters(g,foy){
+ const ink=boardTexture(2048,176,(c,w,h)=>{
+  c.font='bold 150px Georgia, serif';c.textAlign='center';c.textBaseline='middle';
+  c.fillStyle='#fff';c.fillText('Музыкальный театр им. Н.М.Загурского',w*.5,h*.51,w*.99)
+ });
+ const relief=new Batch();
+ const layer=(x,y,z,color)=>band(relief,foy,x,y,z,26.64,2.39,color);
+ layer(-.13,12.16,-.628,0x867f74);
+ for(let i=0;i<6;i++)layer(0,12.46,-.646-.032*i,0x15382e);
+ layer(0,12.46,-.838,0x197052);
+ const material=new MeshStandardMaterial({map:ink,alphaTest:.39,vertexColors:true,roughness:.48});
+ material.userData.local=true;
+ relief.emit(g,material,false,true).name='Загурского · вывеска'
+}
 // Flat limestone panels, set-back glass side walls and high stage house.
 function hall(world,b,g,p){
  const winter=world.winter,S=b.solid,M=b.metal;
@@ -59,33 +90,47 @@ function hall(world,b,g,p){
   S.box(p,x,top-.24,z,w+.14,.29,l+.13,trim);
   M.box(p,x,top+.035,z,w+.21,.065,l+.21,winter?0xebf0f3:0x787777)
  };
- block(-92.6,61.9,62.3,36,23.2);
- block(-117,61.9,19,29.3,21.2,0xc0baac);
- block(-102.55,61.75,17.4,53.27,25.9);
+ wing(b,p,[[-111,41.8],[-126.8,47],[-126.9,76.5],[-112,81.4]],21.2,winter);
+ wing(b,p,[[-111,34.4],[-112.2,88.4],[-94.2,88.8],[-93,34.8]],25.9,winter);
+ wing(b,p,[[-94,42.4],[-94.2,80.6],[-85.3,78.5],[-85.4,44.1]],23.2,winter);
+ wing(b,p,[[-83.9,37.7],[-86,48],[-85.3,78.5],[-84.3,85.4],[-74.4,82.4],[-74,41]],26.8,winter);
+ wing(b,p,[[-74,38.3],[-74.5,85.6],[-61.8,85.7],[-61.4,38.5]],25.64,winter);
  block(-101.5,61.7,16.3,29.4,38.2,0xe5ddcb);
  block(-101.5,61.7,14.4,27.3,39.2,0xc9c3b9,37.9);
- block(-81.65,61.3,15.2,35.6,26.8,0xe7dac5);
- block(-67.9,61.8,12.76,47.51,25.64,0xe7ddc9);
  // Narrow precast fins on the tour are legible against the sky even from Babr.
  for(let j=0;j<=9;j++){
   S.box(p,-109.4+j*1.72,26,46.94,.104,11.86,.19,0xd3cbbd);
   S.box(p,-93.32,26.13,48+j*3.1,.19,11.86,.1,0xd1c7b5)
  }
- for(let pos of [-110.6,-95.12,-67.61,-75.5,-87.66]){
-  let q=frame(p,pos,0,pos>-75?37.95:pos<-90?35.02:43.44);
+ for(let [pos,z] of [[-110.6,34.36],[-95.12,34.63],[-67.61,38.19],[-75.5,40.13],[-87.66,43.04]]){
+  let q=frame(p,pos,0,z);
   band(M,q,0,9.3,-.08,1.34,15.86,glass);
   S.box(q,0,9.4,-.07,.2,15.79,.16,trim);
   for(let j=0;j<6;j++)band(S,q,0,10.1+j*2.7,-.15,1.37,.1,stone)
  }
+ // Follow the surveyed slight skew instead of clipping the windows behind
+ // the newly aligned stage wall.
+ const stage=frame(p,-111,0,34.4,-Math.atan2(.4,18));
  for(let j=0;j<14;j++){
-  band(M,p,-109+j*1.03,20.84,34.96,.79,2.54,glass);
-  band(M,p,-110+j*1.15,12.6,34.93,.74,2.04,glass)
+  band(M,stage,2+j*1.03,20.84,-.06,.79,2.54,glass);
+  band(M,stage,1+j*1.15,12.6,-.06,.74,2.04,glass)
  }
  const foy=frame(p,-48.98,deck,62.29,-half);
  S.box(foy,0,-1,6.53,26.18,13.43,13.16,0x45535c);
  for(let k of [-1,1]){
-  const a=frame(foy,k*13.15,0,-.11,k*-.304);
-  S.box(a,0,-3.93,6.54,.8,19.1,13.43,0xece1c9);
+  // The wings widen AWAY from the front. The previous inverted angle
+  // buried the entire side wall inside the dark rectangular glass box.
+  const a=frame(foy,k*13.08,0,-.03,k*.326);
+  S.box(a,0,-3.93,6.72,.38,19.1,13.5,0xece1c9);
+  const side=frame(a,k*.204,0,6.72,-k*half);
+  for(let j=0;j<8;j++){
+   const x=(j-3.5)*1.623;
+   band(b.glass,side,x,.09,-.027,1.622,11.67,j%2?0x536e7c:0x405964,undefined,.47);
+   band(S,side,x-.811,.02,-.229,.159,11.89,trim);
+  }
+  for(const h of [3.1,4.76,7.14,9.52,11.74])M.box(side,0,h,-.108,13.1,.105,.17,0x93928d);
+  S.box(side,0,11.87,-.136,13.52,3.54,.51,0xe6d9bf);
+  S.tri(at(foy,k*13.05,15.39,0),at(foy,k*17.53,15.39,12.78),at(foy,k*13.05,15.39,12.78),trim);
  }
  S.box(foy,0,11.84,6.21,27.78,3.54,13.58,0xe9dfca);
  for(let j=0;j<25;j++)band(S,foy,-13.6+1.132*j,11.9,-.6,.027,3.2,0xc7bfad);
@@ -104,9 +149,14 @@ function hall(world,b,g,p){
  for(let h of [2.91,4.8,7.18,9.56,11.75])M.box(foy,0,h,-.21,26.22,.119,.16,0xaca999);
  S.box(foy,0,3.79,-1.48,27.42,.78,3.37,0xf1ead7);
  M.box(foy,0,4.51,-1.49,27.56,.082,3.6,0x666456);
- sign(g,foy,0,13.69,-.648,24.68,1.77,'МУЗЫКАЛЬНЫЙ ТЕАТР','#316653','','700 96px Georgia',6);
- sign(g,foy,0,12.38,-.644,14.1,.98,'имени Н. М. Загурского','#406552','','600 91px Georgia',6);
+ foyerLetters(g,foy);
  for(let j=0;j<11;j++)band(M,p,-72.8+j*.92,14.78,37.91,.54,8.94,glass);
+ // Thin reveal joints and the recess between the front and stage volumes.
+ for(let j=0;j<9;j++){
+  const x=-83.7+j*1.14,z=37.71+(x+83.9)*.333;
+  band(S,p,x,deck,z-.064,.052,16.9,0xb8a995);
+ }
+ for(const x of [-31,-27])post(b,p,x,deck,11.8,6.15,0x898c8e,.056);
  for(let j=0;j<8;j++){
   S.box(p,-72.9+j*1.37,deck,37.84,.186,15.35,.32,concrete)
  }

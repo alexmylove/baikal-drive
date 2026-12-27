@@ -30,7 +30,7 @@ export async function makeMaterials(winter){
    ground('pine_bark'),ground('pine_bark','nor_gl'),winter?null:texture('undergrowth.png'),texture('wooden.png'),
    ground(winter?'snow_02':'pavement_02','nor_gl'),ground('forest_ground_04'),ground('snow_02','nor_gl')
   ]);
- const road=mat({map:asphalt,normalMap:normal,normalScale:new T.Vector2(.29,.29),roughnessMap:rough,roughness:winter?.88:.81,envMapIntensity:winter?.7:1.04});
+ const road=mat({map:asphalt,normalMap:normal,normalScale:new T.Vector2(.34,.34),roughnessMap:rough,roughness:winter?.9:.85,envMapIntensity:winter?.7:1.04});
  const puddle=road.userData.puddle=wetUniforms();
  road.onBeforeCompile=shader=>{
   shader.uniforms.uSnow={value:snow};
@@ -41,10 +41,15 @@ export async function makeMaterials(winter){
     float grooves=1.-smoothstep(.056,.41,abs(centerLine-.91+.036*sin(vMapUv.y*.53)));
     vec3 second=texture2D(map, vMapUv.yx*.264).rgb;
     float patchTone=clamp(.65+second.r*2.7,.58,1.32);
-    diffuseColor.rgb*=patchTone*(.94+.08*grooves);
+    // Two continuous scales in road UVs, no screen-space grain shimmer.
+    float undulation=sin(vMapUv.x*4.21+sin(vMapUv.y*1.63))*sin(vMapUv.y*2.35+vMapUv.x*1.7);
+    float wear=undulation*.021+(second.g-second.r)*.08;
+    diffuseColor.rgb*=patchTone*(.957+.05*grooves+wear);
     ${winter?'diffuseColor.rgb=mix(diffuseColor.rgb*.42,texture2D(uSnow,vMapUv*1.35).rgb,.075+.32*(1.-grooves)+.025*patchTone);':''}`)
    .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-    roughnessFactor=clamp(roughnessFactor*.65+(.13*patchTone)-.09*grooves,.235,.89);`);
+    // Linear roughness map mean 196/255. Keep the aggregate broad and
+    // matte in sunlight. Water accumulates separately inside wetRoad().
+    roughnessFactor=clamp(roughness+.26*(roughnessFactor-roughness*.77)+wear-.033*grooves,.67,.965);`);
   wetRoad(shader,puddle);
  };
  road.customProgramCacheKey=()=>winter?'winter':'summer';
@@ -120,7 +125,7 @@ export class Daylight{
   const sun=this.sun,dir=this.direction;
   const x=p.x+p.fx*18,z=p.z+p.fz*18,k=.05;
   sun.target.position.set(Math.round(x/k)*k,p.y,Math.round(z/k)*k);sun.position.copy(sun.target.position).addScaledVector(dir,126);
-  this.scene.fog.density=(this.winter?.0029:.00203)*(p.s>64789||p.s<580?.77:1);
+  this.scene.fog.density=(this.winter?.00296:.00257)*(p.s>64789||p.s<580?.73:1);
  }
 }
 

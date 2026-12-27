@@ -243,7 +243,7 @@ export function chevrons(r,i,group){
  const b=new Batch();
  for(const e of openings(i)){
   const [s,side,half,t,grade,guide]=e;
-  if(!guide||Math.floor(s/250)!==i)continue;
+  if(!guide||Math.floor(s/250)!==i||s===7459.3)continue;
   const n=clamp(Math.round(1.19*half),4,9);
   const height=guide>1?1.44:1.12;
   const data=new T.Color().setRGB(s,guide-1,side);

@@ -25,11 +25,12 @@ export function wetRoad(shader,params){
   diffuseColor.rgb*=1.-wetness*(.37+.17*pooled);
  `)
  .replace('#include <metalnessmap_fragment>',`
-  roughnessFactor=mix(roughnessFactor,.218-.151*pooled,wetness);
+  float coating=smoothstep(.02,.85,wetness);
+  roughnessFactor=mix(roughnessFactor,.263-.089*pooled+.018*wear,coating);
   #include <metalnessmap_fragment>
  `)
  .replace('#include <opaque_fragment>',`
-  if(sheen>.0005&&roadUV.w>.08){
+  if(sheen>.0005&&roadUV.w>.08&&roadUV.w<85.){
    vec3 surf=normalize(vViewPosition);
    vec2 tc=roadUV.xy/roadUV.w;
    float f=pow(clamp(1.0-dot(surf,normal),.0,1.),3.);
@@ -43,7 +44,7 @@ export function wetRoad(shader,params){
    vec3 reflectance=texture2D(reflected,tc).rgb*.42;
    reflectance+=texture2D(reflected,tc+vec2(r*.17,r)).rgb*.29;
    reflectance+=texture2D(reflected,tc-vec2(r*.12,r)).rgb*.29;
-   float intensity=sheen*a*mix(.093,.5,pooled)*(.56+.77*f);
+   float intensity=sheen*a*mix(.073,.41,pooled)*(.56+.77*f)*(1.-smoothstep(42.,85.,roadUV.w))*(1.-smoothstep(.71,.8,tc.y));
    outgoingLight=mix(outgoingLight,min(reflectance,vec3(3.21)),intensity);
   }
   #include <opaque_fragment>
@@ -63,19 +64,26 @@ export class Puddles{
  reset(){this.ready=false;this.age=999}
  update(stage,dt,t,wet,storm){
   const u=stage.world.mats.road.userData.puddle;
-  this.params=u;this.age+=dt;
+  if(this.params!==u||Math.abs(stage.sim.p.s-(this.station??-1000))>48)this.reset();
+  this.station=stage.sim.p.s;this.params=u;this.age+=dt;
   u.seconds.value=t;u.wetness.value=wet;this.enabled=wet>.035&&!stage.sim.winter;
   if(!this.enabled){u.sheen.value=0;this.reset();return}
   u.sheen.value=this.ready?wet:0;
-  this.period=stage.style==='low'||this.compact?.112:.041
+  const slow=stage.style==='low'||this.compact;
+  this.period=slow?.14:Math.abs(stage.sim.car.speed)<1?.104:stage.style==='high'?.056:.078
  }
  draw(stage,lake=null){
   if(!this.enabled||this.age<this.period)return;
   const {renderer:r,view,sim,camera:cam,scene}=stage,p=sim.p,ground=lake?lake.position.y:p.y,eye=this.eye,n=this.n,q=this.q,clip=this.clip;
   const m=this.camera,t=this.params;
-  if(!this.rt){
-   const w=this.compact||stage.style==='low'?320:576;
+  const w=this.compact||stage.style==='low'?288:lake?576:stage.style==='high'?480:400;
+  if(!this.rt||this.rt.width!==w){
+   this.rt?.dispose();
    this.rt=new T.WebGLRenderTarget(w,Math.round(w*.605),{type:r.extensions.has('EXT_color_buffer_float')?T.HalfFloatType:T.UnsignedByteType,depthBuffer:true});
+   if(!lake){
+    this.rt.scissor.set(0,0,w,Math.ceil(this.rt.height*.82));
+    this.rt.scissorTest=true
+   }
    this.rt.texture.name=lake?'Отражение берега':'Мокрый асфальт'
   }
   const pitch=lake?0:Math.tan(p.slope);
@@ -99,17 +107,38 @@ export class Puddles{
   const old=r.getRenderTarget(),shadows=r.shadowMap.autoUpdate,jet=stage.jet.root,vis=jet.visible;
   const particles=stage.weather.particles;
   const drops=particles.visible,road=stage.world.mats.road;
-  const roadVisible=road.visible;
+  const roadVisible=road.visible,masked=this.masked??=[];
+  // Distant partitions contribute far below one pixel after the wet-road
+  // fade. Keep the lake view complete and never mutate contact geometry.
+  if(!lake)for(const [i,{g}] of stage.world.segments){
+   if(g.visible&&Math.abs(i*250+125-p.s)>(i%2?278:513)){masked.push(g);g.visible=false}
+  }
+  // The road reflection fades to zero by 85 m. Do not trigger shader
+  // compilation for temporary traffic or double-render spray in a puddle.
+  if(!lake){
+   for(const obj of stage.others){
+    if(!obj.visible)continue;
+    if(obj.userData.fleetLoading||obj.position.distanceToSquared(cam.position)>112*112){
+     masked.push(obj);obj.visible=false
+    }
+   }
+   for(const fx of [stage.fx.grit,stage.fx.tracks,stage.fx.clouds]){
+    if(fx.mesh.visible){masked.push(fx.mesh);fx.mesh.visible=false}
+   }
+  }
   try{
    if(lake)lake.visible=false;
    else road.visible=false;
    particles.visible=false;
-   jet.visible=false;r.shadowMap.autoUpdate=false;
+   if(stage.jet.maskGeometry)stage.jet.maskGeometry(masked);
+   else jet.visible=false;
+   r.shadowMap.autoUpdate=false;
    t.reflected.value=null;t.sheen.value=0;
    r.setRenderTarget(this.rt);r.render(scene,m)
   }finally{
    r.setRenderTarget(old);r.shadowMap.autoUpdate=shadows;jet.visible=vis;particles.visible=drops;
    if(lake)lake.visible=true;
+   for(const g of masked)g.visible=true;masked.length=0;
    road.visible=roadVisible;t.reflected.value=this.rt.texture;t.sheen.value=t.wetness.value;
   }
   this.age=0;this.ready=true

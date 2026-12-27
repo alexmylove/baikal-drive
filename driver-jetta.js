@@ -4,6 +4,7 @@ import {MeshoptDecoder} from './vendor/addons/meshopt_decoder.module.js';
 import {vehicleModels} from './config.js';
 import {clamp,smooth} from './route.js';
 import {group} from './vehicle-mesh.js';
+import {groundContact} from './road-light.js';
 import {contactShadow} from './vehicle-traffic.js';
 import {createDriverHands} from './vehicle-driver.js';
 import {sideTint} from './driver-glass.js';
@@ -19,7 +20,7 @@ const axisNames=['FL','FR','RL','RR'];
 const glassNames=['Glass_FL','Glass_FR','Glass_RL','Glass_RR'];
 const fixed=['Crystal_Fixed_Windshield','Crystal_Fixed_ThermalGlass','Crystal_Fixed_PrivacyGlass'];
 const hingeNames=['Door_L','Door_R'];
-const pivot=new T.Vector3(0,.3305,0);
+// The common root is the physics chassis, not the ground plane.
 const ramp=(a,b,u)=>a+clamp(b-a,-u,u);
 function animate(track,object){
  const i=track.name.lastIndexOf('.'),target=object(track.name.slice(0,i)),prop=track.name.slice(i+1);
@@ -38,7 +39,9 @@ function rig(gltf){
   if(!o.isMesh)return;
   const mat=o.material;
   o.receiveShadow=!mat.transparent;
-  o.castShadow=!mat.transparent&&!mat.isMeshBasicMaterial;
+  // Sub-centimetre console components are enclosed and remain fully lit
+  // receivers. Only omit them from the sun depth pass.
+  o.castShadow=!mat.transparent&&!mat.isMeshBasicMaterial&&!/^(VDO_|Frame_(Clima|Gauge|Dial|Button|DashSkin))/.test(o.name);
   if(mat.transparent){mat.depthWrite=false;mat.forceSinglePass=true}
   if(mat.isMeshBasicMaterial)mat.toneMapped=false;
   if(mat.map)mat.map.anisotropy=4
@@ -79,7 +82,17 @@ function rig(gltf){
   let end=0;
   for(let j=1;j<times.length;j++)if(Math.abs(k[j*4+1])>Math.abs(k[end*4+1]))end=j;
   const frames=tracks.map(t=>animate(t,get));
-  return f=>{for(let fn of frames)fn(f*times[end])}
+  // The authored clip starts with a dwell and opens non-linearly. Convert
+  // a damaged latch angle back to clip time, so the check and harness still
+  // travel with their original door and do not fight the manual control.
+  const angles=Array.from(times,(_,i)=>2*Math.asin(Math.abs(k[4*i+1])));
+  function phase(angle){
+   if(!angle)return 0;
+   let j=1;while(j<end&&angles[j]<angle)j++;
+   const t=clamp((angle-angles[j-1])/(angles[j]-angles[j-1]),0,1);
+   return (times[j-1]+t*(times[j]-times[j-1]))/times[end]
+  }
+  return {phase,pose(f){for(let fn of frames)fn(f*times[end])}}
  });
  const wipers=gltf.animations.find(v=>v.name==='Wipers');
  const sweeps=wipers.tracks.map(t=>animate(t,get));
@@ -92,20 +105,20 @@ function rig(gltf){
   const steer=c.steer||0;
   wheel.quaternion.setFromAxisAngle(rotAxis,-14.8*steer);
   for(let i=0;i<4;i++){
-   const a=axles[i],dy=c.wheels[i]||0;
+   const a=axles[i],dy=c.wheelTravel[i]||0;
    a.strut.position.y=a.y+dy;
    a.steer.rotation.y=-c.wheelSteer[i];
    // Local Z of the original rig points left, so forward rotation is positive.
    a.spin.rotation.z=c.wheelSpins[i];
-   const flex=clamp((dy-c.heave+c.pitch*a.strut.position.x-c.roll*(i%2?.772:-.772))/.098,-1,1);
+   const flex=clamp(dy/.098,-1,1);
    a.arms[0]=Math.max(0,flex);a.arms[1]=Math.max(0,-flex);
    glass[i].morphTargetInfluences[0]=smooth(state.windows[i],0,1)
   }
-  for(let i=0;i<2;i++)doors[i](state.doors[i]);
+  for(let i=0;i<2;i++)doors[i].pose(state.doors[i]);
   panel(c,sim,dt);
   optics.tick(c,sim)
  }
- return {get,model,axles,suspension,headrest,optics,setInside,update,wipe,allGlass,animations:gltf.animations}
+ return {get,model,doors,axles,suspension,headrest,optics,setInside,update,wipe,allGlass,animations:gltf.animations}
 }
 
 export function createJetta(){
@@ -114,16 +127,33 @@ export function createJetta(){
  const eye=new T.Vector3(-.356,1.157,-.0525);
  const mirrors=createMirrors(),wheels=[];
  const driver=createDriverHands(body);
- const shade=contactShadow(root,4.644,1.778,.025,true);
+ const shade=contactShadow(root,4.644,1.778,.025,true),projectContact=groundContact(root,shade);
  const state={windows:[0,0,0,0],doors:[0,0],windowTargets:[0,0,0,0],doorTargets:[0,0]};
  let inside=false,active=null,revision=0;
  const cache=new Map(),crumple=createCrumple(),fracture=glassDamage();
+ const openings=crumple.openings;
  function setCockpit(value){
   inside=!!value;active?.setInside(inside);
   for(const mirror of mirrors)mirror.visible=inside&&!mirror.userData.missing
  }
+ // Keep the four spotlights in the auxiliary camera's light list. Removing
+ // the whole car caused Three to compile a second family of lit materials
+ // synchronously the first time each traffic paint appeared in a puddle.
+ function maskGeometry(hidden){
+  for(const node of root.children)if(node!==body&&node.visible){node.visible=false;hidden.push(node)}
+  for(const node of body.children)if(!node.isLight&&node.visible){node.visible=false;hidden.push(node)}
+ }
  function resetOpenings(){
-  for(let a of Object.values(state))a.fill(0)
+  for(let a of Object.values(state))a.fill(0);
+  poseDoors()
+ }
+ function poseDoors(){
+  if(!active)return;
+  for(let i=0;i<2;i++){
+   const door=active.doors[i];
+   state.doors[i]=Math.max(state.doors[i],door.phase(openings.angles[i]));
+   door.pose(state.doors[i])
+  }
  }
  function toggleWindow(index=0){
   const v=state.windowTargets[index<0?0:index]?0:1;
@@ -148,23 +178,39 @@ export function createJetta(){
   body.add(next.model);root.add(next.suspension);
   wheels.splice(0,wheels.length,...next.axles);
   attachMirrors(next,mirrors);
-  active=next;car.kind=kind;setCockpit(inside);crumple.attach(next);fracture.attach(next);
+  active=next;car.kind=kind;setCockpit(inside);crumple.attach(next);fracture.attach(next);poseDoors();
   return true
  }
  function update(c,sim,dt){
-  body.rotation.set(c.pitch||0,0,c.roll||0,'ZXY');
-  body.position.copy(pivot).applyQuaternion(body.quaternion).negate().add(pivot);
-  body.position.y+=c.heave||0;
+  // Both mesh and independent steering/spin rigs now inherit the same
+  // sprung-body transform in Stage.tick; no double pitch/heave on the mesh.
+  projectContact(c);
+  crumple.update(dt,sim,root);
   if(Math.abs(c.speed)>.37||c.throttle>.01||sim.automatic)state.doorTargets.fill(0);
-  for(let i=0;i<2;i++)state.doors[i]=ramp(state.doors[i],state.doorTargets[i],dt*1.35);
+  for(let i=0;i<2;i++)state.doors[i]=Math.max(active.doors[i].phase(openings.angles[i]),
+    ramp(state.doors[i],state.doorTargets[i],dt*1.35));
   for(let i=0;i<4;i++)state.windows[i]=ramp(state.windows[i],state.windowTargets[i],dt*(i<2?.57:.76));
   active.update(c,sim,dt,state);
   driver.update(c,dt,inside);
-  crumple.update?.(dt,sim,root);
   car.air=Math.max(...state.doors,...state.windows.map((v,i)=>v*[1,.68,.5,.38][i]))
  }
- const car={root,body,eye,wheels,mirrors,shade,driver,kind:null,load,update,setCockpit,resetOpenings,toggleWindow,toggleDoor,state,
+ function resetDamage(){
+  crumple.resetDamage();fracture.reset();
+  state.doors.fill(0);state.doorTargets.fill(0);poseDoors();
+  setCockpit(inside)
+ }
+ function snapshotDamage(){
+  const hits=crumple.snapshot();
+  return hits.length?{v:1,hits,glass:fracture.snapshot(),latches:openings.latches.slice()}:null
+ }
+ function restoreDamage(snapshot){
+  resetDamage();
+  if(snapshot?.v!==1||!crumple.restore(snapshot.hits,snapshot.latches))return false;
+  fracture.restore(snapshot.glass);poseDoors();
+  return true
+ }
+ const car={root,body,maskGeometry,eye,wheels,mirrors,shade,driver,kind:null,load,update,setCockpit,resetOpenings,toggleWindow,toggleDoor,state,
   fracture,damage(hit){const changed=crumple.damage(hit);if(changed)fracture.impact(hit);return changed},
-  resetDamage(){crumple.resetDamage();fracture.reset()},get rig(){return active},setHands:driver.setHands,air:0,wipe:phase=>active?.wipe(phase)};
+  openings,snapshotDamage,restoreDamage,resetDamage,get rig(){return active},setHands:driver.setHands,air:0,wipe:phase=>active?.wipe(phase)};
  return car
 }

@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#111a24">
-<title>На Байкал — Иркутск → Листвянка · Alex Mylove</title>
+<title>Из Иркутска на Байкал · Alex Mylove</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="assets/menu.png?v=owner-r4-4" as="image">
 <link rel="stylesheet" href="ui-kit.css">
-<link rel="stylesheet" href="game.css?v=owner-r4-4">
-<link rel="stylesheet" href="departure.css">
+<link rel="stylesheet" href="game.css?v=integrated-r4-42">
+<link rel="stylesheet" href="departure.css?v=integrated-r4-42">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/addons/"}}</script>
 </head>
 <body class="am-air" data-state="home">
@@ -52,8 +52,7 @@
  <div class="wall summer"></div><div class="wall winter"></div>
  <div class="brand">alex mylove<svg viewBox="0 0 32 28" aria-hidden="true"><path fill="currentColor" stroke="none" d="M16 27 3 15C-6 5 7-6 16 4 25-6 38 5 29 15Z"/></svg></div>
  <div class="launch">
-  <div class="from"><i></i>Иркутск<svg><use href="#i-arrow"/></svg>Листвянка</div>
-  <h1 class="am-hero">На Байкал</h1>
+  <h1 class="am-hero">Из Иркутска на Байкал</h1>
   <div class="trip-options" aria-label="Перед поездкой">
    <div class="dep-time">
     <div class="dep-row">
@@ -83,13 +82,13 @@
     </div>
    </div>
    <div class="dep-row dep-vol">
-    <label for="startMusic"><span>Музыка<output id="startMusicValue">29%</output></span><input id="startMusic" type="range" min="0" max="100" step="1"></label>
+    <label for="startMusic"><span>Музыка<output id="startMusicValue">58%</output></span><input id="startMusic" type="range" min="0" max="100" step="1"></label>
     <label for="startWorld"><span>Окружение<output id="startWorldValue">86%</output></span><input id="startWorld" type="range" min="0" max="100" step="1"></label>
    </div>
   </div>
   <p class="fuel-alert" id="startAlert" role="status" hidden></p>
   <div class="launch-actions">
-   <button id="start" class="cta" disabled aria-busy="true"><span id="boot-label" role="status">Загружаем игру…</span><svg><use href="#i-arrow"/></svg></button>
+   <button id="start" class="cta" disabled aria-busy="true"><span id="boot-label" role="status">Загружаем игру…</span><svg viewBox="0 0 28 28" aria-hidden="true"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M1 25.2c3.4-1.6 6.4-3.8 9.2-6.8l3.2-4.1 1-2.5 2.2-2.4 3.2-5.8L23.1 1l2.4.3.4 2.1-1.8 3.9-2.8 3.2-.5 2.6-1.9-1 1.1 2.4-2.1 1.4-2.7 3.8-2.6 1.6-.4 1.9-3.8 2.1-4.5 1.1L1 26Zm12.4-8.8 2.9-3.5-.3 1.5-2.2 2.4Z"/></svg></button>
    <button id="continue" class="pill" hidden>Продолжить</button>
   </div>
  </div>
@@ -152,9 +151,9 @@
 <aside id="dash" class="glass" hidden aria-label="Магнитола и салон">
  <div class="dash-head"><b>Магнитола</b><button id="dashClose" class="round" aria-label="Скрыть магнитолу"><svg><use href="#i-close"/></svg></button></div>
  <div class="mix-tabs" aria-label="Источник музыки">
-  <button data-mix="road" aria-pressed="true">Байкал FM</button>
+  <button data-mix="road" aria-pressed="false">Байкал FM</button>
   <button data-mix="beat" aria-pressed="false">Чиллхоп</button>
-  <button data-mix="air" aria-pressed="false">Эмбиент</button>
+  <button data-mix="air" aria-pressed="true">Эмбиент</button>
   <button data-mix="files" aria-pressed="false">Файлы</button>
  </div>
  <div class="media-screen">
@@ -166,7 +165,7 @@
    <button id="prev" title="Предыдущий трек" aria-label="Предыдущий трек" disabled><svg><use href="#i-next"/></svg></button>
    <button id="listen" title="Играть или приостановить (N)" aria-label="Играть или приостановить"><svg><use href="#i-play"/></svg></button>
    <button id="skip" title="Следующий трек" aria-label="Следующий трек" disabled><svg><use href="#i-next"/></svg></button>
-   <input type="range" id="volume" min="0" max="1" step=".01" value=".4" aria-label="Громкость музыки">
+   <input type="range" id="volume" min="0" max="1" step=".01" value=".58" aria-label="Громкость музыки">
    <input id="files" type="file" accept="audio/*,.wav,.mp3,.ogg,.flac,.m4a,.aac" multiple hidden>
   </div>
  </div>
@@ -195,28 +194,20 @@
   <header><h2 id="modalHeading">Пауза</h2><button class="round" id="close" aria-label="Закрыть"><svg><use href="#i-close"/></svg></button></header>
   <div id="settings">
    <div id="pause-row"><button id="resume" class="cta">Продолжить<svg><use href="#i-arrow"/></svg></button><button id="routeBtn" class="pill"><svg><use href="#i-map"/></svg>Карта и перемещение</button></div>
+   <div id="carService" hidden>
+    <button id="reset" class="quiet"><svg aria-hidden="true"><use href="#i-back"/></svg>Вернуться на дорогу<kbd>R</kbd></button>
+    <button id="repair" class="quiet"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M21 5a6 6 0 0 1-7.5 7.7l-8 8a2 2 0 0 1-2.8-2.8l8-8A6 6 0 0 1 18 2.5L14.5 6l.6 2.4 2.5.5Z"/></svg>Починить машину<kbd>0</kbd></button>
+   </div>
    <div class="panel-tabs" role="tablist" aria-label="Настройки">
     <button id="tabGame" role="tab" aria-selected="true" aria-controls="gamePanel">Поездка</button>
     <button id="tabSound" role="tab" aria-selected="false" aria-controls="soundPanel">Звук</button>
    </div>
    <div id="soundPanel" role="tabpanel" aria-labelledby="tabSound" hidden>
     <div class="mix-controls">
-     <label for="voiceVolume" hidden>Комментарии<input type="range" id="voiceVolume" min="0" max="100" step="1"><output id="voiceVolumeValue" for="voiceVolume"></output></label>
      <label for="musicVolume">Музыка<input type="range" id="musicVolume" min="0" max="100" step="1"><output id="musicVolumeValue" for="musicVolume"></output></label>
      <label for="worldVolume">Окружение<input type="range" id="worldVolume" min="0" max="100" step="1"><output id="worldVolumeValue" for="worldVolume"></output></label>
     </div>
     <div id="soundMessage" role="status"></div>
-    <button class="quiet" id="openTakes" hidden aria-expanded="false" aria-controls="takePlayer"><svg><use href="#i-sound"/></svg>Проверить реплики <small>47</small></button>
-    <section id="takePlayer" aria-label="Проверка реплик" hidden>
-     <div class="take-head">
-      <label id="takePick"><span id="takeNumber">01 / 47</span><span class="down">⌄</span><select id="takeIndex" title="Открыть список реплик" aria-label="Выбрать реплику"></select></label>
-      <span id="takeState">Пауза</span>
-      <label><input id="consecutive" type="checkbox">Слушать подряд</label>
-     </div>
-     <p id="takeText" aria-live="polite"></p>
-     <div class="take-track"><button class="round" id="takePlay" aria-label="Слушать"><svg><use href="#i-resume"/></svg></button><input id="takeSeek" type="range" min="0" max="1000" value="0" aria-label="Позиция в записи"><output id="takeTime" for="takeSeek"></output></div>
-     <div class="take-buttons"><button id="takeBack" class="quiet">← Назад</button><button id="takeRepeat" class="quiet">Повторить</button><button id="takeNext" class="cta">Дальше →</button></div>
-    </section>
    </div>
    <div class="settings-grid" id="gamePanel" role="tabpanel" aria-labelledby="tabGame">
     <div><h3>Управление</h3>
@@ -230,7 +221,8 @@
       <div><kbd>M</kbd>Карта</div>
       <div><kbd>J</kbd>Быстрое перемещение</div>
       <div><kbd>E</kbd>Мотор / заправка</div>
-      <div><kbd>R</kbd>Вернуть на дорогу</div>
+      <div><kbd>R</kbd>Вернуться на дорогу</div>
+      <div><kbd>0</kbd>Починить машину</div>
       <div><kbd>H</kbd>Сигнал</div>
       <div><kbd>L</kbd>Габариты / ближний / дальний</div>
       <div><kbd>Z</kbd>Противотуманные фары</div>
@@ -263,13 +255,13 @@
      <label>Сенсорные кнопки<input type="checkbox" id="touchSetting"></label>
      <h3 class="graphics-title">Графика</h3>
      <label>Окружение<select id="quality"><option value="auto">Авто</option><option value="high">Высокая</option><option value="low">Лёгкая</option></select></label>
-     <label>Автомобиль<select id="carQuality"><option value="web">Jetta Web · 5,7 МБ</option><option value="standard">Jetta Standard · 17,8 МБ</option></select></label>
+     <label>Модель Jetta<select id="carQuality"><option value="web">Лёгкая · 3,6 МБ</option><option value="detail">Детальная · 5,7 МБ</option></select></label>
      <label>Размытие в движении<select id="motion"><option value="off">Выкл.</option><option value="normal">Короткое</option><option value="strong">Длинное</option></select></label>
      <div id="carStatus" role="status" hidden></div>
      <p class="fine">На геймпаде левый стик управляет рулём, RT и LT — педалями. Y меняет камеру, X включает ручник, A управляет мотором.</p>
     </div>
    </div>
-   <footer><button id="toHome" class="quiet"><svg><use href="#i-home"/></svg>Главное меню</button><button id="reset" class="quiet"><svg><use href="#i-back"/></svg>На дорогу</button><a href="credits.txt" download="На Байкал — материалы.txt">Материалы</a></footer>
+   <footer><button id="toHome" class="quiet"><svg><use href="#i-home"/></svg>Главное меню</button><a href="credits.txt" download="На Байкал — материалы.txt">Материалы</a></footer>
   </div>
   <div id="mapPage" hidden>
    <div class="map-grid">
@@ -303,5 +295,5 @@
 </section>
 <button id="returnEnd" class="pill" hidden>К итогам поездки</button>
 <noscript>Для запуска поездки включи JavaScript и открой игру через локальный сервер.</noscript>
-<script type="module" src="main.js?v=fleet-r4-2"></script>
+<script type="module" src="main.js?v=integrated-r4-42"></script>
 </body></html>

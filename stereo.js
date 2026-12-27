@@ -28,7 +28,7 @@ export class Stereo{
   this.bind('lightUp',()=>{smoke(false);this.show(false)});
   this.bind('out',()=>{smoke(true);this.show(false)});
   $('files').onchange=e=>{this.files(e.target.files);e.target.value=''};
-  $('volume').value=prefs.volume??.29;
+  $('volume').value=prefs.volume??.58;
   $('volume').oninput=e=>{
    this.prefs.volume=Number(e.target.value);this.store(this.prefs);
    this.volume()
@@ -76,7 +76,7 @@ export class Stereo{
     if(c.license!=='CC0-1.0'||!c.tracks?.length||c.tracks.some(t=>!/^[-a-z0-9]+\.mp3$/.test(t.filename)))throw Error('catalog');
     this.catalog=c.tracks;
     if(!this.list.length){
-     const key=['road','air','beat'].includes(this.prefs.program)?this.prefs.program:'road';
+     const key=['road','air','beat'].includes(this.prefs.program)?this.prefs.program:'air';
      this.station(key,false)
     }
    }).catch(()=>{
@@ -90,7 +90,7 @@ export class Stereo{
   const ctx=this.drive?.ctx;
   if(!ctx||this.master)return;
   this.master=ctx.createGain();this.master.gain.value=0;
-  this.master.connect(ctx.destination);
+  this.master.connect(this.drive.output??ctx.destination);
   for(const d of this.decks){
    d.channel=ctx.createGain();d.channel.gain.value=d.level;
    d.input=ctx.createMediaElementSource(d.el);d.input.connect(d.channel);d.channel.connect(this.master);
@@ -194,7 +194,7 @@ export class Stereo{
   else this.volume()
  }
  volume(){
-  const v=(this.prefs.volume??.29)*(this.duck?.35:1);
+  const v=(this.prefs.volume??.58)*(this.duck?.35:1);
   if(this.master)this.master.gain.setTargetAtTime(v,this.drive.ctx.currentTime,this.duck?.11:.32);
   for(const d of this.decks){d.el.muted=!this.prefs.soundSetting;d.el.volume=this.master?1:v*d.level}
  }

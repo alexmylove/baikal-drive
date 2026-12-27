@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {angle,clamp,smooth,mix,zone,width,LENGTH,FUEL} from './route.js';
+import {angle,clamp,smooth,mix,zone,width,LENGTH,FUEL,onTract} from './route.js';
 import {makeMaterials,Daylight} from './lighting.js';
 import {Scenery} from './scenery.js';
 import {Water} from './water.js';
@@ -9,6 +9,7 @@ import {Weather} from './weather.js';
 import {VehicleSmoke} from './vehicle-smoke.js';
 import {Walk} from './walk.js';
 import {parkingLight} from './finish-marker.js';
+import {scheduleSun} from './road-light.js';
 import {Film} from './film.js';
 import {VehicleFX} from './vehicle-fx.js';
 import {NavigatorPhone} from './driver-phone.js';
@@ -125,7 +126,7 @@ class DriverCamera{
   this.chaseRate=(this.chaseRate-omega*rate*dt)*decay;
   const maxLag=mix(.047,.198,chase);
   this.yawLag=maxLag*Math.tanh((this.yaw-c.heading)/maxLag)*fx;
-  this.pitch=follow(this.pitch,c.slopePitch,6.4,dt);
+  this.pitch=follow(this.pitch,clamp(c.bodyPitch,-.21,.21),6.4,dt);
   if(this.cockpit){
    eye.copy(jet.eye);
    // As the shoulders turn, the driver leans towards the centre aisle.
@@ -143,8 +144,8 @@ class DriverCamera{
    const h=c.heading+theta*.98;
    cam.position.x-=Math.cos(h)*this.sway*.004;cam.position.z-=Math.sin(h)*this.sway*.004;
    cam.position.y+=bump*.19;
-   cam.rotation.set(c.slopePitch*.89+c.pitch*(.19+.57*weight)-.152-this.lift*.69+bump*.3+aimLift*.69,
-    -h-clamp(c.yawRate*.057,-.083,.083),c.slopeRoll+c.roll*(.19+.64*garage)+this.sway*.00117*fx+shake*.012,'YXZ');
+   cam.rotation.set(c.bodyPitch*.89-.152-this.lift*.69+bump*.3+aimLift*.69,
+    -h-clamp(c.yawRate*.057,-.083,.083),c.bodyRoll+this.sway*.00117*fx+shake*.012,'YXZ');
    cam.fov=(vertical?82:wide?68.5:72.5)+this.zoom*6.52+this.long*1.72;
    cam.near=.016;
    if(vertical)cam.rotateY(-.138)
@@ -152,8 +153,8 @@ class DriverCamera{
    const hood=mode===3;
    jet.body.localToWorld(eye.set(0,hood?1.074:.553,hood?-1.018:-2.266));
    cam.position.copy(eye);
-   cam.rotation.set(c.slopePitch+c.pitch*(.21+.79*weight)-.052-this.lift*.76+aimLift*.37+bump*.16,
-    -c.heading-clamp(theta,-1.42,1.42),c.slopeRoll+c.roll+shake*.009,'YXZ');
+   cam.rotation.set(c.bodyPitch-.052-this.lift*.76+aimLift*.37+bump*.16,
+    -c.heading-clamp(theta,-1.42,1.42),c.bodyRoll+shake*.009,'YXZ');
    cam.fov=(vertical?78:hood?55.5:61)+this.zoom*8.74+this.long*1.44;
    cam.near=.04
   }else{
@@ -164,13 +165,13 @@ class DriverCamera{
    const a=clamp(this.lift+(mode===1?.082:mode===2?.254:.198)-this.pitch*Math.cos(theta)-opening*.049-this.zoom*.027-aimLift*.48,-.02,.88);
    const l=radius*Math.cos(a);
    const side=(wide?-.16:-.075)-this.sway*.007*fx;
-   const y=c.height+.96;
-   cam.position.set(c.x-dx*l-side*dz,y+Math.max(.14,radius*Math.sin(a))+bump+c.heave*.36,c.z-dz*l+side*dx);
+   const y=c.contactBase==null?c.bodyHeight+.96:(c.contactBase+c.contactTop)*.5+.18;
+   cam.position.set(c.x-dx*l-side*dz,y+Math.max(.14,radius*Math.sin(a))+bump,c.z-dz*l+side*dx);
    const q=sim.route.past(cam.position.x,cam.position.z,sim.p.s);
    cam.position.y=Math.max(cam.position.y,((q.s>71696||q.dist>12||q.s<-90)?sim.route.surface(cam.position.x,cam.position.z,c.height).height:q.y)+1.04);
    const focus=park?2.3:((mode===1?3.7:mode===2?6.2:4.7)+this.zoom*2.7)*(1-.7*crossing);
    const look=h-this.yawLag*.32;
-   aim.set(c.x+Math.sin(look)*focus-side*dz,y+focus*this.pitch*Math.cos(theta)+.11+c.heave*.27,c.z-Math.cos(look)*focus+side*dx);
+   aim.set(c.x+Math.sin(look)*focus-side*dz,y+focus*this.pitch*Math.cos(theta)+.11,c.z-Math.cos(look)*focus+side*dx);
    cam.lookAt(aim);cam.rotateZ(this.sway*.00055*fx+bump*.24+shake*.014);
    cam.fov=(vertical?57:wide?45:49)+this.zoom*9.52+this.long*2.26+opening*4.2;
    cam.near=.156
@@ -182,13 +183,19 @@ class DriverCamera{
   this.lastMirror=sim.time;
   const cam=this.rear,c=sim.car,jet=this.car.root,r=this.renderer;
   cam.position.copy(jet.localToWorld(temp.set(0,1.35,1.86)));
-  cam.rotation.set(-c.slopePitch-.037,-c.heading+Math.PI,0,'YXZ');
-  jet.visible=false;
+  cam.rotation.set(-c.bodyPitch-.037,-c.heading+Math.PI,0,'YXZ');
+  const hidden=this.hidden??=[];
   const previous=r.getRenderTarget(),shadows=r.shadowMap.autoUpdate;
-  r.shadowMap.autoUpdate=false;
-  r.setRenderTarget(this.mirror);
-  r.render(scene,cam);
-  r.setRenderTarget(previous);r.shadowMap.autoUpdate=shadows;jet.visible=true
+  try{
+   this.car.maskGeometry(hidden);
+   r.shadowMap.autoUpdate=false;
+   r.setRenderTarget(this.mirror);
+   r.render(scene,cam)
+  }finally{
+   r.setRenderTarget(previous);r.shadowMap.autoUpdate=shadows;
+   for(const node of hidden)node.visible=true;
+   hidden.length=0
+  }
  }
 }
 export class Stage{
@@ -232,8 +239,8 @@ export class Stage{
   const low=mode==='low',high=mode==='high';
   this.quality=low?.73:1;
   const sun=this.light.sun,shadow=sun.shadow;
-  const pixels=low?1024:high?3584:this.compact?1536:3072;
-  const span=low?37:high?72:this.compact?43:62;
+  const pixels=low?1024:high?3072:this.compact?1536:3072;
+  const span=low?37:high?62:this.compact?43:62;
   if(pixels!==shadow.mapSize.x){
    if(shadow.map){shadow.map.dispose();shadow.map=null}
    shadow.mapSize.setScalar(Math.min(pixels,this.renderer.capabilities.maxTextureSize));
@@ -252,10 +259,10 @@ export class Stage{
    this.world=new Scenery(route,this.scene,mats,sim.winter);
    this.winter=sim.winter
   }
-  loading(.37,'Загружаем Jetta '+(this.carQuality==='standard'?'Standard':'Web'));
+  loading(.37,'Загружаем Jetta '+(this.carQuality==='detail'?'· детальная':'· лёгкая'));
   const ready=this.jet.load(this.carQuality).catch(e=>{
-   if(this.carQuality!=='standard')throw e;
-   console.warn('Jetta Standard недоступна, загружаем Web',e);
+   if(this.carQuality!=='detail')throw e;
+   console.warn('Детальная Jetta недоступна, загружаем лёгкую',e);
    this.carQuality='web';return this.jet.load('web')
   });
   await Promise.all([this.world.prepare(sim.p),ready]);
@@ -264,6 +271,14 @@ export class Stage{
   loading(.73,'Настраиваем свет');
   this.tick(.001,false);
   await new Promise(resolve=>requestAnimationFrame(resolve));
+  // Let the first visible R5 meshes settle during the loading screen.
+  // Never wait indefinitely for a failed or slow asset.
+  const loadingCars=this.others.filter(o=>o.visible).map(o=>o.userData.firstFleet?.()).filter(Boolean);
+  if(loadingCars.length){
+   let timer;
+   try{await Promise.race([Promise.all(loadingCars),new Promise(ok=>timer=setTimeout(ok,850))])}
+   finally{clearTimeout(timer)}
+  }
   if(!this.warmed){
    await this.renderer.compileAsync(this.scene,this.camera);
    this.warmed=true
@@ -275,8 +290,8 @@ export class Stage{
  tick(dt,render=true){
   const sim=this.sim,c=sim.car,r=this.renderer,view=this.view,jet=this.jet,p=sim.p;
   const winter=sim.winter,walk=this.walk.active,cockpit=!walk&&view.cockpit,time=sim.time;
-  jet.root.position.set(c.x,c.height+.008,c.z);
-  jet.root.rotation.set(c.slopePitch,-c.heading,c.slopeRoll,'YXZ');
+  jet.root.position.set(c.x+c.visualDx,c.bodyHeight+.008,c.z+c.visualDz);
+  jet.root.rotation.set(c.bodyPitch,-c.heading,c.bodyRoll,'YXZ');
   c.winter=winter;c.time=time;c.engine=sim.engine;c.beam=this.beam;c.fogs=this.fogs;c.lights=c.beam>0;
   if(c.lastImpact){
    const {x,z,nx,nz,speed}=c.lastImpact,dx=x-c.x,dz=z-c.z,sn=Math.sin(c.heading),cs=Math.cos(c.heading);
@@ -294,8 +309,11 @@ export class Stage{
    sim.traffic.position(car);
    obj.position.set(car.x,car.y+.009,car.z);
    obj.rotation.set(car.slope+(car.pitch||0),-car.h,car.roll||0,'YXZ');
-   obj.userData.setLights(car.braking,this.weather.cloud>.34||winter||this.light.dusk>.4||this.light.night>.24,car.turn||0);
+   obj.userData.setLights(car.braking,this.weather.cloud>.34||winter||this.light.dusk>.4||this.light.night>.24,car.turn||0,onTract(car.s));
    obj.userData.setDistance?.(Math.hypot(car.x-c.x,car.z-c.z));
+   // Far traffic can wait briefly for its real mesh. Near cars keep
+   // their fallback body, so a collision never gains an invisible target.
+   if(obj.userData.fleetLoading&&Math.abs(car.s-p.s)>150)obj.visible=false;
    obj.userData.setDents?.(car.dents);
    obj.userData.setTravel?.(car.distance??car.dir*car.s);
    obj.userData.setDoor?.(car.door||0);
@@ -320,9 +338,12 @@ export class Stage{
   // The initial shadow depth target is allocated by the main pass. An
   // earlier reflection with autoUpdate off binds a non-shadow placeholder.
   if(this.light.sun.shadow.map){
-   this.sea.reflect(this,dt);this.weather.puddles.draw(this);
+   this.sea.reflect(this,dt);
+   // Stagger the two oblique views at the shoreline.
+   if(this.sea.shimmer.age!==0||!this.weather.puddles.ready)this.weather.puddles.draw(this);
    if(!walk)view.mirrors(this.scene,sim)
   }
+  scheduleSun(this,dt);
   if(this.style==="low"||this.compact&&this.style!=="high")r.render(this.scene,this.camera);
   else this.film.render(r,this.scene,this.camera,this.light,c.speed,cockpit,c,jet.root,this.motion)
  }

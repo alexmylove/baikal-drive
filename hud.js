@@ -3,7 +3,7 @@ import {WHEEL_BAY} from './port-road.js';
 import {km,dist} from './maps.js';
 
 const $=q=>document.querySelector(q);
-export {Guide} from './voice-guide.js';
+export class Guide { reset(){} update(){} play(){} stop(){} pause(){} resume(){} connect(){} announce(){} }
 const show=(el,t)=>{if(el.textContent!==t)el.textContent=t};
 export class Hud{
  constructor(maps,guide){
@@ -74,7 +74,8 @@ export class Hud{
    this.arrow.setAttribute('href','#i-'+next[1])
   }
   let action='';
-  if(sim.flooded)action='Вытянуть на дорогу';
+  if(sim.car.overturned)action='Вернуться на дорогу';
+  else if(sim.flooded)action='Вытянуть на дорогу';
   else if(sim.refueling)action='Заправляем · '+Math.ceil(sim.refueling)+' с';
   else if(sim.gas&&v<.5&&sim.fuel<54.9)action='Заправить до полного';
   else if(sim.stoppedAtLake&&!sim.completed)action='Завершить поездку';
@@ -85,9 +86,10 @@ export class Hud{
   if(action)show(this.action,(document.body.classList.contains('touch')||sim.refueling?'':'E · ')+action);
   const text=stage.smoke.phase==='idle'?(stage.smoke.count?'Закурить':'Пачка пуста'):'Затяжка';
   show($('#keySmoke span'),text);
-  if(t>this.until){
+  if(t>this.until||sim.car.overturned){
    let message='';
-   if(sim.flooded)message='Мотор заглох в воде';
+   if(sim.car.overturned)message='Машина перевернулась';
+   else if(sim.flooded)message='Мотор заглох в воде';
    else if(sim.automatic)message='Автопилот';
    else if(!port&&s>FINISH-101)message='Займи подсвеченное место справа';
    else if(port&&s>FINISH-60&&s<WHEEL_BAY-10)message=sim.engine?'До колеса обозрения прямо':'1  Окно  ·  G  Закурить  ·  U  Салон';

@@ -1,6 +1,7 @@
 // SI units. World up is +Y, forward at zero heading is -Z. Positive steering
 // turns right, so Three.js uses root.rotation.y = -heading.
 // The public x,z are the wheelbase midpoint. Forces act at the mass centre.
+import {Euler, Quaternion, Vector3} from './vendor/three.core.min.js';
 
 const G = 9.80665;
 const MASS = 1415; // Temporary 1.4 TSI 7DSG chassis, 1340 kg plus 75 kg driver
@@ -42,6 +43,9 @@ export const STEERING_RATIO = 14.8;
 const COLUMN = Math.PI / (180 * STEERING_RATIO);
 const mix = (a,b,f) => a + (b-a)*f;
 const ease = t => t*t*(3-2*t);
+// Blend in highway steering assistance between 72 and 125 km/h.
+// Reverse and parking manoeuvres retain the original steering calibration.
+export const highwayResponse = speed => ease(sat((speed * 3.6 - 72) / 53));
 const shiftPoint = (gear, load) => mix(ECONOMY[gear], FULL_LOAD[gear], load);
 const lowerPoint = (gear, pedal) => 1030 + (gear < 4 ? 1890 : 2540) * pedal * pedal;
 const roadDefault = () => ZERO;
@@ -79,8 +83,11 @@ export function steeringLock(speed, grip = 0.96) {
   // Steering assistance depends mainly on speed. Low friction already
   // limits tyre forces, so it should not also remove most of the lock.
   const g = 0.91 + 0.09 * sat(grip);
-  return Math.atan(1 / (1.55 + sq(Math.max(0, v - 2.8)) / (BASE * 10.3 * g))) +
+  const lock = Math.atan(1 / (1.55 + sq(Math.max(0, v - 2.8)) / (BASE * 10.3 * g))) +
     0.033 * g * v * v / (v * v + 140);
+  // A given input commands up to 15% more angle. The tyre force ellipse
+  // and physical column speed limits remain independent of this gain.
+  return lock * (1 + .15 * highwayResponse(speed));
 }
 
 function wheel(i, speed) {
@@ -141,7 +148,10 @@ function contact(w, longitudinal, lateral, torque, brake, dt) {
   const ref = Math.sqrt(longitudinal * longitudinal + 1.5 * 1.5);
   const scale = 1 / (ref * Math.sqrt(Math.max(w.mu, 0.28)));
   const cx = 18 * scale;
-  const y = -(w.front ? 14.2 : 15.8) * scale * lateral;
+  // An ellipse limits peak lateral force at motorway speeds. Preserve
+  // small-slip stiffness and the original straight-line braking budget.
+  const lateralScale = 1 - .157 * ease(sat((Math.abs(longitudinal) - 25) / 19));
+  const y = -(w.front ? 14.2 : 15.8) * scale * lateral / lateralScale;
   const yy = y * y;
   const falloff = (0.28 - 0.11 * sat(w.mu)) * sat((w.slip - 0.12) / 0.54);
   const cap = w.capacity * (1 - falloff);
@@ -174,9 +184,192 @@ function contact(w, longitudinal, lateral, torque, brake, dt) {
   }
   const gain = cap * brush(Math.sqrt(x * x + yy));
   w.fx = x * gain;
-  w.fy = y * gain;
+  w.fy = y * gain * lateralScale;
   w.spinSlip = (w.treadSpeed - longitudinal) / ref;
   w.slip = Math.sqrt(w.spinSlip * w.spinSlip + sq(lateral / ref));
+}
+
+// Once all four stops have extended, or an impact trips the chassis,
+// the linear strut solver is no longer a valid coordinate frame. Carry
+// angular momentum in world axes until the wheels can take over again.
+const CG_H = .54;
+const INERTIA = new Vector3(PITCH_I + WHEEL_M * BASE ** 2, YAW_I, ROLL_I + WHEEL_M * TRACK ** 2);
+const SHELL = [];
+for (const side of [-1,1]) {
+  for (const end of [-1,1]) {
+    // Two sill edges, shoulders, roof corners and bumpers on each side.
+    SHELL.push([side*.87,.17,end*1.52], [side*.89,.84,end*1.53],
+      [side*.63,1.46,end*.86+.09], [side*.78,.39,end*2.24]);
+  }
+}
+class FreeChassis {
+  constructor(c) {
+    this.euler = new Euler(Math.atan(c._pitch),-c.heading,Math.atan(c._roll),'YXZ');
+    this.q = new Quaternion().setFromEuler(this.euler);
+    this.inv = new Quaternion();
+    this.dq = new Quaternion();
+    this.arm = new Vector3();
+    this.dir = new Vector3();
+    this.tmp = new Vector3();
+    this.omega = new Vector3();
+    this.origin = new Vector3(0,-CG_H,CG).applyQuaternion(this.q);
+    // Keep the visible wheelbase origin continuous across both transfers.
+    // During a tumble the plan-view contact box instead follows the CG.
+    c.visualDx=this.origin.x+CG*Math.sin(c.heading);
+    c.visualDz=this.origin.z-CG*Math.cos(c.heading);
+    c.x-=c.visualDx;c.z-=c.visualDz;
+    this.y = c._y - BODY_CG*c._pitch - this.origin.y;
+    this.vy = c._dy*BODY_M/MASS;
+    for (const w of c._w) this.vy += w.dy*WHEEL_M/MASS;
+    // The local axes are pitch, negative heading, roll. Include the
+    // unsprung masses: releasing the springs cannot create angular momentum.
+    let pitch = PITCH_I*c._dp, roll = ROLL_I*c._dr;
+    for (const w of c._w) {
+      pitch += WHEEL_M*w.lever*(w.dy-c._dy);
+      roll += WHEEL_M*w.side*(w.dy-c._dy);
+    }
+    this.L = new Vector3(pitch,0,roll).applyQuaternion(this.q);
+    this.L.y -= c.yawRate*YAW_I;
+    this.points = [];
+    this.sleep = 0;
+  }
+
+  inverse(v) {
+    return v.applyQuaternion(this.inv).divide(INERTIA).applyQuaternion(this.q);
+  }
+
+  contact(c,p,normal) {
+    // Solve at the actual corner of the rotated hull. The tangent impulse
+    // spends at most mu times the same contact's normal impulse.
+    const r=p.arm,d=this.dir,t=this.tmp;
+    const v=d.crossVectors(this.omega,r);
+    v.x+=c.vx; v.y+=this.vy; v.z+=c.vz;
+    let speed;
+    if(normal) {
+      if(v.y>=0&&!p.normal)return;
+      speed=p.bounce-v.y;
+      d.set(0,1,0);
+    } else {
+      if(!p.normal&&!p.friction.lengthSq())return;
+      v.y=0; speed=v.length();
+      if(speed<1e-6)return;
+      d.multiplyScalar(-1/speed);
+    }
+    const eff=1/MASS+this.inverse(t.crossVectors(r,d)).cross(r).dot(d);
+    let j=speed/eff;
+    if(normal) {
+      j=Math.max(-p.normal,j);
+      p.normal+=j;
+    } else {
+      t.copy(p.friction);
+      p.friction.addScaledVector(d,j).clampLength(0,p.normal*p.mu);
+      d.subVectors(p.friction,t);j=1;
+    }
+    c.vx+=d.x*j/MASS; c.vz+=d.z*j/MASS; this.vy+=d.y*j/MASS;
+    this.L.addScaledVector(t.crossVectors(r,d),j);
+    this.inverse(this.omega.copy(this.L));
+  }
+
+  advance(c,h,surface) {
+    const q=this.q,r=this.arm;
+    const drag=Math.exp(-h*c.engineSpec.airDrag*Math.hypot(c.vx,c.vz)/MASS);
+    c.vx*=drag;c.vz*=drag;
+    const old=c.heading,dx=c.vx*h,dz=c.vz*h;
+    const x=c.x+CG*Math.sin(old)+dx,z=c.z-CG*Math.cos(old)+dz;
+    c.distance+=Math.hypot(dx,dz);
+    this.y+=(this.vy-G*h*.5)*h;
+    this.vy-=G*h;
+    // Torque-free midpoint rotation. Gravity acts at the centre, so it
+    // changes vy only. Do not orient towards the slope underneath the car.
+    this.inv.copy(q).invert();
+    const omega=this.inverse(this.omega.copy(this.L));
+    const speed=omega.length();
+    if(speed>1e-7) {
+      const prev=this.dq.copy(q);
+      q.premultiply(this.inv.setFromAxisAngle(omega.multiplyScalar(1/speed),speed*h*.5));
+      this.inv.copy(q).invert();
+      this.inverse(omega.copy(this.L));
+      const mid=omega.length();
+      q.copy(prev).premultiply(this.inv.setFromAxisAngle(omega.multiplyScalar(1/mid),mid*h)).normalize();
+      this.inv.copy(q).invert();
+      this.inverse(omega.copy(this.L));
+    }
+    const e=this.euler.setFromQuaternion(q,'YXZ');
+    c.heading+=Math.atan2(Math.sin(-e.y-old),Math.cos(-e.y-old));
+    const s=Math.sin(c.heading),co=Math.cos(c.heading);
+    c.x=x-CG*s;c.z=z+CG*co;
+    this.origin.set(0,-CG_H,CG).applyQuaternion(q);
+    c.visualDx=this.origin.x+CG*s;c.visualDz=this.origin.z-CG*co;
+    let count=0,gap=Infinity,low=Infinity,high=-Infinity,depth=0;
+    for(let i=0;i<4+SHELL.length;i++){
+      const tyre=i<4,w=c._w[i];
+      if(tyre) {
+        c.wheelTravel[i]=follow(c.wheelTravel[i],-.108,27,h);
+        r.set(w.side,c.wheelTravel[i]-CG_H,-w.lever);
+      } else {
+        const [side,y,back]=SHELL[i-4];
+        r.set(side,y-CG_H,back+CG);
+      }
+      r.applyQuaternion(q);
+      low=Math.min(low,r.y);high=Math.max(high,r.y);
+      if(!tyre && this.y+r.y>c.height+1.6)continue;
+      const road=surface(x+r.x,z+r.z,c.height)?.height??0;
+      const delta=this.y+r.y-road;
+      if(tyre)gap=Math.min(gap,delta);
+      if(delta>.001)continue;
+      const p=this.points[count]??={arm:new Vector3(),friction:new Vector3()};
+      const closing=-(this.vy+omega.z*r.x-omega.x*r.z);
+      if(closing>5.5)c.landingHit=Math.max(c.landingHit,closing);
+      p.arm.copy(r);p.normal=0;p.bounce=closing>1.8?.08*closing:0;
+      p.friction.set(0,0,0);p.mu=Math.min(.57,c._mu*.58);
+      depth=Math.max(depth,-delta);
+      count++;
+    }
+    for(let n=0;n<12;n++)for(let k=0;k<count;k++){
+      const p=this.points[n%2?count-k-1:k];
+      this.contact(c,p,true);this.contact(c,p,false);
+    }
+    this.y+=depth;
+    c.contactBase=this.y+low;c.contactTop=this.y+high;
+    c.bodyHeight=this.y+this.origin.y;
+    c.bodyRoll=e.z;c.bodyPitch=e.x;
+    c.roll=e.z-c.slopeRoll;c.pitch=e.x-c.slopePitch;
+    c.heave=c.bodyHeight-c.height;
+    c.yawRate=-omega.y;
+    c.speed=c.vx*s-c.vz*co;c.lateralSpeed=c.vx*co+c.vz*s;
+    c.overturned=Math.cos(e.z)*Math.cos(e.x)<.38;
+    if(count&&c.overturned&&Math.hypot(c.vx,c.vz,this.vy)<.12&&omega.length()<.16) {
+      this.sleep+=h;
+      if(this.sleep>.12){
+        this.L.set(0,0,0);this.vy=c.speed=c.lateralSpeed=c.vx=c.vz=c.yawRate=0;
+      }
+    } else this.sleep=0;
+    // Hand a normal landing back to the four spring/damper and tyre
+    // solvers just ahead of first contact. On a roof or side the hull
+    // stays in charge until it actually rolls back or the driver resets.
+    const handoff=gap<.145 && this.vy<.12 && Math.abs(e.z)<.43 && Math.abs(e.x)<.72 &&
+      Math.abs(c.roll)<.43 && Math.abs(omega.z*co-omega.x*s)<2.5;
+    c._pitch=handoff?Math.tan(e.x):Math.sin(e.x);
+    c._roll=handoff?Math.tan(e.z):Math.sin(e.z)*Math.cos(e.x);
+    c._y=c.bodyHeight+BODY_CG*c._pitch;
+    c._dy=this.vy;c._dp=omega.x*co+omega.z*s;c._dr=omega.z*co-omega.x*s;
+    c.accel=c.lateralAccel=c._ax=c._ay=0;
+    for(let i=0;i<4;i++){
+      const w=c._w[i];
+      w.fx=w.fy=w.capacity=w.driveTorque=w.brakeTorque=c.normalLoads[i]=0;
+      w.y=c._y+c._pitch*w.bodyLever+c._roll*w.side+c.wheelTravel[i];
+      w.dy=c._dy+c._dp*w.bodyLever+c._dr*w.side;
+      c.wheels[i]=w.y-c.height-c._p0*w.axle-c._r0*w.side;
+      c.wheelSpins[i]+=h*w.treadSpeed/TYRE_RADIUS;
+    }
+    if(handoff) {
+      c._flight=null;
+      c.x+=c.visualDx;c.z+=c.visualDz;
+      c.visualDx=c.visualDz=0;
+      c.contactBase=c.contactTop=null;
+      c._unsupported=0;
+    }
+  }
 }
 
 export class CarPhysics {
@@ -213,6 +406,7 @@ export class CarPhysics {
     this.height = this.slopePitch = this.slopeRoll = 0;
     this.pitch = this.roll = this.heave = 0;
     this.wheels = [0, 0, 0, 0];
+    this.wheelTravel = [0, 0, 0, 0]; this.bodyHeight = this.bodyPitch = this.bodyRoll = 0;
     this.wheelSteer = [0, 0, 0, 0];
     this.wheelSpins = [0, 0, 0, 0];
     this._w = [0, 1, 2, 3].map(i => wheel(i, speed));
@@ -221,6 +415,11 @@ export class CarPhysics {
     this._sampled = false;
     this._y = this._pitch = this._roll = 0;
     this._dy = this._dp = this._dr = 0;
+    this._flight = null;
+    this._unsupported = this.landingHit = 0;
+    this.visualDx=this.visualDz=0;
+    this.contactBase=this.contactTop=null;
+    this.overturned = false;
     this._ax = this._ay = this._tractionCut = 0;
     this._shift = this._shiftLoad = 0;
     this._dwell = speed ? 0.15 : 0;
@@ -251,6 +450,8 @@ export class CarPhysics {
       // Winter tyres improve grip on packed snow. Do not apply a blanket
       // bonus to summer asphalt or to a patch of exceptionally slick ice.
       if(winter)w.mu*=1+.115*sat((w.mu-.08)/.21)*sat((.68-w.mu)/.19);
+      w.mu *= 1.30; // Same uplift after each surface and winter-specific calculation.
+      w.waterDepth=ground.waterDepth||0;
       grip += w.mu;
       const r = sat(ground.roughness || 0);
       w.roughness = r;
@@ -270,7 +471,7 @@ export class CarPhysics {
     this._r0 = clamp((a[1].h + a[3].h - a[0].h - a[2].h) / (2 * TRACK), -0.5, 0.5);
     this.slopePitch = Math.atan(this._p0);
     this.slopeRoll = Math.atan(this._r0);
-    if (init || Math.abs(this._y - this.height) > 2) {
+    if (init) { // Re-anchor only after an explicit place/reset, never during a jump.
       this._sampled = true;
       this._y = this.height + BODY_CG * this._p0;
       this._dy = this.speed * this._p0 + this.lateralSpeed * this._r0;
@@ -297,12 +498,16 @@ export class CarPhysics {
     }
     for (let i = 0; i < 4; i++) {
       const w = a[i];
-      const arb = (w.travel - a[i ^ 1].travel) * (w.front ? 10100 : 6400);
+      // Stiffer roll bars and differential damping reduce roll without
+      // changing heave, pitch or the droop/compression stops on bumps.
+      const pair = a[i ^ 1];
+      const arb = (w.travel - pair.travel) * (w.front ? 23000 : 14700)
+        + (w.rate - pair.rate) * (w.front ? 560 : 395);
       const stop = 115000 * Math.max(0, w.travel - 0.071) + 85000 * Math.min(0, w.travel + 0.082);
       const damper = w.rate * (w.rate > 0 ? 1840 : 2420) / (1 + 0.25 * Math.abs(w.rate));
       const spring = w.preload + (w.front ? 25800 : 20700) * w.travel + damper + arb + stop;
       const penetration = w.road - timeToEnd * w.roadV - w.y;
-      const load = clamp(w.staticLoad + 202000 * penetration + 920 * (w.roadV - w.dy),
+      const load = penetration < -.04 ? 0 : clamp(w.staticLoad + 202000 * penetration + 920 * (w.roadV - w.dy),
         0, 5 * w.staticLoad);
       w.dy += (load - spring - WHEEL_M * G) * dt / WHEEL_M;
       w.y += w.dy * dt;
@@ -318,6 +523,35 @@ export class CarPhysics {
     this._y += this._dy * dt;
     this._pitch += this._dp * dt;
     this._roll += this._dr * dt;
+    // End stops constrain axle travel relative to the sprung chassis. Apply
+    // equal and opposite impulses; a wheel reaching full droop cannot pull
+    // the whole car down to the road. The tyre floor is unilateral.
+    for(let it=0;it<8;it++){
+      let constrained=false;
+      // Solve each axle's two sides against the same beginning-of-iteration
+      // body state. Sequential left/right projection introduced spurious roll
+      // on symmetric, flat landings.
+      for(let ax=0;ax<4;ax+=2){
+        let by=0,bp=0,br=0,bv=0,bpv=0,brv=0;
+        for(let i=ax;i<ax+2;i++){
+          const w=a[i],road=w.road-Math.max(0,timeToEnd-dt)*w.roadV;
+          const floor=road-.052;
+          if(w.y<floor){w.y=floor;if(w.dy<w.roadV)w.dy=w.roadV}
+          const l=w.bodyLever,r=w.side,t=w.y-(this._y+this._pitch*l+this._roll*r);
+          const e=t-clamp(t,-.108,.099);if(Math.abs(e)<1e-8)continue;constrained=true;
+          // A tyre on the floor cannot be driven through it by the bump stop.
+          const iw=e>0&&w.y<=floor+.00005?0:1/WHEEL_M;
+          const im=iw+1/BODY_M+l*l/PITCH_I+r*r/ROLL_I,p=.75*e/im;
+          w.y-=p*iw;by+=p/BODY_M;bp+=p*l/PITCH_I;br+=p*r/ROLL_I;
+          const vel=w.dy-(this._dy+this._dp*l+this._dr*r);
+          if(vel*e>0){const j=.75*vel/im;w.dy-=j*iw;bv+=j/BODY_M;
+            bpv+=j*l/PITCH_I;brv+=j*r/ROLL_I;}
+        }
+        this._y+=by;this._pitch+=bp;this._roll+=br;
+        this._dy+=bv;this._dp+=bpv;this._dr+=brv;
+      }
+      if(!constrained)break;
+    }
   }
 
   _controls(dt, input) {
@@ -340,7 +574,8 @@ export class CarPhysics {
     const dv = acceleration * dt;
     const stop = Math.sqrt(2 * acceleration * Math.abs(delta) + 0.25 * dv * dv) - 0.5 * dv;
     const cap = Math.min(rate, stop);
-    const wanted = clamp(delta * (1 - Math.exp(-26 * dt)) / dt, -cap, cap);
+    const response = 26 * (1 + .38 * highwayResponse(this.speed));
+    const wanted = clamp(delta * (1 - Math.exp(-response * dt)) / dt, -cap, cap);
     this.steerRate += clamp(wanted - this.steerRate, -dv, dv);
     this.steer = clamp(this.steer + this.steerRate * dt, -PARK_LOCK, PARK_LOCK);
     const tangent = Math.tan(this.steer);
@@ -528,12 +763,13 @@ export class CarPhysics {
     this.slip = follow(this.slip, sat((slip - 0.05) * 2.9) * sat(speed * 0.5), 14, dt);
     this._ax = fx / MASS;
     this._ay = fy / MASS;
-    this.accel = this._ax - this.engineSpec.airDrag * v * speed / MASS - G * Math.sin(this.slopePitch);
-    this.lateralAccel = this._ay - 1.15 * u * Math.abs(u) / MASS - G * Math.sin(this.slopeRoll);
+    const supported=sat(this.normalLoads.reduce((sum,n)=>sum+n,0)/(MASS*G*.16));
+    this.accel = this._ax - this.engineSpec.airDrag * v * speed / MASS - supported * G * Math.sin(this.slopePitch);
+    this.lateralAccel = this._ay - 1.15 * u * Math.abs(u) / MASS - supported * G * Math.sin(this.slopeRoll);
 
     // Exact static hold prevents tiny gravity/rolling oscillations near rest.
     const hold = Math.min(this._mu, 0.011 + 1.31 * this.brake + this.handbrake * this._mu * (1 - FRONT));
-    if (speed < 0.12 && Math.abs(u) < 0.095 && Math.abs(yaw) < 0.08 && this.throttle < 0.01 &&
+    if (supported>.95 && speed < 0.12 && Math.abs(u) < 0.095 && Math.abs(yaw) < 0.08 && this.throttle < 0.01 &&
         Math.sqrt(sq(this._p0) + sq(this._r0)) < hold) {
       this.vx = this.vz = this.speed = this.lateralSpeed = this.yawRate = 0;
       this.accel = this.lateralAccel = 0;
@@ -560,11 +796,15 @@ export class CarPhysics {
   }
 
   _pose() {
-    this.heave = this._y - BODY_CG * this._pitch - this.height;
+    if(this._flight)return;
+    this.bodyHeight=this._y-BODY_CG*this._pitch;
+    this.bodyPitch=Math.atan(this._pitch);this.bodyRoll=Math.atan(this._roll);
+    this.heave = this.bodyHeight-this.height;
     this.pitch = Math.atan(this._pitch) - this.slopePitch;
     this.roll = Math.atan(this._roll) - this.slopeRoll;
     for (let i = 0; i < 4; i++) {
       const w = this._w[i];
+      this.wheelTravel[i]=clamp(w.y-this._y-this._pitch*w.bodyLever-this._roll*w.side,-.108,.099);
       this.wheels[i] = w.y - this.height - this._p0 * w.axle - this._r0 * w.side;
     }
   }
@@ -576,15 +816,25 @@ export class CarPhysics {
     const n = Math.max(1, Math.ceil(Math.min(dt, 0.25) / MAX_H - 1e-9));
     const h = Math.min(dt, 0.25) / n;
     this.absActive = this.tcActive = this.escActive = false;
+    this.landingHit=0;
     if (!this._sampled && h > 0) this._sample(0, surface, !!input.winter);
     for (let i = 0; i < n; i++) {
       this._sample(h, surface, !!input.winter);
       if (h > 0) {
         this._controls(h, input);
+        if(this._flight){
+          this._flight.advance(this,h,surface);
+          continue;
+        }
         this._suspension(h * 0.5, h);
         this._integrate(h * 0.5);
         this._suspension(h * 0.5, h * 0.5);
         this._integrate(h * 0.5);
+        this._unsupported=this.normalLoads.every(n=>n<1)?this._unsupported+h:0;
+        if(this._unsupported>.065 || Math.abs(this._roll)>.56 || Math.abs(this._pitch)>.81){
+          this._pose();
+          this._flight=new FreeChassis(this);
+        }
       }
     }
     this._pose();
@@ -595,13 +845,32 @@ export class CarPhysics {
   // static-wall API for boundaries and objects with prescribed velocity.
   collide(nx, nz, penetration = 0, obstacleVx = 0, obstacleVz = 0, restitution = 0.1,
     contactX = this.x, contactZ = this.z, other = null) {
+    const oldYaw=this.yawRate,oldVx=this.vx,oldVz=this.vz;
     const closing = exchangeImpulse(this, other, nx, nz, penetration, contactX, contactZ,
       restitution, obstacleVx, obstacleVz);
     if (!closing) return 0;
     const s = Math.sin(this.heading), c = Math.cos(this.heading);
     const forward = this.vx * s - this.vz * c, lateral = this.vx * c + this.vz * s;
-    this._dp += clamp((forward - this.speed) * 0.08, -0.46, 0.46);
-    this._dr += clamp((lateral - this.lateralSpeed) * 0.12, -0.7, 0.7);
+    const ds=(this.vx-oldVx)*c+(this.vz-oldVz)*s;
+    const dp=clamp((forward-this.speed)*.08,-.46,.46);
+    // A broadside wheel/sill catch against a fixed obstacle acts below
+    // the centre. Glancing blows and bumper-to-bumper impacts transfer
+    // much less roll momentum. Limit energy to part of the closing loss.
+    const side=sat(Math.abs(nx*c+nz*s));
+    const trip=other?0:ease(sat((Math.abs(ds)-6)/12))*side*side;
+    const arm=.044+.22*trip;
+    const dr=clamp(ds*MASS*arm/INERTIA.z,-17,17);
+    const existing=this._flight;
+    if(!existing && this._sampled && Math.abs(dr)>4.4)this._flight=new FreeChassis(this);
+    if(this._flight){
+      const L=this._flight.L;
+      L.x+=INERTIA.x*dp*c-INERTIA.z*dr*s;
+      L.z+=INERTIA.x*dp*s+INERTIA.z*dr*c;
+      if(existing)L.y-=(this.yawRate-oldYaw)*YAW_I;
+    }else{
+      this._dp+=dp;
+      this._dr+=dr;
+    }
     this.speed = forward;
     this.lateralSpeed = lateral;
     return closing;

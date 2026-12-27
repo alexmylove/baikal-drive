@@ -155,8 +155,20 @@ export function approach(b){
   for(const [j,id] of [264114483,264114497,264114496].entries()){
     const points=garden[id];
     const pairs=j===0?[[0,3]]:j===1?[[0,1]]:[[0,1],[1,2]];
-    for(const [a,c] of pairs)
-      edging(b,vertex(b,...points[a],.048),vertex(b,...points[c],.048),.918,iron);
+    for(const [a,c] of pairs){
+      const start=vertex(b,...points[a],.048),end=vertex(b,...points[c],.048);
+      edging(b,start,end,.918,iron);
+      // Pink stone plinth beneath the existing ironwork. Keep the gaps
+      // in front of the axial paths and follow the grade of each panel.
+      const [x,y,z]=start,[u,v,w]=end,L=Math.hypot(u-x,w-z),n=Math.ceil(L/2.39);
+      for(let k=0;k<n;k++){
+        const t=(k+.5)/n;
+        b.at(x+(u-x)*t,y+(v-y)*t,z+(w-z)*t,Math.atan2(z-w,u-x),()=>{
+          b.box(0,-.139,0,L/n,.295,.25,0xab7e72);
+          b.box(0,.156,0,L/n,.044,.283,b.winter?snow:0xcc9b8c);
+        });
+      }
+    }
   }
   artistBoards(b);
   for(const [s,d] of [[993.5,-11.4],[1017,-11.94],[1040,-12.32],[1076.37,-12.73],

@@ -35,7 +35,8 @@ function bays(world,b,g,index){
   const pitch=2.75;
   for(let i=-26.5;i<=6.5;i++){
    if(Math.abs(i)<1.5)continue;
-   parkingMark(r,b,FINISH+i*pitch,4.57,10.47,color)
+   const edge=10.16+.26*Math.cos(i*6.92);
+   parkingMark(r,b,FINISH+i*pitch,4.71+.28*Math.sin(i*2),edge,winter?0xa3a5a3:Math.abs(i)%4<1?0x858784:0x999a94)
   }
   // Keep the 14 m exit clear. The car is still diagonal to its lane
   // when pulling away from the finish to the harbour road.

@@ -467,3 +467,10 @@ body.touch #footMove button.pressed{background:var(--lime);color:#142014}
  #walkUi.filming #footTitle{align-self:center;max-width:95vw}
  #footBar{gap:4px}body.touch #footBar{margin-top:auto;margin-bottom:12px}
 }
+
+#settings #pause-row:not([hidden]){margin-bottom:12px}
+#carService{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:22px}
+#carService .quiet{justify-content:flex-start;min-height:44px}
+#carService kbd{margin-left:auto}
+@media (max-width:760px){#carService{grid-template-columns:1fr;gap:6px;margin-bottom:14px}}
+@media (pointer:coarse){#carService kbd{display:none}}

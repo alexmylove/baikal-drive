@@ -393,7 +393,12 @@ export function westFrontages(kit){
     }
     for(let j=0;j<6;j++){
       const f=u=>(R+.157)*Math.cos(u*PI/12);
-      round(20.556+j*.499,.504,f(j),roofTone(b,0x985c47),f(j+1));
+      // Alternating meridional panels, Wikimedia Commons 0a1e4adb8.
+      const pt=(n,u)=>at(p,x+f(u)*Math.cos(n*PI/16),20.556+u*.5,z+f(u)*Math.sin(n*PI/16));
+      for(let n=0;n<32;n++){
+        const tone=n%2===0?0xf3ebdf:roofTone(b,0x722334);
+        b.solid.quad(pt(n,j),pt(n+1,j),pt(n+1,j+1),pt(n,j+1),tone);
+      }
     }
     pillar(b.metal,p,x,z,23.433,1.342,.073,gunmetal,.024);
   }
@@ -549,8 +554,8 @@ export function westFrontages(kit){
   }
 
   function estate(w,b,s,d,W,D,H,levels,kind){
-    const p=plot(w,s,d,.017,.101),col=0xb9ae9d,white=0xe0ded6;
-    const skin=0x7d4835,slate=0x393e40,basalt=0x2d3035;
+    const p=plot(w,s,d,.017,.101),col=[0xcbc1ad,0xb9ae9d,0xcac1b2][kind],white=0xe0ded6;
+    const skin=[0x86513b,0x743f30,0x9a563c][kind],slate=0x393e40,basalt=0x2d3035;
     const base=10.305,storeys=levels-2,step=(H-base)/storeys;
     const pitch=kind===1?10:kind===0?5:7;
     // Towers rise out of a dark two-storey shopping podium. Storey counts
@@ -588,12 +593,12 @@ export function westFrontages(kit){
     // Deep blue projecting boxes interrupt the vertical brick piers.
     for(const [xo,phi,span] of [[kind===0?.135:-.147,0,kind===1?W*.465:W*.581],[-.078,PI*.5,D*.37]]){
       const q=phi?face(p,-W/2,0,D*.5,phi):p;
-      const x=xo*(phi?D:W),z=-1.876,y=H-step*4.841;
-      trim(b,q,x,y,z*.482,span,step*4.952,-z,slate);
-      for(let k=0;k<5;k++)curtain(b,q,x,y+.287+step*.925*k,z-.014,span-.817,step*.925-.115,Math.max(3,Math.floor(span/1.49)),0x91a9b5);
+      const floors=[3,4,5][kind],x=xo*(phi?D:W),z=-1.876,y=H-step*(floors-.159);
+      trim(b,q,x,y,z*.482,span,step*(floors-.048),-z,slate);
+      for(let k=0;k<floors;k++)curtain(b,q,x,y+.287+step*.925*k,z-.014,span-.817,step*.925-.115,Math.max(3,Math.floor(span/1.49)),0x91a9b5);
       trim(b,q,x,y,z-.067,span+.066,.358,.495,basalt);
-      for(let j of [-1,1])trim(b,q,x+j*(span*.5-.155),y,z-.041,.382,step*4.95,.452,slate);
-      trim(b,q,x,y+step*4.727,z-.029,span,.489,.464,roofTone(b,gunmetal));
+      for(let j of [-1,1])trim(b,q,x+j*(span*.5-.155),y,z-.041,.382,step*(floors-.05),.452,slate);
+      trim(b,q,x,y+step*(floors-.273),z-.029,span,.489,.464,roofTone(b,gunmetal));
     }
     shops(w,b,p,W,D,kind,false);
   }
@@ -637,6 +642,30 @@ export function westFrontages(kit){
     estate(w,b,4512.356,-32.594,31.751,18.144,55,15,1);
     shops(w,b,plot(w,4539.344,-32.139,.018),22.218,17.845,2,true);
     estate(w,b,4562.665,-31.637,24.127,34.078,70,17,2);
+    // House 104 (101122962), facing the shops. Follow the actual 54.6 m
+    // edge of sector 009, leaving the central door and wall contacts intact.
+    const y=w.ground(-16472.225,-13111.8);
+    const q=axis(-16466.15,y,-13114.05,Math.atan2(-51.3,-18.7));
+    trim(b,q,0,3.346,-.318,54.64,.19,.852,roofTone(b,0x7e8181));
+    for(let n=-7;n<=7;n++){
+      const x=n*3.64;
+      if(n){
+        rect(b.glass,q,x,.539,-.068,3.47,2.658,0x9daeb5,paneUV(Math.abs(n)%4));
+        wall(b,q,x,.524,-.142,.068,2.734,aluminium);
+        trim(b,q,x,2.61,-.109,3.54,.069,.081,aluminium);
+      }
+      if(n%3!==0||!n)continue;
+      for(let floor=0;floor<3;floor++){
+        const h=3.63+floor*3.02,closed=(floor+n+9)%3;
+        trim(b,q,x,h,-.558,3.04,.138,1.116,0x99978c);
+        trim(b,q,x,h+.13,-1.053,2.97,.816,.119,closed?0xb2aba0:0x757675);
+        if(closed){
+          rect(b.glass,q,x,h+.942,-1.103,2.93,1.737,0xaac0c9,paneUV((n+floor+12)%4+4));
+          for(let j of [-1,1])wall(b,q,x+.49*j,h+.933,-1.158,.049,1.769,cream);
+          trim(b,q,x,h+2.663,-.54,3.03,.099,1.168,roofTone(b,gunmetal));
+        }else trim(b,q,x,h+.994,-1.057,3,.064,.083,gunmetal);
+      }
+    }
   }
 
   function wooden(w,b){
@@ -757,13 +786,19 @@ export function westFrontages(kit){
         for(let j=0;j<4;j++)curtain(b,q,0,.416+j*3.281,-.07,span,3.106,Math.ceil(span/1.808),0x84959d);
         if(i===1){
           for(let j of [-1,1])entry(w,b,q,j*2.365,.734,-.195,3.821);
-          trim(b,q,0,4.389,-2.154,span+.271,.539,4.262,0x343b3c);
+          trim(b,q,0,4.389,-2.154,span+.271,.539,4.262,roofTone(b,0xe8e8df));
+          trim(b,q,0,4.389,-4.307,span+.35,.562,.096,0xf1ede3);
+          trim(b,q,0,4.298,-2.166,span-.26,.095,3.85,0x707778);
           for(let j of [-1,1])pillar(b.metal,q,j*6.353,-3.822,-.577,5.065,.149,aluminium);
           trim(b,q,0,5.149,-.277,span,1.894,.389,gunmetal);
-          label(b,q,0,5.235,-.477,span-.723,1.655,'film');
+          label(b,q,0,5.235,-.513,span-.723,1.655,'film');
         }
       }else if(edge){
         for(let j=1;j<12;j++)wall(b,q,0,H*j/12,-.031,span,.025,0x845431);
+      }
+      if(glass){
+        for(let j=-1;j<=1;j++)wall(b,q,j*span*.327,7.19,-.196,.092,H-7.91,aluminium);
+        trim(b,q,0,H-.521,-.264,span+.081,.496,.132,0xe68138);
       }
       if(i===4)trim(b,q,span*.5-1.026,-1.593,-.187,2.081,H+1.62,.419,bronze);
     }

@@ -79,7 +79,9 @@ export function limit(s){
 export function gradeNoise(x,z,s){
  return Math.sin(s*.43)*.0024+Math.sin(x*1.35+z*.87)*.0019+Math.sin(s*.057)*.005+Math.sin(2.26*x-1.42*z)*.0011;
 }
-export function isTown(s){return s<10789||s>64639||(s>53889&&s<56989)}
+// Through traffic keeps running lamps on for the whole tract, including Bolshaya Rechka.
+export function onTract(s){return s>=10789&&s<=64639}
+export function isTown(s){return !onTract(s)||(s>53889&&s<56989)}
 export function onCoast(s){return s<592||s>64789}
 export function fuelDepth(s){
  // Leave the covered steps (OSM 384512054) at 7229–7249 clear.
@@ -92,8 +94,9 @@ export const fuelPylon=[-53.5,17];
 // at low speed. All four contacts sample the same outline used by streets.
 export const fuelIsland=[
  [-44,6.65,6.81],[-43.7,5.48,7.91],[-42.8,4.59,8.79],[-41.5,4.17,10.31],
- [-24,4.17,30.5],[-21,4.17,33.2],[-17,4.17,34.4],[24,4.17,34.4],
- [29,4.17,33.32],[61,4.17,9.86],[62.5,4.23,8.74],[63.42,4.75,8.03],
+ // Leave the asphalt service aisles 355435454 / 677267712 outside the grass.
+ [-31,4.17,21.6],[-28,4.17,23.5],[-24,4.17,24.1],[42,4.17,20.7],
+ [47,4.17,19.5],[61,4.17,9.86],[62.5,4.23,8.74],[63.42,4.75,8.03],
  [63.92,5.77,7.06],[64,6.34,6.49]
 ];
 export function islandInset(s,d){
