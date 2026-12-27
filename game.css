@@ -16,8 +16,8 @@ svg{display:block;width:1em;height:1em;flex:none;stroke:currentColor;fill:none;s
 #hud button,#arrived button{pointer-events:auto}
 #home{overflow:hidden;background:#121e2c;font-family:var(--am-display);isolation:isolate}
 #home .wall{background:center 55%/cover no-repeat;z-index:-3;transition:opacity .68s,transform 1.4s var(--am-out);pointer-events:none}
-#home .summer{background-image:url(assets/menu.png)}
-#home .winter{background-image:url(assets/menu-winter.png);opacity:0}
+#home .summer{background-image:url(assets/menu.png?v=public-r4-3)}
+#home .winter{background-image:url(assets/menu-winter.png?v=public-r4-3);opacity:0}
 body.snow #home .winter{opacity:1}
 #home:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#08152552,transparent 50%),linear-gradient(0deg,#070e1c91,transparent 17%);z-index:-1}
 .brand{position:absolute;left:var(--edge);top:round(nearest,6svh,1px);display:flex;align-items:center;gap:round(nearest,.26em,1px);font:800 round(nearest,clamp(24px,min(2.42vw,4.7svh),60px),1px)/1 var(--am-display);letter-spacing:round(nearest,-.061em,1px);white-space:nowrap}
