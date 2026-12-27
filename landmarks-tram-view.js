@@ -493,6 +493,7 @@ export class TramView {
     for(let j=0;j<live.length;j++){const v=live[j],a=this.models[j];a.sync(v);if(!a.root.visible)continue;const d=a.root.userData;d.setDistance(Math.hypot(driver.x-v.x,driver.z-v.z));d.setTravel(v.u);d.setDoor(v.door);d.setLights(v.braking,true,v.blink?v.turn:0);if(d.fleetId)for(const o of a.old)o.visible=false}
   }
   dispose(){
+    for(const {root} of this.models)root.userData.releaseFleet?.();
     clearGeometry(this.root);
     this.models.length=0;
   }

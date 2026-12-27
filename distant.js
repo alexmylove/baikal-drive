@@ -386,14 +386,15 @@ export class Distant{
   const i=Math.floor(p.x/REGION),j=Math.floor(p.z/REGION);
   const distance=(x,z)=>Math.hypot(Math.max(0,Math.abs(x-p.x)-REGION*.5),
                                    Math.max(0,Math.abs(z-p.z)-REGION*.5));
-  for(const [id,q] of this.parts)if(distance(q.x,q.z)>1480){
+  const reach=this.world.mobile?690:1300;
+  for(const [id,q] of this.parts)if(distance(q.x,q.z)>reach+180){
    clearGeometry(q.g);this.parts.delete(id)
   }
   for(let a=i-3;a<=i+3;a++)for(let c=j-3;c<=j+3;c++){
    const id=key(a,c);
    if(this.parts.has(id)||!this.data.regions.has(id))continue;
    const d=distance((a+.5)*REGION,(c+.5)*REGION);
-   if(d<1300)jobs.push({d:490+d*.57,f:()=>this.build(id)})
+   if(d<reach)jobs.push({d:(this.world.mobile?320:490)+d*.57,f:()=>this.build(id)})
   }
  }
  clear(){

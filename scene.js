@@ -16,6 +16,7 @@ import {NavigatorPhone} from './driver-phone.js';
 import {createBeams} from './jetta-optics.js';
 import {createJetta} from './driver-jetta.js';
 
+const phone=document.documentElement.hasAttribute("data-mobile");
 const UP=new T.Vector3(0,1,0),aim=new T.Vector3(),eye=new T.Vector3(),temp=new T.Vector3();
 const follow=(a,b,k,dt)=>mix(a,b,1-Math.exp(-dt*k));
 const arc=(a,b,k,dt)=>a+angle(b-a)*(1-Math.exp(-dt*k));
@@ -28,7 +29,7 @@ class DriverCamera{
   this.cockpit=false;this.orbit=0;this.lift=0;this.delay=0;this.back=false;this.drag=false;this.distance=this.defaultDistance=6.38;
   this.compact=compact;this.lastMirror=-10;
   this.reset();
-  const sy=compact?128:240;
+  const sy=phone?84:compact?128:240;
   this.mirror=new T.WebGLRenderTarget(sy*5,sy,{colorSpace:T.SRGBColorSpace,depthBuffer:true});
   this.rear=new T.PerspectiveCamera(29,5,.25,2900);
   for(const face of car.mirrors){
@@ -179,7 +180,7 @@ class DriverCamera{
   cam.updateProjectionMatrix();cam.updateMatrixWorld()
  }
  mirrors(scene,sim){
-  if(!this.cockpit||sim.time-this.lastMirror<(this.compact?.095:.052))return;
+  if(!this.cockpit||sim.time-this.lastMirror<(phone?.17:this.compact?.095:.052))return;
   this.lastMirror=sim.time;
   const cam=this.rear,c=sim.car,jet=this.car.root,r=this.renderer;
   cam.position.copy(jet.localToWorld(temp.set(0,1.35,1.86)));
@@ -200,17 +201,18 @@ class DriverCamera{
 }
 export class Stage{
  constructor(canvas,sim,compact=false){
-  const renderer=this.renderer=new T.WebGLRenderer({canvas,antialias:true,stencil:false,powerPreference:'high-performance',alpha:false});
+  const renderer=this.renderer=new T.WebGLRenderer({canvas,antialias:!phone,stencil:false,powerPreference:'high-performance',alpha:false});
   renderer.info.autoReset=false;renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;
   renderer.toneMapping=T.ACESFilmicToneMapping;
   this.scene=new T.Scene();this.sim=sim;
   this.finishLight=parkingLight(this.scene,sim.route);
   this.compact=compact;this.quality=1;this.style="auto";
-  this.film=new Film(renderer);
+  this.film=phone?null:new Film(renderer);
   this.carQuality="web";this.jet=createJetta();this.scene.add(this.jet.root);
   this.phone=new NavigatorPhone(this.jet.body);
   this.fx=new VehicleFX(this.scene,this.jet,sim.route);
   this.view=new DriverCamera(renderer,this.jet,compact);this.camera=this.view.main;
+  if(phone){this.camera.far=this.view.rear.far=660;this.view.rear.updateProjectionMatrix()}
   this.walk=new Walk(this);
   this.smoke=new VehicleSmoke(this.scene,this.jet,this.camera);
   this.weather=new Weather(this.scene,this.jet,compact);
@@ -229,6 +231,12 @@ export class Stage{
   const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight);
   const max=this.compact?1470:2520;
   let dpr=Math.max(.56,Math.min(devicePixelRatio||1,max/w,(this.compact?1000:1540)/h,1.8)*this.quality);
+  if(phone){
+   const cap=this.style==='high'?1180:this.style==='low'?750:980;
+   dpr=Math.min(devicePixelRatio||1,cap/Math.max(w,h),Math.sqrt(cap*cap*.52/(w*h)))*this.quality;
+   if(this.renderer.domElement.width!==Math.floor(w*dpr)||this.renderer.domElement.height!==Math.floor(h*dpr))this.renderer.setDrawingBufferSize(w,h,dpr);
+   this.camera.aspect=w/h;this.camera.updateProjectionMatrix();return
+  }
   if(this.renderer.getPixelRatio()!==dpr)this.renderer.setPixelRatio(dpr);
   this.renderer.setSize(w,h,false);this.camera.aspect=w/h;
   this.camera.updateProjectionMatrix()
@@ -237,17 +245,22 @@ export class Stage{
   if(mode===this.style&&this.envConfigured)return;
   this.envConfigured=true;this.style=mode;
   const low=mode==='low',high=mode==='high';
-  this.quality=low?.73:1;
+  this.quality=phone?(low?.9:high?1:.91):low?.73:1;
+  if(phone){
+   this.renderer.shadowMap.enabled=high;this.renderer.shadowMap.type=T.BasicShadowMap;
+   this.renderer.shadowMap.needsUpdate=high;
+   if(!high&&this.light.sun.shadow.map){this.light.sun.shadow.map.dispose();this.light.sun.shadow.map=null}
+  }
   const sun=this.light.sun,shadow=sun.shadow;
-  const pixels=low?1024:high?3072:this.compact?1536:3072;
-  const span=low?37:high?62:this.compact?43:62;
+  const pixels=phone?768:low?1024:high?3072:this.compact?1536:3072;
+  const span=phone?32:low?37:high?62:this.compact?43:62;
   if(pixels!==shadow.mapSize.x){
    if(shadow.map){shadow.map.dispose();shadow.map=null}
    shadow.mapSize.setScalar(Math.min(pixels,this.renderer.capabilities.maxTextureSize));
    Object.assign(shadow.camera,{left:-span,right:span,top:span,bottom:-span});
    shadow.camera.updateProjectionMatrix();shadow.needsUpdate=true
   }
-  this.view.compact=low||(!high&&this.compact);
+  this.view.compact=phone||low||(!high&&this.compact);
   this.resize()
  }
  async prepare(loading=()=>{},refresh=false,keepDamage=false){
@@ -304,8 +317,8 @@ export class Stage{
   const renderCars=sim.traffic.renderCars??sim.traffic.cars;
   for(let i=0;i<renderCars.length;i++){
    const car=renderCars[i],obj=this.others[i];
-   obj.visible=car.active&&Math.abs(car.s-p.s)<(this.style==='low'?195:this.style==='high'?450:this.compact?230:385);
-   if(!obj.visible){if(!car.active)obj.userData.setDents?.(null);continue}
+   obj.visible=car.active&&Math.abs(car.s-p.s)<(phone?(this.style==='low'?118:this.style==='high'?225:162):this.style==='low'?195:this.style==='high'?450:this.compact?230:385);
+   if(!obj.visible){obj.userData.releaseFleet?.();if(!car.active)obj.userData.setDents?.(null);continue}
    sim.traffic.position(car);
    obj.position.set(car.x,car.y+.009,car.z);
    obj.rotation.set(car.slope+(car.pitch||0),-car.h,car.roll||0,'YXZ');
@@ -337,14 +350,19 @@ export class Stage{
   r.info.reset();
   // The initial shadow depth target is allocated by the main pass. An
   // earlier reflection with autoUpdate off binds a non-shadow placeholder.
-  if(this.light.sun.shadow.map){
+  if(phone||this.light.sun.shadow.map){
    this.sea.reflect(this,dt);
    // Stagger the two oblique views at the shoreline.
    if(this.sea.shimmer.age!==0||!this.weather.puddles.ready)this.weather.puddles.draw(this);
    if(!walk)view.mirrors(this.scene,sim)
   }
-  scheduleSun(this,dt);
-  if(this.style==="low"||this.compact&&this.style!=="high")r.render(this.scene,this.camera);
+  if(!phone)scheduleSun(this,dt);
+  else if(this.renderer.shadowMap.enabled){
+   this.light.sun.shadow.autoUpdate=false;
+   const refresh=!dt||time<(this.sunTime??0)||time-(this.sunTime??-1)>.075;
+   if(refresh){this.light.sun.shadow.needsUpdate=true;this.sunTime=time}
+  }
+  if(phone||this.style==="low"||this.compact&&this.style!=="high")r.render(this.scene,this.camera);
   else this.film.render(r,this.scene,this.camera,this.light,c.speed,cockpit,c,jet.root,this.motion)
  }
 }

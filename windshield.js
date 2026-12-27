@@ -187,9 +187,11 @@ export class Windshield{
  update({dt,time,rain,snow,storm,speed,cockpit,engine}){
   const intensity=Math.max(rain,snow*.62);
   this.water=mix(this.water,intensity,1-Math.exp(-dt*(this.water>intensity?.78:4.7)));
-  const moving=engine&&(intensity>.09||this.cycle>0);
-  if(moving)this.cycle+=dt*(.43+.4*rain+.35*storm);
-  if(this.cycle>=1)this.cycle=intensity>.09?this.cycle-1:0;
+  const mode=this.jet.wiperMode||'auto';
+  const sweep=mode==='low'||mode==='high'||(mode==='auto'&&intensity>.09);
+  const moving=engine&&(sweep||this.cycle>0);
+  if(moving)this.cycle+=dt*(mode==='low'?.55:mode==='high'?1.26:.43+.4*rain+.35*storm);
+  if(this.cycle>=1)this.cycle=sweep?this.cycle-1:0;
   this.rest=moving?0:Math.min(1,this.rest+dt*.72);
   this.jet.wipe?.(this.cycle);
   const rig=this.jet.rig;

@@ -274,7 +274,7 @@ export function createCrumple(){
   // Bake the largest connected shell in a browser idle slice. Collision
   // handlers can still prepare a mesh synchronously on the very first frame.
   function prime(entry){
-    if(typeof requestIdleCallback!=='function')return;
+    if(typeof requestIdleCallback!=='function'||globalThis.document?.documentElement?.hasAttribute('data-mobile'))return;
     const queue=entry.layers.filter(layer=>!layer.geo&&!layer.mirrorOnly&&layer.source.attributes.position.count>512);
     const plans=[];
     queue.sort((a,b)=>a.source.attributes.position.count-b.source.attributes.position.count);

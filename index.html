@@ -6,13 +6,28 @@
 <meta name="theme-color" content="#111a24">
 <title>Из Иркутска на Байкал · Alex Mylove</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="preload" href="assets/menu.png?v=owner-r4-4" as="image">
+<script>
+if(navigator.userAgentData?.mobile||/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||
+ (navigator.maxTouchPoints>0&&(matchMedia('(pointer:coarse)').matches||navigator.platform==='MacIntel')))
+ document.documentElement.setAttribute('data-mobile','');
+</script>
+<link rel="preload" href="assets/menu.png?v=owner-r4-4" media="(pointer:fine)" as="image">
 <link rel="stylesheet" href="ui-kit.css">
-<link rel="stylesheet" href="game.css?v=integrated-r4-42">
-<link rel="stylesheet" href="departure.css?v=integrated-r4-42">
+<link rel="stylesheet" href="game.css?v=mobile-r5-43">
+<link rel="stylesheet" href="departure.css?v=mobile-r5-43">
+<link rel="stylesheet" href="mobile-controls.css?v=43">
+<link rel="stylesheet" href="mobile-view.css?v=43">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/addons/"}}</script>
 </head>
 <body class="am-air" data-state="home">
+<section id="turnPhone" hidden role="dialog" aria-modal="true" aria-labelledby="turnHeading">
+ <div class="turn-copy">
+  <svg viewBox="0 0 96 76" aria-hidden="true"><g transform="rotate(-24 48 38)"><rect x="15" y="18" width="66" height="40" rx="8"/><path d="M75 34v8"/></g><path d="M12 25A36 36 0 0 1 43 3m-9 10L44 3 32 1M84 51a36 36 0 0 1-31 22m9-10L52 73l12 2"/></svg>
+  <h2 id="turnHeading">Поверни телефон</h2>
+  <p id="turnHint">Для поездки нужен горизонтальный экран. Если поворот заблокирован, включи автоповорот.</p>
+  <button id="turnFull" class="cta" type="button">На весь экран</button>
+ </div>
+</section>
 <svg xmlns="http://www.w3.org/2000/svg" class="icons" aria-hidden="true">
  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4.2 4.2l1.5 1.5m12.6 12.6 1.5 1.5m0-15.6-1.5 1.5M5.7 18.3l-1.5 1.5"/></symbol>
  <symbol id="i-snow" viewBox="0 0 24 24"><path d="M12 1v22M9 3l3 3 3-3M9 21l3-3 3 3M2.5 6.5l19 11M2.5 10l4.3-1.1L6 5m12 14-.8-3.9 4.3-1.1M2.5 17.5l19-11M2.5 14l4.3 1.1L6 19M18 5l-.8 3.9 4.3 1.1"/></symbol>
@@ -223,6 +238,7 @@
       <div><kbd>E</kbd>Мотор / заправка</div>
       <div><kbd>R</kbd>Вернуться на дорогу</div>
       <div><kbd>0</kbd>Починить машину</div>
+      <div><kbd>6</kbd>Режим дворников</div>
       <div><kbd>H</kbd>Сигнал</div>
       <div><kbd>L</kbd>Габариты / ближний / дальний</div>
       <div><kbd>Z</kbd>Противотуманные фары</div>
@@ -295,5 +311,5 @@
 </section>
 <button id="returnEnd" class="pill" hidden>К итогам поездки</button>
 <noscript>Для запуска поездки включи JavaScript и открой игру через локальный сервер.</noscript>
-<script type="module" src="main.js?v=integrated-r4-42"></script>
+<script type="module" src="main.js?v=mobile-r5-43"></script>
 </body></html>

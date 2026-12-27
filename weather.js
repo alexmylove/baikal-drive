@@ -3,6 +3,7 @@ import {rng,clamp,smooth,mix} from './route.js';
 import {GlassContact} from './glass-contact.js';
 import {Windshield} from './windshield.js';
 import {Puddles} from './puddles.js';
+const mobile=typeof document!=='undefined'&&document.documentElement.hasAttribute('data-mobile');
 const drift=(a,b,k,dt)=>Math.abs(a-b)<.002?b:mix(a,b,1-Math.exp(-dt*k));
 const U=o=>Object.fromEntries(Object.entries(o).map(([k,value])=>[k,{value}]));
 const grey=new T.Color(0x9caab5),winterGrey=new T.Color(0xc3cdd5),dark=new T.Color(0x788897);
@@ -21,7 +22,7 @@ float noise2(vec2 p){
 }
 float clouds(vec2 p){
  float s=0.,a=.53;
- for(int k=0;k<6;k++){
+ for(int k=0;k<${mobile?3:6};k++){
   s+=a*noise2(p);p=mat2(1.7,-1.34,1.34,1.7)*p+13.23;a*=.482;
  }
  return s;
@@ -122,7 +123,7 @@ const fallFragment=`
  }
 `;
 function precipitation(u,compact){
- const g=new T.BufferGeometry(),pts=[],idx=[],corner=[],values=[],r=rng(27818),n=compact?7600:16500;
+ const g=new T.BufferGeometry(),pts=[],idx=[],corner=[],values=[],r=rng(27818),n=mobile?3600:compact?7600:16500;
  for(let i=0;i<n;i++){
   const a=[r()*38,r()*14,r()*38],s=r(),k=i*4;
   for(let j=0;j<4;j++){pts.push(...a);values.push(s)}
@@ -137,7 +138,7 @@ export class Weather{
  constructor(scene,jet,compact){
   this.u=U({night:0,bodyFromWorld:new T.Matrix4(),lampMask:new T.Vector4(0,0,0,0),cone:new T.Vector4(),time:0,overcast:0,storm:0,snow:0,rain:0,flash:0,roof:1,ground:0,bolt:new T.Vector3(),velocity:new T.Vector3(),horizon:new T.Color()});
   this.sky=new T.Mesh(new T.SphereGeometry(2900,38,19),new T.ShaderMaterial({uniforms:this.u,
-   vertexShader:'varying vec3 dir; void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+   vertexShader:`varying vec3 dir; void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);${mobile?'gl_Position.z=gl_Position.w;':''}}`,
    fragmentShader:weatherSky,side:T.BackSide,depthWrite:false,transparent:true}));
   this.sky.name='Облачность';this.sky.renderOrder=-271;this.sky.frustumCulled=false;
   this.particles=precipitation(this.u,compact);

@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {Puddles,wetUniforms} from './puddles.js';
 import {clamp,smooth,mix} from './route.js';
+const mobile=typeof document!=='undefined'&&document.documentElement.hasAttribute('data-mobile');
 
 // Gravity swell displaces the mesh. Its optical slope is evaluated per pixel:
 // interpolated vertex slopes would stretch into large stripes where the mesh
@@ -37,12 +38,18 @@ const waveSource=`
    vec3 g=vec3(0.,1.,0.);
    swell(p,g,q,vec2(.8,-.6),10.5,anim*.092,3.54);
    swell(p,g,q,vec2(.28,-.96),5.24,anim*.053,1.71);
+   #ifndef MOBILE_WATER
    swell(p,g,q,vec2(-.6,.8),2.18,anim*.019,.48);
    swell(p,g,q,vec2(.96,-.28),1.25,anim*.011,.84);
+   #endif
    vWorld=p;
    vWave=vec3(shore,deep,nearEye);
    vFoam=(1.-smoothstep(.2,3.8,abs(shore)))*(.66+.27*sin(shore*2.7+time*2.41+.196*si));
    gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+   #ifdef MOBILE_WATER
+   // Preserve the horizon beyond the short mobile clip distance.
+   gl_Position.z=min(gl_Position.z,.999992*gl_Position.w);
+   #endif
  }`;
 const noise=`
  float hash(vec2 p){
@@ -93,11 +100,15 @@ const waterSource=`
    float mid=1.-smoothstep(.57,3.8,footprint);
    float k=n2(uv*vec2(1.7,4.3)),u=n2(uv.yx*vec2(1.7,5.3)-wind*1.6);
    vec2 ripples=vec2(k,u)-.5;
+   #ifndef MOBILE_WATER
    if(fine>.01)ripples+=fine*vec2(n2(uv*12.7-wind*7.9)-.5,n2(uv.yx*15.3+wind*3.)-.5)*.51;
+   #endif
    vec2 a=q+flow*time*vec2(.91,.42);
    float surf=(1.-ice)*mix(1.,.36,flow)*(.43+.57*vWave.y)*(1.+storm*1.12);
    vec2 grad=slopeAt(a,vec2(.8,-.6),.5984,.092,3.54)+slopeAt(a,vec2(.28,-.96),1.1991,.053,1.71);
+   #ifndef MOBILE_WATER
    grad+=mid*(slopeAt(a,vec2(-.6,.8),2.8822,.019,.48)+slopeAt(a,vec2(.96,-.28),5.02654,.011,.84));
+   #endif
    grad+=ripples*(.108+.047*local+storm*.078);
    grad*=surf*(.21+.79*mid)*(1.-smoothstep(90.,509.,d));
    vec3 N=normalize(vec3(grad.x,1.,grad.y));
@@ -114,6 +125,7 @@ const waterSource=`
    deep*=1.-cloud*.39;
    float sp=max(dot(r,sunlight),0.);
    float glitter=(pow(sp,280.)*2.7+pow(sp,1850.)*9.)*(1.-cloud)*(.15+.85*mid);
+   #ifndef MOBILE_WATER
    if(sheen>.02){
     vec4 c=reflectedVP*vec4(vWorld,1.);
     if(c.w>.1){
@@ -124,6 +136,7 @@ const waterSource=`
      sky=mix(sky,min(col,vec3(2.1)),border*(.53+.22*local));
     }
    }
+   #endif
    vec3 col=mix(deep,sky,fres*.78)+glitter*mix(vec3(1.,.87,.69),vec3(1.,.52,.23),dusk);
    float scum=(1.-smoothstep(.04,2.1,abs(vWave.x+.76*(u-.5)+.192*sin(time*1.72+k))))*(.37+.63*k);
    col+=vec3(.52,.56,.57)*max(0.,scum+.33*u-.399+.113*sin(time*2.12+k*4.))*(1.-ice)*local;
@@ -131,10 +144,14 @@ const waterSource=`
    if(ice>.01){
      float f=n2(q*.53),snow=n2(q*.088)+f*.48+n2(q*6.7)*.18;
      float fracture=0.;
+     #ifdef MOBILE_WATER
+     fracture=(1.-smoothstep(.002,.021,abs(f-.48)))*.28*local;
+     #else
      if(d<240.){
        float edge=cracks(q*.13+.027*f);
        fracture=(1.-smoothstep(.001,.017,edge))*(.21+f*.42)*(1.-smoothstep(60.,235.,d));
      }
+     #endif
      vec3 sheet=mix(vec3(.018,.083,.15),sky,.35+.37*fres)+fracture;
      sheet=mix(sheet,vec3(.65,.77,.88),smoothstep(.91,1.34,snow));
      col=mix(col,sheet,ice);
@@ -183,7 +200,7 @@ export class Water{
  constructor(scene,light,compact=false,route=null){
   this.route=route;this.shimmer=new Puddles(compact);
   this.light=light;
-  const n=compact?132:224;
+  const n=mobile?68:compact?132:224;
   const geo=new T.PlaneGeometry(2,2,n,n);geo.rotateX(-Math.PI/2);
   const a=geo.attributes.position;
   // Concentrate vertices within a few dozen metres of the observer.
@@ -193,17 +210,17 @@ export class Water{
   this.u=uniforms({time:0,storm:0,cloud:0,flow:0,ice:0,env:null,night:0,goldTex:null,eveningRot:0,sunlight:light.direction,haze:fog,skyRot:0,dusk:0,center:new T.Vector2(),normalBank:new T.Vector2()});
   this.u.shoreSamples={value:new Float32Array(25)};
   Object.assign(this.u,wetUniforms());
-  this.mesh=new T.Mesh(geo,new T.ShaderMaterial({uniforms:this.u,vertexShader:waveSource,fragmentShader:waterSource,side:T.DoubleSide}));
+  this.mesh=new T.Mesh(geo,new T.ShaderMaterial({defines:mobile?{MOBILE_WATER:1}:{},uniforms:this.u,vertexShader:waveSource,fragmentShader:waterSource,side:T.DoubleSide}));
   this.mesh.frustumCulled=false;this.mesh.renderOrder=3;scene.add(this.mesh);
   const mountain=new T.CylinderGeometry(1990,1990,345,192,1,true);
   this.hills=new T.Mesh(mountain,new T.ShaderMaterial({side:T.BackSide,uniforms:uniforms({haze:fog,winter:0,city:0,dusk:0,night:0}),
-    vertexShader:'varying vec2 ridgeUV;void main(){ridgeUV=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:hillSource}));
+    vertexShader:`varying vec2 ridgeUV;void main(){ridgeUV=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);${mobile?'gl_Position.z=.999997*gl_Position.w;':''}}`,fragmentShader:hillSource}));
   this.hills.renderOrder=4;scene.add(this.hills)
  }
  reflect(stage,dt){
   const m=this.shimmer,u=this.u,p=stage.sim.p,style=stage.style;
   const close=p.bank<132||stage.sim.arrived;
-  if(!this.mesh.visible||!close||u.ice.value>.97||style==='low'||stage.compact&&style!=='high'){
+  if(mobile||!this.mesh.visible||!close||u.ice.value>.97||style==='low'||stage.compact&&style!=='high'){
    u.sheen.value=0;m.reset();return
   }
   // With the view facing inland the reflection target is out of frame.

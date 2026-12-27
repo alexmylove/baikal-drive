@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {smooth} from './route.js';
 const UP=new T.Vector3(0,1,0);
+const mobile=typeof document!=='undefined'&&document.documentElement.hasAttribute('data-mobile');
 const vertex=`
  varying vec4 roadUV;
  uniform mat4 reflectedVP;
@@ -12,6 +13,19 @@ const fragment=`
 `;
 export function wetRoad(shader,params){
  Object.assign(shader.uniforms,params);
+ if(mobile){
+  // Keep the material's broad sky reflection and dark pools, with no
+  // mirror render, projective varying or extra texture samples.
+  shader.fragmentShader='uniform float wetness;\n'+shader.fragmentShader
+   .replace('#include <color_fragment>',`
+    #include <color_fragment>
+    float pooled=smoothstep(.22,.44,diffuseColor.g+.23*wetness+.17*second.b);
+    diffuseColor.rgb*=1.-wetness*(.37+.17*pooled);`)
+   .replace('#include <metalnessmap_fragment>',`
+    roughnessFactor=mix(roughnessFactor,.263-.089*pooled+.018*wear,smoothstep(.02,.85,wetness));
+    #include <metalnessmap_fragment>`);
+  return
+ }
  shader.vertexShader=vertex+shader.vertexShader.replace('#include <project_vertex>',`
   #include <project_vertex>
   roadUV=reflectedVP*modelMatrix*vec4(transformed,1.);
@@ -66,14 +80,14 @@ export class Puddles{
   const u=stage.world.mats.road.userData.puddle;
   if(this.params!==u||Math.abs(stage.sim.p.s-(this.station??-1000))>48)this.reset();
   this.station=stage.sim.p.s;this.params=u;this.age+=dt;
-  u.seconds.value=t;u.wetness.value=wet;this.enabled=wet>.035&&!stage.sim.winter;
+  u.seconds.value=t;u.wetness.value=wet;this.enabled=!mobile&&wet>.035&&!stage.sim.winter;
   if(!this.enabled){u.sheen.value=0;this.reset();return}
   u.sheen.value=this.ready?wet:0;
   const slow=stage.style==='low'||this.compact;
   this.period=slow?.14:Math.abs(stage.sim.car.speed)<1?.104:stage.style==='high'?.056:.078
  }
  draw(stage,lake=null){
-  if(!this.enabled||this.age<this.period)return;
+  if(mobile||!this.enabled||this.age<this.period)return;
   const {renderer:r,view,sim,camera:cam,scene}=stage,p=sim.p,ground=lake?lake.position.y:p.y,eye=this.eye,n=this.n,q=this.q,clip=this.clip;
   const m=this.camera,t=this.params;
   const w=this.compact||stage.style==='low'?288:lake?576:stage.style==='high'?480:400;

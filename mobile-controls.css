@@ -1,0 +1,126 @@
+/* Only the phone UI. Keep viewport edges and the system gesture strip clear. */
+html[data-mobile] body{
+ --ml:calc(10px + env(safe-area-inset-left));--mr:calc(10px + env(safe-area-inset-right));
+ --mt:calc(8px + env(safe-area-inset-top));--mb:calc(10px + env(safe-area-inset-bottom));
+ --ms:clamp(54px,16dvh,72px);--mh:clamp(44px,11dvh,50px);
+}
+html[data-mobile] :is(#hud,#tools,#dash,#walkUi) button{-webkit-touch-callout:none;letter-spacing:0}
+html[data-mobile] body:is([data-state=play],[data-state=walk]) :is(.round,.glass,.pill,#subtitle,#note,#walkUi button,#dash){
+ backdrop-filter:none;-webkit-backdrop-filter:none;
+}
+html[data-mobile] [data-state=play] #tools{
+ display:flex;gap:5px;right:var(--mr);top:var(--mt)
+}
+html[data-mobile] [data-state=play] #tools :is(#forecast,#sound,#full),
+html[data-mobile] #shortcuts,html[data-mobile] #street,html[data-mobile] #lampReadout{display:none}
+html[data-mobile] [data-state=arrived] #tools .road-only{display:none}
+html[data-mobile] [data-state=play] #tools .round{
+ width:var(--mh);height:var(--mh);font-size:21px;border-radius:16px;background:#101925ce;border:1px solid #fff2
+}
+html[data-mobile] [data-state=play] #tools #stereo{
+ width:58px;font:600 15px/1 var(--am-text);color:white
+}
+html[data-mobile] [data-state=play] #tools :is(#pilot,#mobileBeam)[aria-pressed=true],
+html[data-mobile] [data-state=play] #tools #stereo[aria-expanded=true]{background:var(--lime);color:#152129}
+html[data-mobile] [data-state=play] #tools #mobileBeam.high{background:#90ceff}
+html[data-mobile] #tools button:hover{color:white}
+html[data-mobile] #hud .destination{top:var(--mt);left:var(--ml);gap:5px}
+html[data-mobile] #distance{min-height:var(--mh);font-size:14px;padding:0 10px;gap:5px}
+html[data-mobile] #next{font-size:13px;line-height:15px;padding:6px 9px;gap:7px;max-width:184px}
+html[data-mobile] #next small{font-size:12px}
+html[data-mobile] #next svg{width:20px;height:20px}
+html[data-mobile] #hud #map-box{bottom:calc(var(--mb) + var(--ms) + 10px);left:var(--ml)}
+html[data-mobile] #hud #map{width:clamp(76px,24dvh,134px)}
+html[data-mobile] #hud .meter{
+ position:absolute;display:grid;grid-template-columns:1fr auto;align-items:end;right:50%;transform:translateX(50%);
+ width:140px;padding:5px 12px 7px;bottom:var(--mb);background:linear-gradient(180deg,#06132869,#061328cc);border-radius:16px
+}
+html[data-mobile] .meter .speed{font-size:30px;letter-spacing:-1px;line-height:31px;gap:4px;justify-content:start}
+html[data-mobile] .meter .speed small{font-size:12px;line-height:15px}
+html[data-mobile] .meter .details{grid-column:span 2;font-size:12px;line-height:16px;gap:3px}
+html[data-mobile] .meter .details svg{width:13px;height:13px}
+html[data-mobile] .meter .tach{margin:0 0 3px;gap:0}
+html[data-mobile] .meter .tach div{display:none}
+html[data-mobile] .meter .tach b{text-align:right;font-size:17px}
+html[data-mobile] #hud :is(#action,#stepOutside){font-size:14px;padding:7px 14px;min-height:41px;bottom:calc(var(--mb) + var(--ms) + 6px)}
+html[data-mobile] #hud #stepOutside{bottom:calc(var(--mb) + var(--ms) + 52px)}
+html[data-mobile] #hud #note{
+ left:50%;width:max-content;max-width:min(42vw,380px);padding:6px 10px;top:calc(var(--mt) + var(--mh) + 5px);
+ font:530 13px/16px var(--am-text);pointer-events:none
+}
+html[data-mobile] #hud #marker span{font-size:12px;line-height:15px;padding:5px 8px}
+html[data-mobile] #hud #marker i{height:20px}
+html[data-mobile] body.touch #touch{inset:auto var(--mr) var(--mb) var(--ml)}
+html[data-mobile] #touch>div{align-items:center;gap:7px}
+html[data-mobile] #touch button,html[data-mobile] #touch .pedal-pad button:first-child{
+ width:var(--ms);height:var(--ms);font:600 15px/1 var(--am-text);border-radius:20px;background:#101925d9
+}
+html[data-mobile] #touch .steer-pad button{font:500 44px/1 var(--am-text)}
+html[data-mobile] #touch button[data-control=gas]{color:#13202c;background:var(--lime)}
+html[data-mobile] #touch button[data-control=brake]{width:calc(var(--ms) + 10px)}
+html[data-mobile] #touch .steer-pad #mobileRear,html[data-mobile] #touch .pedal-pad #mobileHandbrake{
+ width:60px;height:var(--mh);font:560 13px/1 var(--am-text);border-radius:15px;background:#101925b8
+}
+html[data-mobile] #dash{
+ width:min(354px,calc(100vw - var(--ml) - var(--mr)));top:var(--mt);right:var(--mr);
+ max-height:calc(100dvh - var(--mb) - var(--mt) - var(--ms) - 6px);padding:0 10px 10px;
+ background:#131d29f7;border:1px solid #fff2;border-radius:19px;scrollbar-width:thin
+}
+html[data-mobile] #dash .dash-head{
+ position:sticky;top:0;gap:3px;margin:0 -1px 5px;z-index:1;background:#131d29;padding:6px 0 3px;
+ font:550 14px/16px var(--am-text)
+}
+html[data-mobile] #dash .dash-head button{border-radius:12px;min-height:41px;flex:1}
+html[data-mobile] #dash .dash-head #dashClose{width:41px;flex:none;font-size:19px}
+html[data-mobile] #dash #mobileMusicTab{flex:1.28}
+html[data-mobile] #dash :is(.dash-head,.mobile-page) button[aria-pressed=true]{color:var(--lime);background:#b7f00019}
+html[data-mobile] #dash :is(#mobileCar,#mobileTrip,#mobileCabin){
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px
+}
+html[data-mobile] #dash .mobile-page:not(#mobileMusic) button{
+ font:540 14px/16px var(--am-text);letter-spacing:0;padding:5px 7px;border-radius:12px;
+ min-height:43px;background-color:#ffffff12
+}
+html[data-mobile] #dash #lensCycle{grid-column:auto}
+html[data-mobile] #dash .cab-row{grid-column:span 2;grid-row:1}
+html[data-mobile] #dash .cab-row{margin-top:0;border:0;padding-top:0;font-size:13px;gap:5px}
+html[data-mobile] #dash .cab-row button{min-width:calc((100% - 10px) / 3)}
+html[data-mobile] #dash .mix-tabs button{min-height:40px}
+html[data-mobile] #dash .player button{width:42px;height:42px}
+html[data-mobile] #dash #volume{height:42px}
+html[data-mobile] #dash #seek{height:28px}
+html[data-mobile] #dash .media-screen{padding:9px 10px}
+html[data-mobile] #walkUi{padding:var(--mt) var(--mr) var(--mb) var(--ml)}
+html[data-mobile] #walkUi #footDrive{top:var(--mt);right:var(--mr)}
+html[data-mobile] #walkUi button{min-height:42px;padding:6px 10px}
+html[data-mobile] #walkUi #mobileRun{font-size:15px;min-width:58px}
+html[data-mobile] .mobile-hints{font:490 15px/1.32 var(--am-text);letter-spacing:0}
+html[data-mobile] .mobile-hints p{margin:10px 0 14px}
+@media(max-width:720px),(max-height:350px){
+ html[data-mobile] body{--ms:54px;--mh:42px}
+ html[data-mobile] #touch>div{gap:5px}
+ html[data-mobile] #touch .steer-pad #mobileRear,html[data-mobile] #touch .pedal-pad #mobileHandbrake{width:53px;font-size:12px}
+ html[data-mobile] #touch button[data-control=brake]{width:60px;font-size:13px}
+ html[data-mobile] #hud .meter{width:128px;padding:4px 8px}
+ html[data-mobile] .meter .speed{font-size:26px;line-height:29px}
+ html[data-mobile] #hud #note{max-width:36vw;font-size:12px}
+ html[data-mobile] #next{max-width:155px}
+ html[data-mobile] #walkUi button{font-size:12px;padding:5px 8px}
+}
+@media(max-width:550px){
+ html[data-mobile] #hud .meter{width:84px}
+ html[data-mobile] #hud .meter :is(#odo,.speed small){display:none}
+ html[data-mobile] #tools #pilot{display:none}
+}
+@media(max-height:285px){
+ html[data-mobile] #hud #map-box{display:none}
+}
+
+html[data-mobile] #dash #mobileCabin .door-grid{display:contents}
+html[data-mobile] #dash button{transition:none}
+html[data-mobile] #dash .dash-head button[aria-pressed=false]:hover{background:transparent}
+html[data-mobile] #dash button:disabled{opacity:.6}
+html[data-mobile] #hud #touch button,html[data-mobile] #footMove button{transition:none}
+@media(min-width:551px) and (max-width:720px){
+ html[data-mobile] body{--ms:clamp(44px,calc((100vw - var(--ml) - var(--mr) - 276px) / 4),54px)}
+}

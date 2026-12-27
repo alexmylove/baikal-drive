@@ -78,7 +78,23 @@ export function parked(b,origin,yaw,grade,bank,style,tint,reg,uv){
 }
 export {palette};
 
-export function parkingInstances(parent,placements){return parkFleet(parent,placements)}
+export function parkingInstances(parent,placements){
+ return parkFleet(parent,placements,(style,items,centre)=>{
+  const [kind,length,w,height]=entries[style],[L,W,H]=TYPES[kind];
+  const s=new T.Vector3(w/W,height/H,length/L);
+  return pattern(kind,0).layers.map(([geo,mat])=>{
+   const mesh=new T.InstancedMesh(geo,mat,items.length);
+   mesh.userData.keep=true;mesh.name='Parking fallback';
+   items.forEach((v,i)=>{
+    const m=v.matrix.clone().scale(s);
+    m.elements[12]-=centre.x;m.elements[13]-=centre.y;m.elements[14]-=centre.z;
+    mesh.setMatrixAt(i,m);
+    if(!mat.transparent)mesh.setColorAt(i,new T.Color(v.tint))
+   });
+   return mesh
+  })
+ })
+}
 function unusedLegacyParking(parent,placements){
   const cache=[];
   for(const kind of ['sedan','suv','van']){

@@ -4,7 +4,7 @@ export function departureSky(home){
  const layer=document.createElement('canvas'),context=layer.getContext('2d');
  layer.id='departureSky';layer.ariaHidden='true';home.prepend(layer);
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
- const density=() => Math.min(devicePixelRatio||1,1.35);
+ const density=() => Math.min(devicePixelRatio||1,document.documentElement.hasAttribute("data-mobile")?.85:1.35);
  let tick=0,w=0,h=0,dirty=true,t=0;
  const scene={night:0,bright:0,snow:0,rain:0,storm:0};
  let target={...scene},first=true,settled=true;

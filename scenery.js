@@ -249,6 +249,8 @@ function groundMesh(world,cx,cz,size,n){
 export class Scenery{
  constructor(route,scene,mats,winter){
   this.route=route;this.mats=mats;this.scene=scene;this.winter=winter;
+  this.mobile=!!globalThis.document?.documentElement?.hasAttribute?.('data-mobile');
+  this.epoch=0;
   this.contacts=new TerrainContact(this);
   this.cells=new Map();this.segments=new Map();this.loading=new Map();this.parts=new Map();this.poi=new Map();
   this.group=new T.Group();scene.add(this.group);this.inactive=false;this.pending=[];
@@ -313,7 +315,11 @@ export class Scenery{
   this.poi.set(id,{s,g,target,label,id})
  }
  async batch(n){
-  if(!this.parts.has(n))this.parts.set(n,fetch(new URL('geo/sector-'+String(n).padStart(3,'0')+'.json',import.meta.url)).then(r=>{if(!r.ok)throw Error('Не загружен участок №'+n);return r.json()}));
+  if(!this.parts.has(n)){
+   const task=fetch(new URL('geo/sector-'+String(n).padStart(3,'0')+'.json',import.meta.url)).then(r=>{if(!r.ok)throw Error('Не загружен участок №'+n);return r.json()});
+   this.parts.set(n,task);
+   task.catch(()=>{if(this.parts.get(n)===task)this.parts.delete(n)})
+  }
   return this.parts.get(n)
  }
  async segment(i,stream=false){
@@ -321,14 +327,16 @@ export class Scenery{
   if(this.loading.has(i))return this.loading.get(i);
   const job=(async()=>{
    const [batch,extra,plants]=await Promise.all([this.batch(Math.floor(i/2)),i%2===0?streetFile(i/2):null,i<44?planting():null]);
-   if(this.inactive)return;
+   const stale=()=>this.inactive||this.mobile&&Math.abs(i-this.focus)>2;
+   if(stale())return;
    // During a trip, split expensive, still-distant sectors between frames.
    // Commit contact geometry and render meshes together, after the last yield.
    let start=performance.now();
    const yieldFrame=async()=>{
     await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
     start=performance.now();
-    return this.inactive
+    if(stale()){this.drop(g);return true}
+    return false
    };
    const lights=[],boats=[],g=new T.Group();
    const b=Object.fromEntries(Object.keys(this.mats).map(k=>[k,new Batch()]));
@@ -380,35 +388,51 @@ export class Scenery{
   })();
   this.loading.set(i,job);try{await job}finally{this.loading.delete(i)}
  }
+ drop(g){
+  if(this.mobile)g.traverse(o=>o.dispatchEvent({type:'sector-dispose'}));
+  clearGeometry(g)
+ }
  list(p,stream=false){
   let x=Math.floor(p.x/160),z=Math.floor(p.z/160),i=Math.floor(clamp(p.s,0,LENGTH)/250);
+  this.focus=i;
+  const radius=this.mobile?2:3,keep=this.mobile?2:4,tiles=this.mobile?3:4;
   const jobs=[];
-  for(const [key,c] of this.cells)if(Math.abs(c.ix-x)>4||Math.abs(c.iz-z)>4){
+  for(const [key,c] of this.cells)if(Math.abs(c.ix-x)>tiles||Math.abs(c.iz-z)>tiles){
    this.distant.detail(c.ix,c.iz,false);clearGeometry(c.obj);this.cells.delete(key)
   }
-  for(const [k,v] of this.segments)if(k<i-4||k>i+4){
-   clearGeometry(v.g);this.segments.delete(k);this.contacts.unload(k)
+  for(const [k,v] of this.segments)if(Math.abs(k-i)>keep){
+   this.drop(v.g);this.segments.delete(k);this.contacts.unload(k)
   }
-  for(const k of this.parts.keys())if(k*2+1<i-4||k*2>i+4)this.parts.delete(k);
-  for(let k=i-3;k<=i+3;k++)if(k>=0&&k<=286&&!this.segments.has(k))jobs.push({d:Math.abs(k-i)*225,f:()=>this.segment(k,stream)});
+  for(const k of this.parts.keys())if(k*2+1<i-keep||k*2>i+keep)this.parts.delete(k);
+  for(let k=i-radius;k<=i+radius;k++)if(k>=0&&k<=286&&!this.segments.has(k))jobs.push({d:Math.abs(k-i)*225,sector:true,f:()=>this.segment(k,stream)});
   for(let ax=x-3;ax<=x+3;ax++)for(let az=z-3;az<=z+3;az++)if(!this.cells.has(ax+':'+az)){
    const d=Math.hypot(ax*160+80-p.x,az*160+80-p.z);
-   if(d<540)jobs.push({d,f:()=>this.tile(ax,az)})
+   if(d<(this.mobile&&this.distant.data&&p.s<64220?365:540))jobs.push({d,f:()=>this.tile(ax,az)})
   }
   for(const entry of this.route.meta.landmarks)if(Math.abs(entry[5]-p.s)<720&&!this.poi.has(entry[0]))jobs.push({d:Math.abs(entry[5]-p.s),f:()=>this.newLandmark(entry)});
-  for(const [id,pin] of this.poi)if(Math.abs(pin.s-p.s)>970)pin.g.visible=false;else pin.g.visible=true;
+  for(const [id,pin] of this.poi){
+   pin.g.visible=Math.abs(pin.s-p.s)<=970;
+   // City labels use a plain visibility marker instead of a Three.js group.
+   if(this.mobile&&!pin.g.visible&&pin.g.isObject3D){clearGeometry(pin.g);this.poi.delete(id)}
+  }
   this.distant.list(p,jobs);
   return jobs.sort((a,b)=>a.d-b.d)
  }
  contactGround(x,z,p){const y=this.ground(x,z,p);return p.s<=68200?visualGrade(this.route,p,y):y}
  async prepare(p){
+  const epoch=++this.epoch;
+  this.pending=[];
+  this.focus=Math.floor(clamp(p.s,0,LENGTH)/250);
   await this.distant.prepare(p);
-  if(this.inactive)return;
+  if(this.inactive||this.epoch!==epoch)return;
   const jobs=this.list(p);
-  for(let j=0;j<jobs.length;j+=5){
-   await Promise.all(jobs.slice(j,j+5).map(job=>job.f()));
-   if(j%10===0)await new Promise(ok=>setTimeout(ok,1))
+  const batch=this.mobile?2:5;
+  for(let j=0;j<jobs.length;j+=batch){
+   if(this.inactive||this.epoch!==epoch)return;
+   await Promise.all(jobs.slice(j,j+batch).map(job=>job.f()));
+   if(j%(2*batch)===0)await new Promise(ok=>setTimeout(ok,1))
   }
+  if(this.inactive||this.epoch!==epoch)return;
   this.last=p;this.pending=[]
  }
  update(p,t,minute=615){
@@ -416,7 +440,17 @@ export class Scenery{
    this.pending=this.list(p,true);this.last=p
   }
   if(this.pending.length){
-   const job=this.pending.shift();job.f()
+   // Never accumulate several unfinished procedural city sectors. Keep
+   // filling terrain while the previous sector fetches or yields.
+   const slot=this.mobile&&this.loading.size?this.pending.findIndex(j=>!j.sector):0;
+   if(slot>=0){
+    const [job]=this.pending.splice(slot,1);
+    const work=job.f();
+    if(work?.catch)work.catch(e=>{
+     console.warn('Scenery unavailable',e);
+     setTimeout(()=>{if(!this.inactive)this.last=null},2000)
+    })
+   }
   }
   for(let [i,{g,lights,boats,guide}] of this.segments){
    g.visible=Math.abs(i*250+125-p.s)<(i%2===0?738:614);
@@ -429,7 +463,10 @@ export class Scenery{
   for(let pin of this.poi.values())if(pin.g.visible)pin.g.userData.tick?.(t)
  }
  dispose(){
-  this.inactive=true;this.contacts.dispose();this.distant.dispose();clearGeometry(this.group);Object.values(this.mats).forEach(m=>m.dispose())
+  this.inactive=true;this.pending=[];this.contacts.dispose();this.distant.dispose();
+  if(this.mobile)for(const {g} of this.segments.values())this.drop(g);
+  clearGeometry(this.group);Object.values(this.mats).forEach(m=>m.dispose());
+  this.segments.clear();this.cells.clear();this.poi.clear();this.parts.clear()
  }
 }
 

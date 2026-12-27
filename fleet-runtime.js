@@ -6,6 +6,60 @@ import files from './fleet-index.js';
 import {prepare,damage} from './traffic-damage.js';
 const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), cache=new Map();
 const url=(id,k)=>new URL('assets/traffic-r4/'+files[id][k]+'?v=r6',import.meta.url).href;
+const mobile=!!globalThis.document?.documentElement?.hasAttribute?.('data-mobile');
+// A live mesh borrows geometry and maps from the GLB. Only close bitmap
+// sources on final eviction, never on a WebGL context reset.
+const residents=new Map(),queue=[];
+let active=0;
+function trimFleet(){
+ let idle=0;
+ for(const [name,e] of residents)if(!e.refs&&e.model)idle++;
+ for(const [name,e] of residents){
+  if(idle<=8)break;
+  if(e.refs||!e.model)continue;
+  residents.delete(name);idle--;
+  const geometries=new Set(),mats=new Set(),textures=new Set(),images=new Set();
+  e.model.traverse(o=>{if(o.isMesh){geometries.add(o.geometry);mats.add(o.material)}});
+  for(const g of geometries)g.dispose();
+  for(const m of mats){
+   for(const t of Object.values(m))if(t?.isTexture)textures.add(t);
+   m.dispose()
+  }
+  for(const t of textures){images.add(t.image);t.dispose()}
+  for(const image of images)image?.close?.()
+ }
+}
+async function decode(e){
+ const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),15000);
+ try{
+  const response=await fetch(e.name,{signal:abort.signal});
+  if(!response.ok)throw Error('HTTP '+response.status);
+  const bytes=await response.arrayBuffer();
+  if(!e.refs){residents.delete(e.name);e.resolve(null);return}
+  const gltf=await loader.parseAsync(bytes,new URL('./',e.name).href);
+  e.model=gltf.scene;e.model.updateMatrixWorld(true);e.resolve(e.model);
+  trimFleet()
+ }catch(error){residents.delete(e.name);e.reject(error)}
+ finally{clearTimeout(timer);active--;pump()}
+}
+function pump(){
+ while(active<2&&queue.length){
+  const e=queue.shift();
+  if(!e.refs){residents.delete(e.name);e.resolve(null);continue}
+  active++;decode(e)
+ }
+}
+function borrow(id,k){
+ const name=url(id,k);
+ let e=residents.get(name);
+ if(!e){
+  e={name,refs:0};
+  e.promise=new Promise((resolve,reject)=>{e.resolve=resolve;e.reject=reject});
+  if(k===1)queue.unshift(e);else queue.push(e)
+ }
+ e.refs++;residents.delete(name);residents.set(name,e);pump();
+ return {promise:e.promise,release(){if(!--e.refs)trimFleet()}}
+}
 function load(id,k){
  const name=url(id,k);if(!cache.has(name))cache.set(name,loader.loadAsync(name).then(g=>{g.scene.updateMatrixWorld(true);return g.scene}).catch(e=>{cache.delete(name);throw e}));return cache.get(name)
 }
@@ -105,7 +159,44 @@ export function attachFleet(root,id,{wire=false}={}){
    versions[k]=v;v.body.name='fleet-r4/'+id+'/LOD'+k;v.body.visible=false;root.add(v.body);show(k)
   }).catch(e=>{if(wanted===k)data.fleetLoading=false;console.warn('Traffic model unavailable',id,k,e.message)}));
  }
- data.setDistance=d=>{if(!live)hooks.setDistance?.(d);distance(d)};
+ if(mobile){
+  // Keep the outgoing LOD (including dents) until the replacement is posed.
+  const visible=original.map(o=>o.visible);
+  let request=null,retryAt=0;
+  function discard(){
+   if(!live)return;
+   live.body.removeFromParent();
+   for(const [mesh,src] of live.skins)if(mesh.geometry!==src)mesh.geometry.dispose();
+   for(const m of live.lights)m.dispose();
+   live.lease.release();versions[data.fleetLOD]=null;live=null
+  }
+  data.releaseFleet=()=>{
+   if(wanted<0)return;
+   request?.release();request=null;pending.clear();discard();wanted=-1;
+   data.fleetLoading=true;delete data.fleetLOD;delete data.fleetId;
+   original.forEach((o,i)=>o.visible=visible[i]);hooks.setDents?.(null)
+  };
+  data.setDistance=d=>{
+   if(!live)hooks.setDistance?.(d);
+   const k=d<(wanted===1?43:36)?1:2;
+   if(wanted!==k){request?.release();request=null;pending.clear();wanted=k;retryAt=0}
+   if(request||data.fleetLOD===k||performance.now()<retryAt)return;
+   const lease=request=borrow(id,k);
+   pending.set(k,lease.promise.then(model=>{
+    if(request!==lease)return;
+    const v=instantiate(model);
+    if(wire)for(const o of v.collectors)o.visible=false;
+    discard();hooks.setDents?.(null);
+    versions[k]=v;v.lease=lease;v.body.name='fleet-r4/'+id+'/LOD'+k;
+    root.add(v.body);show(k);request=null;pending.clear()
+   }).catch(error=>{
+    if(request!==lease)return;
+    lease.release();request=null;pending.clear();data.fleetLoading=false;
+    retryAt=performance.now()+8000;
+    console.warn('Traffic model unavailable',id,k,error.message)
+   }))
+  }
+ }else data.setDistance=d=>{if(!live)hooks.setDistance?.(d);distance(d)};
  data.firstFleet=()=>live?null:pending.get(wanted);
  data.setTravel=m=>{meters=m;if(live)for(const w of live.wheels)w.rotation.x=-m/(w.userData.rollingRadiusM||w.position.y||.32);else hooks.setTravel?.(m)};
  data.setDoor=o=>{open=o;if(live)for(const d of live.doors)d.rotation.y=(d.name.endsWith('_A')?-1:1)*o*1.22;else hooks.setDoor?.(o)};
@@ -119,9 +210,15 @@ export function attachFleet(root,id,{wire=false}={}){
 }
 // Parked rows keep instancing. Shared GLB meshes are baked once per tier;
 // instance matrices and colours vary per bay. Preserve the native plate batch.
-export function parkFleet(parent,placements){
- const temp=new T.Matrix4();let gone=false;const own=[];
- function dispose(){gone=true;for(const m of own)m.dispose();parent.removeEventListener('removed',dispose)}
+export function parkFleet(parent,placements,fallback){
+ const temp=new T.Matrix4();let gone=false;const own=new Set(),leases=[];
+ function dispose(){
+  if(gone)return;
+  gone=true;for(const m of own)m.dispose();
+  for(const lease of leases)lease.release();
+  parent.removeEventListener('removed',dispose)
+ }
+ if(mobile)parent.addEventListener('sector-dispose',dispose);
  parent.addEventListener('removed',dispose);
  for(let id=0;id<4;id++){
   const items=placements.filter(v=>v.style===id);if(!items.length)continue;
@@ -129,16 +226,22 @@ export function parkFleet(parent,placements){
   for(const v of items)centre.add(new T.Vector3().setFromMatrixPosition(v.matrix));centre.divideScalar(items.length);
   for(const v of items)radius=Math.max(radius,new T.Vector3().setFromMatrixPosition(v.matrix).distanceTo(centre));
   parent.add(lod);
-  for(const k of [2,1,0]){
-   const group=new T.Group();lod.addLevel(group,k===0?0:k===1?18+radius*.3:43+radius,.1);
-   load('park'+id,k).then(model=>{if(gone)return;model.traverse(mesh=>{
+  for(const k of mobile?[2]:[2,1,0]){
+   const group=new T.Group();lod.addLevel(group,mobile||k===0?0:k===1?18+radius*.3:43+radius,.1);
+   const lease=mobile?borrow('park'+id,k):null;
+   if(lease)leases.push(lease);
+   const proxy=mobile&&fallback?fallback(id,items,centre):[];
+   for(const mesh of proxy){own.add(mesh);group.add(mesh)}
+   (lease?.promise??load('park'+id,k)).then(model=>{if(gone)return;model.traverse(mesh=>{
     if(!mesh.isMesh||mesh.material.name.includes('Dynamic_Parking_Plate'))return;
     const batch=new T.InstancedMesh(mesh.geometry,mesh.material,items.length);batch.name='fleet-r4/park'+id+'/LOD'+k;
     batch.userData.keep=true;batch.castShadow=k===0&&!mesh.material.transparent;batch.receiveShadow=true;
     items.forEach((v,i)=>{temp.copy(v.matrix);temp.elements[12]-=centre.x;temp.elements[13]-=centre.y;temp.elements[14]-=centre.z;
      batch.setMatrixAt(i,temp.multiply(mesh.matrixWorld));if(mesh.material.name==='Paint')batch.setColorAt(i,new T.Color(v.tint))});
-    batch.computeBoundingSphere();group.add(batch);own.push(batch)
-   })}).catch(e=>console.warn('Parking model unavailable',id,k,e.message))
+    batch.computeBoundingSphere();group.add(batch);own.add(batch)
+   });
+   for(const mesh of proxy){group.remove(mesh);own.delete(mesh);mesh.dispose()}
+   }).catch(e=>console.warn('Parking model unavailable',id,k,e.message))
   }
  }
 }

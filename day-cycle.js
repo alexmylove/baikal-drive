@@ -51,13 +51,13 @@ export class DayCycle{
   const u=this.u={};
   for(const [k,v] of Object.entries({daytime:null,evening:null,sun:new T.Vector3(),moon:new T.Vector3(),
    horizon:light.scene.fog.color,angleDay:0,angleSet:0,dusk:0,night:0,brightness:1,solar:1}))u[k]={value:v};
-  const sky=this.dome=new T.Mesh(new T.SphereGeometry(3410,48,22),new T.ShaderMaterial({
+  const sky=this.dome=new T.Mesh(new T.SphereGeometry(light.mobile?380:3410,48,22),new T.ShaderMaterial({
    side:T.BackSide,depthWrite:false,uniforms:u,fragmentShader:shader,
    vertexShader:'varying vec3 ray;void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}'
   }));
   sky.name='Небо · суточный свет';sky.frustumCulled=false;sky.renderOrder=-2900;
   sky.visible=false;light.scene.add(sky);
-  this.lights=Array.from({length:light.compact?2:4},()=>{
+  this.lights=Array.from({length:light.mobile?1:light.compact?2:4},()=>{
    const p=new T.PointLight(0xffddab,0,24,1.72);light.scene.add(p);return p
   })
  }

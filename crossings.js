@@ -15,9 +15,10 @@ export function exitNear(s,side,offset=0,padding=2.2){
 const loaded=new Map();
 export async function streetFile(i){
  if(!loaded.has(i)){
+  if(globalThis.document?.documentElement?.hasAttribute?.('data-mobile')&&loaded.size>=6)loaded.delete(loaded.keys().next().value);
   const src=new URL('geo/streets/'+String(i).padStart(3,'0')+'.bin',import.meta.url);
   const task=fetch(src).then(res=>{if(!res.ok)throw Error('Не загружены улицы '+i);return res.arrayBuffer()});
-  loaded.set(i,task.catch(e=>{loaded.delete(i);throw e}))
+  loaded.set(i,task);task.catch(()=>{if(loaded.get(i)===task)loaded.delete(i)})
  }
  return loaded.get(i)
 }

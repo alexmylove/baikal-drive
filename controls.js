@@ -1,5 +1,5 @@
 import {clamp} from './route.js';
-const actionKeys=['Digit0','Digit5','KeyQ','KeyI','KeyO','KeyK','KeyY','Digit1','Digit2','Digit3','Digit4','KeyJ','KeyG','KeyX','KeyT','KeyU','KeyN','KeyC','KeyR','KeyE','KeyH','KeyZ','KeyL','KeyP','KeyM','KeyV','KeyF','Escape','Enter'];
+const actionKeys=['Digit0','Digit5','Digit6','KeyQ','KeyI','KeyO','KeyK','KeyY','Digit1','Digit2','Digit3','Digit4','KeyJ','KeyG','KeyX','KeyT','KeyU','KeyN','KeyC','KeyR','KeyE','KeyH','KeyZ','KeyL','KeyP','KeyM','KeyV','KeyF','Escape','Enter'];
 const driveKeys=['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','KeyB'];
 const read=(pad,i)=>pad.buttons[i]?.value||0;
 export class Controls{
@@ -17,27 +17,45 @@ export class Controls{
    }
   });
   addEventListener('keyup',e=>this.keys.delete(e.code));
-  for(const button of document.querySelectorAll('[data-control]')){
-   button.addEventListener('pointerdown',e=>{
-    if(!this.active())return;e.preventDefault();button.setPointerCapture(e.pointerId);
-    this.touch.set(e.pointerId,button.dataset.control);button.classList.add('pressed')
-   });
-   const release=e=>{this.touch.delete(e.pointerId);button.classList.remove('pressed')};
-   for(const name of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(name,release)
-  }
+  for(const button of document.querySelectorAll('[data-control]'))this.bindHold(button);
+  addEventListener('pagehide',()=>this.clear());
+  matchMedia('(orientation:portrait)').addEventListener?.('change',()=>this.clear());
   const canvas=document.querySelector('#view');
+  // Two fingers on the scene control the chase distance. A finger on a
+  // pedal or on the wheel never participates in this gesture.
+  this.fingers=new Map();
+  const separation=()=>Math.hypot(this.x-this.pinch.x,this.y-this.pinch.y);
   canvas.addEventListener('pointerdown',e=>{
-   if(!this.view()||this.dragId!==null)return;
+   const view=this.view();
+   if(!view)return;
+   if(this.dragId!==null){
+    if(e.pointerType!=='touch'||view.cockpit||this.pinch||!Number.isFinite(view.distance))return;
+    canvas.setPointerCapture(e.pointerId);
+    this.pinch={id:e.pointerId,x:e.clientX,y:e.clientY};
+    this.pinch.start=Math.max(16,separation());this.pinch.distance=view.distance;
+    return
+   }
    canvas.setPointerCapture(e.pointerId);this.dragId=e.pointerId;this.x=e.clientX;this.y=e.clientY;
-   this.view().drag=true
+   view.drag=true
   });
   canvas.addEventListener('pointermove',e=>{
-   if(this.dragId!==e.pointerId||!this.view())return;
-   this.view().move(e.clientX-this.x,e.clientY-this.y);this.x=e.clientX;this.y=e.clientY
+   const view=this.view();
+   if(!view)return;
+   if(this.pinch){
+    if(this.pinch.id===e.pointerId){this.pinch.x=e.clientX;this.pinch.y=e.clientY}
+    else if(this.dragId===e.pointerId){this.x=e.clientX;this.y=e.clientY}
+    else return;
+    if(!view.cockpit&&Number.isFinite(view.distance))
+     view.distance=clamp(this.pinch.distance*this.pinch.start/Math.max(16,separation()),5.25,12.4);
+    return
+   }
+   if(this.dragId!==e.pointerId)return;
+   view.move(e.clientX-this.x,e.clientY-this.y);this.x=e.clientX;this.y=e.clientY
   });
   const dragEnd=e=>{
+   if(this.pinch?.id===e.pointerId){this.pinch=null;return}
    if(e.pointerId!==this.dragId)return;
-   this.dragId=null;
+   this.dragId=null;this.pinch=null;
    if(this.view()){this.view().drag=false;this.view().delay=document.body.dataset.state==='arrived'?Infinity:2.55}
   };
   for(const type of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(type,dragEnd);
@@ -47,9 +65,25 @@ export class Controls{
   },{passive:false});
   canvas.addEventListener('contextmenu',e=>e.preventDefault())
  }
+ bindHold(button){
+  button.addEventListener('pointerdown',e=>{
+   if(!this.active()||e.button!==0)return;
+   e.preventDefault();button.setPointerCapture(e.pointerId);
+   this.touch.set(e.pointerId,button.dataset.control);this.fingers.set(e.pointerId,button);
+   button.classList.add('pressed')
+  });
+  const release=e=>{
+   if(this.fingers.get(e.pointerId)!==button)return;
+   this.touch.delete(e.pointerId);this.fingers.delete(e.pointerId);
+   for(const other of this.fingers.values())if(other===button)return;
+   button.classList.remove('pressed')
+  };
+  button.addEventListener('contextmenu',e=>e.preventDefault());
+  for(const name of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(name,release)
+ }
  active(){return ['play','walk'].includes(document.body.dataset.state)}
  clear(){
-  this.keys.clear();this.touch.clear();this.dragId=null;
+  this.keys.clear();this.touch.clear();this.fingers.clear();this.dragId=null;this.pinch=null;
   if(this.view()){this.view().drag=false;this.view().back=false}
   for(const el of document.querySelectorAll('.pressed'))el.classList.remove('pressed')
  }
@@ -57,8 +91,8 @@ export class Controls{
   const held=(...codes)=>codes.some(k=>this.keys.has(k)),touch=[...this.touch.values()];
   const pressed=(name,...keys)=>held(...keys)||touch.includes(name);
   let steer=+pressed('right','KeyD','ArrowRight')-pressed('left','KeyA','ArrowLeft');
-  let throttle=+pressed('gas','KeyW','ArrowUp'),brake=+pressed('brake','KeyS','ArrowDown'),handbrake=held('Space'),analog=false;
-  if(this.view())this.view().back=held('KeyB');
+  let throttle=+pressed('gas','KeyW','ArrowUp'),brake=+pressed('brake','KeyS','ArrowDown'),handbrake=pressed('handbrake','Space'),analog=false;
+  if(this.view())this.view().back=pressed('back','KeyB');
   const pad=Array.from(navigator.getGamepads?.()||[]).find(Boolean);
   if(pad){
    for(const [i,code] of [[0,'KeyE'],[1,'KeyB'],[3,'KeyC'],[4,'KeyP'],[5,'KeyH'],[8,'KeyM'],[9,'Escape'],[10,'KeyR']]){

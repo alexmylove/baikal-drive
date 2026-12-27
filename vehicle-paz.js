@@ -680,8 +680,10 @@ function makeTemplate(number,contactShadow,level=2){
 export function minibus(kind,color,contactShadow){
   const number=kind==='pazVector'?524:(color>>16&255)-(color&255)>5?65:30;
   if(!memo.has(number)){
-    const near=makeTemplate(number,contactShadow),far=makeTemplate(number,contactShadow,0);
-    near.buffers=[near,far].map(t=>t.g.children.map(o=>o.geometry));
+    const mobile=!!globalThis.document?.documentElement?.hasAttribute?.('data-mobile');
+    const near=makeTemplate(number,contactShadow,mobile?0:2);
+    const templates=mobile?[near]:[near,makeTemplate(number,contactShadow,0)];
+    near.buffers=templates.map(t=>t.g.children.map(o=>o.geometry));
     memo.set(number,near);
   }
   const {g,paint,light,brake,left,right,W,axles,wheelRadius,length}=memo.get(number);
@@ -702,9 +704,9 @@ export function minibus(kind,color,contactShadow){
       }
       wheels.instanceMatrix.needsUpdate=true;
     },
-    setLights(stopping=false,on=true,turn=0){
-      m.get(brake).emissiveIntensity=stopping?2.42:on?.38:.094;
-      m.get(light).emissiveIntensity=on?1.372:.063;
+    setLights(stopping=false,on=true,turn=0,running=false){
+      m.get(brake).emissiveIntensity=stopping?2.42:on?.38:running?.22:.094;
+      m.get(light).emissiveIntensity=on?1.372:running?.92:.063;
       m.get(left).emissiveIntensity=turn<0?2.61:.043;
       m.get(right).emissiveIntensity=turn>0?2.61:.043;
     },

@@ -10,6 +10,7 @@ import {lodControl} from './vehicle-coachwork.js';
 import {PI,clamp,smooth,canvasMap} from './vehicle-mesh.js';
 
 const cache=new Map();
+const mobile=!!globalThis.document?.documentElement?.hasAttribute?.('data-mobile');
 let ao;
 export function contactShadow(parent,length,width,y=.023,car=false) {
   if(!ao){
@@ -38,10 +39,12 @@ export function contactShadow(parent,length,width,y=.023,car=false) {
 function pattern(kind,variant,spec){
   const key=spec?spec.model+(spec.extra||""):kind+variant;
   if(!cache.has(key)){
-    const near=vehiclePattern(kind,2,variant,false,spec),far=vehiclePattern(kind,0,variant,false,spec);
+    // On phones this is only a placeholder until the R6 asset arrives.
+    const near=vehiclePattern(kind,mobile?0:2,variant,false,spec);
     const [length,w]=TYPES[kind];
     contactShadow(near.g,spec?.length??length,spec?.width??w*2);
-    near.buffers=[near,far].map(t=>t.g.children.map(o=>o.geometry));
+    const templates=mobile?[near]:[near,vehiclePattern(kind,0,variant,false,spec)];
+    near.buffers=templates.map(t=>t.g.children.map(o=>o.geometry));
     cache.set(key,near);
   }
   return cache.get(key);

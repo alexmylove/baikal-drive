@@ -260,7 +260,9 @@ export class Walk {
  }
  ui(pack){
   const film=this.mode==='film',free=this.mode==='walk';
-  const set=(id,txt)=>{if($(id).textContent!==txt)$(id).textContent=txt};
+  const set=(id,txt)=>{
+   if(document.body.classList.contains('touch'))txt=txt.replace(/^[GPE] · /,'').replace(/^(WASD|Мышью).*/,'Веди пальцем для обзора');
+   if($(id).textContent!==txt)$(id).textContent=txt};
   const text=film?'Байкал':this.mode==='enter'?'Возвращаемся в салон':!free?'Выходим из машины':
    this.msgUntil>this.clock?this.msg:this.path?'WASD · Перейти на ручное управление':
    this.atWater?'Листвянка  ·  На берегу Байкала':this.onSteps?'Спуск к воде':'WASD  Ходьба  ·  Мышь  Обзор  ·  C  Вид';

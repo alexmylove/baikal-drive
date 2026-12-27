@@ -122,16 +122,16 @@ export class Drive{
  saved(){
   return {s:clamp(this.p.s,0,WHEEL_BAY),sport:this.sport,minute:this.clock.minute,rate:this.clock.speed,clockFade:this.clock.fade,completed:this.completed,bay:this.stoppedAtLake&&!this.engine,winter:this.winter,time:this.time,travel:this.travel,fuel:this.fuel,usedFuel:this.usedFuel,refills:this.refills}
  }
- interact(){
+ interact(engineOnly=false){
   if(this.car.overturned)return '';
   if(Math.abs(this.car.speed)>.45)return 'stop';
   if(this.flooded)return 'water';
   if(this.refueling||this.arrived)return '';
-  if(this.gas&&this.fuel<54.9){
+  if(!engineOnly&&this.gas&&this.fuel<54.9){
    this.engine=false;this.automatic=false;this.idle=true;this.refueling=4;
    return 'fuel'
   }
-  if(this.stoppedAtLake&&!this.completed){
+  if(!engineOnly&&this.stoppedAtLake&&!this.completed){
    this.completed=true;
    this.park();
    return 'finish'

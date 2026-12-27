@@ -1,3 +1,6 @@
+import {phoneView} from './mobile-view.js';
+import {mobileControls} from './mobile-controls.js';
+const mobile=document.documentElement.hasAttribute('data-mobile');
 import {activity} from './activity.js';
 import {timeOfDay} from './trip-clock.js';
 import {departure} from './departure.js';
@@ -15,8 +18,15 @@ const $=q=>document.querySelector(q);
 const getKey=k=>{try{return JSON.parse(localStorage.getItem('baikal:'+k)||'null')}catch{return null}};
 const put=(key,value)=>{try{localStorage.setItem('baikal:'+key,JSON.stringify(value))}catch{}};
 const audio=new DriveAudio(),guide=new Guide();
+let reducedMode=false,contextLost=false,phoneUI,nextFrameAt=0,stablePeriods=0;
+let reducedCar=false;
+try{
+ const recovery=mobile&&sessionStorage.getItem('baikal:reduced');
+ reducedMode=recovery==='1'||recovery==='scene';
+ reducedCar=recovery==='1'||recovery==='car'
+}catch{}
 const listening=false;
-let prefs={density:100,initialFuel:18.5,soundSetting:true,narrationLevel:.92,volume:.58,music:true,program:'air',ambience:.86,weather:null,assist:false,narration:false,hands:true,touchSetting:matchMedia('(pointer:coarse)').matches,quality:'auto',carQuality:'web',snow:false,...getKey('prefs')};
+let prefs={density:100,initialFuel:18.5,soundSetting:true,narrationLevel:.92,volume:.58,music:true,program:'air',ambience:.86,weather:null,assist:false,narration:false,hands:true,touchSetting:mobile||matchMedia('(pointer:coarse)').matches,quality:'auto',carQuality:'web',snow:false,...getKey('prefs')};
 prefs.volume=Number.isFinite(prefs.volume)?clamp(prefs.volume,0,1):.58;
 prefs.carQuality=['standard','detail'].includes(prefs.carQuality)?'detail':'web';
 let state='home',returnTo='home',sim,stage,maps,hud,road,loadingJob;
@@ -64,7 +74,7 @@ async function setWeather(kind,winter=kind==='snow'||kind==='sun'&&prefs.snow){
   sim.route.winter=winter;
   sim.route.wetness=stage.weather.wet;sim.route.snowfall=stage.weather.snow;
   try{
-   await stage.prepare(progress,true);setMode(prev);
+   await stage.prepare(progress,true);if(contextLost)return;setMode(prev);
    if(document.hidden&&prev==='play')pause()
   }catch(e){failed(e);return}
  }
@@ -80,7 +90,7 @@ function cigarette(putOut){
   const fresh=pack.phase==='idle';
   if(pack.action()){
    if(!stage.view.cockpit)stage.view.set(true);
-   if(fresh)hud.notify('В пачке '+pack.count+' · G  Затяжка · X  Потушить',sim,3.8)
+   if(fresh)hud.notify('В пачке '+pack.count+(mobile?' · Сигарета в меню':' · G  Затяжка · X  Потушить'),sim,3.8)
   }
  }
  write()
@@ -91,6 +101,7 @@ function write(){
  if(sim&&sim.p.s>20&&!sim.arrived&&state!=='home'&&state!=='loading'&&returnTo!=='arrived')put('save',snapshot())
 }
 function setMode(mode){
+ if(contextLost&&mode!=='loading')return;
  if(mode==='home')activity(false);
  state=mode;document.body.dataset.state=mode;
  if(['home','help','menu'].includes(mode))setup.sync();
@@ -113,7 +124,7 @@ function setMode(mode){
  if(mode!=='help'&&mode!=='menu')mixer.open(false);
  if(mode==='help'||mode==='menu')mixer.tab(false);
  document.activeElement?.blur?.();audio.pause(!visible);
- if(visible){last=0;carry=0}
+ if(visible){last=0;carry=0;nextFrameAt=0}
  if(mode==='home')resumeButton()
 }
 function resumeButton(){
@@ -127,12 +138,13 @@ function fuelCheck(){
  alert.hidden=prefs.initialFuel>=v;
  if(!alert.hidden)alert.textContent='В баке '+litres(prefs.initialFuel)+'. На путь с запасом нужно '+litres(v)+'. Первая АЗС через 7,3 км.'
 }
+const profile=()=>reducedMode?'low':prefs.quality;
 function trafficLabel(){
  const val=clamp(Number(prefs.density)||0,0,120),label=val?val+'%':'Выкл.';
  $('#density').value=val;$('#densityReadout').textContent=label;
  $('#density').setAttribute('aria-valuetext',label);
  $('#density').style.setProperty('--fraction',val/1.2+'%');
- return val*.01
+ return val*.01*(mobile?(profile()==='low'?.45:profile()==='high'?.80:.60):1)
 }
 function snow(val){
  if(prefs.snow!==val&&prefs.weather!=='sun'){
@@ -160,11 +172,11 @@ function applySettings(gesture=false){
  if(gesture||!on){audio.enable(on);audio.pause(!['play','arrived','walk'].includes(state))}
  guide.connect(audio.ctx);mixer.sync()
  stereo.refresh();
- document.body.classList.toggle('touch',prefs.touchSetting);
+ document.body.classList.toggle('touch',mobile||prefs.touchSetting);
  for(const id of ['soundSetting','assist','hands','touchSetting'])$('#'+id).checked=prefs[id];
- $('#quality').value=prefs.quality;
+ $('#quality').value=profile();
  $('#motion').value=prefs.motion??(matchMedia('(prefers-reduced-motion: reduce)').matches?'off':'normal');
- $('#carQuality').value=prefs.carQuality;
+ $('#carQuality').value=reducedCar?'web':prefs.carQuality;
  $('#initialFuel').value=String(prefs.initialFuel);
  $('#initialFuel').parentElement.hidden=state==='menu';
  const density=trafficLabel();
@@ -177,11 +189,12 @@ function applySettings(gesture=false){
   stage.carQuality=$('#carQuality').value;
   stage.motion=({off:0,normal:1,strong:1.55})[$('#motion').value]??1;
   stage.view.effects=stage.motion?1:.18;
-  stage.setEnvironment(prefs.quality)
+  stage.setEnvironment(profile())
  }
  put('prefs',prefs)
 }
 function progress(value,title){
+ if(contextLost&&!title.startsWith('Графика'))return;
  $('#loadText').textContent=title;$('#percent').textContent=Math.round(value*100)+'%';
  $('#progress').style.width=value*100+'%'
 }
@@ -192,6 +205,7 @@ async function needRoute(){
  return loadingJob
 }
 function failed(error){
+ if(contextLost)return;
  activity(false);
  console.error(error);
  setMode('loading');progress(0,'Не удалось запустить');
@@ -201,7 +215,7 @@ function failed(error){
  $('#retry').hidden=false
 }
 async function start(s=0,opt={}){
- if(state==='loading')return;
+ if(state==='loading'||phoneUI?.portrait())return;
  try{
  const previous=opt.keep?snapshot():null;
  const resume=opt.resume||previous;
@@ -209,7 +223,7 @@ async function start(s=0,opt={}){
  const winter=resume?!!resume.winter:prefs.snow;
  snow(winter);endLook=false;returnTo='play';autopause=false;
  $('#retry').hidden=true;
- $('#loadHint').textContent=prefs.touchSetting?'Удерживай тормоз для заднего хода. Потяни по дороге, чтобы оглядеться.':'W или ↑ — газ. Нажми C, чтобы сесть за руль.';
+ $('#loadHint').textContent=(mobile||prefs.touchSetting)?'Удерживай тормоз для заднего хода. Потяни по дороге, чтобы оглядеться.':'W или ↑ — газ. Нажми C, чтобы сесть за руль.';
  audio.enable(prefs.soundSetting);stereo.init();
  activity(true);setMode('loading');progress(.04,'Открываем маршрут');
   await nextFrame();
@@ -223,7 +237,7 @@ async function start(s=0,opt={}){
    sim.clock.reset(setup.time(),prefs.timeRate);sim.setSport(prefs.sport)
   }
   if(!stage){
-   const compact=matchMedia('(pointer:coarse)').matches||navigator.hardwareConcurrency<=4;
+   const compact=mobile||matchMedia('(pointer:coarse)').matches||navigator.hardwareConcurrency<=4;
    stage=new mod.Stage($('#view'),sim,compact);
    stage.maps=maps;
    stage.smoke.setAudio?.(audio);
@@ -235,7 +249,7 @@ async function start(s=0,opt={}){
   if(!opt.keep)stage.smoke.restore(resume?.smoke);
   if(!opt.keep){stage.view.mode=0;stage.jet.resetOpenings();stage.view.set(false);stage.beam=0;stage.fogs=0;lampReadout();stage.view.distance=stage.view.defaultDistance}
   if(auto)sim.auto(true);
-  if(!opt.keep&&!opt.resume)put('save',null);
+  // Keep the previous checkpoint if initial scene allocation fails.
   applySettings();hud.reset(sim);
   if(!opt.keep){
    stage.beam=timeOfDay(sim.clock.minute,winter).day<.8?2:0;
@@ -243,12 +257,14 @@ async function start(s=0,opt={}){
   }
   await stage.prepare(progress,false,!!opt.keep);
   if(opt.resume&&!opt.keep)stage.jet.restoreDamage(opt.resume.damage??null);
-  if(prefs.carQuality!==stage.jet.kind){prefs.carQuality=stage.jet.kind;applySettings()}
+  if(contextLost)return;
+  if(!reducedCar&&prefs.carQuality!==stage.jet.kind){prefs.carQuality=stage.jet.kind;applySettings()}
+  if(!opt.keep&&!opt.resume)put('save',null);
   progress(1,'В путь');saveAt=sim.time+6;refills=sim.refills;
   await nextFrame();stage.tick(0);hud.draw(sim,stage);
   setMode('play');
-  if(sim.fuel<sim.requiredFuel&&s<71400)hud.notify('Бензина может не хватить · С запасом нужно '+litres(sim.requiredFuel)+' · M  АЗС',sim,6.6);
-  if(document.hidden)pause();
+  if(sim.fuel<sim.requiredFuel&&s<71400)hud.notify('Бензина может не хватить · С запасом нужно '+litres(sim.requiredFuel)+(mobile?' · АЗС на карте':' · M  АЗС'),sim,6.6);
+  if(document.hidden||phoneUI?.portrait())pause();
  }catch(e){failed(e)}
 }
 function menuFromPlay(){write();setMode('home')}
@@ -355,20 +371,22 @@ function stepOutside(){
  }
  sim.park();setMode('walk')
 }
-function interact(){
+function interact(engineOnly=false){
  if(sim.flooded||sim.car.overturned){reset();return}
  if(!sim.engine&&sim.fuel<=0&&!sim.refueling){
   const station=sim.nearestFuel;sim.fuel=3;sim.place(station.s,station.d);sim.auto(false);sim.idle=true;hud.reset(sim);stage.view.reset();
-  stage.world.prepare(sim.p).then(()=>hud.notify('У колонки. Нажми E для заправки',sim)).catch(failed);return
+  stage.world.prepare(sim.p).then(()=>hud.notify(mobile?'У колонки. Нажми «Заправить до полного»':'У колонки. Нажми E для заправки',sim)).catch(failed);return
  }
- if(sim.p.s>11489&&sim.p.s<43389&&!sim.automatic&&Math.abs(sim.car.speed)<.3&&sim.engine){
+ if(!engineOnly&&!(sim.gas&&sim.fuel<54.9)&&sim.p.s>11489&&sim.p.s<43389&&!sim.automatic&&Math.abs(sim.car.speed)<.3&&sim.engine){
   start(47189,{keep:true});return
  }
- const result=sim.interact();
+ if(sim.refueling)return;
+ const result=sim.interact(engineOnly);
  hud.notify(({stop:'Сначала остановись',off:'Двигатель выключен',on:'Двигатель запущен',fuel:'АИ-95'})[result],sim);
  if(result==='finish')finish()
 }
 async function fullscreen(){
+ if(phoneUI)return phoneUI.toggle();
  try{
   if(document.fullscreenElement)await document.exitFullscreen();
   else if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();
@@ -431,6 +449,11 @@ function action(code){
   case 'KeyN':stereo.toggle();break;
   case 'Escape':if(stereo.shown)stereo.show(false);else pause();break;
   case 'KeyR':reset();break;
+  case 'Digit6':{
+   const modes=['auto','low','high','off'];
+   const i=(modes.indexOf(stage.jet.wiperMode||'auto')+1)%4;
+   stage.jet.wiperMode=modes[i];hud.notify(['Дворники · Авто','Дворники · Медленно','Дворники · Быстро','Дворники выключены'][i],sim,1.3);break
+  }
   case 'Digit0':repair();break;
   case 'KeyH':audio.horn();break;
   case 'KeyG':cigarette(false);break;
@@ -444,6 +467,7 @@ function action(code){
    stage.manualBeam=true;stage.fogs=(stage.fogs+1)%3;if(stage.fogs&&!stage.beam)stage.beam=1;
    lampReadout();hud.notify(['Противотуманные выключены','Передние противотуманные','Передние ПТФ и задний фонарь'][stage.fogs],sim,1.7);break
   }
+  case 'MobileEngine':interact(true);break;
   case 'KeyE':interact();break;
   case 'KeyP': {
    if(sim.refueling)break;
@@ -451,7 +475,7 @@ function action(code){
    if(!sim.auto(!sim.automatic)){
     hud.notify(sim.fuel<=0?'Бак пуст. Нажми E для помощи':'Вырули на дорогу или нажми R',sim,2.4);break
    }
-   hud.notify(sim.automatic?'Автопилот включён · WASD вернёт управление':'Ты за рулём',sim,2.1);break
+   hud.notify(sim.automatic?(mobile||document.body.classList.contains('touch')?'Автопилот · Коснись руля или педали':'Автопилот включён · WASD вернёт управление'):'Ты за рулём',sim,2.1);break
   }
  }
 }
@@ -462,7 +486,7 @@ for(const [id,fn] of Object.entries({summer:()=>snow(false),winter:()=>snow(true
  driveOn:()=>driveOn(),stayInside:()=>driveOn(false,true),walkOut:stepOutside,stepOutside,again:menuFromPlay,look:()=>{endLook=true;setMode('arrived')},returnEnd:()=>{endLook=false;setMode('arrived')}}))if($('#'+id))click('#'+id,fn);
 $('#modal').addEventListener('click',e=>{if(e.target===$('#modal'))close()});
 for(const id of ['soundSetting','assist','hands','quality','touchSetting']){
- $('#'+id).addEventListener('change',e=>{prefs[id]=id==='quality'?e.target.value:e.target.checked;applySettings(true)})
+ $('#'+id).addEventListener('change',e=>{if(id==='quality')clearReducedMode();prefs[id]=id==='quality'?e.target.value:e.target.checked;applySettings(true)})
 }
 function cabinReadout(){
  if(!stage||!stereo.shown)return;
@@ -493,6 +517,7 @@ $('#view').addEventListener('pointerup',e=>{
  navTap=null
 });
 $('#carQuality').onchange=async e=>{
+ clearReducedMode(true);
  const el=e.target,kind=el.value,label=el.selectedOptions[0].textContent.split(' · ')[0],status=$('#carStatus');
  el.blur();status.hidden=true;
  if(stage){
@@ -516,11 +541,12 @@ $('#season').onchange=e=>{
  setWeather(winter?'snow':'sun',winter)
 };
 function refreshSize(){
+ if(contextLost)return;
  stage?.resize();
  if(state==='map')maps?.chart(returnTo==='home'?0:sim.p.s);
  if(stage&&sim&&!['home','play','arrived','loading'].includes(state))stage.tick(.001)
 }
-addEventListener('resize',refreshSize);
+if(!mobile)addEventListener('resize',refreshSize);
 document.addEventListener('fullscreenchange',()=>{$('#full use').setAttribute('href',document.fullscreenElement?'#i-exit':'#i-full');refreshSize()});
 addEventListener('blur',()=>{keys.clear();if(state==='play'){autopause=true;pause()}});
 document.addEventListener('visibilitychange',()=>{
@@ -528,7 +554,28 @@ document.addEventListener('visibilitychange',()=>{
  else if(['arrived','walk'].includes(state))audio.pause(false)
 });
 addEventListener('pagehide',write);
-$('#view').addEventListener('webglcontextlost',event=>{event.preventDefault();write();failed(new Error('WebGL context lost'))});
+function clearReducedMode(car=false){
+ if(!reducedMode&&!reducedCar)return;
+ if(car)reducedCar=false;
+ else{reducedMode=false;$('#quality').options[2].textContent='Лёгкая'}
+ try{
+  if(reducedMode||reducedCar)sessionStorage.setItem('baikal:reduced',reducedMode?'scene':'car');
+  else sessionStorage.removeItem('baikal:reduced')
+ }catch{}
+}
+$('#view').addEventListener('webglcontextlost',e=>{
+ e.preventDefault();if(contextLost)return;
+ // The old shader graph, PMREM targets and in-flight streaming work must
+ // not be resumed after a loss. Start a fresh renderer from the checkpoint.
+ write();keys.clear();contextLost=true;activity(false);
+ if(mobile)try{sessionStorage.setItem('baikal:reduced','1')}catch{}
+ setMode('loading');progress(0,'Графика остановлена');
+ $('#loadHint').textContent='Перезапусти игру'+(mobile?' с облегчённой графикой':'')+(saved()?' и выбери «Продолжить».':'.');
+ $('#retry').textContent='Перезапустить';$('#retry').hidden=false
+});
+$('#view').addEventListener('webglcontextrestored',()=>{
+ if(contextLost)progress(1,'Графика снова доступна')
+});
 if(window.parent!==window){
  addEventListener('message',e=>{
   if(e.source!==window.parent||typeof e.data!=='object'||!e.data)return;
@@ -539,6 +586,12 @@ if(window.parent!==window){
  })
 }
 function tick(now){
+ if(contextLost||document.hidden||phoneUI?.portrait())return;
+ if(mobile){
+  const gap=state==='home'?1000/24:profile()==='high'?1000/60:1000/30;
+  if(now+1<nextFrameAt&&nextFrameAt-now<gap*2)return;
+  nextFrameAt=(nextFrameAt>0&&now-nextFrameAt<gap*.8?nextFrameAt:now)+gap
+ }
  if(!['play','arrived','walk'].includes(state)){
   if(state==='menu')keys.poll();
   if(state==='home')setup.update();
@@ -556,14 +609,14 @@ function tick(now){
  else if(wasAuto&&!sim.automatic&&!sim.arrived)hud.notify('Ты за рулём',sim,1.2);
  if(sim.refills!==refills){refills=sim.refills;guide.announce(38,sim);hud.notify('Полный бак · 55 л',sim)}
  if(sim.time>=saveAt){saveAt=sim.time+6;write()}
- if(sim.hit>1.3){audio.impact(sim.hit);if(sim.hit>4.7&&!sim.car.overturned)hud.notify('R · Вернуться на дорогу',sim)}
+ if(sim.hit>1.3){audio.impact(sim.hit);if(sim.hit>4.7&&!sim.car.overturned)hud.notify(mobile?'Вернуться на дорогу · Пауза':'R · Вернуться на дорогу',sim)}
  if(!stage.manualBeam&&!sim.arrived&&stage.light.dayFactor!=null){
   const next=stage.light.dayFactor<.72?2:stage.light.dayFactor>.89?0:stage.beam;
   if(stage.beam!==next){stage.beam=next;lampReadout()}
  }
  stage.tick(dt);sim.hit=0;
  if(state==='walk'&&stage.walk.returned){driveOn(false,true);return}
- if(stage.dropped){hud.notify('Сигарета выпала · R вернёт на дорогу',sim);stage.dropped=false}
+ if(stage.dropped){hud.notify(mobile?'Сигарета выпала':'Сигарета выпала · R вернёт на дорогу',sim);stage.dropped=false}
  if(stereo.shown)cabinReadout();
  if(state==='play'){hud.draw(sim,stage);stereo.tick(stage.smoke,guide.playing&&guide.gain>0)}
  const p=sim.p,c=sim.car,b=sim.traffic;
@@ -574,7 +627,13 @@ function tick(now){
  frameSpan+=elapsed;frameCount++;
  if(frameSpan>2.3){
   fps=frameCount/frameSpan;
-  if(prefs.quality==='auto'&&fps<36&&stage.quality>.65&&frameCount>15){
+  if(mobile&&profile()==='auto'){
+   let q=stage.quality;
+   if(fps<26){q=Math.max(.60,q-.10);stablePeriods=0}
+   else if(fps>29&&++stablePeriods>=4){q=Math.min(.91,q+.045);stablePeriods=0}
+   else if(fps<=29)stablePeriods=0;
+   if(q!==stage.quality){stage.quality=q;stage.resize()}
+  }else if(!mobile&&prefs.quality==='auto'&&fps<36&&stage.quality>.65&&frameCount>15){
    stage.quality=Math.max(.62,stage.quality-.12);stage.resize()
   }
   frameCount=frameSpan=0
@@ -585,6 +644,14 @@ function frame(now){
  requestAnimationFrame(frame)
 }
 if(!document.documentElement.requestFullscreen&&!document.documentElement.webkitRequestFullscreen)$('#full').hidden=true;
+if(mobile){
+ $('#touchSetting').parentElement.hidden=true;
+ $('#touchSetting').checked=true;
+ $('#quality').options[0].textContent='Авто · 30 кадр/с';
+ if(reducedMode)$('#quality').options[2].textContent='Лёгкая · восстановление'
+}
+if(mobile)phoneUI=phoneView({pause,clear:()=>keys.clear(),refresh:refreshSize});
+if(mobile)mobileControls({action,keys,getState:()=>state,getStage:()=>stage,getSim:()=>sim,stereo,prefs});
 snow(prefs.snow);applySettings();setMode('home');requestAnimationFrame(frame);
 
 
