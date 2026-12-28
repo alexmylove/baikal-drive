@@ -12,7 +12,7 @@ export function villagePoint(r,i,t){
  const q=r.at(a+(c-a)*t,d+(e-d)*t);q.h+=Math.atan2(e-d,c-a);return q
 }
 export function uphill(r,p){
- if(p.s<71990||p.d>-12)return null;
+ if(p.s<71990||p.d>-12&&(p.s<71997.5||p.s>72005.4||p.d> -7.12))return null;
  let best=45*45,out=null;
  for(let i=0;i<villageRoad.length-1;i++){
   const [a,b]=villageRoad[i],[c,d]=villageRoad[i+1],x=c-a,y=d-b;
@@ -32,3 +32,40 @@ export function centre(s){
 }
 export const halfWidth=s=>3.55+1.28*ramp((s-PORT)/99);
 export const portLevel=(s,y)=>y+(4.555-y)*ramp((s-PORT)/99)-1.33*ramp((s-72022)/36);
+
+// Keep R10 save indices immutable. From the bend by the Ferris wheel the
+// tangent coordinate s is no longer distance. The last leg even doubles
+// back. Project onto the polyline in this local orthonormal (s,d) frame.
+export const PIER=71654.5, TURN=villageRoad[0][0];
+const chain=[TURN];
+for(let i=1;i<villageRoad.length;i++){
+ const [a,b]=villageRoad[i-1],[x,y]=villageRoad[i];
+ chain.push(chain[i-1]+Math.hypot(x-a,y-b))
+}
+export const HOTEL=chain.at(-1)-6, GRAVEL=chain[9];
+export function along(hill){return chain[hill[0]]+(chain[hill[0]+1]-chain[hill[0]])*hill[1]}
+export function hillAt(m){
+ let i=0;
+ while(i<chain.length-2&&m>chain[i+1])i++;
+ return [i,Math.max(0,Math.min(1,(m-chain[i])/(chain[i+1]-chain[i])))]
+}
+export function progress(p){
+ if(p.s<TURN)return p.s;
+ const hill=uphill(null,p);
+ if(hill)return along(hill);
+ if(p.d<-6.7&&p.s<TURN+8){
+  const dx=p.s-TURN,dz=p.d+6.7;
+  return TURN+Math.min(chain[1]-TURN,Math.max(0,(dx*5.1-dz*2.9)/(chain[1]-TURN)))
+ }
+ return Math.min(p.s,TURN)
+}
+export function approach(r,m){
+ if(m<TURN)return r.at(m,centre(m)+halfWidth(m)*.47*(1-ramp((m-TURN+24)/21)));
+ return villagePoint(r,...hillAt(m))
+}
+export function inBay(p){
+ if(p.s<72498||p.d> -248)return false;
+ const [i,t]=hillAt(HOTEL),[s,d]=villageRoad[i],[u,v]=villageRoad[i+1],l=chain[i+1]-chain[i];
+ const x=p.s-s-t*(u-s),y=p.d-d-t*(v-d);
+ return Math.abs(x*(u-s)+y*(v-d))<=l*3.8&&Math.abs(x*(v-d)-y*(u-s))<=l*1.81
+}

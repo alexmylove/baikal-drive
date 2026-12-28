@@ -1,7 +1,8 @@
+import {ShapeUtils,Vector2} from 'three';
 import {fitRoof,supported} from './roof-plan.js';
 import {axis,at} from './mesh.js';
 import {band,frame,ribbon,steps,tint,sign,pin,half,ball} from './city-parts.js';
-import {addressPlate,drain,districts,footprint,roofHip,storey} from './city-parcels.js';
+import {addressPlate,survey,drain,districts,footprint,roofHip,storey} from './city-parcels.js';
 import {shop,pane,pediment,windowBay,ogee} from './city-windows.js';
 import {fence,streetGround,railing} from './city-street.js';
 import {rng,clamp,smooth} from './route.js';
@@ -53,7 +54,7 @@ const timber={
  670641969:[0x715249,ivory,0x635b55,1,.58,''],
  670641970:[0xe1ccb6,white,red,2,.657,'',{mass:'lime'}]
 };
-export const timberIds=Object.keys(timber).map(Number);
+export const timberIds=[...Object.keys(timber).map(Number),255528547];
 function shingle(b,p,x,y,h,c){
  const S=b.solid;
  S.box(p,x,y,-.101,.454,h,.085,c);
@@ -256,6 +257,80 @@ function hill(world,b,g){
  M.box(q,0,rise+5.749,run,.621,.074,.081,bronze)
 }
 const bronze=0x9a7138;
+// OSM 262765120 (sett), 255528544 (steps), and the bar at node
+// 6813465293. The curved route station is not a Cartesian paving grid.
+const square=[
+ [-17962.92,-14031.99],[-17958.62,-14034.70],[-17953.13,-14038.20],
+ [-17934.77,-14027.22],[-17925.46,-14021.80],[-17933.34,-14016.68],
+ [-17923.94,-14008.20],[-17922.75,-14006.92],[-17921.39,-14005.51],
+ [-17912.26,-13995.55],[-17921.08,-13986.78],[-17921.06,-13986.13],
+ [-17929.10,-13996.35],[-17933,-13994.27],[-17934.20,-13996.46],
+ [-17935.28,-13998.38],[-17942.38,-14010.62],[-17945.92,-14008.71],[-17948.33,-14012.30]
+];
+const paved=ShapeUtils.triangulateShape(square.map(a=>new Vector2(...a)),[]);
+function entranceSquare(world,b,g){
+ const r=world.route,winter=world.winter;
+ const floor=(x,z)=>{
+  // Retain the bronze's own level plinth and the ring around it.
+  const d=Math.hypot(x+17940.23,z+14017.97);
+  return [x,world.paving(x,z)+.145-.344*(1-smooth(d,3.15,7.19)),z]
+ };
+ const uv=([x,y,z])=>[(x*.824+z*.566)/3.55,(z*.824-x*.566)/3.55];
+ const mid=(a,c)=>[(a[0]+c[0])*.5,(a[1]+c[1])*.5];
+ const slab=(a,c,d,depth)=>{
+  if(depth>0){
+   const h=mid(a,c),k=mid(c,d),l=mid(d,a);
+   slab(a,h,l,depth-1);slab(h,c,k,depth-1);slab(l,k,d,depth-1);slab(h,k,l,depth-1);
+   return
+  }
+  const A=floor(...a),C=floor(...c),D=floor(...d);
+  b.sidewalk.tri(A,D,C,winter?0xf4f0eb:0xd0b69e,[...uv(A),...uv(D),...uv(C)])
+ };
+ for(const [a,c,d] of paved)slab(square[a],square[c],square[d],3);
+ // Three low risers towards 3 Iyulya. Interpolate the surveyed plan,
+ // deriving only their rise from the game's existing terrain.
+ const x=-17934.2,z=-13996.46,u=-17945.02,v=-13988.64;
+ const h=world.paving(x,z)+.102,y=world.paving(u,v)+.115;
+ const n=Math.ceil((h-y)/.158),len=Math.hypot(x-u,z-v);
+ const a=axis(u,y,v,Math.atan2(x-u,v-z));
+ if(n>0){
+  steps(b,a,0,-.012,0,3.12,len,h-y+.012,n,winter);
+  for(const m of [-1,1])for(let i=0;i<=n;i++){
+   const y=i*(h-a.y)/n;
+   b.solid.box(a,m*1.47,y-.326,i*len/n,.196,.983,.207,0x423e38);
+   b.metal.box(a,m*1.47,y+.527,i*len/n,.206,.058,.216,0xd9c09e)
+  }
+ }
+ // The terrace and its access were interrupted by procedural lawn.
+ const plot=[255528547,2543,45,'1/9',[-17918.31,-13980,-17926.06,-13991.64,-17938.25,-13983.52,-17930.49,-13971.87]];
+ const o=survey(world,plot);
+ o.main=o.edges[1];o.main.front=true;
+ const {p,l}=o.main;
+ assemble(world,b,g,o,[0x6d402b,0xf2ebd8,pine,2,.86,'',{lace:true}]);
+ // Painted wood fascia and a veranda beneath the hipped roof.
+ const S=b.solid,I=b.metal;
+ S.box(p,0,4.16,-.86,l+.12,.228,1.86,pine);
+ S.box(p,0,4.38,-.94,l+.206,.076,1.82,winter?0xefeee7:0x476960);
+ for(let j=0;j<=6;j++){
+  const x=(l-.45)*(j/6-.5);
+  S.box(p,x,4.42,-1.651,.085,3.01,.103,ivory);
+  S.box(p,x,4.31,-1.65,.152,1.02,.159,ivory);
+  if(j===6)continue;
+  for(let k=1;k<11;k++){
+   const t=x+(l-.45)*k/60;
+   I.box(p,t,4.49,-1.67,.043,.613,.045,ivory);
+   I.box(p,t,4.727,-1.67,.106,.155,.111,ivory)
+  }
+ }
+ for(const h of [4.433,5.123,7.11])S.box(p,0,h,-1.666,l,.092,.121,ivory);
+ S.box(p,0,7.264,-.809,l+.41,.183,2.22,winter?0xe1e1dc:pine);
+ for(const m of [-1,1]){
+  S.box(p,m*4.63,-.52,-1.429,.246,4.73,.254,0x684633);
+  S.box(p,m*4.63,3.81,-1.429,.38,.371,.399,ivory)
+ }
+ S.box(p,0,3.11,-1.924,4.36,1.247,.22,0x2d664f);
+ sign(g,p,0,3.769,-2.068,3.94,.816,'КРУЖАЛЬ','#a42e28','#f6edd7','bold 93px Georgia',4);
+}
 function plaza(world,b){
  const r=world.route,k=r.meta.landmarks.find(v=>v[0]==='babr');
  const p=axis(k[1],r.at(k[5]).y,k[2],-k[3]*Math.PI/180);
@@ -298,7 +373,7 @@ function plaza(world,b){
 }
 export function sedova(world,b,g,index){
  districts(world,b,g,index,timber,assemble);
- if(index===10){hill(world,b,g);plaza(world,b)}
+ if(index===10){hill(world,b,g);entranceSquare(world,b,g);plaza(world,b)}
  for(const a of [[2494,2537,-12.587],[2550,2588,-12.64],[2604,2636,-12.163],[2648,2664,-12.37]])fence(world,b,index,...a,'iron',3.13);
  for(let args of [[2540,2553,-13.1,-11.706],[2562,2599,11.19,14.01],[2633,2686,10.81,14.26],[2698,2739,11.27,14.46],[2750,2795,11.371,15.459],[2809,2847,11.79,16.56]])streetGround(world,b,index,...args,'sidewalk',Math.sign(args[2]))
 }

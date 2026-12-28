@@ -1,3 +1,4 @@
+import {solidAt,padAt} from './landmarks-contact.js';
 import * as T from 'three';
 import {PI,sides,glass,sheet,metal,snow} from './landmarks-masonry.js';
 import {Sculpture} from './landmarks-babr.js';
@@ -145,11 +146,16 @@ export class Quay extends Sculpture {
     for(let j=bottom+.41;j<h-.38;j+=2.97)this.turn(x,j,z,m,[[0,.106],[.075,.106]],7);
   }
   steps(x,y,z,w,top,n,m=0x938a7f,step=.326){
-    for(let k=0;k<n;k++)this.box(x,y-.41,z+step*(n-k-.5),w,.41+top*(k+1)/n,step+.003,m);
+    for(let k=0;k<n;k++){
+      const d=z+step*(n-k-.5),rise=top*(k+1)/n;
+      this.box(x,y-.41,d,w,.41+rise,step+.003,m);
+      padAt(this,w,step+.003,x,y+rise,d,'tread');
+    }
   }
   // Slim pedestrian rail with the nesting semicircles visible on both sides
   // of Dekabrskikh Sobytiy at the embankment intersection.
   rail(x,y,z,w,style=iron){
+    solidAt(this,'quay-fence',w,1.27,.07,x,y-.23,z);
     const n=Math.max(1,Math.round(w/2.39)),span=w/n,xx=x-w/2;
     this.box(x,y+.932,z,w,.054,.047,style);
     this.box(x,y+.19,z,w,.033,.036,style);

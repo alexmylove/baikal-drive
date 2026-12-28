@@ -81,7 +81,7 @@ export class Puddles{
   const u=stage.world.mats.road.userData.puddle;
   if(this.params!==u||Math.abs(stage.sim.p.s-(this.station??-1000))>48)this.reset();
   this.station=stage.sim.p.s;this.params=u;this.age+=dt;
-  u.seconds.value=t;u.wetness.value=wet;this.enabled=!mobile&&wet>.035&&!stage.sim.winter;
+  u.seconds.value=t;u.wetness.value=wet;this.enabled=!mobile&&!stage.eco&&wet>.035&&!stage.sim.winter;
   if(!this.enabled){u.sheen.value=0;this.reset();return}
   u.sheen.value=this.ready?wet:0;
   const slow=stage.style==='low'||this.compact;

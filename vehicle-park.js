@@ -14,9 +14,14 @@ const edge=(s,side)=>side>0?width(s).edge:width(s).l;
 // buildings in qa/jetta/real-parking.mjs. Fields are station, signed lateral
 // offset, capacity of this small row, orientation and source way id.
 const bays=[
+  // Estimated occupancy between service ways 585008090 and 809839812.
+  // Reference is the mall footprint, not an OSM parking capacity.
+  [13887.05,21,3,1,445262804,false,2.71,false],[13921.4,21,4,1,445262804,false,2.71,false],
+  [13944.1,21,4,1,445262804,false,2.71,false],[13959.35,21,1,1,445262804,false,2.71,false],
   [138,-21,4,1,162096643],
   // Kirov Square. Leave both exits and the aisle between rows clear.
   [1032,16.5,2,1,120400100],[1050,15,4,1,120400100],[1080,16.5,10,1,120400100],
+  [1047,26.55,5,1,120400100,false,2.61],[1079,27.35,8,1,120400100,false,2.61],
   [1097,37.5,7,1,120400100],[1119,18,6,1,120400100],
   // Three sections follow the sloping edge behind the Trud fountain.
   [2282,44,6,1,78391063],[2301,41,7,1,78391063,false],
@@ -31,7 +36,10 @@ const bays=[
   [4016,30,4,1,1551935613],
   [4894,18,3,0,374905317],[5027,-29,5,1,730443262],
   [7129,27,5,0,101007718],
-  [7181,28,4,1,101007718],[8596,-21,4,0,99309126],[8628,-22,3,0,99309126],
+  [7181,28,4,1,101007718],
+  // Clear both service ways 369455947 and 536422459 along the retail front.
+  [7202,25.95,4,1,354728686,false,2.57],[7217,25.96,3,1,354728686,false,2.57],
+  [8596,-21,4,0,99309126],[8628,-22,3,0,99309126],
   [9162,-31,5,1,262232926],[9248,31,4,0,377481029]
 ];
 const names=[
@@ -561,7 +569,7 @@ function lot(b,route,row,winter,world){
   p.y=Math.max(p.y-.108,mix(baseGround,terrain,fade)+.055);
   const pt=(x,z,h=0)=>{
     const out=at(p,x,h+grade*z,z);
-    if(world?.paving)out[1]=world.paving(out[0],out[2])+h;
+    if(world?.paving)out[1]=world.paving(out[0],out[2])+h+(way===445262804?.037:0);
     return out;
   };
   const slab=(batch,x0,x1,z0,z1,h,colour,uvs)=>{

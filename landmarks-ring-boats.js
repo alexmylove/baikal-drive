@@ -1,3 +1,4 @@
+import {solidAt} from './landmarks-square.js';
 // Small craft at the waterline. The cabin, hull stripe, bow flare,
 // outboard and canvas awning are geometry, not photographs or decals.
 import {sheet,glass,snow,sides,PI} from './landmarks-masonry.js';
@@ -93,6 +94,7 @@ export function finger(b,from,to,height=3.208,width=1.214,stairs=9,timber=true){
       for(let i=0;i<=m;i++){
         const z=run+.286+(D-run-.593)*i/m;
         b.box(x,-1.341,z,.174,2.147,.174,black);
+        solidAt(b,'pier-post',.174,2.196,.174,x,-1.341,z);
         b.box(x,.804,z,.191,.051,.191,salt);
       }
       b.box(x,.584,D-.828,.127,.187,.412,salt);

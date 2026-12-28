@@ -1,3 +1,4 @@
+import {solidAt,padAt} from './landmarks-square.js';
 // Pedestrian crossing of Nizhnyaya Naberezhnaya and the Eternal Flame axis.
 // OSM 44123742, 80927131, 80927125. The crossing is lifted, not the road.
 import {PI,TAU,sides,glass,sheet,metal,glow,bronze,snow} from './landmarks-masonry.js';
@@ -65,8 +66,10 @@ function stairs(b,start,length,s){
     const landing=j===11||j===22,offset=(j>=11?1.84:0)+(j>=22?1.84:0);
     const y=5.143-(j+1)*rise,z=start+s*((j+.5)*tread+offset);
     b.box(0,-.415,z,4.322,y+.406,tread+.012,b.winter?snow:curb);
+    padAt(b,4.322,tread+.012,0,y-.009,z,'tread');
     b.box(0,y-.042,z+s*tread*.474,4.324,.052,.054,b.winter?snow:grey);
     if(landing)b.box(0,-.31,z-s*(.92+tread/2),4.336,y+.448,1.875,b.winter?snow:curb);
+    if(landing)padAt(b,4.336,1.875,0,y+.138,z-s*(.92+tread/2),'tread');
   }
   for(let j=0;j<3;j++){
     const first=j*11,last=j===2?34:first+11;
@@ -78,10 +81,12 @@ function stairs(b,start,length,s){
       b.strip(-k*z0,y0+.316,-k*z1,y1+.316,.102,.056,.06,dark);
       for(let n=0;n<6;n++){
         const u=(n+.5)/6;
+        solidAt(b,'quay-rail',Math.abs(z1-z0)/6,1.397,.159,-k*(z0+(z1-z0)*u),y0+u*(y1-y0)-.215,.086);
         b.panel(-k*(z0+(z1-z0)*u),y0+u*(y1-y0)+.161,.118,.053,.844,0,dark);
       }
       if(j<2){
         b.panel(-k*(z1+s*.92),y1-.136,0,1.84,.32,.249,balcony);
+        solidAt(b,'quay-rail',1.84,1.215,.249,-k*(z1+s*.92),y1-.136,.125);
         b.panel(-k*(z1+s*.92),y1+.975,.074,1.841,.057,.058,dark);
       }
     });

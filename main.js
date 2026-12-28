@@ -133,7 +133,7 @@ function setMode(mode){
 }
 function resumeButton(){
  const v=saved();$('#continue').hidden=!v;
- if(v)$('#continue').title='Продолжить · '+km(v.s)
+ if(v)$('#continue').title='Продолжить · '+km(v.routeMetres??v.s)
 }
 const litres=v=>v.toFixed(1).replace('.',',')+' л';
 function fuelCheck(){
@@ -163,7 +163,7 @@ function graphicsReadout(){
  const level=profile();
  $('#quality input[value="'+level+'"]').checked=true;
  const tips={
-  auto:'Игра сама подбирает детализацию и разрешение под нагрузку.',
+  auto:!mobile&&stage?.eco?'Включён экономичный режим. Игра подбирает разрешение по частоте кадров.':'Игра сама подбирает детализацию и разрешение под нагрузку.',
   low:mobile?'Простые текстуры без динамических теней. До 30 кадров/с.':'Меньше дальних объектов и отражений. Сглаживание остаётся включённым.',
   medium:mobile?'Детальные текстуры и мягкие тени. До 1280 пикселей по длинной стороне.':'Детальные текстуры и тени, умеренная дальность прорисовки и двойное сглаживание.',
   high:mobile?'До 1920 пикселей по длинной стороне, самые чёткие тени и зеркала.':'Полная дальность прорисовки, детальные тени, отражения и эффекты освещения.'
@@ -208,7 +208,7 @@ function applySettings(gesture=false){
   stage.carQuality=$('#carQuality').value;
   stage.motion=({off:0,normal:1,strong:1.55})[$('#motion').value]??1;
   stage.view.effects=stage.motion?1:.18;
-  stage.setEnvironment(profile())
+  stage.setEnvironment(profile());graphicsReadout()
  }
  put('prefs',prefs)
 }
@@ -250,7 +250,7 @@ async function start(s=0,opt={}){
   progress(.18,winter?'Готовим зимнюю дорогу':'Готовим летнюю дорогу');
   if(!sim)sim=new Drive(road);
   stage?.walk?.leave();
-  sim.start(clamp(s,0,WHEEL_BAY),winter,resume&&opt.keep?{...resume,completed:false,bay:false}:resume);
+  sim.start(clamp(s,0,FINISH),winter,resume&&opt.keep?{...resume,completed:false,bay:false,hill:null}:resume);
   if(!resume)sim.fuel=prefs.initialFuel;
   if(!resume||resume.minute==null){
    sim.clock.reset(setup.time(),prefs.timeRate);sim.setSport(prefs.sport)
@@ -309,7 +309,7 @@ function toggleMap(quick=false){
  $('#modalHeading').textContent=quick===true?'Быстрое перемещение':'Иркутск → Листвянка';
  $('#placesTitle').textContent=prev==='home'?'Выбери место старта':quick===true?'Куда переместиться?':'Нажми на место для перемещения';
  setMode('map');$('.panel').scrollTop=0;
- const s=prev==='home'?0:sim.p.s;
+ const s=prev==='home'?0:sim.progress;
  const buttons=$('#places');buttons.replaceChildren();
  const focus=CHAPTERS.findLastIndex(c=>c[0]<=s+2);
  CHAPTERS.forEach(([station,title,sub],i)=>{
@@ -357,6 +357,49 @@ function toggleMap(quick=false){
   chart(focus,quick===true?maps.region(s):'all')
  }).catch(failed)
 }
+// A physics contact beyond the last DEM sample otherwise repeats the
+// edge elevation forever. Warn before the real data boundary, without
+// constraining lateral distance, shore driving, junctions or the hill.
+let mapReminder=0;
+function mapLimit(){
+ const walking=state==='walk';
+ const margin=road.mapMargin(walking?stage.walk.p:sim.car);
+ if(margin>=360){mapReminder=0;return false}
+ if(margin>48){
+  if(sim.time>=mapReminder){
+   const note='Впереди край карты · Развернись';
+   if(walking)stage.walk.message(note,3.2);else hud.notify(note,sim,3.2);
+   mapReminder=sim.time+3.8
+  }
+  return false
+ }
+ mapReminder=0;
+ returnFromEdge(walking).catch(failed);
+ return true
+}
+async function returnFromEdge(walking){
+ // Preload the landing area before looking for a traffic-free lane.
+ // Do not restart the trip or replace the active vehicle/damage model.
+ const car=sim.car,near=road.past(car.x,car.z);
+ const target=walking?sim.p:road.at(clamp(near.s,0,WHEEL_BAY));
+ keys.clear();setMode('loading');progress(.42,'Край карты · Возвращаемся на маршрут');
+ await stage.world.prepare(target);
+ if(contextLost||state!=='loading')return;
+ if(walking){
+  stage.walk.leave();sim.resumeDrive(false)
+ }else{
+  sim.p=near;
+  if(!sim.recover(315)){
+   // In a queue, offer the normal map and recovery actions. Never
+   // materialize in another vehicle and never clear traffic to make room.
+   setMode('play');pause();$('#modalHeading').textContent='Край карты · Выбери место на карте';
+   return
+  }
+ }
+ stage.view.reset();stage.fx?.reset();hud.reset(sim);
+ returnTo='play';endLook=false;setMode('play');
+ hud.notify(walking?'Край карты · Снова у машины':'Край карты · Снова на дороге',sim,3.4);write()
+}
 function reset(){
  if(!sim)return;
  if(!sim.recover()){setMode('play');return hud.notify(sim.refueling?'Идёт заправка':'Дорога занята. Попробуй ещё раз',sim)}
@@ -381,7 +424,7 @@ function driveOn(ignite=true,cockpit=stage.view.cockpit){
  sim.resumeDrive(ignite);
  stage.view.set(cockpit);keys.clear();returnTo='play';endLook=false;
  setMode('play');write();
- hud.notify(sim.engine?'Вдоль берега до колеса обозрения':'1  Окно  ·  G  Закурить  ·  E  Завести мотор',sim,4)
+ hud.notify(sim.engine?(sim.completed?'Свободная поездка · M  Карта':sim.progress>71997?'По улице Горького к гостинице':'К повороту у колеса обозрения'):'1  Окно  ·  G  Закурить  ·  E  Завести мотор',sim,4)
 }
 function stepOutside(){
  if(!sim?.canExit)return;
@@ -498,7 +541,7 @@ function action(code){
   case 'KeyE':interact();break;
   case 'KeyP': {
    if(sim.refueling)break;
-   if(sim.p.s>=FINISH-3&&!sim.automatic){hud.notify("От причала дальше за рулём ты",sim);break}
+   if(sim.parking&&sim.progress>=FINISH-2&&!sim.automatic){hud.notify("Ты у гостиницы · остановись и заверши поездку",sim);break}
    if(!sim.auto(!sim.automatic)){
     hud.notify(sim.fuel<=0?'Бак пуст. Нажми E для помощи':'Вырули на дорогу или нажми R',sim,2.4);break
    }
@@ -586,7 +629,7 @@ $('#season').onchange=e=>{
 function refreshSize(){
  if(contextLost)return;
  stage?.resize();
- if(state==='map')maps?.chart(returnTo==='home'?0:sim.p.s);
+ if(state==='map')maps?.chart(returnTo==='home'?0:sim.progress);
  if(stage&&sim&&!['home','play','arrived','loading','history'].includes(state))stage.tick(.001)
 }
 if(!mobile)addEventListener('resize',refreshSize);
@@ -648,6 +691,7 @@ function tick(now){
  if(state==='walk')stage.walk.input=input;
  const wasAuto=sim.automatic;
  while(carry>=STEP){sim.step(input);carry-=STEP}
+ if((state==='play'||state==='walk')&&mapLimit())return;
  if(sim.arrived&&state==='play')finish();
  else if(wasAuto&&!sim.automatic&&!sim.arrived)hud.notify('Ты за рулём',sim,1.2);
  if(sim.refills!==refills){refills=sim.refills;guide.announce(38,sim);hud.notify('Полный бак · 55 л',sim)}
@@ -669,8 +713,11 @@ function tick(now){
   roughness:road.surface(c.x,c.z).roughness,water:stage.walk.active&&stage.walk.atWater?1:(1-clamp((p.bank-12)/88,0,1))*(sim.winter&&p.s>67289?.12:1),
   snow:stage.weather.snow,rain:stage.weather.rain,storm:stage.weather.storm,thunder:stage.weather.thunder,open:stage.jet.air,
   pass:b.pass,passPan:b.passPan});
- frameSpan+=elapsed;frameCount++;
- if(frameSpan>2.3){
+ const adaptive=!mobile&&profile()==='auto';
+ // Long pauses and tab restores are not a rendering benchmark. A single
+ // shader compile can contribute only a small part of one sampling window.
+ frameSpan+=adaptive?Math.min(elapsed,.32):elapsed;frameCount++;
+ if(frameSpan>(adaptive?1.35:2.3)){
   fps=frameCount/frameSpan;
   if(mobile&&profile()==='auto'){
    let q=stage.quality;
@@ -683,8 +730,8 @@ function tick(now){
     q=Math.min(q,stage.quality);slowPeriods=0
    }else if(stablePeriods>=4){q=Math.min(1,q+.05);stablePeriods=0}
    if(q!==stage.quality){stage.quality=q;stage.resize()}
-  }else if(!mobile&&profile()!=='high'&&frameCount>5){
-   stage.desktopPerformance(fps)
+  }else if(adaptive&&stage.desktopPerformance(fps)){
+   graphicsReadout()
   }
   submitMs=frameCount=frameSpan=0
  }

@@ -1,3 +1,5 @@
+import {solidAt,postAt} from './landmarks-square.js';
+import {mayak} from './landmarks-mayak.js';
 // Waterfront plots opposite Mayak. Footprints come from the six tagged
 // OSM ways in data/lake.json. Each local +Z axis faces Gorkogo Street.
 // See qa/landmarks/SHORE.md for viewpoints and the unmapped dependencies.
@@ -38,6 +40,7 @@ function label(b,x,y,z,w,h,text,tone=0xefe9d9,ink='#2e3031',font='Arial',scale=.
 }
 function flowerpot(b,x,y,z,w=.856){
   b.box(x,y-.182,z,w,.877,w,0x928d82);
+  solidAt(b,'station-planter',w+.055,.96,w+.055,x,y-.182,z);
   b.box(x,y+.691,z,w+.055,.087,w+.055,0xadada5);
   b.box(x,y+.772,z,w-.156,.029,w-.156,b.winter?snow:0x594633);
   if(!b.winter)for(let k=0;k<8;k++){
@@ -252,8 +255,12 @@ function shuttered(b,w,d){
     }
   });
   ledger(b,0,.222,front,w,h-.227,0xcca778,19);
-  pane(b,-1.557,.68,front+.071,2.492,1.921,3,brown);
-  pane(b,1.223,.191,front+.074,1.367,2.362,1,brown);
+  roller(b,-1.557,.58,front+.071,2.656,2.092);
+  for(const x of sides)for(let i=0;i<15;i++){
+    const Y=.261+.188*i;
+    b.turn(x*(w/2-.094),Y,front+.074,i%2?oak:0xa1734d,[[0,.103],[.086,.146],[.176,.105]],6);
+  }
+  roller(b,1.223,.241,front+.074,1.954,2.412);
   b.box(0,2.711,front+.492,5.327,.161,1.108,b.winter?snow:cherry);
   b.steps(1.121,-.064,front,2.164,.271,2);
   b.box(-.899,3.63,-1.973,.218,2.354,.239,black);
@@ -292,6 +299,7 @@ function kiosk(b,w,d,light=false){
     b.steps(1.519,-.216,0,1.754,.474,3);
   });
   if(light)b.at(w*.596,0,front-.887,.416,()=>{
+    solidAt(b,'station-atm',1.124,2.381,1.243,0,-.081,0);
     b.box(0,-.081,0,1.124,2.381,1.243,0x347258);
     b.panel(0,.624,.631,1.061,1.221,.056,0xcccece);
     b.panel(0,1.183,.691,.702,.475,.027,black);
@@ -426,6 +434,7 @@ function stationCourt(b,root){
         b.rod(offset(s,f+.071,-.116),offset(t,g+.071,-.116),.092,0xb7af9e,4);
       }
     }
+    if(b.index>=285)mayak(b,chain,level);
     const back=([s,d,e])=>b.face(pt(s,d,-4.871),pt(s,e,-4.871),pt(s,e),pt(s,d),stone);
     back(chain[0]);back(chain[chain.length-1]);
   }
@@ -436,20 +445,22 @@ function stationCourt(b,root){
   if(b.index===285){
     court([[71388.2,4.515,19.219],[71397,8.931,25.521],[71409,8.931,29.194],
       [71437.44,8.931,33.101],[71449,8.931,35.88],[71458.151,4.516,35.547],
-      [71464,4.516,35.475],[71470.912,6.303,28.893],[71479,6.303,27.333],
-      [71496,6.303,24.417],[71500,6.303,24.193]]);
+      [71464,4.516,35.475],[71470.912,6.303,36.691],[71479,6.303,36.871],
+      [71496,6.303,36.947],[71500,6.303,36.836]]);
     if(b.shared?.metal&&typeof document!=='undefined'){
       parkingRows(root,b.r,[[71401.16,14.071,4,1,71398,false,2.691],
-        [71438.05,16.764,3,1,71435,false,2.601],[71455.54,20.264,3,1,71455,false,2.601]],
+        [71438.05,16.764,3,1,71435,false,2.601],[71455.54,20.264,3,1,71455,false,2.601],
+        [71482.9,6.476,3,1,71483,false,2.654],[71496.78,6.476,2,1,71497,false,2.654]],
         b.winter,b.shared,{paving:(x,z)=>{const a=b.r.past(x,z);return level(a.s,a.d)}});
     }
     for(const s of [71397.44,71406.911,71426.821,71430.926]){
       const p=b.r.at(s,10.64);
-      b.site([p.x,p.z],-p.h,()=>b.turn(0,-.067,0,0xa9a59b,[[0,.208],[.561,.143],[.572,0]],6),level(s,10.64),true);
+      b.site([p.x,p.z],-p.h,()=>{postAt(b,'station-post',.208,.572,0,-.067);b.turn(0,-.067,0,0xa9a59b,[[0,.208],[.561,.143],[.572,0]],6)},level(s,10.64),true);
     }
     for(const [s,d,ang] of [[71444.382,11.971,0],[71446.162,10.061,PI*.5]]){
       const p=b.r.at(s,d);
       b.site([p.x,p.z],ang-p.h,()=>{
+        solidAt(b,'station-stop',3.381,.786,.789,0,.02,0);
         b.box(0,.036,0,3.241,.71,.712,0x77533b);
         for(let j=0;j<5;j++)b.box(0,.728,j*.143-.285,3.381,.077,.131,0x8c644d);
         for(const z of sides)b.panel(0,.141,z*.362,3.126,.529,.033,0x2d456c);
@@ -458,7 +469,7 @@ function stationCourt(b,root){
     }
   }
   if(b.index===286){
-    court([[71500,6.303,24.193],[71514,6.303,24.433],[71538,6.303,27.448],
+    court([[71500,6.303,36.836],[71514,6.303,36.287],[71538,6.303,27.448],
       [71546,4.543,27.753],[71555.04,4.543,26.531]]);
     const rightEdge=[[71539.22,7.139],[71549.852,7.333],[71551.732,16.955],[71551.548,25.025]];
     barrier(b,rightEdge.map(([s,d])=>position(b,s,d)),b.r.at(71545).y+.012,1.532);

@@ -43,6 +43,7 @@ function displayCase(b,x,florist){
     for(let i=0;i<4;i++){
       const u=x-1.604+i*.573;
       b.turn(u,.243,.429,0x646458,[[0,.127],[.495,.214],[.534,0]],6);
+      solidAt(b,'flowerpot',.376,.534,.376,u,.243,.429);
       for(let j=-1;j<2;j++){
         const point=[u+.167*j,.942+b.random()*.211,.415+b.random()*.087];
         b.rod([u,.651,.432],point,.027,0x597341,4);

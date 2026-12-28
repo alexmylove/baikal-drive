@@ -6,18 +6,18 @@ import {Batch,boardTexture} from './mesh.js';
 import {FUEL,rng,fuelLane,fuelPylon,fuelSigns} from './route.js';
 import {servicePose,serviceGrade,fuelStops} from './fuel-stops.js';
 
-const navy=sheet(0x102e45),steel=sheet(0xbfc4c1),white=sheet(0xecefe9);
-const amber=sheet(0xf19a18),graphite=sheet(0x272d31),silver=metal(0xb5babe);
+const navy=sheet(0x282a2b),steel=sheet(0xbfc4c1),white=sheet(0xecefe9);
+const amber=sheet(0xffcb04),graphite=sheet(0x272d31),silver=metal(0xb5babe);
 const windowGlass=glass(0x7490a1),concrete=0x9b9790,cable=0x212224,rubber=0x111314;
 const warm=glow(0xffedc1),lamp=glow(0xfff8eb),red=sheet(0xb2382e);
 const nozzle=[sheet(0x509244),sheet(0xdd8521),sheet(0x363738)];
 const grades=['92','95','ДТ'];
 const palette=['#569452','#e08a24','#373f47'];
-const ink='#102c43',sky='#e9f2ee',orange='#ffb229';
+const ink='#232427',sky='#e9f2ee',orange='#ffcc08';
 
 // All duplicate pump screens, brand plates and the road pylon share one atlas.
 function signs(stop){
-  const ros=stop===fuelStops[1],brand=ros?'РОСНЕФТЬ':'ОМНИ';
+  const ros=!stop||stop===fuelStops[1],brand=ros?'РОСНЕФТЬ':'ОМНИ';
   const dark=ros?'#222424':'#06394d',accent=ros?'#ffcd03':'#28c195';
   const entries=new Map();
   if(typeof document==='undefined')return {entries};
@@ -41,19 +41,9 @@ function signs(stop){
       entries.set(name,[(x+.5)/W,1-(y+h-.5)/H,(x+w-.5)/W,1-(y+.5)/H]);
       x+=w+7;row=Math.max(row,h);
     };
-    const icon=(x,y,size)=>{
-      c.save();c.translate(x,y);c.scale(size/100,size/100);
-      line([[6,82],[48,11],[91,82]],16,orange);
-      line([[12,89],[39,76],[67,66],[88,66]],9,sky);
-      c.restore();
-    };
-    draw('brand',833,138,stop?dark:ink,()=>{
-      if(stop){
-        rect(0,0,834,9,accent);rect(0,129,834,9,accent);
-        text(brand,421,76,108,ros?'#ffd334':'white',745);return
-      }
-      icon(12,5,129);text('АНГАРА',399,75,118,'white',499);
-      rect(669,17,141,104,orange);text('38',740,76,101,ink);
+    draw('brand',833,138,dark,()=>{
+      rect(0,0,834,9,accent);rect(0,129,834,9,accent);
+      text(brand,421,76,108,ros?'#ffd334':'white',745);
     });
     draw('shop',647,111,ink,()=>text('МАРКЕТ  /  КОФЕ',324,61,73,sky,610));
     draw('coffee',427,125,orange,()=>text('КОФЕ 24/7',215,68,72,ink,400));
@@ -62,8 +52,9 @@ function signs(stop){
         rect(0,0,449,25,accent);text(brand,224,105,73,ros?accent:'white',410);
         text(ros?'АЗС №66':'АЗС №34',224,213,62,'white',394);
       }else{
-        icon(136,9,169);
-        text('АНГАРА',166,216,67,'white',282);rect(309,177,114,77,orange);text('38',365,220,68,ink);
+        rect(0,0,449,226,accent);
+        text(brand,225,85,73,dark,412);
+        text('БАЙКАЛЬСКАЯ',225,171,39,dark,378);
       }
       const price=['57.30','62.80','72.50'];
       for(let j=0;j<3;j++){
@@ -180,7 +171,7 @@ class Station extends Builder{
     for(const dy of [.141,.404,.636])this.turn(x,y+dy,z,amber,[[0,.074],[.091,.074]],8);
   }
   complete(mats){
-    const g=this.finish(this.stop?.name??'АЗС «Ангара 38»');
+    const g=this.finish(this.stop?.name??'АЗС «Роснефть»');
     g.position.set(this.axis.x,this.axis.y,this.axis.z);g.rotation.y=PI/2-this.base.h;
     for(const m of g.children){
       m.material.userData.local=true;
@@ -261,7 +252,8 @@ function pump(b,x,z,number){
 function canopy(b,winter){
   const top=winter?snow:steel;
   b.box(0,4.93,0,24.782,.204,16.743,white);
-  b.box(0,5.128,0,25.104,.794,17.119,navy);
+  b.box(0,5.128,0,25.104,.794,17.119,amber);
+  b.box(0,5.142,0,25.136,.548,17.144,graphite);
   b.box(0,5.094,0,25.147,.126,17.172,amber);
   b.box(0,5.916,0,25.143,.087,17.162,top);
   b.box(0,6.001,0,24.614,.074,16.673,top);
@@ -269,7 +261,7 @@ function canopy(b,winter){
     const width=i%2?17.127:25.107;
     b.at(0,0,0,PI*i*.5,()=>{
       const f=i%2?12.556:8.569;
-      b.label('brand',0,5.252,f+.043,4.017,.648);
+      b.label('brand',0,5.19,f+.043,4.277,.641);
       for(const s of sides){
         b.panel(s*(width/2-.966),5.304,f,.991,.51,.049,amber);
         b.panel(s*(width/2-1.651),5.304,f,.271,.51,.048,white);
@@ -414,6 +406,14 @@ function pricePylon(b){
     b.box(0,.676,0,2.973,6.638,.651,navy);
     b.box(0,7.303,0,3.21,.198,.717,b.winter?snow:steel);
     b.box(0,7.114,0,3.206,.197,.734,amber);
+    if(!v){
+      b.box(0,6.82,0,3.078,1.064,.788,amber);
+      for(let j=-3;j<=3;j++){
+        const h=1.592-Math.abs(j)*.279;
+        b.box(j*.39,7.812,0,.309,h,.607,graphite);
+        b.box(j*.39,7.812+h,0,.307,.058,.61,b.winter?snow:steel);
+      }
+    }
     for(const s of sides)b.at(0,0,0,s===1?0:PI,()=>{
       b.panel(0,1.464,.337,2.851,5.48,.065,graphite);
       b.label('price',0,1.52,.434,2.768,5.332);
@@ -467,9 +467,21 @@ function markings(b){
   }
 }
 
-export function makeFuel(route,winter=false,mats=null){
+// Six actual underside fixtures per canopy. Register with the same
+// streamed ground-light atlas and fixed near pool as street lamps.
+function apronLights(b,bulbs){
+  if(!bulbs)return;
+  const a=b.axis,s=b.stop;
+  const u=s?(s.pumpX*2+6.6)*.394:9.856,v=s?(s.pumpD*2+5.23)*.342:6.411;
+  const y=s?4.813:4.801;
+  for(const X of [-u,0,u])for(const Z of [-v,v]){
+    bulbs.push([a.x+a.fx*X+a.rx*Z,a.y+y,a.z+a.fz*X+a.rz*Z,false,y])
+  }
+}
+
+export function makeFuel(route,winter=false,mats=null,bulbs=null){
   const b=new Station(route,winter);
-  canopy(b,winter);
+  canopy(b,winter);apronLights(b,bulbs);
   market(b);
   pricePylon(b);
   markings(b);
@@ -579,10 +591,10 @@ function kiosk(b,ink,accent){
   })
 }
 
-export function countryFuel(route,stop,winter,mats,road){
+export function countryFuel(route,stop,winter,mats,road,bulbs=null){
   const b=new Station(route,winter,stop),ros=stop===fuelStops[1];
   const ink=sheet(ros?0x252528:0x064061),accent=sheet(ros?0xffcb06:0x30b990);
-  serviceRoad(b,road);countryCanopy(b,ink,accent);kiosk(b,ink,accent);
+  serviceRoad(b,road);countryCanopy(b,ink,accent);apronLights(b,bulbs);kiosk(b,ink,accent);
   pricePylon(b);
   return b.complete(mats)
 }

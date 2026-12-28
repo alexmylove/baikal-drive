@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {RoundedBoxGeometry} from './vendor/addons/RoundedBoxGeometry.js';
 import {width,upcomingTurn,zone,angle,limit,FINISH,clamp,smooth} from './route.js';
-import {WHEEL_BAY} from './port-road.js';
+import {PORT,approach} from './port-road.js';
 import {fuelStops} from './fuel-stops.js';
 import {dist,km} from './maps.js';
 
@@ -80,9 +80,9 @@ export class NavigatorPhone{
   this.draw(maps,sim,stage.world);this.tex.needsUpdate=true
  }
  draw(maps,sim,stageWorld){
-  const c=sim.car,s=sim.p.s,r=sim.route,ctx=this.ctx;
-  const port=sim.atPort,goal=port?WHEEL_BAY:FINISH;
-  const next=port?[goal,'straight','Колесо обозрения']:upcomingTurn(s)||[FINISH,'right','У воды'];
+  const c=sim.car,s=sim.progress,r=sim.route,ctx=this.ctx;
+  const port=sim.completed,goal=FINISH;
+  const next=port?[goal,'straight','Свободная поездка']:upcomingTurn(s)||[FINISH,'straight','Старая гостиница'];
   const remain=Math.max(0,next[0]-s),near=remain<900,velocity=Math.round(Math.abs(c.speed)*3.6);
   const focus=near?next[1]:'straight';
   const scl=1.97-.72*smooth(Math.abs(c.speed),8,31)+.75*(1-smooth(remain,35,180));
@@ -103,7 +103,7 @@ export class NavigatorPhone{
   for(let j=-38;j<=158;j++){
    const l=s+j*4;
    if(l>goal)break;
-   const a=r.at(l,width(l).drive);
+   const a=l>=PORT?approach(r,l):r.at(l,width(l).drive);
    if(j===0)past.lineTo(a.x,a.z);
    (j<0?past:path).lineTo(a.x,a.z)
   }
@@ -127,7 +127,7 @@ export class NavigatorPhone{
   line(ctx,125,78,instruction,59,245,'#fff','left',750);
   line(ctx,192,139,near?next[2]:zone(s),34,345,'#e1ecef');
   shape(ctx,0,647,384,139,23,'#111a22');
-  line(ctx,21,690,port?dist(remain):km(FINISH-s),45,203,'#fff','left');
+  line(ctx,21,690,port?'Финиш':dist(FINISH-s),45,203,'#fff','left');
   line(ctx,21,743,'Листвянка',32,210,'#cff479','left');
   line(ctx,368,698,String(velocity),68,113,'#fff','right',700);
   line(ctx,364,748,'км/ч',25,78,'#acbac9','right');

@@ -121,6 +121,7 @@ function walkdown(r,b,s,d,t,e,y0,y1,w,winter,dual=true){
  for(let i=0;i<n;i++){
   const z=(i+.5)*step,h=mix(y0,y1,(i+1)/n);
   b.solid.box(p,0,h-thick,z,w,thick,step+.011,winter?0xc4c9c6:i%6?0x8c877d:0xa8a297)
+  b.solid.contact?.stepTop(b.solid);
  }
  for(const sign of [-1,1]){
   if(dual||sign>0)rails(b,p,sign*(w*.5-.087),0,len,y0,y1,0x484745);

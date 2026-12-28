@@ -218,6 +218,8 @@ export function streets(seg,r,b,group,lampList,winter){
  const within=s=>s>=lo&&s<hi;
  const breaks=[...r.signals,...r.crossings,636,2450,2946,3140,3816,4175,4566,5120,7559,7899,FUEL-56,FUEL+88].filter(s=>s>lo-22&&s<hi+22);
  const cuts=breaks.map(s=>[s-5.3,s+5.3]);
+ if(seg===18)cuts.push([4640,4648]);
+ if(seg===20)cuts.push([5066,5088]);
  const feeds=openings(seg);
  for(let [s,side,half,t,grade] of feeds)if(grade>0)cuts.push([s-half-1.6,s+half+1.6]);
  const roadColor=winter?0xfefefe:0xd0d1d8;
@@ -230,7 +232,11 @@ export function streets(seg,r,b,group,lampList,winter){
   if(A.tract){dualRoad(b,r,a,q,winter,crashRail);s=t;continue}
   const tract=twoLaneTract(s),city=!tract&&isTown(s),junction=cuts.some(v=>s>=v[0]&&s<=v[1]),nearGas=fuelDepth(s+step*.5)>0;
   const col=winter?0xaaa79b:tract?0xc1bfb5:0xd3cfc0;
-  quadRoad(b.road,a,q,A.l,A.edge,B.l,B.edge,0,0,roadColor,[(A.l-A.c)/6.4,s/6.4,(A.edge-A.c)/6.4,t/6.4]);
+  if(s>=5044&&s<5182){
+   quadRoad(b.road,a,q,A.l,A.c-A.split,B.l,B.c-B.split,0,0,roadColor,[-A.back/6.4,s/6.4,0,t/6.4]);
+   quadRoad(b.road,a,q,A.c,A.edge,B.c,B.edge,0,0,roadColor,[0,s/6.4,A.fw/6.4,t/6.4]);
+   quadRoad(winter?b.snow:b.turf,a,q,A.c-A.split,A.c,B.c-B.split,B.c,-.041,-.041,winter?0xd8e2e8:0x8fa976,[0,s/6,A.split/6,t/6]);
+  }else quadRoad(b.road,a,q,A.l,A.edge,B.l,B.edge,0,0,roadColor,[(A.l-A.c)/6.4,s/6.4,(A.edge-A.c)/6.4,t/6.4]);
   for(let side of [-1,1]){
    const edge=side>0?A.edge:A.l,edge2=side>0?B.edge:B.l;
    const stop=side<0&&serviceArea(s,-4.35);
@@ -255,7 +261,7 @@ export function streets(seg,r,b,group,lampList,winter){
    }else if(ringMouth){
     // The true return roadway is drawn across this opening by ringPaint.
    }else if(!noCurb&&city){
-    if(s>=10779||s<0||s<586&&side>0||s>=2476&&s<2610)connect(b.sidewalk,winter?0xcbd1d7:0xd3dfeb);
+    if(s>=5000&&s<5182&&side<0||s>=10779||s<0||s<586&&side>0||s>=2476&&s<2610)connect(b.sidewalk,winter?0xcbd1d7:0xd3dfeb);
     const color=s>66489&&side===1?(Math.floor(s/2)%2?0xd4d3d0:0x404040):0xa9a7a4;
     b.solid.quad(at(a,edge,-.12),at(q,edge2,-.12),at(q,edge2,h),at(a,edge,h),color,undefined,undefined,.47);
     quadRoad(b.solid,a,q,edge-.13,edge+.13,edge2-.13,edge2+.13,h+.005,h+.005,winter?0xe1e7ed:color);
@@ -308,7 +314,8 @@ export function streets(seg,r,b,group,lampList,winter){
     }
    }
   }
-  if((s>5127&&s<7529||s>=9200&&s<10639)&&A.split>.3){
+  if(s>=5136&&s<5182&&baikalRail(s+step*.5))crashRail(b,a,q,A,B,winter);
+  if((s>=5182&&s<7529||s>=9200&&s<10639)&&A.split>.3){
    if(A.split<2.1)quadRoad(b.solid,a,q,A.c-A.split,A.c-.059,B.c-B.split,B.c-.059,.057,.057,winter?0xc1c4cb:0x716f6b);
    else{
     quadRoad(winter?b.snow:b.turf,a,q,A.c-A.split,A.c-.069,B.c-B.split,B.c-.069,.085,.085,winter?0xe1e5e8:0x96a681,[0,s/6,A.split/6,t/6]);
@@ -319,7 +326,8 @@ export function streets(seg,r,b,group,lampList,winter){
   s=t
  }
  for(const s of r.signals)if(within(s)){
-  const a=r.at(s),w=width(s);newSignal(a,w,b,group,lampList,r);zebra(r,s,b,winter)
+  const stop=s===4638?4644.9:s,a=r.at(stop),w=width(stop);
+  newSignal({...a,s},w,b,group,lampList,r);zebra(r,stop,b,winter)
  }
  for(const s of r.crossings)if(within(s)){
   const a=r.at(s),w=width(s);

@@ -9,7 +9,8 @@ const nearby=Array.from({length:287},(_,i)=>entries.filter(e=>e[0]>=250*i-65&&e[
 export const openings=i=>nearby[i]||[];
 export function exitNear(s,side,offset=0,padding=2.2){
  // One continuous paved opening between the two OSM directions.
- if(side<0&&s>=910&&s<972)return true;
+ if(side>0&&(s>=5064&&s<=5088||s>=5126&&s<=5196))return true;
+ if(side<0&&(s>=910&&s<972||s>=1236&&s<1326))return true;
  const list=nearby[clamp(Math.floor(s/250),0,286)];
  return list.some(([k,sign,half,t])=>side===sign&&Math.abs(s-k-clamp(t/Math.sqrt(1-t*t),-2.2,2.2)*offset)<half+padding);
 }
@@ -35,6 +36,13 @@ export function pavingLevel(world,x,z,p){
  if(p.s>64500&&p.d>5.3)return mix(p.y+.015,world.ground(x,z,p)+.125,smooth(p.d,5.3,8.5));
  const t=smooth(p.dist,lo,lo+(city?16:9));
  const level=t===0?p.y+.015:mix(p.y+.015,world.ground(x,z,p)+.132,t);
+ // Bring the OSM road and the return strip to the same grade where
+ // the northern arc meets the through lanes at either end.
+ if(p.d<0&&(p.s>7410&&p.s<7490||p.s>7850&&p.s<7954)){
+  const fade=smooth(p.s,7410,7430)*(1-smooth(p.s,7470,7490))+
+   smooth(p.s,7850,7870)*(1-smooth(p.s,7934,7954));
+  return mix(level,p.y-.003,fade*(1-smooth(width(p.s).l-p.d,.54,3.79)))
+ }
  // Some OSM branches share a polygon with the returning carriageway.
  // Keep that old mask under its own deck, including on the steeper
  // slopes where using the outbound height would bury the other road.

@@ -76,15 +76,17 @@ function branch(r,row,id){
  }
  if(!Number.isFinite(enter)||enter<15)throw Error('Missing intersection '+station);
  if(merge){points.at(-1).s=handover;points.at(-1).h=r.at(handover).h+(merge<0?Math.PI:0)}
- const signal=r.signals.filter(q=>Math.abs(q-station)<22).sort((a,b)=>Math.abs(a-station)-Math.abs(b-station))[0];
+ const tunnel=station===4602||station===4618;
+ if(tunnel)for(const p of points)p.tunnel=true;
+ const signal=tunnel?undefined:r.signals.filter(q=>Math.abs(q-station)<22).sort((a,b)=>Math.abs(a-station)-Math.abs(b-station))[0];
  for(let i=points.length-1;i>=0;i--){
   const v=points[i],a=points[Math.max(0,i-2)],b=points[Math.min(points.length-1,i+2)];
   const curve=Math.abs(angle(b.h-a.h))/Math.max(.5,b.u-a.u);
   v.pace=Math.min(kmh/3.6,Math.sqrt(1.94/(curve+.0001)),
    i===points.length-1?Infinity:Math.sqrt(points[i+1].pace**2+4.4*pitch))
  }
- return {id,name,ways,station,signal,merge,handover,points,pitch,length,hold:enter-3.63,
-         clear:exit+3.1,lo:lo-2.85,hi:hi+2.85}
+ return {id,name,ways,station,signal,tunnel,merge,handover,points,pitch,length,hold:enter-3.63,
+         clear:tunnel?-1:exit+3.1,lo:lo-2.85,hi:hi+2.85}
 }
 // A cross street can intersect another branch well before it joins the
 // route (Sedova and Kozhova). Find crossing points once on the sampled
@@ -141,8 +143,8 @@ function surface(r,v){
  if(!r.contacts?.world)return v.y;
  if(v.paving===undefined){
   const w=width(v.s);
-  if(v.d>=w.l&&v.d<=w.r)return v.y;
-  const ground=r.surface(v.x,v.z,undefined,v.s);
+  if(!v.tunnel&&v.d>=w.l&&v.d<=w.r)return v.y;
+  const ground=r.surface(v.x,v.z,v.tunnel?v.y-7:undefined,v.s);
   if(ground.offroad)return r.contacts.world.paving(v.x,v.z);
   v.paving=ground.height
  }
@@ -256,6 +258,7 @@ export class SideTraffic{
  }
  canGo(v,car,p,time){
   const link=v.street.path,winter=this.r.winter;
+  if(link.tunnel)return true;
   const length=link.clear-v.street.u;
   const a=v.type==='trolley'?1.08:winter?1.58:2.08;
   const pass=(Math.sqrt(v.speed*v.speed+2*a*length)-v.speed)/a+.87;

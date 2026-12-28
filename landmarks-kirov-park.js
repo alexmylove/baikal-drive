@@ -38,6 +38,7 @@ function lawn(b,id,shrubs=false){
       const t=(j+.5)/n;
       place(b,a+(u-a)*t,c+(v-c)*t,Math.atan2(c-v,u-a),()=>{
         b.box(0,raised?-.04:-.196,0,dist/n+.008,.284,.128,b.winter?snow:curb);
+        if(raised)solidAt(b,'raised-planter',dist/n+.008,.284,.128,0,-.04,0);
       });
     }
   }

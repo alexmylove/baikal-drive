@@ -1,3 +1,4 @@
+import {solidAt,postAt} from './landmarks-square.js';
 import {mark} from './history-tags.js';
 // OSM nodes 1593934019 and 957145955. The deck is based on the wave-shaped
 // lookout opened in July 2026. Rectangular coordinates below are measured
@@ -119,6 +120,7 @@ function fencing(b,a,c){
   const n=Math.max(1,Math.round(span(a,c)/1.417));
   b.at((a[0]+c[0])/2,0,(a[1]+c[1])/2,heading(a,c),()=>{
     const step=span(a,c)/n;
+    solidAt(b,'memorial-fence',span(a,c),.704,.066,0,-.103,0);
     for(let i=0;i<=n;i++){
       const x=step*(i-n*.5);
       b.box(x,-.103,0,.045,.704,.048,dark);
@@ -190,6 +192,7 @@ function waveDeck(b){
     for(let i=0;i<points.length;i++){
       if(i%2===0||i===points.length-1){
         b.rod(pos(i,.049),pos(i,1.235),.037,silver,6);
+        postAt(b,'memorial-post',.053,1.213,points[i][0],.032,points[i][1]);
         b.box(points[i][0],.176,points[i][1],.107,.102,.107,black);
       }
       if(!i)continue;

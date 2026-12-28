@@ -11,7 +11,7 @@ import {Walk} from './walk.js';
 import {parkingLight} from './finish-marker.js';
 import {scheduleSun} from './road-light.js';
 import {Film} from './film.js';
-import {desktopTier,initialDesktopTier,setDesktopTier} from './desktop-quality.js';
+import {desktopTier,desktopEco,graphicsHint,initialDesktopTier,setDesktopTier,adjustDesktop} from './desktop-quality.js';
 import {VehicleFX} from './vehicle-fx.js';
 import {NavigatorPhone} from './driver-phone.js';
 import {createBeams} from './jetta-optics.js';
@@ -41,7 +41,7 @@ class DriverCamera{
   }
  }
  reset(){
-  this.yaw=null;this.pitch=0;this.sway=0;this.shock=0;this.orbit=0;this.lift=0;this.drag=false;
+  this.arrivalFrame=0;this.yaw=null;this.pitch=0;this.sway=0;this.shock=0;this.orbit=0;this.lift=0;this.drag=false;
   this.delay=0;this.back=false;this.lastMirror=-10;
   this.reverseLook=0;this.reverseTimer=0;this.reverseLock=false;this.reverseSide=1;
   this.zoom=0;this.long=0;this.speedMemory=0;this.lastSpeed=null;this.jolt=0;this.hitAt=-5;this.kick=0;this.chaseRate=0;this.yawLag=0;this.flash=0;
@@ -96,10 +96,14 @@ class DriverCamera{
   if(!this.drag&&this.delay<=0&&!park){
    this.orbit=arc(this.orbit,0,4.7,dt);this.lift=follow(this.lift,0,5,dt)
   }
-  if(park&&!this.drag&&this.delay<=0){
-   const relative=angle(sim.p.h+Math.PI*.47-c.heading);
-   this.orbit=arc(this.orbit,relative,1.08,dt);
-   this.lift=follow(this.lift,this.cockpit?-.04:.18,1.08,dt)
+  const compose=park&&!this.drag&&this.delay<=0&&!this.back;
+  this.arrivalFrame=follow(this.arrivalFrame||0,compose?1:0,2.5,dt);
+  if(compose){
+   // Aim across the bay at the gabled wing of way 326525344. The
+   // waterfront tangent is unrelated to the last bend up the hill.
+   const relative=angle(Math.atan2(23057.95-c.x,c.z-34314.48)-c.heading);
+   this.orbit=arc(this.orbit,relative,2.28,dt);
+   this.lift=follow(this.lift,-.117,2.14,dt)
   }
   const opening=!mode&&!this.cockpit&&sim.p.s<38&&!this.drag&&this.delay<=0?1-smooth(sim.p.s,4,36):0;
   // A short correction while parking should never swing the camera.
@@ -167,7 +171,7 @@ class DriverCamera{
    const h=c.heading+theta+this.yawLag,dx=Math.sin(h),dz=-Math.cos(h);
    const multiplier=mode===1?.865:mode===2?1.68:1;
    const crossing=4*orbitRatio*(1-orbitRatio);
-   const radius=multiplier*this.distance*(1-.105*crossing)+(vertical?3.04:0)+this.zoom*.73+this.long*.39-nod*.59;
+   const radius=(multiplier*this.distance+this.arrivalFrame*1.83)*(1-.105*crossing)+(vertical?3.04:0)+this.zoom*.73+this.long*.39-nod*.59;
    const a=clamp(this.lift+(mode===1?.082:mode===2?.254:.198)-this.pitch*Math.cos(theta)-opening*.049-this.zoom*.027-aimLift*.48,-.02,.88);
    const l=radius*Math.cos(a);
    const side=(wide?-.16:-.075)-this.sway*.007*fx;
@@ -177,15 +181,15 @@ class DriverCamera{
    cam.position.y=Math.max(cam.position.y,((q.s>71696||q.dist>12||q.s<-90)?sim.route.surface(cam.position.x,cam.position.z,c.height).height:q.y)+1.04);
    const focus=park?2.3:((mode===1?3.7:mode===2?6.2:4.7)+this.zoom*2.7)*(1-.7*crossing);
    const look=h-this.yawLag*.32;
-   aim.set(c.x+Math.sin(look)*focus-side*dz,y+focus*this.pitch*Math.cos(theta)+.11,c.z-Math.cos(look)*focus+side*dx);
+   aim.set(c.x+Math.sin(look)*focus-side*dz,y+focus*this.pitch*Math.cos(theta)+.11+this.arrivalFrame*1.295,c.z-Math.cos(look)*focus+side*dx);
    cam.lookAt(aim);cam.rotateZ(this.sway*.00055*fx+bump*.24+shake*.014);
-   cam.fov=(vertical?57:wide?45:49)+this.zoom*9.52+this.long*2.26+opening*4.2;
+   cam.fov=(vertical?57:wide?45:49)+this.zoom*9.52+this.long*2.26+opening*4.2+this.arrivalFrame*(vertical?1:10);
    cam.near=.156
   }
   cam.updateProjectionMatrix();cam.updateMatrixWorld()
  }
  mirrors(scene,sim){
-  if(!this.cockpit||sim.time-this.lastMirror<(phone?.17:this.compact?.095:.052))return;
+  if(!this.cockpit||sim.time-this.lastMirror<(phone?.17:desktopEco?.14:this.compact?.095:.052))return;
   this.lastMirror=sim.time;
   const cam=this.rear,c=sim.car,jet=this.car.root,r=this.renderer;
   cam.position.copy(jet.localToWorld(temp.set(0,1.35,1.86)));
@@ -246,7 +250,9 @@ export class Stage{
   }
   // Preserve a native-pixel base on weak laptops. Spend less GPU time on
   // the scene before sacrificing crispness. Antialiasing remains enabled.
-  if(desktopTier){dpr=Math.max(.56,Math.min(devicePixelRatio||1,1920/w,1080/h,1)*this.quality);
+  if(desktopTier){
+   const cap=this.eco?1600:1920,ratio=Math.min(devicePixelRatio||1,cap/w,(cap*9/16)/h,1);
+   dpr=this.eco?Math.min(ratio,Math.max(Math.min(.65,860/w),ratio*this.quality)):Math.max(.56,ratio*this.quality);
    if(this.renderer.domElement.width!==Math.floor(w*dpr)||this.renderer.domElement.height!==Math.floor(h*dpr)||this.renderer.getPixelRatio()!==dpr)this.renderer.setDrawingBufferSize(w,h,dpr);
    this.camera.aspect=w/h;this.camera.updateProjectionMatrix();return
   }
@@ -259,7 +265,14 @@ export class Stage{
   this.envConfigured=true;this.style=mode;this.slowDesktop=false;this.badWindows=this.goodWindows=0;
   const low=mode==='low',high=mode==='high',medium=mode==='medium';
   this.quality=phone?(low?.9:1):1;
-  if(!phone){setDesktopTier(initialDesktopTier(mode,this.compact));this.slowDesktop=desktopTier>0;this.assetsLite=desktopTier>0&&!medium}
+  this.stalled=this.room=0;
+  if(!phone){
+   this.graphicsHint=mode==='auto'?graphicsHint(this.renderer,this.compact):0;
+   this.eco=mode==='auto'&&this.graphicsHint===2;
+   setDesktopTier(initialDesktopTier(mode,this.compact,this.graphicsHint),this.eco);
+   this.slowDesktop=desktopTier>0;this.assetsLite=desktopTier>0&&!medium;
+   const h=this.eco?96:this.compact?128:240;this.view.mirror.setSize(h*5,h);this.view.lastMirror=-10
+  }
   if(phone){
    this.constrained=mode==='auto'&&((navigator.deviceMemory||8)<=2||(navigator.hardwareConcurrency||6)<=2);
    this.detailMaps=!low&&!this.constrained;
@@ -277,41 +290,37 @@ export class Stage{
    this.warmed=false
   }
   const sun=this.light.sun,shadow=sun.shadow;
-  const pixels=phone?(high?1536:low||medium?768:1024):medium?2048:desktopTier===2?1024:desktopTier===1?1536:low?1024:high?3072:this.compact?1536:3072;
-  const span=phone?(high?44:34):desktopTier===2?37:desktopTier===1?43:low?37:high?62:this.compact?43:62;
+  const pixels=phone?(high?1536:low||medium?768:1024):medium?2048:this.eco?768:desktopTier===2?1024:desktopTier===1?1536:low?1024:high?3072:this.compact?1536:3072;
+  const span=phone?(high?44:34):this.eco?33:desktopTier===2?37:desktopTier===1?43:low?37:high?62:this.compact?43:62;
   if(pixels!==shadow.mapSize.x){
    if(shadow.map){shadow.map.dispose();shadow.map=null}
    shadow.mapSize.setScalar(Math.min(pixels,this.renderer.capabilities.maxTextureSize));
    Object.assign(shadow.camera,{left:-span,right:span,top:span,bottom:-span});
    shadow.camera.updateProjectionMatrix();shadow.needsUpdate=true
   }
-  this.view.compact=phone||low||(!high&&this.compact);
+  this.view.compact=phone||low||this.eco||(!high&&this.compact);
   if(!phone){this.pendingDesktopTargets=false;this.film.setBudget(desktopTier);this.sea.setBudget(desktopTier);if(this.world)this.world.last=null}
   this.resize()
  }
  desktopPerformance(fps){
-  if(phone||this.style==='high'||this.style==='medium')return;
-  const auto=this.style==='auto';
-  this.badWindows=fps<43?(this.badWindows||0)+1:0;
-  this.goodWindows=fps>56?(this.goodWindows||0)+1:0;
-  let tier=desktopTier;
-  if(auto&&this.badWindows>=2&&tier<2){tier++;this.badWindows=0}
-  // Hysteresis: don't toggle quality or allocate a render target for one hitch.
-  if(auto&&this.goodWindows>=8&&tier===2&&this.quality>=.99){tier=1;this.goodWindows=0}
-  if(tier!==desktopTier){setDesktopTier(tier);this.slowDesktop=tier>0;
-   // During driving, change sampling budgets and geometry visibility only.
-   // Defer texture/render-target allocation until the next loading screen.
-   this.pendingDesktopTargets=true;if(tier)this.assetsLite=true;
-   this.film.setBudget(tier,false);if(this.world)this.world.last=null;
-   this.quality=1;this.resize();return
+  const next=adjustDesktop(this,fps);
+  if(!next)return false;
+  const {tier,eco,scale}=next,change=tier!==desktopTier||eco!==this.eco;
+  if(change){
+   setDesktopTier(tier,eco);this.eco=eco;this.slowDesktop=tier>0;
+   // Switch existing LODs immediately. Reallocate shadows, reflection
+   // meshes and materials only on the next user-initiated loading screen.
+   this.assetsLite=tier>0;this.pendingDesktopTargets=true;
+   this.view.compact=this.compact||eco;
+   this.film.setBudget(tier,false);if(this.world)this.world.last=null
   }
-  if(tier===2&&this.badWindows>=4&&fps<26&&this.quality>.72){this.quality=Math.max(.72,this.quality-.08);this.badWindows=0;this.resize()}
-  else if(this.goodWindows>=4&&this.quality<1){this.quality=Math.min(1,this.quality+.06);this.goodWindows=0;this.resize()}
+  this.quality=scale;this.resize();return true
  }
  async prepare(loading=()=>{},refresh=false,keepDamage=false){
   const sim=this.sim,route=sim.route;
   if(!phone&&this.pendingDesktopTargets){
-   const s=this.light.sun.shadow,tier=desktopTier,span=tier===2?37:43,pixels=tier===2?1024:1536;
+   const s=this.light.sun.shadow,tier=desktopTier,span=this.eco?33:tier===2?37:tier===1?43:62,pixels=this.eco?768:tier===2?1024:tier===1?1536:3072;
+   const h=this.eco?96:this.compact?128:240;this.view.mirror.setSize(h*5,h);this.view.lastMirror=-10;
    if(s.mapSize.x!==pixels){s.map?.dispose();s.map=null;s.mapSize.setScalar(Math.min(pixels,this.renderer.capabilities.maxTextureSize));
     Object.assign(s.camera,{left:-span,right:span,top:span,bottom:-span});s.camera.updateProjectionMatrix();s.needsUpdate=true}
    this.film.setBudget(tier);this.sea.setBudget(tier);this.pendingDesktopTargets=false;
@@ -374,7 +383,7 @@ export class Stage{
   const renderCars=sim.traffic.renderCars??sim.traffic.cars;
   for(let i=0;i<renderCars.length;i++){
    const car=renderCars[i],obj=this.others[i];
-   obj.visible=car.active&&Math.abs(car.s-p.s)<(phone?(this.style==='low'?118:this.style==='high'?240:this.style==='medium'?164:184):desktopTier===2?145:desktopTier===1?220:this.style==='low'?195:this.style==='high'?450:this.compact?230:385);
+   obj.visible=car.active&&Math.abs(car.s-p.s)<(phone?(this.style==='low'?118:this.style==='high'?240:this.style==='medium'?164:184):this.eco?121:desktopTier===2?145:desktopTier===1?220:this.style==='low'?195:this.style==='high'?450:this.compact?230:385);
    if(!obj.visible){obj.userData.releaseFleet?.();if(!car.active)obj.userData.setDents?.(null);continue}
    sim.traffic.position(car);
    obj.position.set(car.x,car.y+.009,car.z);
@@ -424,8 +433,9 @@ export class Stage{
    const refresh=!dt||time<(this.sunTime??0)||time-(this.sunTime??-1)>=period;
    if(refresh){this.light.sun.shadow.needsUpdate=true;this.sunTime=time}
   }
-  if(phone||this.style==="low"||this.compact&&this.style!=="high")r.render(this.scene,this.camera);
+  const direct=phone||this.eco||this.style==="low"||this.compact&&this.style!=="high";
+  if(direct)r.render(this.scene,this.camera);
   else this.film.render(r,this.scene,this.camera,this.light,c.speed,cockpit,c,jet.root,this.motion);
-  this.historyGuide?.draw(r,this.camera,phone||this.style==="low"||this.compact&&this.style!=="high"||!this.film?.ready?null:this.film.hdr.depthTexture);
+  this.historyGuide?.draw(r,this.camera,direct||!this.film?.ready?null:this.film.hdr.depthTexture);
  }
 }

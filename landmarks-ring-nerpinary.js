@@ -1,3 +1,4 @@
+import {solidAt} from './landmarks-square.js';
 // OSM 589282659. The front cap, arched steel roof, stairs and service gate
 // follow the current Nerpinary building on Gorkogo 101A, Listvyanka.
 import {sheet,metal,glass,snow,PI,sides} from './landmarks-masonry.js';
@@ -130,6 +131,7 @@ function service(b){
     b.box(7.668,-.771,z,.059,1.784,.061,trim);
     for(let k=0;k<5;k++)b.box(7.661,.074,z-k*.443,.034,.857,.039,trim);
   }
+  solidAt(b,'nerpa-fence',.075,1.484,26.213,7.663,-.47,-14.131);
   for(const y of [.133,.531,.951])b.box(7.663,y,-14.131,.046,.043,26.213,trim);
 }
 export function nerpinary(b){

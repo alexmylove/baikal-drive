@@ -1,6 +1,7 @@
 import {at,boardTexture,roadSign,quadRoad} from './mesh.js';
 import {guardRails} from './guardrail.js';
-import {width,rng,FINISH} from './route.js';
+import {PIER as FINISH} from './port-road.js';
+import {width,rng} from './route.js';
 import {exitNear} from './crossings.js';
 import {parkingRows} from './vehicle-park.js';
 import {lakeRails,parallelBays,lakeBreaks} from './lake-profile.js';
@@ -26,7 +27,7 @@ function bays(world,b,g,index){
   if(rand()<fraction&&!lakeBreaks.some(pos=>Math.abs(pos-s)<8))
    cars.push([s,4.817,1,false,Math.floor(s*11),false,1.161,false])
  }
- for(const [s,d,n,a] of [[71410,6.17,6,true],[71428,6.17,5,true],[71478,4.951,2,false],[71516,4.951,5,false]]){
+ for(const [s,d,n,a] of [[71410,6.17,6,true],[71428,6.17,5,true],[71516,4.951,5,false]]){
   if(within(s))cars.push([s,d,n,a,s,false,a?2.54:1.291]);
  }
  // One grid shared by painted bays and parked cars. The central 8.25 m

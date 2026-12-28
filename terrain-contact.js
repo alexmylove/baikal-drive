@@ -1,8 +1,9 @@
 // Collision data lives and dies with the same streamed sectors as the
 // render meshes. Every lookup is in world metres, including the independent
 // alignment and height of the returning carriageway on the Baikal tract.
+import {lowerLane} from './piskunova.js';
 import {farPlans} from './geo/far-plans.js';
-import {isTown,gasAccess} from './route.js';
+import {isTown,gasAccess,gradeNoise} from './route.js';
 import {upperTractFloor} from './tract-spans.js';
 import {fuelStops,serviceObstacles} from './fuel-stops.js';
 import {ringLevel,steleX,steleZ,steleY} from './landmarks-ring-level.js';
@@ -194,7 +195,7 @@ class ContactSector{
    const fixtures=o.userData.fixtures;
    if(fixtures){
     for(const [type,...args] of fixtures){
-     if(type==='walk')this.triangles({pos:args[0],idx:[0,1,2,0,2,3]},SIDEWALK);
+     if(type==='walk'||type==='tread')this.triangles({pos:args[0],idx:[0,1,2,0,2,3]},type==='tread'?TREAD:SIDEWALK);
      else if(type==='light')b.bulbs?.push(args);
      else if(type==='box')this.box(...args);
      else if(type==='circle')this.circle(...args)
@@ -434,7 +435,9 @@ export class TerrainContact{
   // heights. The tangent of the old finish is no longer a surface.
   const extension=s>=71696||s< -90;
   const highWalk=s>2770&&s<2975&&referenceY>p.y+3.45;
-  if(!extension&&off<-.39&&!highWalk)return base;
+  const portal=s>=4584&&s<=4636,lower=portal&&lowerLane(x,z,p,w,referenceY);
+  const sedova=s>5044&&s<5182&&d>w.c-w.split&&d<w.c;
+  if(!extension&&off<-.39&&!highWalk&&!lower&&!sedova)return base;
   let y=-Infinity,tread=-Infinity,kind=0,nearWalk=false,nearStreet=false;
   const cells=this.cells.get(key(x,z));
   if(cells)for(const cell of cells)for(const t of cell.faces){
@@ -444,6 +447,7 @@ export class TerrainContact{
    const dx=x-t.x,dz=z-t.z,u=dx*t.a+dz*t.b,v=dx*t.c+dz*t.d;
    if(u<-.0002||v<-.0002||u+v>1.0002)continue;
    const height=t.y+u*t.y1+v*t.y2;
+   if(portal&&off<2.84&&(lower?height>p.y-3:height<p.y-3))continue;
    // A mapped side street may extend under a staircase. Use the actual
    // top at the visitor's level, never hoist traffic onto a higher flight.
    if(t.type===TREAD){
@@ -453,15 +457,22 @@ export class TerrainContact{
    if(height>referenceY+1.5&&s>10850&&s<11320)continue;
    if(t.type>kind||height>y){kind=t.type;y=height}
   }
-  if(!extension&&off<=.004&&!(highWalk&&tread>base.height+3.45)){
+  if(!extension&&!lower&&!sedova&&off<=.004&&!(highWalk&&tread>base.height+3.45)){
    base.nearCurb=nearWalk||off>-.34&&isTown(s);
    return base
   }
-  if(!kind)y=this.earth(x,z,p);
+  if(!kind)y=sedova?p.y-.041:this.earth(x,z,p);
   if(tread>y){kind=SIDEWALK;y=tread}
   if(s>7510&&s<7700)y=ringLevel(x,z,y);
+  if(kind===ROAD&&d<0&&off<1.33&&(s>7410&&s<7490||s>7850&&s<7954)){
+   // Blend the through-lane millimetre texture noise into the road
+   // triangles over 1.33 metres. Keep curbs intact.
+   const t=Math.max(0,off)/1.33;
+   const bare=p.y+gradeNoise(x,z,s)*(r.winter?1.8:1);
+   y=bare+(y-bare)*t*t*(3-2*t)
+  }
   const paved=kind===ROAD,concrete=kind===SIDEWALK,loose=kind===GRAVEL;
-  const nearCurb=nearWalk&&(nearStreet||!concrete)||off<.37&&isTown(s);
+  const nearCurb=nearWalk&&(nearStreet||!concrete)||!lower&&off<.37&&isTown(s);
   const grip=r.winter?(paved?.374:concrete?.315:loose?.273:.229)-.029*r.snowfall:
    (paved?.91:concrete?.78:loose?.61:.52)-r.wetness*(paved?.18:concrete?.21:.152);
   // Match the water shader's solid winter cover. Summer tyres contact the bed.

@@ -1,3 +1,4 @@
+import {sedovaProfile,easeSedova} from './sedova-profile.js';
 import {PORT,centre,halfWidth,portLevel} from './port-road.js';
 import {signedSpeeds,twoLaneTract,roadEdge} from './road-edge.js';
 export {roadEdge};
@@ -13,12 +14,13 @@ export const angle=a=>Math.atan2(Math.sin(a),Math.cos(a));
 export const smooth=(x,a,b)=>{let t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)};
 export function rng(seed){let s=seed|0;return ()=>((s=(Math.imul(s,1664525)+1013904223)|0)>>>0)/4294967296}
 export const LENGTH=71663.5;
-export const FINISH=LENGTH-9;
+import {HOTEL,TURN,GRAVEL} from './port-road.js';
+export const FINISH=HOTEL;
 export const CHAPTERS=[
- [0,'Московские ворота','Нижняя Набережная'],[861,'Сквер Кирова','Улица Ленина'],[1635,'Улица Горького','Трамваи на Ленина'],[2320,'130-й квартал','Поворот на Седова'],[2690,'Музыкальный театр','Театр им. Загурского и переход'],[3092,'Советская','Иерусалимская гора'],[3760,'МТЦ «Новый»','Поворот на Байкальскую'],[5549,'Байкальская','Городской проспект'],[7139,'АЗС «Ангара 38»','Байкальская · заезд справа'],[7501,'Байкальское кольцо','Третий съезд'],[11329,'Байкальский тракт','Выезд из Иркутска'],[13242,'Молодёжный','К развязке с Дорожной'],[16248,'Раздельные дороги','Спуск по Байкальскому тракту'],[21190,'Поворот на Патроны','Последний раздельный участок'],[22306,'ДНТ «Эвард»','Возвращение встречной полосы'],[30260,'Тайга','Дорога через лес'],[47189,'Тальцы','Подъезд к музею'],[53760,'АЗС · Большая Речка','Роснефть №66 · заезд слева'],[63320,'АЗС «ОМНИ»','ОМНИ №34 · заезд слева'],[64969,'Никола','Исток Ангары'],[68509,'Листвянка','Улица Горького'],[71509,'Причал','Парковка у Байкала'],[72034,'Колесо обозрения','Улица Горького · свободная поездка']
+ [0,'Московские ворота','Нижняя Набережная'],[861,'Сквер Кирова','Улица Ленина'],[1635,'Улица Горького','Трамваи на Ленина'],[2320,'130-й квартал','Поворот на Седова'],[2690,'Музыкальный театр','Театр им. Загурского и переход'],[3092,'Советская','Иерусалимская гора'],[3760,'МТЦ «Новый»','Поворот на Байкальскую'],[5549,'Байкальская','Городской проспект'],[7139,'АЗС «Роснефть»','Байкальская · заезд справа'],[7501,'Байкальское кольцо','Третий съезд'],[11329,'Байкальский тракт','Выезд из Иркутска'],[13242,'Молодёжный','К развязке с Дорожной'],[16248,'Раздельные дороги','Спуск по Байкальскому тракту'],[21190,'Поворот на Патроны','Последний раздельный участок'],[22306,'ДНТ «Эвард»','Возвращение встречной полосы'],[30260,'Тайга','Дорога через лес'],[47189,'Тальцы','Подъезд к музею'],[53760,'АЗС · Большая Речка','Роснефть №66 · заезд слева'],[63320,'АЗС «ОМНИ»','ОМНИ №34 · заезд слева'],[64969,'Никола','Исток Ангары'],[68509,'Листвянка','Улица Горького'],[71509,'Причал','Парковка у Байкала'],[TURN-26,'Колесо обозрения','Налево на подъём'],[GRAVEL,'Гравийная дорога','Улица Горького'],[FINISH,'Старая гостиница','Партизанская, 1']
 ];
 export const roads=[[0,'Нижняя Набережная'],[636,'Улица Ленина'],[2481,'Улица Седова'],[2947,'Улица 25 Октября'],[3142,'Советская улица'],[3817,'Байкальская'],[7536,'Байкальское кольцо'],[7830,'Байкальская'],[10745,'Байкальский тракт'],[56274,'Улица Лытина'],[56916,'Байкальский тракт'],[66921,'Улица Горького']];
-export const turns=[[620,'left','На Ленина'],[2430,'keepLeft','Левее к Бабру'],[2480,'keepRight','Правее на Седова'],[2946,'keepLeft','Левее на 25 Октября'],[3142,'straight','На Советскую'],[3817,'right','На Байкальскую'],[5120,'straight','По Байкальской'],[7536,'circle','Третий съезд'],[7828,'right','На Байкальскую'],[10745,'straight','Байкальский тракт'],[66921,'straight','На Горького'],[FINISH-6,'right','Парковка у воды']];
+export const turns=[[620,'left','На Ленина'],[2430,'keepLeft','Левее к Бабру'],[2480,'keepRight','Правее на Седова'],[2946,'keepLeft','Левее на 25 Октября'],[3142,'straight','На Советскую'],[3817,'right','На Байкальскую'],[5120,'straight','По Байкальской'],[7536,'circle','Третий съезд'],[7828,'right','На Байкальскую'],[10745,'straight','Байкальский тракт'],[66921,'straight','На Горького'],[TURN,'left','На подъём у колеса'],[TURN+51,'right','По улице Горького'],[GRAVEL,'straight','На гравийную дорогу'],[FINISH,'straight','У старой гостиницы']];
 // The fork at the Babr and the turn onto Sedova are only 50 m apart.
 // Both displays must change manoeuvres on the same simulation tick.
 export const upcomingTurn=s=>turns.find(t=>t[0]>s-4);
@@ -50,6 +52,7 @@ function railMargin(s){
 }
 export const baikalRail=s=>railMargin(s)>=0||s>=9214&&s<10639;
 export function width(s,shared=false){
+ if(s>=5000&&s<=5182)return sedovaProfile(s);
  if(s>=PORT){
   const c=centre(s),w=halfWidth(s);
   return {c,fw:w,back:w,n:1,nb:1,l:c-w,r:c+w,edge:c+w,split:0,park:0,drive:c+w*.47,opposite:c-w*.47}
@@ -114,7 +117,7 @@ export function zone(s){return roads.findLast(v=>s>=v[0])?.[1]||roads[0][1]}
 export class Route{
  static async load(){
   const [meta,bin,dem]=await Promise.all(['road.json','road.bin','dem.bin'].map((f,i)=>fetch(new URL('geo/'+f,import.meta.url)).then(r=>{if(!r.ok)throw Error(f);return i?r.arrayBuffer():r.json()})));
-  return new Route(meta,new Float32Array(bin),new Int16Array(dem));
+  return new Route(meta,easeSedova(new Float32Array(bin)),new Int16Array(dem));
  }
  constructor(meta,data,dem){
   this.meta=meta;this.data=data;this.dem=dem;this.count=data.length>>2;this.grid=new Map();this.length=LENGTH;
@@ -172,6 +175,10 @@ export class Route{
   const t=this.at(s);
   t.d=(x-t.x)*t.rx+(z-t.z)*t.rz;t.dist=Math.hypot(x-t.x,z-t.z);
   return t
+ }
+ mapMargin(p){
+  const m=this.meta.dem,x=p.x-m[0],z=p.z-m[1];
+  return Math.min(x,z,(m[3]-1.01)*m[2]-x,(m[4]-1.01)*m[2]-z)
  }
  terrain(x,z){
   const [x0,z0,k,w,h]=this.meta.dem,a=clamp((x-x0)/k,0,w-1.01),b=clamp((z-z0)/k,0,h-1.01);

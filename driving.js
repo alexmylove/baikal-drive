@@ -4,7 +4,7 @@ import {TripClock} from './trip-clock.js';
 import {CarPhysics,JETTA_ENGINES,highwayResponse} from './physics.js';
 import {Traffic,boundaries,staticClear} from './traffic.js';
 import {TramLine} from './landmarks-tram.js';
-import {uphill,villageRoad,villagePoint,WHEEL_BAY} from './port-road.js';
+import {uphill,villageRoad,villagePoint,WHEEL_BAY,PIER,progress,inBay,hillAt} from './port-road.js';
 import {Pilot} from './pilot.js';
 
 export const STEP=1/120;
@@ -38,15 +38,15 @@ export class Drive{
  start(s=0,winter=false,resume=null){
   this.setSport(resume?.sport);this.clock.reset(resume?.minute,resume?.rate,resume?.clockFade);
   this.route.winter=winter;
-  this.completed=!!resume?.completed;
+  this.completed=!!(resume?.hotelRoute&&resume.completed);
   this.fuel=clamp(Number.isFinite(resume?.fuel)?resume.fuel:18.5,0,TANK);
   this.time=resume?.time??0;
   this.travel=resume?.travel??0;
   this.automatic=false;this.arrived=false;this.engine=true;
   this.usedFuel=resume?.usedFuel??0;
   this.refills=resume?.refills??0;
-  this.place(s,resume?.bay&&s>FINISH-60&&s<=FINISH+20?7.5:undefined);
-  const spot=resume?.hill;
+  this.place(s,resume?.bay&&!resume.hotelRoute&&s>PIER-60&&s<=PIER+20?7.5:undefined);
+  const spot=s>WHEEL_BAY?hillAt(s):resume?.hill;
   if(s>=71990&&Array.isArray(spot)&&Number.isInteger(spot[0])&&spot[0]>=0&&spot[0]<villageRoad.length-1&&Number.isFinite(spot[1]))
    this.placeHill(spot);
   if(resume?.bay&&this.completed&&this.parking)this.engine=false
@@ -68,15 +68,15 @@ export class Drive{
   this.car.reset(q.x,q.z,q.h);this.car.step(0,{winter:r.winter,brake:1},r.surface);
   this.p=r.past(q.x,q.z,q.s);this.engine=this.fuel>0;this.reverse=this.flooded=this.automatic=false;this.submerged=0
  }
- recover(){
+ recover(search=66){
   if(this.arrived||this.refueling)return false;
   const hill=uphill(this.route,this.p);
   if(hill&&!this.refueling){this.placeHill(hill);return true}
-  const r=this.route,maximum=this.p.s>=FINISH-12?WHEEL_BAY:FINISH-24,s0=clamp(this.p.s,0,maximum);
-  // Only an explicit reset moves the car. Search the real right lane for
+  const r=this.route,maximum=this.p.s>=PIER-12?WHEEL_BAY:PIER-24,s0=clamp(this.p.s,0,maximum);
+  // Manual reset or reaching the edge of the height grid. Search for
   // a clear spot, without respawning traffic or skipping a red light.
   const vehicles=this.traffic.renderCars.concat(this.trams.live);
-  for(let offset=0;offset<=66;offset+=3)for(const sign of [-1,1]){
+  for(let offset=0;offset<=search;offset+=3)for(const sign of [-1,1]){
    if(!offset&&sign===1)continue;
    const s=s0+offset*sign;
    if(s<0||s>maximum||r.signals.some(t=>Math.abs(t-s)<11||s0<t&&s>t-11))continue;
@@ -101,7 +101,7 @@ export class Drive{
   return false
  }
  auto(state){
-  if(this.flooded||this.car.overturned||this.arrived||this.refueling||state&&(this.fuel<=0||this.p.s>=FINISH-3))return false;
+  if(this.flooded||this.car.overturned||this.arrived||this.refueling||state&&(this.fuel<=0||this.parking&&this.progress>=FINISH-2))return false;
   this.pilot.reset();
   if(state&&!this.pilot.prepare(this.car,this.p))return false;
   this.automatic=state;this.engine=this.fuel>0;this.reverse=false;
@@ -111,12 +111,13 @@ export class Drive{
  get gas(){return atPump(this.p.s,this.p.d)}
  get nearestFuel(){return nearestFuel(this.p.s)}
  get requiredFuel(){return this.estimateFuel()}
- estimateFuel(s=this.p.s,winter=this.winter){
+ estimateFuel(s=this.progress,winter=this.winter){
   return estimateFuel(s,winter,this.route.wetness,this.route.snowfall,this.sport)
  }
- get parking(){return this.p.s>FINISH-27&&this.p.s<FINISH+17&&this.p.d>4.5&&this.p.d<10.72}
- get canExit(){return !this.car.overturned&&!this.flooded&&!this.refueling&&!this.automatic&&Math.abs(this.car.speed)<.35&&(this.completed||this.p.s>FINISH-32)}
- get atPort(){return this.p.s>FINISH+17||this.completed}
+ get progress(){return progress(this.p)}
+ get parking(){return inBay(this.p)}
+ get canExit(){return !this.car.overturned&&!this.flooded&&!this.refueling&&!this.automatic&&Math.abs(this.car.speed)<.35&&(this.completed||this.p.s>PIER-32)}
+ get atPort(){return this.p.s>PIER-32||this.completed}
  park(){
   this.engine=false;this.automatic=false;this.idle=true;this.arrived=true;
   this.turn=0;this.reverse=false;this.reverseWait=0;this.stopped=0;
@@ -130,7 +131,7 @@ export class Drive{
  get stoppedAtLake(){return this.parking&&Math.abs(this.car.speed)<.35}
  get winter(){return this.route.winter}
  saved(){
-  return {hill:uphill(this.route,this.p),s:clamp(this.p.s,0,WHEEL_BAY),sport:this.sport,minute:this.clock.minute,rate:this.clock.speed,clockFade:this.clock.fade,completed:this.completed,bay:this.stoppedAtLake&&!this.engine,winter:this.winter,time:this.time,travel:this.travel,fuel:this.fuel,usedFuel:this.usedFuel,refills:this.refills}
+  return {hotelRoute:1,routeMetres:this.progress,hill:uphill(this.route,this.p),s:clamp(this.p.s,0,WHEEL_BAY),sport:this.sport,minute:this.clock.minute,rate:this.clock.speed,clockFade:this.clock.fade,completed:this.completed,bay:this.stoppedAtLake&&!this.engine,winter:this.winter,time:this.time,travel:this.travel,fuel:this.fuel,usedFuel:this.usedFuel,refills:this.refills}
  }
  interact(engineOnly=false){
   if(this.car.overturned)return '';
@@ -265,7 +266,7 @@ export class Drive{
    this.fuel=Math.max(0,this.fuel-rate*dt);this.usedFuel+=rate*dt;
    if(this.fuel===0){this.engine=false;this.automatic=false}
   }
-  if(this.automatic&&this.stoppedAtLake&&this.p.s>FINISH-2.1){
+  if(this.automatic&&this.stoppedAtLake&&this.progress>FINISH-2.1){
    this.stopped+=dt;
    if(this.stopped>1.3){if(this.completed)this.auto(false);else this.interact()}
   }else this.stopped=0;

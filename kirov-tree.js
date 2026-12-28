@@ -39,7 +39,7 @@ export function decemberTree(world,route){
  root.name='Сквер Кирова · Иркутск 2027';
  root.position.set(x,(world?.paving(x,z)??route.past(x,z).y)+.14,z);
  root.rotation.y=.078;
- root.userData.fixtures=[['circle',x,root.position.y-.15,z,radius-.16,2.15,'park-tree']];
+ root.userData.fixtures=[['circle',x,root.position.y-.15,z,6.36,2.15,'park-tree']];
  function mesh(geo,mat,y){
   mat.userData.local=true;
   const obj=new T.Mesh(geo,mat);
@@ -114,11 +114,11 @@ export function decemberTree(world,route){
  root.userData.clock=minute=>{
   const darkness=1-T.MathUtils.smoothstep(Math.min(minute,1440-minute),424,557);
   lamps[0].opacity=.81+.19*darkness;
-  lamps[0].emissiveIntensity=.025+darkness*4.8;
+  lamps[0].emissiveIntensity=.025+darkness*(small?5.4:3.36);
   lamps[1].emissiveIntensity=.14+darkness*2.7;
   pine.material.emissive.setHex(0xffbb39);
   pine.material.emissiveIntensity=.035+darkness*.66;
-  star.material.emissiveIntensity=.04+darkness*5.7;
+  star.material.emissiveIntensity=.04+darkness*(small?6.5:5.7);
   bloom.opacity=darkness;
   spill.opacity=darkness*.58;
  };

@@ -1,0 +1,106 @@
+// Lenina 16, plot 103155558. Local x follows each surveyed wall.
+// From the car the side wing appears first, then the banking hall,
+// then the rounded junction with the recessed residential wing.
+import {axis,at} from './mesh.js';
+import {band,frame,sign} from './city-parts.js';
+import {roofHip,storey} from './city-parcels.js';
+const salmon=0xe8ac8b,biscuit=0xf0c4a2,granite=0x837672;
+const bronze=0x735037,gold=0xe4ba55,mullion=0x3e3330;
+const lights=[0x484e53,0x666765,0x464340,0x605950,0x6f7475,0x47494b];
+function window(S,p,x,y,w,h,i,near=true){
+ band(S,p,x,y-.089,-.026,w+.18,h+.15,bronze);
+ band(S,p,x,y,-.045,w,h,mullion);
+ band(S,p,x,y+.093,-.062,w-.192,h-.19,lights[i%lights.length]);
+ if(near){
+  band(S,p,x,y+.08,-.091,.081,h-.18,mullion);
+  band(S,p,x,y+h*.73,-.096,w-.1,.107,mullion);
+  band(S,p,x,y-.11,-.12,w+.32,.126,0xe7c29c)
+ }
+}
+function gallery(b,g,p,w){
+ const S=b.solid,dx=w/6;
+ S.box(p,0,4.38,-.19,w+.57,12.61,.42,0xe4d9c4);
+ for(let i=0;i<6;i++){
+  const x=dx*(i-2.5),span=dx*.677;
+  band(S,p,x,4.56,-.425,span+.235,10.02,bronze);
+  band(S,p,x,4.68,-.44,span,9.78,lights[(i+2)%6]);
+  for(let row=0;row<3;row++){
+   const y=4.69+row*3.23;
+   band(S,p,x,y,-.469,span-.061,3.09,lights[(row*3+i+2)%6]);
+   band(S,p,x,y+2.36,-.487,span,.086,mullion);
+   band(S,p,x,y+3.03,-.502,span,.19,mullion)
+  }
+  for(const k of [-2,-1,0,1,2])band(S,p,x+k*span*.244,4.68,-.51,k%2?.069:.119,9.8,mullion);
+  if(i!==5){
+   const a=x+dx/2;
+   S.box(p,a,4.41,-.46,dx*.27,10.21,.3,0xf4e7d3);
+   S.box(p,a,4.4,-.49,dx*.302,.37,.44,0xcfb8a1)
+  }
+ }
+ S.box(p,0,14.58,-.41,w+.16,2.18,.53,salmon);
+ for(const y of [4.21,14.49,16.65]){
+  S.box(p,0,y,-.435,w+.47,.226,.74,bronze);
+  S.box(p,0,y+.134,-.48,w+.65,.19,.85,gold)
+ }
+ sign(g,p,0,15.67,-.713,w*.91,1.38,'Г О С Б А Н К      С С С Р','#ffe09b','','700 110px Georgia',12);
+ for(let j=0;j<8;j++){
+  const x=(j-3.5)*w/8;
+  band(S,p,x,17.18,-.033,w*.097,1.29,mullion);
+  band(S,p,x,17.27,-.05,w*.092,1.09,0x53595b);
+  band(S,p,x,17.27,-.071,.075,1.19,mullion)
+ }
+}
+function lantern(B,o,H){
+ const p=axis(-18375.42,o.y,-15126.5);
+ const pt=(i,r,h)=>at(p,Math.cos(i*Math.PI/10)*r,H+h,Math.sin(i*Math.PI/10)*r);
+ for(let j=0;j<20;j++){
+  const a=pt(j,9.68,.18),b=pt(j+1,9.68,.18),c=pt(j+1,1.46,3.37),e=pt(j,1.46,3.37);
+  B.quad(pt(j,9.68,-.37),pt(j+1,9.68,-.37),b,a,bronze);
+  B.quad(a,b,c,e,o.snow?0xd2d8de:j%3?0x94afb9:0x7896a4);
+  B.rod(a,e,.078,0x625a50,5);
+  for(let k=0;k<3;k++)B.rod(pt(j,9.69-k*2.61,k*.999+.215),pt(j+1,9.69-k*2.61,k*.999+.215),.059,0x675c4f,4);
+  B.tri(e,c,pt(0,0,3.51),bronze)
+ }
+}
+export function bankWing(world,b,g,o,H){
+ const S=b.solid,roof=o.snow?0xe3e8ea:0x646264;
+ for(const {p,j,l:L} of o.edges){
+  const exposed=j>=1&&j<=8,round=j>=2&&j<=5,front=j===6;
+  const ground=round?0xcf9170:granite;
+  storey(b,p,L,-.13,4.53,'concrete',ground,.85);
+  storey(b,p,L,4.4,H-4.38,'lime',salmon,.91);
+  if(L<.7)continue;
+  if(exposed){
+   for(const h of [0,.48,4.09,H-.48]){
+    S.box(p,0,h,-.094,L+.043,h===0?.49:.24,.28,h===0?0x635958:h<1?granite:bronze);
+    if(h>.6)S.box(p,0,h+.18,-.18,L+.086,.115,.36,gold)
+   }
+   for(let y=.99;y<4.16;y+=.537)band(S,p,0,y,-.019,L,.038,0x544c49)
+  }
+  const n=round?1:Math.max(1,Math.round(L/4.12)),step=L/n;
+  for(let j=0;j<n;j++){
+   const x=step*(j+.5-n/2);
+   window(S,p,x,.81,Math.min(1.89,step*.6),2.48,j,exposed);
+   if(front&&x> -11.6)continue;
+   for(let f=0;f<3;f++){
+    window(S,p,x,5.07+f*4.43,Math.min(1.83,step*.58),2.76,f*5+j,exposed);
+    if(exposed&&j%3===0&&!round)band(S,p,x,4.47+f*4.43,-.013,step*.87,.36,biscuit)
+   }
+   if(!round&&exposed&&j>0&&j%3===0)S.box(p,x-step/2,4.45,-.11,1.015,H-5,.34,0xf5e9d5)
+  }
+  if(round){
+   for(const y of [4.61,8.87,13.33,17.91])S.box(p,0,y,-.15,L+.21,.19,.41,0xd89979)
+  }
+  if(front)gallery(b,g,frame(p,8.42),L-18.7);
+  if(j===1||j===6||j===7){
+   const depth=j===1?15:16.4;
+   roofHip(b,p,0,H,depth*.5-.26,L+.46,depth,3.94,roof,.79);
+   if(front)for(let i=0;i<8;i++)for(let j=0;j<2;j++){
+    const x=(i-3.5)*6.14+(2*j-1)*.83;
+    const pt=(u,v)=>at(p,x+u,H+.24+v*3.94/(depth*.5),v-.26);
+    S.quad(pt(-.67,1.56),pt(.67,1.56),pt(.67,3.62),pt(-.67,3.62),o.snow?0xa9c2cb:0x9faeb0)
+   }
+  }
+ }
+ lantern(S,o,H)
+}

@@ -1,3 +1,4 @@
+import {solidAt,postAt,padAt} from './landmarks-square.js';
 // Beyond the end of the drive the bazaar, boat rows and the five-storey
 // Vera form the visible foreground of the observation wheel. They stream
 // with sector 286. The wheel is a separate, animated landmark.
@@ -152,6 +153,7 @@ function vera(b){
   const cedar=sheet(0x44332f),roof=sheet(0x763e36),dark=glass(0x363c41);
   b.site([22594.9,34102.05],-.884,()=>{
     b.box(0,-2.682,0,w,4.27,front*2,0x956043);
+    solidAt(b,'vera',w,4.69,front*2,0,-2.682,0);
     b.box(0,1.56,0,w,10.741,front*2,white);
     for(const s of sides)b.at(0,0,s*front,s>0?0:PI,()=>{
       const n=7,span=w/n;
@@ -194,6 +196,7 @@ function vera(b){
     });
     b.at(w/2-.865,0,front-.633,PI*.25,()=>{
       b.turn(0,-.213,0,dark,[[0,3.013],[17.013,3.013]],14);
+      postAt(b,'vera-tower',3.013,2.25,0,-.213,0);
       for(let j=0;j<14;j++){
         const a=j*PI/7;
         b.rod([3.011*Math.sin(a),1.319,3.011*Math.cos(a)],[3.011*Math.sin(a),16.951,3.011*Math.cos(a)],.064,frame,4);
@@ -209,11 +212,14 @@ function vera(b){
       b.box(0,4.823,3.886,7.468,.474,4.912,white);
       b.sign(0,4.846,6.352,6.267,.411,'ОТЕЛЬ ВЕРА','#422f21');
       b.box(0,-.612,3.793,6.966,2.033,4.88,0x946849);
+      padAt(b,6.966,4.88,0,1.421,3.793,'tread');
+      for(const s of sides)solidAt(b,'vera-landing',.147,2.033,4.88,3.409*s,-.612,3.793);
       b.steps(0,-.211,6.221,5.966,1.646,9,stone,.341);
       b.pane(0,1.49,3.041,2.619,2.893,{frame:cedar,detail:false});
       for(const s of sides){
         const x=3.286*s;
         b.box(x,1.316,5.77,.172,3.597,.172,frame);
+        solidAt(b,'vera-post',.172,3.597,.172,x,1.316,5.77);
         for(const y of [.728,1.052]){
           b.rod([x,y+1.383,6.197],[s*2.943,y-.102,9.206],.042,silver,5);
           b.rod([x,y+1.383,6.197],[x,y+1.383,2.061],.042,silver,5);

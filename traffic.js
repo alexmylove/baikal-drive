@@ -2,7 +2,10 @@ import {clamp,width,isTown,baikalRail,limit,rng,angle,smooth,LENGTH,FUEL,fuelDep
 import {exchangeImpulse} from './physics.js';
 import {fuelStops,serviceObstacles} from './fuel-stops.js';
 import {SideTraffic} from './side-traffic.js';
-import {onReturn,returnLane,returnPose} from './landmarks-ring-return.js';
+import {onReturn as ringReturn,returnLane,returnPose as ringPose} from './landmarks-ring-return.js';
+import {onKirov,kirovPose} from './kirov-lanes.js';
+const onReturn=s=>onKirov(s)||ringReturn(s);
+const returnPose=(r,s,i)=>onKirov(s)?kirovPose(r,s,i):ringPose(r,s,i);
 import {localSpec} from './local-spec.js';
 import {TrolleyLine,trolleyOffset} from './trolley-line.js';
 
@@ -119,7 +122,7 @@ function carriageway(v,s,w=width(s)){
 }
 function lane(v,s,w=width(s)){
  if(v.type==='trolley')return trolleyOffset(s,v.dir,w);
- if(v.dir<0&&onReturn(s))return returnLane(s,v.inner);
+ if(v.dir<0&&ringReturn(s))return returnLane(s,v.inner);
  if(w.tract&&v.laneAt)return carriageway(v,s,w).d;
  const tram=smooth(s,1650,1734)*(1-smooth(s,2455,2525));
  const pull=v.stop?1-smooth(Math.abs(s-v.stop.s),3,29):0;
@@ -196,7 +199,7 @@ function mergeAhead(s,dir){
 // Kozhova) free even while the opposing queue is stopped on the bend.
 const stopLines={
  26:[5.7,21.5],1462:[5.7,31],1742:[33,16],2000:[28,5.7],2480:[13,13],3140:[21.5,5.7],
- 3796:[5.7,15.2],4170:[5.7,18.3],4566:[5.7,22.2],8364:[8.0,6.6]
+ 3796:[5.7,15.2],4170:[5.7,18.3],4566:[5.7,25.7],4638:[7.2,10.3],8364:[8.0,6.6]
 };
 export const stopOffset=(s,dir=1)=>stopLines[s]?.[dir<0?1:0]??5.7;
 function redAhead(route,s,dir,length,speed,time){
@@ -397,7 +400,7 @@ export class Traffic{
  spawn(v,s,inner,street=null){
   const w=width(s);
   v.active=false;v.street=street;
-  if(!this.density||!street&&(s< -72||s>LENGTH+98||v.dir<0&&w.back<3.12&&!onReturn(s)||!eligible(v,s)||
+  if(!this.density||!street&&(s< -72||s>LENGTH+98||v.dir<0&&w.back<3.12&&!ringReturn(s)||!eligible(v,s)||
      !this.side.canSpawn(s,v.dir)))return;
   v.member=null;
   v.s=s;v.inner=passenger(v)?v.dir<0:!!inner;v.service=Math.floor(s/277)+v.id;
@@ -462,7 +465,7 @@ export class Traffic{
   if(v.dir<0&&onReturn(v.s)){
    const q=returnPose(this.route,v.s,v.inner);
    v.poseS=v.s;v.d=q.d;v.x=q.x;v.z=q.z;v.y=q.y;v.h=q.h;v.scale=q.scale;
-   v.slope=Math.atan((returnPose(this.route,Math.max(7410,v.s-2),v.inner).y-q.y)*.5/q.scale);
+   v.slope=Math.atan((returnPose(this.route,Math.max(onKirov(v.s)?1120.01:7410,v.s-2),v.inner).y-q.y)*.5/q.scale);
    v.vx=Math.sin(q.h)*v.speed;v.vz=-Math.cos(q.h)*v.speed;return
   }
   if(v.dir<0&&w.back<2.78){v.active=false;return}
@@ -483,7 +486,13 @@ export class Traffic{
   v.d=lane(v,v.s,w);v.scale=1;
   const p=this.route.at(v.s,v.d);
   v.poseS=v.s;v.x=p.x;v.z=p.z;v.y=p.y;v.slope=p.slope*v.dir;
-  v.h=p.h+Math.atan((lane(v,v.s+1)-lane(v,v.s-1))*.5)+(v.dir<0?Math.PI:0);
+  if(v.s>=5000&&v.s<=5182){
+   // A changing offset on the bend has its own metre-per-station ratio.
+   const a=this.route.at(v.s-1,lane(v,v.s-1)),q=this.route.at(v.s+1,lane(v,v.s+1));
+   const dx=q.x-a.x,dz=q.z-a.z,L=Math.hypot(dx,dz);
+   v.h=Math.atan2(dx,-dz)+(v.dir<0?Math.PI:0);
+   v.scale=Math.max(.44,.5*L);v.slope=v.dir*Math.atan2(q.y-a.y,L)
+  }else v.h=p.h+Math.atan((lane(v,v.s+1)-lane(v,v.s-1))*.5)+(v.dir<0?Math.PI:0);
   v.vx=Math.sin(v.h)*v.speed;v.vz=-Math.cos(v.h)*v.speed;
  }
  desired(v){
@@ -499,6 +508,12 @@ export class Traffic{
   const paceScale=weatherPace(r);
   const max=limit(s)*factor*(r.winter?.83+.015*tract:1)*paceScale/3.6;
   let speed=max;
+  // Reduce speed before the right-hand sweep off Lenina. These are the
+  // same vehicles after the stop line, with the usual headway and lights.
+  if(d<0&&s>=1120&&s<1408){
+   const run=Math.max(0,s-1285),cap=s<1226?8.6:r.winter?5.2:6.65;
+   speed=Math.min(max,Math.sqrt(cap*cap+run*(r.winter?2.1:2.95)))
+  }
   const aMax=(r.winter?1.38:2.17)*paceScale*paceScale;
   for(let dist=0;dist<Math.min(126,max*4.85);dist+=dist<32?6:15){
    const u=s+d*dist/v.scale;
@@ -902,7 +917,7 @@ export class Traffic{
     v.s+=v.speed*dt*v.dir/v.scale;v.distance+=v.speed*dt;
     if(v.type==='trolley')this.trolley.depart(v);
     if(v.pass)this.changeLane(v);
-    if(Math.abs(v.s-p.s)<35||decide||
+    if(Math.abs(v.s-p.s)<35||decide||v.dir<0&&onKirov(v.s)||
        v.tract&&v.dir<0&&Math.abs(v.x-car.x)+Math.abs(v.z-car.z)<48)this.position(v);
     else if(!v.tract)v.d=lane(v,v.s)
    }

@@ -63,9 +63,14 @@ function terminal(world,b,g){
      const level=shoreGround(project)+.155+(point.y-shoreGround(r.past(point.x,point.z))-.155);
      return [x,level+raise,z]
     };
-    for(let k=-2;k<2;k++){
-     const x=1.806*k,y=x+1.806;
-     (loose?b.gravel:b.road).quad(roadway(prev,x,0),roadway(prev,y,0),roadway(q,y,0),roadway(q,x,0),loose&&!winter?0xc7ab89:grey,[x/6.4,arc/6.4,y/6.4,l/6.4],[0,1,0])
+    // One continuous driveable ribbon. Tyre runs are in the gravel
+    // material itself, with small variations of width along the climb.
+    const cuts=m=>loose?[-3.612,-3.18+.12*Math.sin(.23*m),-1.04+.08*Math.cos(.098*m),-.62+.055*Math.cos(.096*m),.61+.071*Math.cos(.09*m),1.06+.047*Math.cos(.083*m),3.17+.12*Math.sin(.217*m),3.612]:[-3.612,-1.806,0,1.806,3.612];
+    const left=cuts(arc),right=cuts(l);
+    for(let k=0;k<left.length-1;k++){
+     const x=left[k],y=left[k+1],edge=k===0||k===6,track=k===2||k===4;
+     const color=!loose?grey:winter?(edge?0xd5d6d7:track?0xdce0e2:0xf2f3f6):(edge?0x998269:track?0xb29a81:0xc3a98a);
+     (loose?b.gravel:b.road).quad(roadway(prev,x,0),roadway(prev,y,0),roadway(q,right[k+1],0),roadway(q,right[k],0),color,[x/6.4,arc/6.4,y/6.4,l/6.4],[0,1,0])
     }
     arc=l
    }

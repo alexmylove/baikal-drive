@@ -1,5 +1,5 @@
-import {clamp,width,upcomingTurn,LENGTH,FINISH} from './route.js';
-import {WHEEL_BAY} from './port-road.js';
+import {clamp,width,upcomingTurn,FINISH} from './route.js';
+import {TURN} from './port-road.js';
 import {km,dist} from './maps.js';
 
 const $=q=>document.querySelector(q);
@@ -64,10 +64,11 @@ export class Hud{
   this.liters.classList.toggle('low',sim.fuel<sim.requiredFuel);
   show(this.odo,km(sim.travel));
   const port=sim.atPort;
-  show(this.meters,port?(s>FINISH-86&&s<WHEEL_BAY-6?'До колеса '+dist(WHEEL_BAY-s):'Свободная поездка'):dist(LENGTH-s));
+  const m=sim.progress;
+  show(this.meters,sim.completed?'Свободная поездка':dist(FINISH-m));
   $('#stepOutside').hidden=!sim.canExit||!port;
-  const next=!port&&upcomingTurn(s);
-  const delta=next?next[0]-s:Infinity;
+  const next=!sim.completed&&upcomingTurn(m);
+  const delta=next?next[0]-m:Infinity;
   this.next.hidden=delta>(s>10745?630:244)||!next;
   if(!this.next.hidden){
    show(this.title,next[2]);show(this.nextDistance,delta<12?'Сейчас':dist(delta));
@@ -90,12 +91,12 @@ export class Hud{
    let message='';
    if(sim.car.overturned)message='Машина перевернулась';
    else if(stage.dive?.nearTyre)message='На дне Байкала находят старые шины. Не оставляй мусор на берегу.';
-   else if(s>72498&&sim.p.d< -236)message='Конец игрового маршрута · Панорама';
-   else if(s>72018&&sim.p.d< -50)message='Улица Горького · к Панораме';
+   else if(!sim.completed&&s>TURN+7&&sim.p.d> -12)message='Вернись к повороту у колеса';
    else if(sim.flooded)message='Мотор заглох в воде';
    else if(sim.automatic)message='Автопилот';
-   else if(!port&&s>FINISH-101)message='Займи подсвеченное место справа';
-   else if(port&&s>FINISH-60&&s<WHEEL_BAY-10)message=sim.engine?'До колеса обозрения прямо':'1  Окно  ·  G  Закурить  ·  U  Салон';
+   else if(!sim.completed&&m>FINISH-95)message='Остановись на метке у гостиницы';
+   else if(!sim.completed&&m>TURN+52)message='Улица Горького · к старой гостинице';
+   else if(!sim.completed&&m>TURN-160)message='У колеса поверни налево';
    else{
     const a=sim.nearestFuel;
     const turn=a.side>0?'справа':'слева';

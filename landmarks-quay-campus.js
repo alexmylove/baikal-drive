@@ -1,6 +1,6 @@
 // Педагогический институт. Compare the grey tiled building and the smaller
 // two-storey range with the university's own entrance photographs and plan.
-import {solidAt,postAt} from './landmarks-square.js';
+import {solidAt,postAt,padAt} from './landmarks-square.js';
 import {PI,TAU,sides,glass,sheet,snow} from './landmarks-masonry.js';
 import {zinc,iron,chalk,alloy,deep,putty} from './landmarks-quay-tools.js';
 
@@ -138,6 +138,8 @@ function stair(b,x){
     for(let k=0;k<n;k++){
       const u=x+s*(2.112+run*(k+.5)),y=.116+rise*(n-k);
       b.box(u,y-.249,3.395,run+.009,.249,2.48,white);
+      padAt(b,run+.009,2.48,u,y,3.395,'tread');
+      solidAt(b,'campus-rail',run+.009,1.142,.079,u,y-.134,4.574);
       if(k%2===1)b.rod([u,y,4.574],[u,y+.961,4.574],.027,iron,4);
     }
     b.strip(x+s*2.01,4.627,x+s*7.884,-.207,2.178,.542,2.531,putty);

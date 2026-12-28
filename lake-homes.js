@@ -152,6 +152,7 @@ function front(b,g,o,e,cfg,H,base,story){
     const w=1.054;
     B.box(p,x,y,-.089,w+.212,2.184,.162,trim);
     B.box(p,x,y,-.191,w,2.045,.074,pine);
+    if(y<1.5)B.contact?.box(...at(p,x,y,-.159),p.h,w,.279,2,'lake-door');
     pane(b,p,x,y+1.134,-.235,.765,.753,view,k,.76);
     B.box(p,x,y+.18,-.247,.78,.739,.038,0x865538);
     b.metal.box(p,x+.343,y+.849,-.277,.044,.276,.041,0xc0ad8e);

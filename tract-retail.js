@@ -1,7 +1,7 @@
 // Original procedural facades. Plan from OSM 445262804 and 656379022.
 // Heights, facade divisions, planting and parking markings are estimates.
 import {axis,at,boardTexture,roadSign} from './mesh.js';
-import {rng,fuelDepth} from './route.js';
+import {rng,fuelDepth,mix,smooth} from './route.js';
 import {birch,bush} from './verge.js';
 const frame=0x46525b,trim=0xb6b8af,glass=0x436a83;
 function nameplate(g,p,name,y,s,w,h,color,back){
@@ -30,44 +30,138 @@ function stalls(b,a,start,count,near,far){
   b.paint.quad(a(s,near),a(s,far),a(s+.095,far),a(s+.095,near),0xdfdccd)
  }
 }
+// 12A. The foreground of the DEM varies across individual stalls. Use the
+// local road elevation and feather the service aisles back into the slope.
+// The 0.132 m offset is the same clearance used by pavingLevel.
+export function novaGround(r,p,h){
+ const s=p.s,d=p.d;
+ const reach=smooth(s,13824,13856)*(1-smooth(s,13997,14036))*smooth(d,9,12)*(1-smooth(d,53,88));
+ const deck=r.raw(13930,2)-.134+(s-13930)*.006;
+ const t=smooth(d,11,29)*smooth(s,13853,13899)*(1-smooth(s,13953,13999));
+ return mix(h,mix(p.y+.015,deck,t)-.132,reach)
+}
+function novaParking(world,b){
+ const r=world.route;
+ const atGrade=(s,d,h=.037)=>{
+  const p=r.at(s,d);
+  const margin=Math.min(s-13876,13973-s,rim(s)-d);
+  return [p.x,world.paving(p.x,p.z)+h-.17*(1-smooth(margin,0,2)),p.z]
+ };
+ const rim=s=>40+Math.max(0,Math.abs(s-13932)-16)*.23;
+ for(let s=13876;s<13973;s+=2){
+  const t=Math.min(s+2,13973);
+  for(let d=13;d<Math.max(rim(s),rim(t));d+=2){
+   const a=Math.min(rim(s),d),c=Math.min(rim(t),d),u=Math.min(rim(s),d+2),v=Math.min(rim(t),d+2);
+   b.road.quad(atGrade(s,a),atGrade(s,u),atGrade(t,v),atGrade(t,c),world.winter?0xfbfafa:0xb9bcb9,[d/6.4,s/6.4,(d+2)/6.4,t/6.4],[0,1,0])
+  }
+ }
+ // Leave 12A/2 and the two aisles open. No stalls inside the shop.
+ const paint=(s,d)=>atGrade(s,d,.058);
+ for(const [s,n] of [[13883,6],[13916,6],[13936,7],[13958,4]])stalls(b,paint,s,n,18.5,23.64)
+}
+// Side shop 838952470. Its tenancy may change, retain the street address.
+export function novaKiosk(world,b,g,poly){
+ const [x,z]=poly[3],[u,v]=poly[0],w=Math.hypot(u-x,v-z);
+ const p=axis((x+u)*.5,world.paving(x,z),(z+v)*.5,Math.atan2(v-z,u-x));
+ const panel=(a,h,s,l,t,d,c)=>b.solid.box(p,a,h,s,l,t,d,c);
+ panel(0,-.6,3.69,w,4.09,7.36,0xe0d6bf);
+ panel(0,-.3,.04,w,.71,.16,0x493530);
+ panel(0,3.05,3.66,w+.13,.49,7.54,0x553731);
+ panel(0,3.08,-.152,w-.1,.55,.191,0xaf3b31);
+ for(let i=0;i<6;i++){
+  const a=w*((i+.5)/6-.5),door=i===2;
+  panel(a,door?.03:.38,-.04,w/6-.075,door?2.97:2.62,.12,0xf2eedd);
+  panel(a,door?.14:.5,-.116,w/6-.218,door?2.76:2.4,.06,i%2?0x4e656f:0x425964);
+  panel(a,2.44,-.167,w/6-.1,.062,.047,0xf2eedd);
+  if(door){
+   panel(a+.56,.94,-.214,.045,.63,.059,0xdfd7c5);
+   panel(a,.017,-.394,1.67,.136,.51,0x827874);
+   b.solid.contact?.box(...at(p,a,.017,-.394),p.h,1.67,.51,.136,'kiosk-step')
+  }else panel(a,1.01,-.156,w/6-.1,.053,.042,0xf2eedd)
+ }
+ for(const a of [-1,1]){
+  panel(a*w*.5,1.14,2.27,.10,1.42,2.87,0x516570);
+  panel(a*w*.5,1.14,5.39,.10,1.42,2.87,0x516570)
+ }
+ nameplate(g,p,'12А/2',3.369,-.262,2.71,.46,'#ffedcd')
+}
+function novaDoor(b,p,x,w){
+ const c=0xaabfc3;
+ b.solid.box(p,x,-.24,-.37,w,3.39,.63,0x243d4a);
+ b.solid.contact?.box(...at(p,x,-.24,-.37),p.h,w,.63,3.39,'nova-portal');
+ for(const a of [-1,1]){
+  b.solid.box(p,x+a*w*.23,.09,-.72,w*.451,2.68,.089,0x52778a);
+  b.metal.box(p,x+a*.18,.9,-.81,.044,.92,.04,c)
+ }
+ b.solid.box(p,x,2.95,-.75,w+.08,.26,.21,c)
+}
 export function novaDacha(world,b,g,poly){
- // Keep the entire mapped footprint and its existing ContactSector.house.
- const level=world.route.at(13930).y-.21,H=11.2,top=world.winter?0xe5e8ea:0x7a8281;
- const center=[-8070,level+H,-10716];
+ // 445262804. Entrance node 6408665446 is at the bend between faces
+ // 7 and 8. Keep the glass gallery separate from the roadside shop.
+ const level=world.route.at(13930).y-.21,H=13.85,top=world.winter?0xe5e8ea:0x7a8281;
+ const center=[-8070,level+H,-10716],blue=0x15668d,navy=0x16486d,sand=0xc7ad83;
  for(let i=0;i<poly.length;i++){
   const [x,z]=poly[i],[u,v]=poly[(i+1)%poly.length],w=Math.hypot(u-x,v-z);
   const p=axis((x+u)*.5,level,(z+v)*.5,Math.atan2(v-z,u-x));
-  const wall=(y,h,d,c)=>b.solid.box(p,0,y,d,w+.045,h,.24,c);
-  wall(-5,H+5,.11,0xd3be9a);
-  const A=[x,level+H,z],B=[u,level+H,v];
-  b.solid.tri(center,A,B,top);
-  wall(H-.14,.39,0,top);
-  if(!i)continue;
+  const box=(a,h,s,l,t,d,c)=>b.solid.box(p,a,h,s,l,t,d,c);
+  const wall=(y,h,d,c)=>box(0,y,d,w+.045,h,.24,c);
   const front=i>=3&&i<=8;
-  if(front)wall(.2,10.48,-.093,glass);
-  else wall(5.55,3.98,-.09,glass);
-  for(const height of [5.26,9.43])wall(height,.32,-.212,frame);
-  for(let j=0,n=Math.ceil(w/2.5);j<n;j++){
-   const off=w*(j/n-.5);
-   b.metal.box(p,off,front?.12:5.37,-.256,.112,front?10.6:4.32,.135,trim);
-   if(!front&&j%3===0)b.solid.box(p,off,0,-.191,1.14,H,.42,0xbcaa8d)
+  wall(-5,H+5,.11,front?blue:0xd3be9a);
+  b.solid.tri(center,[x,level+H,z],[u,level+H,v],top);
+  wall(H-.2,.36,0,front?navy:top);
+  if(!i)continue;
+  for(const height of [4.25,9.16])wall(height,.27,-.107,front?navy:frame);
+  const n=Math.ceil(w/2.32),pitch=w/n;
+  for(let j=0;j<n;j++){
+   const a=pitch*(j+.5-n*.5);
+   if(front){
+    box(a,.19,-.107,pitch-.095,3.59,.164,j%3?0x385569:0x416779);
+    if((i===4||i===6)&&j>0&&j<n-1){
+     box(a,5.36,-.154,pitch-.06,3.17,.21,sand);
+     box(a,8.14,-.27,pitch-.08,.32,.054,0xa78d69)
+    }
+    if(i===3||i===7||i===8)box(a,4.68,-.097,pitch-.084,8.31,.187,0x4a727f);
+    for(const h of [6.18,7.89,10.94,12.67])box(a,h,-.219,pitch,.046,.046,navy);
+    box(a-pitch*.5,4.48,-.213,.043,9.24,.047,navy)
+   }else{
+    box(a,5.39,-.082,pitch-.063,3.61,.14,glass);
+    if(j%4===0)box(a,0,-.191,.97,H,.42,0xbcaa8d)
+   }
   }
-  if(i===5||i===6||i===4){
-   b.solid.box(p,0,4.78,-1.69,w+.13,.45,3.49,frame);
-   b.solid.box(p,0,5.22,-1.69,w+.13,.068,3.49,top);
-   for(const k of [-1,1])b.metal.box(p,k*(w*.5-.4),-1,-3,.18,5.79,.18,trim)
-  }
+  if(!front)continue;
+  // Projecting gallery. Supports have individual column contacts, the
+  // full-height void under the balcony stays open.
+  box(0,3.72,-1.57,w+.28,.56,3.3,sand);
+  box(0,4.26,-1.57,w+.31,.11,3.36,top);
+  const m=Math.max(1,Math.ceil(w/4.9));
+  const columns=i===5?[-5.98,-3.46,3.46,5.98]:i===7?[-1.34]:i===8?[1.49]:
+    Array.from({length:m},(_,j)=>w*((j+.5)/m-.5));
+  for(const a of columns)box(a,-.61,-2.85,.49,4.35,.53,blue);
+  for(let j=0;j<n;j++)box(j*pitch-w*.5,4.34,-3.16,.055,1.04,.051,navy);
+  for(const h of [4.68,5.325])box(0,h,-3.16,w+.22,.056,.057,navy);
   if(i===5){
-   b.solid.box(p,0,.15,-.48,7.23,3.52,.88,frame);
-   for(let j=-2;j<=2;j++)b.solid.box(p,j*1.35,.22,-.95,1.26,3.14,.11,0x325263);
-   for(const k of [-1,0,1])b.metal.box(p,k*5.2,H,.09,.13,2.01,.12,frame);
-   nameplate(g,p,'НОВАЯ ДАЧА',12.46,-.31,18.3,3.02,'#86cd25');
-   nameplate(g,p,'FOOD MARKET',6.73,-.389,11.81,1.91,'#f1efe3','#2e353c')
+   novaDoor(b,p,0,5.91);
+   // Two-tone raised bay clad in stone and glass, two vertical shop directories.
+   box(0,4.37,-1.42,5.37,6.99,2.69,0xbbccc4);
+   box(0,4.44,-2.81,4.96,4.62,.19,0x375970);
+   for(const a of [-1,1]){
+    box(a*2.68,4.38,-1.54,.195,4.71,2.24,0x34576a);
+    for(const y of [6.12,7.78])box(a*2.68,y,-1.56,.213,.073,2.48,navy);
+    box(a*4.14,5.01,-.65,2.53,3.39,1.31,0xb19161);
+    box(a*4.14,5.03,-1.38,2.29,2.66,.21,0x43586a);
+    box(a*6.11,4.52,-.49,1.354,8.88,.93,navy);
+    for(let j=0;j<8;j++)box(a*6.11,4.77+j*1.058,-.99,1.216,.87,.14,[0xe4ede7,0xd2c4b7,0xa7c6cc][j%3]);
+    box(a*3.06,H,.09,.11,1.79,.11,frame)
+   }
+   for(let i=-2;i<=2;i++)box(i*.82,4.43,-2.94,.058,4.69,.066,navy);
+   for(const h of [6.12,7.78,9.04,9.94,11.24])box(0,h,-2.933,5.24,.065,.059,navy);
+   nameplate(g,p,'Новая Дача',15.19,-.31,10.9,2.58,'#2db458');
+   nameplate(g,p,'FOOD MARKET',4.048,-3.28,6.49,.526,'#164b83','#edd3a5')
   }
+  if(i===4||i===6)nameplate(g,p,'Новая Дача',6.99,-.339,i===4?7.36:3.62,i===4?1.49:.92,'#27704d','#f9eed0');
+  if(i===7||i===8)novaDoor(b,p,(i===7?1:-1)*(w*.5-1.13),2.13)
  }
- // Match the service drive (809839812) in front of the curved facade.
- const ground=lane(world,b,13876,13973,()=>13.3,s=>40+Math.max(0,Math.abs(s-13932)-16)*.23,.071,s=>level+(s-13930)*.008);
- stalls(b,(s,d)=>{const a=ground(s,d);a[1]+=.024;return a},13884,31,18.5,23.64)
+ novaParking(world,b)
 }
 // Public record confirms only the 12th km, not the individual portal's
 // chainage. The sign is a game direction cue, not real-time traffic data.

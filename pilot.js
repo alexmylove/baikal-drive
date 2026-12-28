@@ -1,14 +1,14 @@
 // The pilot has only the same steering and pedal authority as a human driver.
 // The lane guide is a planning input. It never writes to the car or the route.
-import { FINISH, LENGTH, FUEL, fuelLane, gasAccess, islandInset, clamp, limit, mix, smooth, width } from './route.js';
+import { PORT, TURN, approach, progress } from './port-road.js';
+import { FINISH, FUEL, fuelLane, gasAccess, islandInset, clamp, limit, mix, smooth, width } from './route.js';
 import { precipitation, sharedTaper, staticClear, weatherPace } from './traffic.js';
 import { serviceArea, pavedAt } from './fuel-stops.js';
 
 const HALF_BASE = 1.3255;
 const SPACE = 2;
-const N = Math.floor(LENGTH / SPACE) + 1;
+const N = Math.ceil((FINISH+4) / SPACE) + 1;
 const STOP_GAP = 2.45;
-const PARK_D = 7.5;
 const plans = new WeakMap();
 const sq = x => x * x;
 const laneShift = (w, i) => clamp(3.48 * i, 0, Math.max(0, w.fw - 3.63));
@@ -72,7 +72,7 @@ function guideShift(m, s) {
 }
 
 function lane(s) {
-  return mix(width(s).drive, PARK_D, smooth(s, FINISH - 60, FINISH - 21));
+  return width(s).drive;
 }
 
 // Signed curvature from the circumcircle of three lane samples. Use several
@@ -93,7 +93,7 @@ function plan(route) {
   const x = new Float64Array(N), z = new Float64Array(N), distance = new Float64Array(N);
   const dry = new Float32Array(N), snow = new Float32Array(N);
   for (let i = 0; i < N; i++) {
-    const s = i * SPACE, a = route.at(s, lane(s));
+    const s = i * SPACE, a = s>=PORT?approach(route,s):route.at(s, lane(s));
     x[i] = a.x;
     z[i] = a.z;
     if (i) distance[i] = distance[i - 1] + Math.hypot(x[i] - x[i - 1], z[i] - z[i - 1]);
@@ -103,7 +103,7 @@ function plan(route) {
     const k = Math.max(0.0001, curvature(x,z,i,4), curvature(x,z,i,2) - 0.0015,
       curvature(x,z,i,1) - 0.008);
     const posted = limit(s) / 3.6;
-    const parking = mix(30, 4.6, smooth(s, FINISH - 115, FINISH - 48));
+    const parking = s>=PORT ? mix(s>TURN-28&&s<TURN+75?3.25:6.25, 2.65, smooth(s, FINISH-61, FINISH-17)) : mix(30,6.25,smooth(s,PORT-94,PORT));
     // Let the TSI stretch on clear straights. Keep the curve, stopping
     // distance and headway budgets independent of the powertrain.
     dry[i] = Math.min(0.965 * posted, Math.max(2.42, Math.sqrt(2.27 / k)), parking);
@@ -311,6 +311,10 @@ export class Pilot {
 
   prepare(car,p){
     const w=width(p.s),cos=Math.cos(car.heading-p.h);
+    if(p.s>=PORT){
+      const m=progress(p),q=approach(this.route,m);
+      return car.speed>-.6&&Math.hypot(car.x-q.x,car.z-q.z)<4.3&&Math.cos(car.heading-q.h)>.27
+    }
     const stop=serviceArea(p.s,p.d);
     if(stop){
       this._return=servicePlan(this.route,car,p,stop);
@@ -334,7 +338,8 @@ export class Pilot {
 
     // Project the rear axle, not the camera or the nose. A local search
     // prevents neighbouring carriageways from stealing the target.
-    const seed = clamp(Math.floor(p.s / SPACE), 0, N - 2);
+    const metres=progress(p);
+    const seed = clamp(Math.floor(metres / SPACE), 0, N - 2);
     const end = Math.min(N - 2, seed + 5);
     let best = Infinity, rear = 0, nearest = seed;
     for (let i = Math.max(0, seed - 5); i <= end; i++) {
@@ -369,7 +374,7 @@ export class Pilot {
       // Ignore the unrelated queue on the main road until we merge.
       if(p.d>5.1){clearance=guide.wait;leadSpeed=0}
     }
-    if (this._first && !this._rejoin) this._rejoin = recovery(p);
+    if (p.s<PORT && this._first && !this._rejoin) this._rejoin = recovery(p);
     if (this._rejoin) {
       const m = this._rejoin = chooseGap(this._rejoin, p, speed, cars, winter, clearance, leadSpeed);
       if (m) {
@@ -419,7 +424,7 @@ export class Pilot {
       hold = lead < 0.1 && gap < 0.18;
     }
 
-    const remaining = FINISH + 0.2 - p.s;
+    const remaining = FINISH + 0.2 - metres;
     if (remaining < 33) {
       const stopAt = Math.max(0, remaining);
       const desired = Math.sqrt(2.22 * stopAt);

@@ -1,0 +1,108 @@
+// The passenger apron opposite Mayak, east of the ticket hall. The timber
+// cabin (879815089) looks across the promenade. The shore and kiosk polygons
+// constrain the layout. Furniture positions and the deck lip are estimates.
+import {PI, sheet, snow, sides} from './landmarks-masonry.js';
+import {solidAt, postAt, bulbAt} from './landmarks-contact.js';
+import {black, heading} from './landmarks-ring-tools.js';
+import {bin} from './landmarks-square.js';
+const wood=0x805037,dark=0x583b2b,iron=sheet(0x343331),silver=sheet(0xb1b4b4);
+
+function scroll(b,x,y,z,r,angle,sweep,n=7){
+ const at=t=>[x,y+r*Math.sin(angle+t*sweep),z+r*Math.cos(angle+t*sweep)];
+ for(let i=0;i<n;i++)b.rod(at(i/n),at((i+1)/n),.016,iron,4);
+}
+function seat(b){
+ solidAt(b,'mayak-seat',2.036,.974,.696,0,-.01,-.013);
+ for(const side of sides){
+  const x=side*.922;
+  b.rod([x,.029,.286],[x,.461,.15],.025,iron,4);
+  b.rod([x,.026,-.278],[x,.46,-.124],.025,iron,4);
+  b.rod([x,.381,.234],[x,.414,-.21],.031,iron,4);
+  b.rod([x,.414,-.21],[x,.972,-.345],.024,iron,4);
+  b.rod([x,.699,-.281],[x,.705,.111],.017,iron,4);
+  scroll(b,x,.58,.119,.124,PI*.52,-PI*1.67);
+  scroll(b,x,.072,.274,.074,-.39,PI*1.37,5);
+  scroll(b,x,.072,-.271,.074,3.48,-PI*1.39,5);
+ }
+ for(let i=0;i<4;i++){
+  b.box(0,.41,.192-.113*i,2.033,.043,.101,i%2?dark:wood);
+  b.box(0,.51+.126*i,-.241-.03*i,2.033,.093,.041,i%2?wood:dark);
+ }
+ if(b.winter)b.box(0,.45,.022,2.012,.034,.419,snow);
+}
+function planter(b){
+ postAt(b,'mayak-stand',.413,1.22);
+ b.rod([0,-.016,0],[0,1.127,0],.031,black,5);
+ for(const s of sides){
+  b.rod([0,.056,0],[s*.466,.05,0],.025,black,4);
+  b.rod([0,.056,0],[0,.05,s*.404],.024,black,4);
+  b.rod([0,.34,0],[s*.434,.544,0],.019,black,4);
+  b.rod([0,.351,0],[0,.554,s*.432],.018,black,4);
+ }
+ for(const [x,y,z] of [[0,1,0],[-.424,.53,0],[.424,.53,0],[0,.53,.414],[0,.53,-.414]]){
+  b.turn(x,y,z,iron,[[0,.123],[.18,.181],[.213,.184],[.22,0]],7);
+  if(b.winter)b.turn(x,y+.209,z,snow,[[0,.172],[.045,.124],[.06,0]],6);
+  else{
+   b.turn(x,y+.181,z,0x526339,[[0,.139],[.071,.24],[.166,.142],[.174,0]],6);
+   for(const s of sides)b.box(x+.077*s,y+.287,z+.062*s,.142,.082,.144,s>0?0xb93a44:0xe1b0ac);
+  }
+ }
+}
+function mast(b){
+ postAt(b,'mayak-lamp',.126,7.8);
+ bulbAt(b,7.604);
+ b.turn(0,-.156,0,silver,[[0,.129],[.78,.123],[.819,.081],[7.73,.057]],7);
+ for(const s of sides){
+  b.rod([0,6.838,0],[s*.51,7.463,0],.036,silver,5);
+  b.rod([s*.51,7.463,0],[s*1.417,7.74,0],.035,silver,5);
+  b.box(s*1.447,7.648,0,.543,.119,.205,iron);
+  b.box(s*1.447,7.616,0,.439,.033,.176,0xf2edcd);
+ }
+}
+function edge(b,a,c,level){
+ const [s,d]=a,[t,e]=c,p=b.r.at(s,d-.18),q=b.r.at(t,e-.18);
+ const u=[p.x,p.z],v=[q.x,q.z],w=Math.hypot(q.x-p.x,q.z-p.z);
+ const n=Math.ceil(w/2.882),l=w/n,y=level(s,d),h=level(t,e)-y;
+ b.site(u,heading(u,v),()=>{
+  for(let i=0;i<n;i++){
+   const x=l*i,H=h*i/n,X=x+l;
+   solidAt(b,'mayak-rail',l,1.122,.071,x+l/2,H-.034,0);
+   solidAt(b,'mayak-wall',l,5.27,.179,x+l/2,H-5.311,.18);
+   b.box(x,H-.09,0,.064,1.244,.068,black);
+   b.box(x,H+1.133,0,.089,.028,.089,black);
+   for(const Y of [.216,1.039])
+    b.rod([x,H+Y,0],[X,H+h/n+Y,0],.029,black,4);
+   for(const Y of [.437,.806])b.box(x+l/2,H+Y,0,l*.53,.036,.035,black);
+   for(const j of [.235,.765]){
+    const k=x+l*j;
+    b.box(k,H+.442,0,.036,.383,.032,black);
+    b.box(k,H+.196,0,.035,.25,.033,black);
+    b.box(k,H+.809,0,.035,.249,.033,black);
+   }
+  }
+ },y,true);
+}
+export function mayak(b,chain,level){
+ const place=(s,d,fn,angle=0)=>{
+  const a=b.r.at(s,d);
+  b.site([a.x,a.z],PI/2-a.h+angle,()=>fn(b),level(s,d),true);
+ };
+ for(let i=1;i<chain.length;i++)if(chain[i-1][0]>=71464&&chain[i][0]<=71538)
+  edge(b,[chain[i-1][0],chain[i-1][2]],[chain[i][0],chain[i][2]],level);
+ if(b.index===286){
+  place(71538,27.268,b=>{postAt(b,'mayak-end',.042,1.15);b.box(0,-.076,0,.073,1.223,.079,black)});
+  place(71505,31.294,bin);
+  place(71508.1,30.976,mast);
+  return;
+ }
+ for(let i=0;i<7;i++)place(71473.89+i*3.528,31.129+i*.021,seat);
+ for(const s of [71482.71,71493.33])place(s,31.184,bin);
+ for(let i=0;i<4;i++)place(71476.1+i*6.39,24.47,planter);
+ for(let i=0;i<5;i++)place(71479.8+i*4.49,9.741,b=>{
+  solidAt(b,'mayak-stop',3.005,.636,.768,0,-.052,0);
+  b.box(0,-.044,0,2.879,.566,.711,dark);
+  for(const x of [-1.355,0,1.355])b.box(x,-.033,0,.108,.572,.768,iron);
+  for(let j=0;j<5;j++)b.box(0,.512,j*.152-.304,3.005,.068,.143,b.winter?snow:j%2?wood:0x97694a);
+ });
+ place(71469.067,25.398,mast);
+}

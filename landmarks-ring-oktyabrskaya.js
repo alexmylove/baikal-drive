@@ -1,3 +1,4 @@
+import {solidAt,padAt} from './landmarks-square.js';
 // The waterside workshops and the hillside apartment houses on
 // Oktyabrskaya sit on different terraces of the same access road.
 // Footprints come from the project OSM extract. The elevations of the
@@ -97,6 +98,7 @@ function wings(b,id,y,floors,body,roof,balcony=false,publicUse=false){
     if(school||admin){
       for(const s of sides){
         const W=w/2-2.859;
+        solidAt(b,'school-fence',W,1.837,.179,s*(W/2+2.64),-.181,d*.5+5.579);
         b.box(s*(W/2+2.64),-2.626,d*.5+5.579,W,3.219,.179,0x857a68);
         b.box(s*(W/2+2.64),1.541,d*.5+5.579,W,.115,.155,green);
         for(let j=0;j<=W/.48;j++)b.box(s*(2.64+j*.48),.472,d*.5+5.579,.052,1.144,.065,green);
@@ -150,11 +152,13 @@ function descend(b,s,from,to,w,start,finish){
       const h=Math.max(y,start+(finish-start)*t);
       pts.push([d,h]);
       if(i<count)b.box(0,h-2.116,d+pitch*.5,w,2.117,pitch+.009,b.winter?snow:0x968c7e);
+      if(i<count)padAt(b,w,pitch+.009,0,h+.001,d+pitch*.5,'tread');
     }
     for(const side of sides){
       const x=side*(w*.5-.089);
       for(let i=0;i<count;i+=6){
         const [u,h]=pts[i],[v,k]=pts[Math.min(i+6,count)];
+        solidAt(b,'shore-stair-rail',.107,1.237+Math.abs(k-h),v-u,x,Math.min(h,k)-.154,(u+v)/2);
         b.rod([x,h-.293,u],[x,h+1.031,u],.054,coal,5);
         for(const y of [.527,1.016])b.rod([x,h+y,u],[x,k+y,v],y<1?.036:.053,silver,5);
       }
@@ -229,6 +233,7 @@ function yard(b){
     const point=X(s,offset),y=shoreGround(b.r.at(s,offset));
     b.site(point,PI/2-p.h,()=>{
       b.box(0,-.745,0,.191,1.681,.229,coal);
+      solidAt(b,'guide-post',.201,1.681,.229,0,-.745,0);
       b.box(0,.528,0,.218,.193,.227,white);
       b.box(0,.588,-.01,.229,.077,.247,red);
     },y,true);
@@ -236,6 +241,8 @@ function yard(b){
   // The roadside tyre service is an OSM point, not a traced structure.
   b.site(X(65671.6,14.9),PI*1.5-b.r.at(65671.6).h,()=>{
     b.box(0,-3.143,0,6.416,6.204,4.958,0x697b7d);
+    solidAt(b,'tyre-service',6.416,2.34,4.958,0,-.34,0);
+    solidAt(b,'tyres',.694,1.084,.694,-2.368,.103,2.872);
     b.box(0,3.014,0,6.728,.127,5.118,b.winter?snow:coal);
     b.panel(.141,.122,2.481,3.564,2.371,.072,coal);
     b.panel(0,2.447,2.553,6.226,.611,.059,blue);

@@ -2,6 +2,8 @@ import {axis,at} from './mesh.js';
 import {band,tint,pin,frame,ball,steps,sign} from './city-parts.js';
 import {districts,footprint,drain,storey,roofHip} from './city-parcels.js';
 import {windowBay,ogee,pediment,balcony,shop,pane} from './city-windows.js';
+import {artMuseum} from './art-museum.js';
+import {bankWing} from './lenina-bank.js';
 import {accents} from './city-porticos.js';
 // Street elevations observed along Lenina. Entries are in walking order on
 // each side of the street. The two schools are multipolygons in OSM.
@@ -20,7 +22,7 @@ const facade={
  '-295951':[3,16.33,3.11,0xf6e2a5,0xc99758,'frame',{rust:1,trim:0xf7eed4,accent:'ИРКУТСКИЙ АВИАЦИОННЫЙ ТЕХНИКУМ'}],
  794343140:[2,11.86,3.1,0xb85240,0xc05e44,'rus',{trim:0xffdeb2,historic:true,arc:1,hip:1,brick:1,base:0x806059}],
  794343136:[4,17.8,3.87,0xefd09a,0xdcb380,'bay',{rust:1,bal:4,shops:['АПТЕКА ОТ СКЛАДА','РОМАШКА'],trim:0xffe6bd}],
- 794343137:[4,18.3,3.67,0xecd9b2,0xb96e59,'frame',{double:1,bal:4,arc:1,shops:['ОПТИКА','СОЛИД','ЧЕБУРЕК'],trim:0xf4ddba}],
+ 794343137:[4,18.3,3.67,0xecd9b2,0xd68971,'frame',{double:1,bal:4,arc:1,shops:['ОПТИКА ЭКСПРЕСС','СОЛИД','ЧЕБУРЕК'],trim:0xf4ddba}],
  830618290:[4,18.5,3.53,0xe9aa9e,0x686967,'bay',{corner:1,rust:1,bal:3,shops:['КОФЕЙНЯ','КНИГИ']}],
  129388645:[4,18.3,3.62,0xf4d1c5,0x53695e,'bay',{corner:1,rust:1,bal:3,shops:['ФОКС ПИЦЦА','COFFEE']}],
  129388637:[4,17.7,3.63,0xe7d2b8,0xc1a586,'bay',{rust:1,bal:3,shops:['ДИФФЕРЕНЦИАЛ']}],
@@ -140,6 +142,17 @@ function frontSide(world,b,g,o,c,e){
    const height=plinth+v*floor,upper=height+floor;
    if(passage&&v<2)continue;
    if(!v&&front&&(f.shops||entry)&&(id!==129207369||k===1||k===n-2||entry)){
+    if(id===794343137&&main&&k<=3){
+     const isDoor=k===1;
+     const y=isDoor?.62:1.014;
+     windowBay(b,p,x,y,-.031,2.067,3.576-y,'arch',k,0xfff7ef,true);
+     if(isDoor){
+      S.box(p,x,.544,-.199,1.91,2.233,.162,0x493127);
+      for(const m of [-1,1])S.box(p,x+m*.442,.91,-.316,.751,1.634,.113,0x556870);
+      steps(b,p,x,-.22,-1.653,2.58,1.424,.777,5,o.snow)
+     }
+     continue
+    }
     const shopWidth=Math.min(span*(f.shops?.866:.602),4.3);
     const shopHeight=Math.min(3.24,low-.88);
     shop(b,p,x,entry?.09:.26,-.013,shopWidth,shopHeight,k,entry||k%7===1&&!!f.shops);
@@ -174,7 +187,7 @@ function frontSide(world,b,g,o,c,e){
  if(f.shops)for(let k=0;k<f.shops.length;k++){
   let text=f.shops[k],w=Math.min(l/f.shops.length-.65,Math.max(3.46,text.length*.445));
   let x=id===129207369?dx(n-2):l*((k+.5)/f.shops.length-.5),y=Math.min(low-.43,3.741);
-  let fill=({'АЛЬФА-БАНК':'#a83227','АПТЕКА':'#237846','АПТЕКА 24':'#096e49','СБЕР':'#1e7543','OZON':'#265da1','ИНВИТРО':'#237885','ОПТИКА':'#742724','ФОКС ПИЦЦА':'#9e3022'})[text]||'#2e302e';
+  let fill=({'АЛЬФА-БАНК':'#a83227','АПТЕКА':'#237846','АПТЕКА 24':'#096e49','СБЕР':'#1e7543','OZON':'#265da1','ИНВИТРО':'#237885','ОПТИКА':'#742724','ОПТИКА ЭКСПРЕСС':'#85261f','ФОКС ПИЦЦА':'#9e3022'})[text]||'#2e302e';
   S.box(p,x,y-.396,-.248,w+.14,.81,.157,0x4c4947);
   sign(g,p,x,y,-.34,w,.759,text,'#fff6dc',fill,'bold 92px Arial',3)
  }
@@ -214,6 +227,7 @@ export function lenina13a(b,world,poly){
   box(cx,.892,-.188,4.03,.095,.286,0x76513a);
   for(const d of [1.777,5.99])box(side*d,.166,-.218,.268,2.814,.383,rust);
   box(side*.578,.057,-.159,1.118,2.391,.198,0x4c3b32);
+  S.contact?.box(...at(face,side*.578,.057,-.159),face.h,1.118,.247,2.391,'wood-door');
   for(let k=0;k<8;k++)box(side*.578,.135+.28*k,-.272,1.043,.252,.038,0x795b43);
   // Only the two structural uprights interrupt the sheltered apron.
   b.brick.box(face,side*1.52,-.411,-1.235,.227,3.251,.226,brick);
@@ -247,6 +261,12 @@ export function lenina13a(b,world,poly){
 export function makeLenina(world,b,g,index){
  districts(world,b,g,index,facade,(world,b,g,o,c)=>{
   footprint(world,b,o,c[1],0x666462);
+  if(o.id===103155558)return bankWing(world,b,g,o,c[1]);
+  if(o.id===-15966824){
+   artMuseum(world,b,g,o,c[1]);
+   for(const e of o.edges.slice(2))frontSide(world,b,g,o,c,e);
+   return
+  }
   for(let e of o.edges)frontSide(world,b,g,o,c,e);
   accents(world,b,g,o,c)
  })

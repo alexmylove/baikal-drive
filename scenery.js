@@ -2,7 +2,7 @@ import {insideBuilding} from './geo/occupied.js';
 import {woodland} from './geo/woodland.js';
 import {mark,hKey} from './history-tags.js';
 import * as T from 'three';
-import {desktopTier} from './desktop-quality.js';
+import {desktopTier,desktopEco} from './desktop-quality.js';
 import {axis,at,raise,Batch,polyline,clearGeometry,boardTexture,roadSign} from './mesh.js';
 import {width,rng,clamp,mix,smooth,isTown,onCoast,FUEL,LENGTH,gasAccess} from './route.js';
 import {localDetails,visualGrade} from './route-visual.js';
@@ -10,7 +10,12 @@ import {streets,setSignals} from './streets.js';
 import {createLandmark} from './landmarks.js';
 import {makeFuel,countryFuel} from './landmarks-fuel.js';
 import {makeEmbankment} from './landmarks-walk.js';
+import {sedovaVerge,sedovaPaint} from './sedova-street.js';
+import {cutTerrain,cutting,piskunova} from './piskunova.js';
+import {clinic,clinicPlaza} from './diagnostic-centre.js';
+import {chkalova} from './chkalova.js';
 import {yardPassage} from './kirov-arch.js';
+import {approachMarkings} from './kirov-lanes.js';
 import {plazaMarkings} from './kirov-plaza.js';
 import {plazaGround} from './kirov-grade.js';
 import {makeKirov,kirovIds} from './landmarks-kirov.js';
@@ -19,7 +24,7 @@ import {landTone} from './land-tone.js';
 import {shoreGround,bankRidge} from './coast-level.js';
 import {ringGround} from './landmarks-ring-return.js';
 import {makeRing,ringIds} from './landmarks-ring.js';
-import {novaDacha} from './tract-retail.js';
+import {novaDacha,novaGround,novaKiosk} from './tract-retail.js';
 import {makeBoulevard,boulevardIds} from './landmarks-boulevard.js';
 import {theatre,theatreIds} from './city-theatre.js';
 import {otherRoad,reverseCut} from './tract-world.js';
@@ -41,10 +46,13 @@ import {shoreVisual} from './landmarks-shore-level.js';
 import {shoreDetails} from './landmarks-shore.js';
 import {modelledMarketIds} from './landmarks-ring-harbour.js';
 import {shorePlace} from './shore-places.js';
+import {hillsideLot,villageYards} from './hillside-lots.js';
+import {trilisseraPlot} from './trilissera.js';
+import {tsimlyanskayaPlot,schoolGrounds} from './tsimlyanskaya.js';
 import {uphill,villageRoad} from './port-road.js';
 import {portPlots} from './geo/port-plots.js';
 import {lakeHouse,cottageIds} from './lake-homes.js';
-import {lakeMonuments,shoreSites} from './lake-monuments.js';
+import {lakeMonuments,shoreSites,stairCorridor} from './lake-monuments.js';
 import {lakeRoad} from './listvyanka.js';
 import {branchNear} from './side-traffic.js';
 import {underSpanPlan} from './tract-spans.js';
@@ -54,9 +62,14 @@ const shoreLot=(s,d)=>d>3.9&&(s>65520&&s<65625&&d<60||s>65665&&s<65752&&d<43||s>
 let plantingData;
 const noTreeMesh={quad(){},rod(){},box(){}};
 const consumeTree={tree:noTreeMesh,trunk:noTreeMesh,solid:noTreeMesh,snow:noTreeMesh};
+function cinemaCourt(x,z){
+ if(x< -16399||x> -16305||z< -13024||z> -12922)return false;
+ const a=x+16361.48,c=z+12972.94,u=.36206*a+.93215*c,v=.93215*a-.36206*c;
+ return u> -44.27&&u<21.16&&v> -15.71&&v<4||u>=21.16&&u<42.8&&v> -15.71&&v<31.59||u>38&&u<58&&Math.abs(v+10.94+.95*(u-48.4))<2.75
+}
 function tree(b,p,h,idx,rnd,near,winter){
  // Keep seeded positions everywhere else identical; omit geometry AND its collider.
- if(underSpanPlan(p[0],p[2],2.7)||insideBuilding(p[0],p[2]))return drawTree(consumeTree,p,h,idx,rnd,near,winter);
+ if((Math.abs(p[0]+17923.22)<.42&&Math.abs(p[2]+13997.71)<.41)||(Math.abs(p[0]+18322.10)<.37&&Math.abs(p[2]+14922.00)<.38)||stairCorridor(p[0],p[2])||cinemaCourt(p[0],p[2])||sedovaVerge(p[0],p[2])||cutting(p[0],p[2])||clinicPlaza(p[0],p[2])||underSpanPlan(p[0],p[2],2.7)||insideBuilding(p[0],p[2]))return drawTree(consumeTree,p,h,idx,rnd,near,winter);
  b.metal.contact?.circle(p[0],p[1]-.25,p[2],clamp(.015*h,.065,.37),h+.35,'tree');
  drawTree(b,p,h,idx,rnd,near,winter,true)
 }
@@ -120,10 +133,16 @@ function house(b,r,world,d,detail,g){
  const h=floors*(s>64489&&low?3.13:tall)+.52;
  let y=world.ground(x,z,point);
  const drop=s>64989?18:6;
+ if(id===80579447)return clinic(b,g,world,id,poly);
+ if(s>865&&s<1025&&chkalova(b,g,world,id,poly,y,tree))return;
  if(id===129207345)return lenina13a(b,world,poly);
- if(id===105819621)return yardPassage(b,world,id,poly,y,h);
+ if(id===105819621)return yardPassage(b,world,id,poly,y,h,g);
+ if(s>4028&&s<4220&&trilisseraPlot(world,b,g,id,poly))return;
  b.solid.contact?.house(id,poly,y-drop,drop+h);
+ if(s>5700&&s<5885&&tsimlyanskayaPlot(world,b,g,id,poly))return;
+ if(s>71900&&hillsideLot(b,world,id,poly))return;
  if(s>68000&&shorePlace(b,g,id,poly,point,y,world.winter))return;
+ if(id===838952470){novaKiosk(world,b,g,poly);return}
  if(id===445262804){novaDacha(world,b,g,poly);return}
  if(s>68000&&lakeHouse(world,b,g,id,point,poly))return;
  if(skip.has(id))return;
@@ -325,6 +344,7 @@ export class Scenery{
   if(s<1420&&s>710&&d< -19)h=plazaGround(r,p,z,h);
   if(s>7320&&s<8070)h=ringGround(r,x,z,h);
   if(s>10610&&s<22604)h=reverseCut(r,x,z,p,h);
+  if(s>13824&&s<14036&&d>9&&d<88)return novaGround(r,p,h);
   return serviceGround(r,s,d,h)
  }
  paving(x,z){return pavingLevel(this,x,z)}
@@ -388,14 +408,18 @@ export class Scenery{
    if(stream&&performance.now()-start>3&&await yieldFrame())return;
    if(extra)layOut(this,b,extra);
    if(i===2)plazaMarkings(this,b);
+   if(i===4)approachMarkings(this,b);
+   if(i===18)piskunova(this,b);
+   if(i===20)sedovaPaint(this,b);
    if(stream&&performance.now()-start>2.5&&await yieldFrame())return;
-   if(i===Math.floor(FUEL/250))g.add(makeFuel(r,this.winter,this.mats));
+   if(i===Math.floor(FUEL/250))g.add(makeFuel(r,this.winter,this.mats,bulbs));
    for(const stop of fuelStops)if(stop.side<0&&Math.floor(stop.s/250)===i)
-    g.add(countryFuel(r,stop,this.winter,this.mats,b.road));
+    g.add(countryFuel(r,stop,this.winter,this.mats,b.road,bulbs));
    const roads=[...r.signals,...r.crossings];
    if(i%2===0){
     if(i===286){
      for(const d of portPlots)house(b,r,this,d,true,g);
+     villageYards(b,this,tree);
      // Keep the hillside treeline off the access road and surveyed plots.
      const rand=rng(4139135);
      for(let j=0;j<620;j++){
@@ -447,6 +471,7 @@ export class Scenery{
    if(i===11)theatre(this,b,g);
    if(i>=11&&i<=15)sovetskaya(this,b,g,i);
    if(stream&&performance.now()-start>3&&await yieldFrame())return;
+   if(i===23)schoolGrounds(this,b,tree,rng(1333214892));
    if(i>=14&&i<31)bayStreet(this,b,g,i);
    if(i>=29&&i<=32||i>=259&&i<=273||i===281||i>=284&&i<=286)g.add(makeRing(r,this.winter,i,this.mats,this,b));
    if(i>=35&&i<=53)outerStreet(this,b,g,i);
@@ -500,7 +525,8 @@ export class Scenery{
  contactGround(x,z,p){
   // Use the terrain vertices' own blend until their detailed tile is loaded.
   const y=this.distant.blend(x,z,p,reservoirBed(x,z,this.ground(x,z,p)));
-  return p.s<=68200?visualGrade(this.route,p,y):y
+  const grade=p.s<=68200?visualGrade(this.route,p,y):y;
+  return p.s>4576&&p.s<4644?cutTerrain(x,z,p,grade):grade
  }
  async prepare(p){
   const epoch=++this.epoch;
@@ -539,8 +565,8 @@ export class Scenery{
    const dist=Math.abs(i*250+125-p.s);
    // Render radius only: all contact sectors and near road obstacles remain.
    // Even sectors also own the cadastral meshes for the following 250m.
-   g.visible=i===286&&p.s>71640||dist<(desktopTier===2?(i%2===0?505:390):desktopTier===1?(i%2===0?600:480):i%2===0?738:614);
-   if(g.userData.undergrowth)g.userData.undergrowth.visible=!desktopTier||dist<(desktopTier===2?260:355);
+   g.visible=i===286&&p.s>71640||dist<(desktopEco?(i%2===0?461:311):desktopTier===2?(i%2===0?505:390):desktopTier===1?(i%2===0?600:480):i%2===0?738:614);
+   if(g.userData.undergrowth)g.userData.undergrowth.visible=!desktopTier||dist<(desktopEco?167:desktopTier===2?260:355);
    if(g.visible){g.userData.clock?.(minute);guide?.(p.s,t);setSignals(lights,t);for(const {boat,h,s} of boats){
     const scale=12/boat.userData.length;
     boat.position.y=.058*Math.sin(t*1.72+s)+.025*Math.cos(t*2.47+s);

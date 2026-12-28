@@ -99,8 +99,9 @@ export function ringPaint(world,b,index){
  const p=(s,d,h)=>{
   const a=get(s),x=a.x+a.rx*d,z=a.z+a.rz*d;
   // Lower the joining strip to the main mesh before lanes overlap.
-  const join=h===.008?smooth(s,7836,7884):0;
-  return [x,world.paving(x,z)+h-.026*join,z]
+  const near=r.past(x,z),off=width(near.s).l-near.d;
+  const join=h===.008?1-smooth(off,.72,3.9):0;
+  return [x,world.paving(x,z)+h-.009*join,z]
  };
  for(let s=Math.max(index*250,7426);s<Math.min(index*250+250,7954);s+=2){
   const a=get(s),e=get(s+2);

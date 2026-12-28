@@ -108,7 +108,7 @@ function letterSheet(c){
   label('shops',542,97,'ДИЗАЙН    /    ИНТЕРЬЕР','#242a2c','#f2f1e9',44);
   label('rent',428,97,'А Р Е Н Д А','#ad5235','#f8f3e4',64);
   label('bank',549,97,'АТБ','#dc5628','#f4f4eb',76);
-  label('film',783,118,'БАРГУЗИН',null,'#eff7ff',113);
+  label('film',783,118,'Баргузин',null,'#ff2825',119,'italic 900');
   label('court',856,115,'ИРКУТСКИЙ ОБЛАСТНОЙ СУД','#2c383f','#e8d6a5',75);
   label('number',182,112,'103','#14599a','#fcfcf7',84);
   label('catering',466,99,'ЗакуCity',null,'#d8702a',89,'italic 900');
@@ -167,6 +167,7 @@ export function westFrontages(kit){
     b.metal.rod(u,v,.081,c);
   }
   function rails(b,p,x,z,y,len,n,h=.876,col=gunmetal){
+    if(y<1.55)b.solid.contact?.box(...at(p,x,y,z),p.h,len+.076,.058,h+.029,'entrance-rail');
     for(let j=0;j<=n;j++){
       const u=x-len*.5+len*j/n;
       trim(b,p,u,y,z,.054,h,.058,col);
@@ -759,53 +760,117 @@ export function westFrontages(kit){
   }
 
   function cinema(w,b){
-    const p=plot(w,4876,-28,-.022);
-    const bronze=0xb56735,slate=0x4f5659,trimTone=0x879291,H=14.465;
-    const ring=[[-43.637,3.117],[-6.437,3.364],[8.419,-.224],[13.877,.33],[20.76,3.951],[25.231,10.66],[25.114,36.628],[-44.2,34.697]];
+    // Baikalskaya 107. The entrance cuts diagonally across the curved end.
+    // OSM 857120838, 139491167, 9133250202. All lettering and posters drawn here.
+    const p=plot(w,4876,-28,-.022),S=b.solid,M=b.metal,touch=S.contact;
+    const honey=0xe5ad6e,copper=0xa25f38,slate=0x3b424a,pale=0xbac0bf,H=14.465;
+    const ring=[[-43.02,3.94],[-5.95,3.52],[8.47,-.53],[13.84,.07],[20.93,3.58],[25.38,10.11],[25.95,36.15],[-43.53,35.53]];
     const mid=at(p,-10.514,H,19.351);
+    const outline=ring.map(([x,z])=>{const [u,,v]=at(p,x,0,z);return [u,v]});
+    touch?.house(857120838,outline,p.y-3,H+3);
     for(let i=0;i<ring.length;i++){
       const [x0,z0]=ring[i],[x1,z1]=ring[(i+1)%ring.length],span=Math.hypot(x1-x0,z1-z0);
       const theta=-Math.atan2(z1-z0,x1-x0),q=face(p,(x0+x1)/2,0,(z0+z1)/2,theta);
-      const edge=i===5||i===7,glass=i>0&&i<5;
-      wall(b,q,0,-2.314,0,span,H+2.316,edge?bronze:slate);
-      b.solid.tri(at(p,x0,H,z0),at(p,x1,H,z1),mid,roofTone(b,gunmetal));
-      trim(b,q,0,H-.673,-.118,span+.139,.782,.264,bronze);
+      wall(b,q,0,-2.314,0,span,H+2.316,slate);
+      S.tri(at(p,x0,H,z0),at(p,x1,H,z1),mid,roofTone(b,gunmetal));
+      trim(b,q,0,H-.27,-.118,span+.08,.37,.27,roofTone(b,i===0?honey:pale));
       if(i===0){
-        for(let j of [-1,1]){
-          const x=j*10.527;
-          for(let k=0;k<14;k++)trim(b,q,x,4.209+k*.664,-.18,13.933,.459,.386,trimTone);
-          screen(b,q,x,7.036,-.474,12.59,4.932,j<0?'premiere':'lake');
+        for(const sign of [-1,1]){
+          const x=sign*10.527;
+          for(let k=0;k<13;k++)trim(b,q,x,3.74+k*.741,-.18,13.97,.702,.386,k%2?0x495058:0x424b51);
+          screen(b,q,x,7.036,-.474,12.59,4.932,sign<0?'premiere':'lake');
         }
-        for(let j=0;j<4;j++)curtain(b,q,0,.645+j*3.213,-.145,7.105,3.08,4,0x99a8af);
-        trim(b,q,0,-.933,-1.079,35.598,4.228,2.281,0x633f32);
-        curtain(b,q,0,.681,-2.259,34.723,2.288,26,0x739598);
-        b.solid.quad(at(q,-18.231,3.097,-3.517),at(q,18.231,3.097,-3.517),
-          at(q,18.231,4.144,-.116),at(q,-18.231,4.144,-.116),roofTone(b,0xd7d5c6));
-        trim(b,q,0,2.715,-3.449,36.488,.398,.156,0x644233);
-        label(b,q,0,2.734,-3.561,6.81,.438,'restaurant');
-      }else if(glass){
-        for(let j=0;j<4;j++)curtain(b,q,0,.416+j*3.281,-.07,span,3.106,Math.ceil(span/1.808),0x84959d);
-        if(i===1){
-          for(let j of [-1,1])entry(w,b,q,j*2.365,.734,-.195,3.821);
-          trim(b,q,0,4.389,-2.154,span+.271,.539,4.262,roofTone(b,0xe8e8df));
-          trim(b,q,0,4.389,-4.307,span+.35,.562,.096,0xf1ede3);
-          trim(b,q,0,4.298,-2.166,span-.26,.095,3.85,0x707778);
-          for(let j of [-1,1])pillar(b.metal,q,j*6.353,-3.822,-.577,5.065,.149,aluminium);
-          trim(b,q,0,5.149,-.277,span,1.894,.389,gunmetal);
-          label(b,q,0,5.235,-.513,span-.723,1.655,'film');
+        for(let j=0;j<4;j++)curtain(b,q,0,.645+j*3.213,-.145,7.105,3.08,4,0x798489);
+        trim(b,q,0,-.74,-.35,35.61,3.706,.72,night);
+        curtain(b,q,0,.516,-.758,34.786,2.315,24,0x94a29f);
+        trim(b,q,0,2.879,-1.289,35.86,.221,2.61,roofTone(b,slate));
+        trim(b,q,0,13.46,-.218,span,.737,.46,honey);
+        touch?.box(...at(q,0,-.74,-.376),q.h,35.61,.772,3.706,'cinema-wing');
+      }else if(i<6){
+        const N=Math.ceil(span/2.38);
+        for(let j=0;j<4;j++){
+          const y=.596+j*3.318;
+          curtain(b,q,0,y,-.08,span,3.276,N,j===0?0x657d89:0x748b98);
         }
-      }else if(edge){
-        for(let j=1;j<12;j++)wall(b,q,0,H*j/12,-.031,span,.025,0x845431);
+        for(let k=0;k<=N;k++)trim(b,q,span*(k/N-.5),.33,-.13,.065,H-.437,.096,0x31393e);
+        trim(b,q,0,.013,-.184,span,.464,.42,0x746e67);
+        trim(b,q,0,3.878,-.263,span,.243,.557,pale);
+        for(let j=0;j<N;j++)pillar(M,q,span*((j+.5)/N-.5),-.284,-.21,4.12,.082,aluminium);
+      }else{
+        for(let j=1;j<11;j++)wall(b,q,0,H*j/11,-.031,span,.04,gunmetal);
       }
-      if(glass){
-        for(let j=-1;j<=1;j++)wall(b,q,j*span*.327,7.19,-.196,.092,H-7.91,aluminium);
-        trim(b,q,0,H-.521,-.264,span+.081,.496,.132,0xe68138);
-      }
-      if(i===4)trim(b,q,span*.5-1.026,-1.593,-.187,2.081,H+1.62,.419,bronze);
     }
-    frontWalk(w,b,p,-6,-2.445,61.598,9.127);
-    frontWalk(w,b,p,2.795,-12.611,5.415,11.746);
-    frontWalk(w,b,p,14.586,-9.443,2.661,7.613);
+    for(const x of [-28,-17,-2,11]){
+      trim(b,p,x,H,18,3.85,1.41,3.1,0x8b9192);
+      trim(b,p,x,H+1.412,18,4.01,.15,3.28,roofTone(b,salt));
+    }
+    const q=face(p,19.78,0,3.91,-.646);
+    // A deep, radiused gold frame. Both rolled edges return to the curtain wall.
+    const loop=(w,h,r,z)=>{
+      const a=[];
+      for(let j=0;j<4;j++)for(let k=0;k<7;k++){
+        const t=(j+k/6)*PI/2;
+        a.push(at(q,(j===0||j===3?1:-1)*(w*.5-r)+r*Math.cos(t),10.34+(j<2?1:-1)*(h*.5-r)+r*Math.sin(t),z));
+      }
+      return a
+    };
+    const outside=loop(14.725,13.55,1.479,-3.393),inside=loop(12.481,11.354,.569,-3.393);
+    const lip=loop(14.725,13.55,1.479,3.452),well=loop(12.481,11.354,.569,-1.52);
+    for(let i=0;i<outside.length;i++){
+      const j=(i+1)%outside.length;
+      S.quad(outside[i],outside[j],inside[j],inside[i],honey);
+      S.quad(lip[i],lip[j],outside[j],outside[i],w.winter&&i>=5&&i<=7?salt:0xbd7c47);
+      S.quad(inside[i],inside[j],well[j],well[i],copper);
+      S.tri(well[i],well[j],at(q,0,10.34,-1.519),slate,undefined,[-q.fx,0,-q.fz]);
+      S.tri(lip[j],lip[i],at(q,0,10.34,3.452),copper,undefined,[q.fx,0,q.fz]);
+    }
+    for(let j=-8;j<=8;j++)trim(b,q,j*.692,4.774,-1.674,.449,11.14,.30,j%2?0x83817d:0x747570);
+    screen(b,q,0,6.434,-1.996,10.202,4.71,'lake');
+    label(b,q,0,12.73,-2.711,11.48,2.275,'film');
+    // Glazed double doors under the suspended frame, handrails outside their sweep.
+    trim(b,q,0,-.722,-.777,11.732,4.293,.68,slate);
+    touch?.box(...at(q,0,-.722,-.777),q.h,11.732,.68,4.293,'cinema-doors');
+    curtain(b,q,0,1.178,-1.151,10.395,2.362,10,0x52656b);
+    for(let i=-5;i<=5;i++){
+      trim(b,q,i*1.035,1.135,-1.226,.092,2.436,.095,pale);
+      if(i%2)for(const sign of [-1,1])trim(b,q,i*1.035+sign*.156,2.096,-1.296,.044,.53,.056,aluminium);
+    }
+    for(let j=0;j<9;j++){
+      const z=-5.94+j*.39,y=.108+j*.131;
+      S.box(q,0,-.264,z,12.11+2.17*(1-j/8),y+.264,.394,w.winter?0xe1e3e4:j%2?0x989a97:0xa2a39f);
+      touch?.stepTop(S);
+      trim(b,q,0,y-.037,z-.197,12.11+2.17*(1-j/8),.039,.036,pale);
+    }
+    S.box(q,0,-.264,-1.914,12.114,1.42,1.462,roofTone(b,0xa6a8a5));touch?.stepTop(S);
+    for(const x of [-5.918,-3.465,3.465,5.918]){
+      for(let j=0;j<=4;j++)pillar(M,q,x,-5.945+j*.816,.047+j*.263,1.025,.035,aluminium);
+      for(const y of [.472,1.013])beam(M,q,x,y,-5.993,x,y+1.075,-2.616,.039,aluminium);
+    }
+    // Open paving wraps the entrance and connects the OSM footway to the stop.
+    frontWalk(w,b,p,-11.52,-5.867,65.357,19.673);
+    frontWalk(w,b,p,31.98,7.94,21.64,47.30);
+    // Diagonal link from the theatre forecourt to the Baikalskaya crossing.
+    frontWalk(w,b,face(p,48.4,0,-10.94,.759),0,0,23.32,3.34);
+    frontWalk(w,b,p,11.491,-13.22,20.64,4.61);
+    const x=-16347.66,z=-12944.27,y=w.contactGround(x,z,w.route.past(x,z))+.163;
+    const a=axis(x,y,z,p.h-.52),c=0x554d3e;
+    // Bronze figure with a lowered head, one wrist turned up and flowers behind.
+    pillar(S,a,0,0,-.16,.234,.533,0x716d64);
+    touch?.circle(x,y-.155,z,.36,2.225,'cinema-sculpture');
+    for(const f of [-1,1]){
+      trim(b,a,.166*f,.079,-.064,.138,.099,.298,c);
+      pillar(M,a,.166*f,0,.124,.894,.069,c,.107);
+      beam(M,a,.167*f,1.468,0,.317*f,1.195,-.058,.079,c);
+    }
+    pillar(M,a,0,0,.926,.643,.233,c,.195);
+    pillar(M,a,0,-.061,1.536,.287,.116,c,.143);
+    pillar(M,a,0,-.063,1.821,.089,.144,0x443b33,.072);
+    beam(M,a,.317,1.195,-.058,.019,1.369,-.373,.065,c);
+    beam(M,a,-.317,1.195,-.058,-.195,1.044,.235,.061,c);
+    for(let j=-1;j<2;j++){
+      beam(M,a,-.195,1.044,.235,-.45+.076*j,1.457-.068*j*j,.32,.017,c);
+      pillar(M,a,-.45+.076*j,.32,1.44-.068*j*j,.089,.05,c,.068);
+    }
   }
   function catering(w,b){
     const p=plot(w,4964,11.914,.005);

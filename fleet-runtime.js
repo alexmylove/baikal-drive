@@ -102,7 +102,28 @@ function signalSection(mesh,turn){
  };
  m.customProgramCacheKey=()=>'integrated-lens-r6'
 }
-function instantiate(template){
+// Some R6 models have side repeaters but no signal visible through
+// one end of the body. Use the outer section of the paired lens there.
+// Do not hide the original side repeaters or add any new draw calls.
+const combined=new Set(['0','2','7','9','16','17','22','23','25','28']);
+const frontOnly=new Set(['8','11','12','15','26','31']);
+const rearOnly=new Set(['13','24']);
+const classic=new Set(['12','26','31']);
+function excludeBadge(n){
+ // The right indicator material on the small saloon includes a centre
+ // badge. Position attributes here are quantized in mesh-local units.
+ const m=n.material,e=n.matrixWorld.elements;
+ const axis=new T.Vector4(e[0],e[4],e[8],e[12]);
+ m.onBeforeCompile=shader=>{
+  shader.uniforms.signalAxis={value:axis};
+  shader.vertexShader='uniform vec4 signalAxis; varying float unitX;\n'+shader.vertexShader.replace(
+   '#include <begin_vertex>','#include <begin_vertex>\nunitX=dot(signalAxis,vec4(position,1.));');
+  shader.fragmentShader='varying float unitX;\n'+shader.fragmentShader.replace(
+   '#include <emissivemap_fragment>','#include <emissivemap_fragment>\nif(unitX < .23)totalEmissiveRadiance=vec3(.04,.012,0.);')
+ };
+ m.customProgramCacheKey=()=>'saloon-outer-r13'
+}
+function instantiate(template,id){
  const body=template.clone(true),wheels=[],doors=[],lights=[],skins=[],privateMats=new Map(),collectors=[];
  body.updateMatrixWorld(true);body.traverse(n=>{
   if(/^Wheel_/.test(n.name))wheels.push(n);
@@ -117,9 +138,16 @@ function instantiate(template){
   }
  });
  let flash=null;
- if(lights.length===2&&lights.some(m=>m.name==='Headlights')&&lights.some(m=>m.name==='TailLights')){
+ const both=lights.length===2||combined.has(id);
+ const front=both||frontOnly.has(id),back=both||rearOnly.has(id);
+ if(front||back){
   flash={value:0};
-  body.traverse(n=>{if(n.isMesh&&lights.includes(n.material))signalSection(n,flash)})
+  body.traverse(n=>{
+   if(!n.isMesh||!lights.includes(n.material))return;
+   const name=n.material.name;
+   if((front&&name==='Headlights')||(back&&name==='TailLights'))signalSection(n,flash);
+   if(name==='IndicatorR'&&classic.has(id))excludeBadge(n)
+  })
  }
  skipHiddenMatrices(body);
  return {body,wheels,doors,lights,skins,collectors,flash,dents:null}
@@ -171,7 +199,7 @@ export function attachFleet(root,id,{wire=false}={}){
   if(!desktopTier&&k===1&&d<34&&!versions[0]&&!pending.has(0))load(id,0).catch(()=>{});
   wanted=k;if(versions[k]){show(k);return}if(pending.has(k))return;
   pending.set(k,load(id,k).then(template=>{
-   const v=instantiate(template);if(wire)for(const o of v.collectors)o.visible=false;
+   const v=instantiate(template,id);if(wire)for(const o of v.collectors)o.visible=false;
    versions[k]=v;v.body.name='fleet-r4/'+id+'/LOD'+k;v.body.visible=false;root.add(v.body);show(k)
   }).catch(e=>{if(wanted===k)data.fleetLoading=false;console.warn('Traffic model unavailable',id,k,e.message)}));
  }
@@ -200,7 +228,7 @@ export function attachFleet(root,id,{wire=false}={}){
    const lease=request=borrow(id,k);
    pending.set(k,lease.promise.then(model=>{
     if(request!==lease)return;
-    const v=instantiate(model);
+    const v=instantiate(model,id);
     if(wire)for(const o of v.collectors)o.visible=false;
     discard();hooks.setDents?.(null);
     versions[k]=v;v.lease=lease;v.body.name='fleet-r4/'+id+'/LOD'+k;

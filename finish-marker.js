@@ -1,4 +1,6 @@
 import * as T from 'three';
+import {approach} from './port-road.js';
+import {shoreGround} from './coast-level.js';
 import {FINISH,smooth,clamp} from './route.js';
 
 // A world-space decal follows the actual camber of the bay. Both the
@@ -10,8 +12,9 @@ function art(w,h,draw){
  return tex
 }
 export function parkingLight(scene,route){
- const station=FINISH,d=7.49,p=route.at(station,d),root=new T.Group();
- scene.add(root);root.name='Причал · финиш';root.visible=false;
+ const station=FINISH,p=approach(route,station),root=new T.Group();
+ p.y=shoreGround(p)+.155;
+ scene.add(root);root.name='Партизанская, 1 · финиш';root.visible=false;
  const panel=art(384,480,(g,w,h)=>{
   g.fillStyle='rgba(179,255,0,0.28)';g.shadowBlur=42;g.shadowColor='#c1ff00';
   g.beginPath();g.roundRect(45,28,294,294,73);g.fill();
@@ -35,8 +38,8 @@ export function parkingLight(scene,route){
  const n=20,geo=new T.PlaneGeometry(3.84,8,1,n);
  const pos=geo.attributes.position;
  for(let i=0;i<pos.count;i++){
-  const q=route.at(station+pos.getY(i),d+pos.getX(i));
-  pos.setXYZ(i,q.x,q.y+.057,q.z)
+  const q=approach(route,station+pos.getY(i)),x=q.x+pos.getX(i)*Math.cos(q.h),z=q.z+pos.getX(i)*Math.sin(q.h);
+  pos.setXYZ(i,x,shoreGround(route.past(x,z))+.23,z)
  }
  const mat=new T.MeshBasicMaterial({map:decal,side:T.DoubleSide,transparent:true,depthWrite:false,toneMapped:false});
  const mark=new T.Mesh(geo,mat);root.add(mark);
@@ -47,7 +50,7 @@ export function parkingLight(scene,route){
  }));
  halo.position.set(p.x,p.y+.56,p.z);halo.rotation.y=-p.h;halo.scale.z=1.99;root.add(halo);
  return {root,update(sim){
-  const ds=station-sim.p.s,dist=Math.hypot(p.x-sim.car.x,p.z-sim.car.z);
+  const ds=station-sim.progress,dist=Math.hypot(p.x-sim.car.x,p.z-sim.car.z);
   root.visible=!sim.completed&&dist<260&&ds> -30;
   if(!root.visible)return;
   const pulse=.5+.5*Math.sin(sim.time*3.1),f=smooth(dist,5.5,12)*smooth(260-dist,0,45);

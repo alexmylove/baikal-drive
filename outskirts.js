@@ -360,6 +360,7 @@ function flats(b,id,symbol){
       if(bay){
         const bw=Math.min(3.12,step-.12);
         box(b.solid,p,x,.41,.482,bw,H-.42,1.067,symbol?0xdfd7c6:0x7d6859);
+        b.solid.contact?.box(...at(p,x,.41,-.482),p.h,bw,1.067,Math.min(2,H-.42),'bay-window');
         for(let j=0;j<floors;j++){
           pane(b,p,x,.58+3.1*j,1.041,bw-.186,2.89,12+Math.floor(random()*4));
           rect(b.metal,p,x,.55+3.1*j,1.066,bw-.07,.122,symbol?white:night);
@@ -455,8 +456,10 @@ function crossing(b){
     for(let i=0;i<steps;i++){
       const x=step(i),y=deck-(i+1)*fall;
       box(b.solid,p,d,y-.245,-x-run/2,2.32,.24,run+.009,0x9d8c78);
+      b.solid.contact?.stepTop(b.solid);
       box(b.metal,p,d,y-.056,-x-.047,2.32,.054,.094,0xd8c6a9);
       if(i===18)box(b.solid,p,d,y-.245,-(x+run+.77),2.32,.24,1.54,0x957457);
+      if(i===18)b.solid.contact?.stepTop(b.solid);
     }
     box(b.concrete,p,d,floor-.825,-15.8,2.9,.8,1.82,0xbeb9b1);
     for(const a of [-1,1]){
@@ -597,6 +600,7 @@ function commercial(b,row){
       if(!service&&!market){
         const w0=Math.min(big?9.35:5.07,w*.6);
         box(b.solid,p,0,.04,.32,w0,3.16,.671,trim);
+        b.solid.contact?.box(...at(p,0,.04,-.32),p.h,w0,.671,2,'shop-door');
         ribbon(b,p,0,.21,.671,w0-.35,2.743,Math.round(w0/1.25));
         portal(b,p,0,w0+.34,trim,3.26);
       }

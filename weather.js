@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {desktopTier} from './desktop-quality.js';
+import {desktopTier,desktopEco} from './desktop-quality.js';
 import {rng,clamp,smooth,mix} from './route.js';
 import {GlassContact} from './glass-contact.js';
 import {Windshield} from './windshield.js';
@@ -211,7 +211,7 @@ export class Weather{
   // Randomized precipitation quads are independent. Limit only the visual
   // draw range; windshield drops, weather, road grip and sound stay intact.
   const precip=this.particles.geometry;
-  precip.setDrawRange(0,desktopTier===2?Math.min(precip.index.count,6*4000):desktopTier===1?Math.min(precip.index.count,6*7500):precip.index.count);
+  precip.setDrawRange(0,desktopTier===2?Math.min(precip.index.count,6*(desktopEco?2100:4000)):desktopTier===1?Math.min(precip.index.count,6*7500):precip.index.count);
   sim.route.wetness=wet;sim.route.snowfall=snow;
   this.glass.update({dt,time:t,rain:rain*close,snow:snow*close,storm,speed:c.speed,cockpit:view.cockpit&&!stage.walk?.active,engine:sim.engine});
   this.contact.update(stage,dt);

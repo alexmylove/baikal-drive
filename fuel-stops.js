@@ -46,7 +46,7 @@ function curved(points){
 }
 
 export const fuelStops=[
- {s:FUEL,d:63,side:1,name:'Ангара 38',entry:7255,exit:7409,osm:3604280174,service:355435452,
+ {s:FUEL,d:63,side:1,name:'Роснефть',entry:7255,exit:7409,osm:3604280174,service:355435452,
   path:fuelPath.map(([x,d])=>[FUEL+x,d])},
  // OSM 295808527 is one-way towards Irkutsk. Enter at the far end
  // and follow the loop back past the shop before rejoining the road.
@@ -144,6 +144,7 @@ export function atPump(s,d){
 // Cumulative litres at these stations in a complete drive with traffic
 // and 24 signals. See qa/physics/consumption.mjs. Interpolating remaining
 // fuel captures city stops, gradients and the slower final kilometre.
+import {HOTEL,PIER} from './port-road.js';
 const stations=[0,7317,10745,16248,22504,30260,38000,47189,54070,56929,63666,66921,71654.5];
 // Two engine maps, each sampled in clear summer, rain, storm, clear winter
 // and snowfall. Regenerate with qa/physics/consumption.mjs --measure [--sport].
@@ -160,7 +161,7 @@ const profiles=[
  [0,1.004,1.428,1.95,2.448,3.106,3.722,4.495,5.246,5.497,6.027,6.277,6.733]
 ];
 export function estimateFuel(s=0,winter=false,wetness=0,snowfall=0,sport=false){
- if(s>=stations.at(-1))return 0;
+ if(s>=HOTEL-1)return 0;
  let i=1;
  while(i<stations.length-1&&s>stations[i])i++;
  const f=clamp((s-stations[i-1])/(stations[i]-stations[i-1]),0,1);
@@ -168,7 +169,10 @@ export function estimateFuel(s=0,winter=false,wetness=0,snowfall=0,sport=false){
  const j=winter?3:wetness>.74?1:0;
  const t=winter?snowfall:j?(wetness-.74)/.26:wetness/.74;
  const ix=j+(sport?5:0);
- const litres=mix(remaining(profiles[ix]),remaining(profiles[ix+1]),clamp(t,0,1));
+ // The old measurement ends at the pier. Final approach tested at
+ // 0.138 L summer and 0.174 L winter. Allow extra for sport and weather.
+ const climb=clamp((HOTEL-s)/(HOTEL-PIER),0,1)*(winter?.18:.14)*(sport?1.15:1)*(1+clamp(wetness,0,1)*.06);
+ const litres=mix(remaining(profiles[ix]),remaining(profiles[ix+1]),clamp(t,0,1))+climb;
  // The displayed recommendation includes a 20% driving margin and
  // half a litre for idling. It is not a guarantee under full throttle.
  return Math.ceil(10*(litres*1.2+.5))/10

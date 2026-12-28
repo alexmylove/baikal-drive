@@ -225,7 +225,7 @@ export class Water{
  reflect(stage,dt){
   const m=this.shimmer,u=this.u,p=stage.sim.p,style=stage.style;
   const close=p.bank<132||stage.sim.arrived;
-  if(mobile||!this.mesh.visible||!close||u.ice.value>.97||style==='low'||stage.compact&&style!=='high'){
+  if(mobile||!this.mesh.visible||!close||u.ice.value>.97||stage.eco||style==='low'||stage.compact&&style!=='high'){
    u.sheen.value=0;m.reset();return
   }
   // With the view facing inland the reflection target is out of frame.

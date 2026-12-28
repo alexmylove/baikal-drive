@@ -1,6 +1,6 @@
-import {CHAPTERS,LENGTH,FINISH,width,clamp,smooth,zone} from './route.js';
+import {CHAPTERS,FINISH,width,clamp,smooth,zone} from './route.js';
 import {portPlots} from './geo/port-plots.js';
-import {END_SPUR,WHEEL_BAY,villageRoad} from './port-road.js';
+import {END_SPUR,PORT,approach,villageRoad} from './port-road.js';
 import {fuelStops} from './fuel-stops.js';
 function pump(ctx,x,y,r){
  ctx.save();ctx.translate(x,y);ctx.scale(r/12,r/12);
@@ -25,10 +25,11 @@ export const loadHydro=async()=>{
   return path
  })
 };
-function trace(r,s0,s1,step=5,drive=false){
+const plotted=(r,m)=>m<PORT?r.at(m):approach(r,m);
+function trace(r,s0,s1,step=5,drive=false,road=false){
  const path=new Path2D();
  for(let s=s0;s<s1+step;s+=step){
-  const u=Math.min(s,s1),q=r.at(u,drive?width(u).drive:0);
+  const u=Math.min(s,s1),q=u>=PORT&&!road?approach(r,u):r.at(u,drive?width(u).drive:0);
   if(s===s0)path.moveTo(q.x,q.z);else path.lineTo(q.x,q.z)
  }
  return path
@@ -72,7 +73,7 @@ export class Maps{
    ctx.fillStyle='#2e373e';ctx.fill(data.structures);
    line(ctx,data.roads,'#465057',2.55/scale);line(ctx,data.major,'#555f65',5/scale)
   }
-  const main=trace(this.r,s-radius*1.6,Math.min(END_SPUR,s+radius*1.62),6,true);
+  const main=trace(this.r,s-radius*1.6,Math.min(END_SPUR,s+radius*1.62),6,true,true);
   if(s>71500)for(const [i,[u,d]] of villageRoad.entries()){const a=this.r.at(u,d);main[i?'lineTo':'moveTo'](a.x,a.z)}
   line(ctx,main,'#59636a',11/scale);line(ctx,main,'#838b92',6/scale);
   for(const station of fuelStops)if(Math.abs(s-station.s)<540){
@@ -83,13 +84,11 @@ export class Maps{
    line(ctx,driveway,'#aeb4b6',4/scale);
    const a=this.r.at(station.s,station.d);ctx.save();ctx.translate(a.x,a.z);ctx.rotate(c.heading);pump(ctx,0,0,18/scale);ctx.restore()
   }
-  const green=trace(this.r,Math.max(0,s-4),Math.min(s+radius*1.6,sim.atPort?WHEEL_BAY:FINISH),4,true);
-  if(sim.atPort&&s>71980&&p.d< -12){
-   villageRoad.forEach(([u,d],i)=>{const a=this.r.at(u,d);green[i?'lineTo':'moveTo'](a.x,a.z)});
-  }
+  const m=sim.progress;
+  const green=trace(this.r,Math.max(0,m-4),Math.min(m+radius*1.6,FINISH),4,true);
   line(ctx,green,'#172a20',11/scale);line(ctx,green,lime,6/scale);
-  if(s>FINISH-400&&!sim.completed){
-   const a=this.r.at(FINISH,7.5);point(ctx,a.x,a.z,11/scale,lime);
+  if(m>FINISH-400&&!sim.completed){
+   const a=approach(this.r,FINISH);point(ctx,a.x,a.z,11/scale,lime);
    point(ctx,a.x,a.z,5.6/scale,'#212a32')
   }
   for(const v of sim.traffic.renderCars??sim.traffic.cars)if(v.active&&Math.abs(v.s-s)<radius*1.32)point(ctx,v.x,v.z,3.8/scale,'#f8f8fc9a');
@@ -121,8 +120,8 @@ export class Maps{
   if(!W||!H)return;
   el.width=W*scale;el.height=H*scale;
   ctx.scale(scale,scale);
-  const [from,to]=({all:[0,END_SPUR],city:[0,4670],road:[4670,25500],forest:[25500,64000],lake:[64000,END_SPUR]})[region];
-  const count=140,pts=Array.from({length:count+1},(_,i)=>this.r.at(from+i*(to-from)/count));
+  const [from,to]=({all:[0,FINISH],city:[0,4670],road:[4670,25500],forest:[25500,64000],lake:[64000,FINISH]})[region];
+  const count=140,pts=Array.from({length:count+1},(_,i)=>plotted(this.r,from+i*(to-from)/count));
   const ax=pts.map(p=>p.x),ay=pts.map(p=>p.z),l=Math.min(...ax),r=Math.max(...ax),a=Math.min(...ay),b=Math.max(...ay);
   const pad=H>320?78:60,rangeY=Math.max(50,H-pad-51);
   const z=Math.min(rangeY/(b-a),(W-Math.min(95,W*.22))/(r-l)),X=W*.5-z*(l+r)*.5,Y=pad+rangeY*.5-z*(a+b)*.5;
@@ -137,18 +136,18 @@ export class Maps{
    ctx.fillStyle='#96a9a33b';ctx.fill(grid.structures);
    line(ctx,grid.roads,'#9baca335',.72/z);line(ctx,grid.major,'#a7c0ba58',1.31/z)
   }
-  const route=trace(this.r,0,END_SPUR,region==='all'?21:8);
+  const route=trace(this.r,0,FINISH,region==='all'?21:8);
   line(ctx,route,'#081219ba',6/z);line(ctx,route,'#d7e2e0',3/z);
   if(s>0)line(ctx,trace(this.r,0,s,11),lime,3.6/z);
   ctx.restore();
-  const at=s=>{const a=this.r.at(s);return [a.x*z+X,a.z*z+Y]};
+  const at=s=>{const a=plotted(this.r,s);return [a.x*z+X,a.z*z+Y]};
   const label=(title,station,dx,dy,align='left')=>{
    const [x,y]=at(station);
    ctx.font='650 '+(H>320?14:12)+'px Manrope Variable,Arial';ctx.textAlign=align;
    ctx.fillStyle='#fff';ctx.shadowColor='#081723';ctx.shadowBlur=6;ctx.fillText(title,x+dx,y+dy);ctx.shadowBlur=0
   };
   if(region==='all'){
-   label('Иркутск',0,12,-7);label('Листвянка',LENGTH,-14,9,'right');
+   label('Иркутск',0,12,-7);label('Листвянка',FINISH,-14,9,'right');
    if(H>315){
     label('Тальцы',47189,14,-4);label('Никола',64969,-16,1,'right');
     label('Б. Речка',55889,13,-2)
@@ -211,6 +210,6 @@ export class Maps{
    }
   }
   this.hits=foci;
-  document.querySelector('#mapCaption').textContent=s>=FINISH?'Листвянка · Свободная поездка':s>5?'До финиша '+km(LENGTH-s):km(LENGTH)
+  document.querySelector('#mapCaption').textContent=s>=FINISH-3?'Листвянка · Старая гостиница':s>5?'До финиша '+dist(FINISH-s):km(FINISH)
  }
 }

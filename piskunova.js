@@ -1,0 +1,149 @@
+// OSM 162588295 crosses above 684320649/648. Preserve the Baikalskaya
+// axis, with the two one-way outer feeders still at the traffic lights.
+import {at,axis} from './mesh.js';
+import {width,smooth,mix} from './route.js';
+
+const X=-16480.683594,Z=-13212.45117,c=.94239,s=.334516;
+const along=(x,z)=>-c*(x-X)+s*(z-Z),across=(x,z)=>s*(x-X)+c*(z-Z);
+const xy=(a,t)=>[X+s*a-c*t,Z+c*a+s*t];
+const gap=15.25,limit=146,edge=20.34;
+const near=(x,z)=>x>-16635&&x< -16326&&z> -13289&&z< -13136;
+function bottom(p,t){
+ const d=Math.abs(t),e=d<24?d*d/48:d-12;
+ return 6.84+e*(t<0?.074:.066)+.058*(p.s-4610)*smooth(d,16,125)
+}
+export function cutting(x,z){
+ if(!near(x,z))return false;
+ const a=across(x,z),t=along(x,z);
+ return Math.abs(a)<edge+.85&&Math.abs(t)<limit+1
+}
+export function cutTerrain(x,z,p,y){
+ if(!near(x,z))return y;
+ const a=Math.abs(across(x,z)),t=along(x,z);
+ if(a>=edge+.75||Math.abs(t)>limit+3)return y;
+ const lo=mix(bottom(p,t)-.76,y-.27,smooth(Math.abs(t),100,146));
+ return mix(y,Math.min(y,lo),(1-smooth(a,18.2,edge+.75))*(1-smooth(Math.abs(t),limit-10,limit+3)))
+}
+export function lowerLane(x,z,p,w,y){
+ if(!near(x,z)||Math.abs(across(x,z))>gap+.14||Math.abs(along(x,z))>limit+.1)return false;
+ // A new car has no reference height. Use the deck inside its railings.
+ return p.d<w.l-2.77||p.d>w.r+2.77||Number.isFinite(y)&&y<p.y-3
+}
+function segment(b,A,B,R,color,h=.1){
+ const u=[A[0],A[1]+h,A[2]],v=[B[0],B[1]+h,B[2]];
+ b.rod(u,v,R,color,5)
+}
+export function piskunova(world,b){
+ const r=world.route,S=b.solid,M=b.metal,ice=world.winter;
+ const grey=ice?0xced2d3:0x979b98,rail=0x697779,white=ice?0xbcb9a9:0xe1e0ce;
+ function pt(a,t,h=0,top=false){
+  const [x,z]=xy(a,t),p=r.past(x,z),w=width(p.s);
+  const grade=world.paving(x,z);
+  const y=top?grade:mix(bottom(p,t),grade,smooth(Math.abs(t),84,146));
+  return [x,y+h,z]
+ }
+ function band(layer,l,h,u,v,rise,color,top=false){
+  const P=(a,t)=>pt(a,t,rise,top);
+  layer.quad(P(l,u),P(l,v),P(h,v),P(h,u),color,[u/6,l/6,v/6,h/6],[0,1,0])
+ }
+ for(let t=-limit;t<limit;t+=2){
+  const u=t+2;
+  band(b.sidewalk,-2.78,2.78,t,u,.11,grey);
+  for(const k of [-1,1]){
+   const fill=(layer,l,h,rise,color,top=false)=>band(layer,Math.min(k*l,k*h),Math.max(k*l,k*h),t,u,rise,color,top);
+   fill(b.road,2.78,13.22,0,ice?0xeef1f2:0xbfc0c0);
+   fill(b.sidewalk,13.22,gap,.112,grey);
+   if(Math.abs(t%8)<2)for(const d of [6.26,9.74])fill(b.paint,d-.067,d+.067,.023,white);
+   for(const d of [2.78,13.22]){
+    const l=pt(k*d,t),q=pt(k*d,u),h=pt(k*d,t,.112),z=pt(k*d,u,.112);
+    S.quad(l,q,z,h,grey);S.quad(q,l,h,z,grey)
+   }
+   if(Math.abs(t+1)<10){
+    // Behind the abutment the upper carriageway already has its own contact mesh.
+    const a=pt(k*gap,t),q=pt(k*gap,u),h=pt(k*gap,t,.13,true),z=pt(k*gap,u,.13,true);
+    S.quad(a,q,z,h,0x777976);S.quad(q,a,h,z,0x777976)
+   }else{
+    fill(b.sidewalk,gap,edge,.106,ice?0xcbd2d6:0xbebbb5,true);
+    const a=pt(k*gap,t),q=pt(k*gap,u),h=pt(k*gap,t,.124,true),z=pt(k*gap,u,.124,true);
+    const tile=k<0?[q,a,h,z]:[a,q,z,h];
+    const panels=k>0?[q,a,h,z]:[a,q,z,h];
+    for(const face of [tile,panels])b.concrete.quad(...face,grey,[t/5,0,u/5,(z[1]-q[1])/4]);
+    const foot=pt(k*(gap-.05),t,.36),tip=pt(k*(gap-.05),u,.36);
+    const lip=pt(k*(gap-.05),t,-.19,true),end=pt(k*(gap-.05),u,-.19,true);
+    if(Math.abs(t)<112){
+     segment(M,lip,end,.076,0x525f66,0);
+     segment(S,foot,tip,.065,0x62696b,0);
+     if(t%6===0)M.rod(foot,lip,.039,0x696f6e,4)
+    }
+    if(Math.abs(t+1)<118){
+     segment(M,h,z,.068,rail,.82);segment(M,h,z,.047,rail,.48);
+     M.rod(h,[h[0],h[1]+.87,h[2]],.07,rail,5);
+     M.contact?.edge(h,z,.082,.88,'bridge')
+    }
+   }
+   const A=pt(k*gap,t),B=pt(k*gap,u);
+   S.contact?.edge(A,B,.059,Math.max(.1,pt(k*gap,t,Math.abs(t+1)<12?-.94:.139,true)[1]-A[1]),'retaining')
+  }
+ }
+ // Pedestrian decks, fascia, kerb rails and balustrades over the underpass.
+ for(let i=4590;i<4630;i+=2){
+  const a=r.at(i),q=r.at(i+2),A=width(i),B=width(i+2);
+  const k1=at(a,A.l-2.8,-.92),k2=at(q,B.l-2.8,-.92),k3=at(q,B.r+2.8,-.92),k4=at(a,A.r+2.8,-.92);
+  S.quad(k4,k3,k2,k1,0x5b6062);S.quad(k1,k2,k3,k4,0x5b6062);
+  for(const k of [-1,1]){
+   const d=k<0?A.l:A.r,e=k<0?B.l:B.r;
+   const left=at(a,d+.03*k,.119),right=at(q,e+.03*k,.119);
+   const U=at(a,d+2.8*k,.119),V=at(q,e+2.8*k,.119);
+   b.sidewalk.quad(...(k<0?[U,left,right,V]:[left,U,V,right]),ice?0xced8dc:0xb9b5ab,[0,0,1,.66],[0,1,0]);
+   const l=k<0?k1:k4,m=k<0?k2:k3;
+   S.quad(l,m,V,U,grey);S.quad(m,l,U,V,grey);
+   for(const h of [.28,.66,1.095])segment(M,U,V,h===1.095?.062:.034,rail,h);
+   for(const f of [0,.25,.5,.75]){
+    const c=U.map((v,i)=>mix(v,V[i],f));
+    M.rod(c,[c[0],c[1]+1.13,c[2]],f?.024:.059,rail,5)
+   }
+   M.contact?.edge(U,V,.061,1.14,'parapet');
+   const u=at(a,d+.33*k,.113),v=at(q,e+.33*k,.113);
+   segment(M,u,v,.105,0x91999e,.57);M.rod(u,[u[0],u[1]+.66,u[2]],.071,rail,5);
+   M.contact?.edge(u,v,.095,.64,'rail')
+  }
+ }
+ for(const k of [-1,1]){
+  for(const d of [27,55,83,111]){
+   const base=pt(0,d*k,.12),top=base.slice();top[1]+=8.47;
+   M.rod(base,top,.139,rail,7,.079);
+   for(const sign of [-1,1]){
+    const l=pt(sign*2.73,d*k,8.98);M.rod(top,l,.045,rail);
+    S.box(axis(...l,Math.atan2(c,s)),0,-.16,0,.97,.17,.32,0x45484b)
+   }
+  }
+ }
+ for(const t of [-7,0,7]){
+  const [x,z]=xy(0,t),p=axis(x,bottom(r.past(x,z),t),z,Math.atan2(c,s)),H=r.past(x,z).y-p.y-.83;
+  S.box(p,0,0,0,1.54,H,1.58,grey);S.box(p,0,H-.59,0,4.36,.64,1.91,grey);
+  S.contact?.box(x,p.y,z,p.h,1.54,1.58,H,'pier')
+ }
+ // Crossing pairs on the feeder streets. The six lower lanes have no
+ // pedestrian connection across the carriageway under the bridge.
+ const dot=(d,u,w,y)=>{
+  const p=r.at(u+w,d);
+  return [p.x,world.paving(p.x,p.z)+y,p.z]
+ };
+ for(const [S0,slope,mark] of [[4585.2,-.043,[-17.1,20]],[4637.8,-.056,[-16.8,11.5]]]){
+  const loc=d=>S0+(d<0&&S0>4620?0:d*slope);
+  function stripe(d,e,u,v,col){
+   const P=(t,k)=>dot(t,loc(t),k,.035);
+   b.paint.quad(P(d,u),P(e,u),P(e,v),P(d,v),col,[0,0,1,1],[0,1,0])
+  }
+  for(let j=0;j<2;j++){
+   const d=mark[j];
+   for(let k=0;k<11;k++)stripe(d-1.62,d+1.62,k*.555-3.05,k*.555-2.523,ice?0xbdb6a3:k%2?white:0xdabf71);
+   for(let i=0;i<8;i++){
+    const z=(j?1:-1)*(Math.abs(d)+6+8*i);
+    stripe(z,z+2.88,-.058,.058,white)
+   }
+   const stop=d+(S0<4600?-1:1)*2.55;
+   if(Math.abs(stop)>10.25)stripe(stop-.17,stop+.17,-3.08,3.08,white)
+  }
+ }
+}

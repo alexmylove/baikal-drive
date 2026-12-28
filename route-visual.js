@@ -11,10 +11,9 @@ const windowAt=(s,a,z,fade)=>smooth(s,a-fade,a)*(1-smooth(s,z,z+fade));
 const courtY=(r,s)=>r.at(16050).y-1.82+.009*(s-16050);
 export function visualGrade(r,p,h){
  const {s,d,y}=p;
- if(s>13858&&s<13991&&d>7&&d<60){
-  const k=windowAt(s,13876,13973,16)*windowAt(d,12,47,5);
-  return mix(h,r.at(13930).y-.62+(s-13930)*.008,k)
- }
+ // Scenery.ground grades 12A. Raise the dirt lip at the west entrance
+ // slightly, keeping it below the asphalt on both sides of the aisle.
+ if(s>13836&&s<13892&&d>18&&d<52)return h+.062*windowAt(s,13855,13875,15)*windowAt(d,25,45,7);
  if(s>15933&&s<16169&&d>5){
   const k=windowAt(s,15965,16137,32)*windowAt(d,15,51,10);
   return mix(h,courtY(r,s)-.40,k)
@@ -238,7 +237,9 @@ function city(r,b,g,i,winter){
  if(i===10||i===9){
   const [a,z]=i===9?[2486,2500]:[2500,2537];
   fence(r,b,a,z,s=>width(s).edge+.56,dark);
-  if(!winter)for(let s=a+3;s<z;s+=7)birch(b,v(r,s,width(s).edge+3.46,.06),6.12,1,rng(s),true,false)
+  // 1412634845 approaches the sculpture from the road. Keep its sightline
+  // clear from either arrival direction and avoid a trunk on the walk.
+  if(!winter)for(let s=a+3;s<z;s+=7)if(s<2500||s>2527)birch(b,v(r,s,width(s).edge+3.46,.06),6.12,1,rng(s),true,false)
  }
  if(i===11){
   for(const [a,z] of [[2778,2793],[2802,2807],[2814,2836]])fence(r,b,a,z,s=>width(s).edge+.55,dark);

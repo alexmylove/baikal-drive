@@ -60,7 +60,7 @@ export function garland(small){
    const x=(i+.5)*500/38;
    for(let j=14+(i*37%13);j<1296;j+=10){
     const t=.76+Math.cos(j*11+i*17)*.24;
-    c.globalAlpha=t;dot(c,x+Math.sin(j*.026+i)*1.6,j,1.37+t*.57,'#ffb532');
+    c.globalAlpha=t;dot(c,x+Math.sin(j*.026+i)*1.6,j,(small?1.86:1.27)+t*.53,'#ffbe49');
    }
   }
   c.globalAlpha=1;
@@ -99,7 +99,7 @@ export function garland(small){
   const g=img.getContext('2d');g.drawImage(c.canvas,0,0);
   g.globalCompositeOperation='source-in';g.fillStyle='#ffae20';g.fillRect(0,0,w,h);
   c.setTransform(1,0,0,1,0,0);c.globalCompositeOperation='destination-over';
-  c.filter='blur('+(small?2:4)+'px)';c.globalAlpha=.44;c.drawImage(img,0,0);
+  c.filter='blur('+(small?2:4)+'px)';c.globalAlpha=small?.59:.39;c.drawImage(img,0,0);
   c.filter='blur('+(small?6:12)+'px)';c.globalAlpha=.23;c.drawImage(img,0,0);
   c.filter='none';c.globalAlpha=1;c.globalCompositeOperation='source-over';
  });

@@ -4,7 +4,7 @@ import {PI,TAU,sides,sheet,metal,bronze,glow,snow} from './landmarks-masonry.js'
 import {steleX,steleZ,steleY,moundRadius,ringLevel} from './landmarks-ring-level.js';
 import {curb,black,salt,silver,span,heading,lerp} from './landmarks-ring-tools.js';
 import {tracks} from './landmarks-ring-paths.js';
-import {seat,bin,postAt,bulbAt} from './landmarks-square.js';
+import {seat,bin,postAt,bulbAt,solidAt} from './landmarks-square.js';
 
 const point=[steleX,steleZ],axis=-.415;
 const goldGrey=metal(0xc9bdac),pale=sheet(0xd8d0bc),bronzeDark=bronze(0x5d5145);
@@ -57,6 +57,10 @@ function massing(b){
         const x=sign*(w/2+.108);
         b.rod([x,.139,.221],[x,top+.129,-dist],.137,0x765247,4);
         b.rod([x,1.146,.21],[x,top+1.137,-dist],.047,silver,6);
+        for(let i=0;i<n;i++){
+          const f=(i+.5)/n;
+          solidAt(b,'stele-rail',.098,1.35,dist/n,x,top*f-.09,-dist*f);
+        }
         for(let i=0;i<4;i++)b.box(x,-.027+top*i/3,-dist*i/3,.056,1.193,.064,silver);
       }
     });
