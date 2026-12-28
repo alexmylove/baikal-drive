@@ -1,6 +1,7 @@
 // Collision data lives and dies with the same streamed sectors as the
 // render meshes. Every lookup is in world metres, including the independent
 // alignment and height of the returning carriageway on the Baikal tract.
+import {registerDetails} from './street-fixtures.js';
 import {lowerLane} from './piskunova.js';
 import {farPlans} from './geo/far-plans.js';
 import {isTown,gasAccess,gradeNoise} from './route.js';
@@ -351,6 +352,7 @@ export class TerrainContact{
  commit(part,b,group){
   const index=part.index;
   if(index<=53)part.additions(b,group);
+  if(index<=41)registerDetails(part);
   part.streetObjects(group,b);
   part.triangles(b.road,ROAD);part.triangles(b.sidewalk,SIDEWALK);part.triangles(b.gravel,GRAVEL);
   part.poles.clear();part.edges.clear();
@@ -476,7 +478,7 @@ export class TerrainContact{
   const grip=r.winter?(paved?.374:concrete?.315:loose?.273:.229)-.029*r.snowfall:
    (paved?.91:concrete?.78:loose?.61:.52)-r.wetness*(paved?.18:concrete?.21:.152);
   // Match the water shader's solid winter cover. Summer tyres contact the bed.
-  const waterDepth=s>=64420&&d>Math.max(4,p.bank-25)?Math.max(0,-y):0;
+  const waterDepth=s>=64420&&d>(s>=72300?p.bank-25:Math.max(4,p.bank-25))?Math.max(0,-y):0;
   if(waterDepth&&r.winter&&s>=67889)return {height:0,waterDepth:0,grip:.134,roughness:.08,offroad:true};
   if(waterDepth>.12)return {height:y,waterDepth,grip:Math.min(.33,grip),roughness:.33,offroad:true};
   return {height:y,waterDepth,grip,roughness:paved?.061:concrete?.143:loose?.48:.76,nearCurb,offroad:!paved&&!concrete}

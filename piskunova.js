@@ -1,5 +1,6 @@
 // OSM 162588295 crosses above 684320649/648. Preserve the Baikalskaya
 // axis, with the two one-way outer feeders still at the traffic lights.
+import {directionArrow,sideLine,crossing} from './city-markings.js';
 import {at,axis} from './mesh.js';
 import {width,smooth,mix} from './route.js';
 
@@ -43,8 +44,21 @@ export function piskunova(world,b){
   return [x,y+h,z]
  }
  function band(layer,l,h,u,v,rise,color,top=false){
-  const P=(a,t)=>pt(a,t,rise,top);
+  const P=(a,t)=>{
+   if(layer!==b.paint||Math.abs(t)<=84)return pt(a,t,rise,top);
+   // The flared end is a two-triangle band. Interpolate between
+   // its actual outer vertices, not the higher-resolution terrain.
+   const k=Math.sign(a),A=pt(k*2.78,t,rise),B=pt(k*13.22,t,rise);
+   A[1]=mix(A[1],B[1],(Math.abs(a)-2.78)/10.44);
+   const [x,z]=xy(a,t);
+   return [x,A[1],z]
+  };
   layer.quad(P(l,u),P(l,v),P(h,v),P(h,u),color,[u/6,l/6,v/6,h/6],[0,1,0])
+ }
+ // Each lower carriageway is 3 x 3.48 m. Keep arrows and edge
+ // paint on the cutting, never on a deck selected by map proximity.
+ for(const k of [-1,1])for(const d of [4.52,8,11.48]){
+  directionArrow(b.paint,(s,w)=>pt(k*(d+w),k*(33-s),.027),white)
  }
  for(let t=-limit;t<limit;t+=2){
   const u=t+2;
@@ -53,6 +67,11 @@ export function piskunova(world,b){
    const fill=(layer,l,h,rise,color,top=false)=>band(layer,Math.min(k*l,k*h),Math.max(k*l,k*h),t,u,rise,color,top);
    fill(b.road,2.78,13.22,0,ice?0xeef1f2:0xbfc0c0);
    fill(b.sidewalk,13.22,gap,.112,grey);
+   if(Math.abs(t+1)<102){
+    const step=t>=-84&&t<84&&(t< -24||t>=24)?6:2;
+    if(t%step===0)for(const d of [3.02,12.98])
+     band(b.paint,k*d-.067,k*d+.067,t,t+step,.024,white)
+   }
    if(Math.abs(t%8)<2)for(const d of [6.26,9.74])fill(b.paint,d-.067,d+.067,.023,white);
    for(const d of [2.78,13.22]){
     const l=pt(k*d,t),q=pt(k*d,u),h=pt(k*d,t,.112),z=pt(k*d,u,.112);
@@ -123,27 +142,19 @@ export function piskunova(world,b){
   S.box(p,0,0,0,1.54,H,1.58,grey);S.box(p,0,H-.59,0,4.36,.64,1.91,grey);
   S.contact?.box(x,p.y,z,p.h,1.54,1.58,H,'pier')
  }
- // Crossing pairs on the feeder streets. The six lower lanes have no
- // pedestrian connection across the carriageway under the bridge.
- const dot=(d,u,w,y)=>{
-  const p=r.at(u+w,d);
-  return [p.x,world.paving(p.x,p.z)+y,p.z]
- };
- for(const [S0,slope,mark] of [[4585.2,-.043,[-17.1,20]],[4637.8,-.056,[-16.8,11.5]]]){
-  const loc=d=>S0+(d<0&&S0>4620?0:d*slope);
-  function stripe(d,e,u,v,col){
-   const P=(t,k)=>dot(t,loc(t),k,.035);
-   b.paint.quad(P(d,u),P(e,u),P(e,v),P(d,v),col,[0,0,1,1],[0,1,0])
-  }
-  for(let j=0;j<2;j++){
-   const d=mark[j];
-   for(let k=0;k<11;k++)stripe(d-1.62,d+1.62,k*.555-3.05,k*.555-2.523,ice?0xbdb6a3:k%2?white:0xdabf71);
-   for(let i=0;i<8;i++){
-    const z=(j?1:-1)*(Math.abs(d)+6+8*i);
-    stripe(z,z+2.88,-.058,.058,white)
-   }
-   const stop=d+(S0<4600?-1:1)*2.55;
-   if(Math.abs(stop)>10.25)stripe(stop-.17,stop+.17,-3.08,3.08,white)
-  }
+ // OSM 135236957, 194905704, 645157815, 194905705, 645157817/818.
+ // Four separate upper crossings. Stop bars precede the two inbound
+ // ones only. Guide dashes end before the pedestrian stripes.
+ const feeders=[
+  [[-16413.41,-13262.09],[-16473.39,-13241.21],[-16489.53,-13235.59]],
+  [[-16489.53,-13235.59],[-16508.62,-13229.39],[-16574.34,-13206.75],[-16620.59,-13191.3]],
+  [[-16641.25,-13127.56],[-16510.43,-13173.29],[-16481.77,-13183.3],[-16470.71,-13186.5]],
+  [[-16470.71,-13186.5],[-16455.06,-13192.48],[-16427.98,-13202.82],[-16421.52,-13205.29],[-16408.46,-13210.27],[-16385.94,-13218.88]]
+ ];
+ for(let i=0;i<feeders.length;i++){
+  const path=feeders[i],inbound=i%2===0,j=inbound?path.length-2:1;
+  crossing(world,b.paint,path[j],path[j-1],path[j+1],6.18,3.24,white,inbound);
+  const approach=inbound?path.slice(0,-1).reverse():path.slice(1);
+  sideLine(world,b.paint,approach,0,65,white,true,4.2,.047)
  }
 }

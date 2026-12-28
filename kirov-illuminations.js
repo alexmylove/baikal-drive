@@ -81,6 +81,18 @@ export function garland(small){
    flake(c,178,623,39);
    c.restore();
   }
+  // Three rows of warm lozenges between the falling strings and
+  // the middle garland in the supplied front view. No new lights.
+  for(const k of [-1,1]){
+   c.save();c.translate(250,0);c.scale(k,1);
+   for(const [x,y,a,b] of [[85,431,37,44],[141,538,32,49],[61,604,24,36]]){
+    c.save();c.translate(x,y);
+    const diamond=new Path2D();
+    diamond.moveTo(0,-b);diamond.lineTo(a,0);diamond.lineTo(0,b);diamond.lineTo(-a,0);diamond.closePath();
+    line(diamond,4,warm);c.scale(.66,.68);line(diamond,3.8,white);flake(c,0,0,20,6);c.restore()
+   }
+   c.restore()
+  }
   for(const j of [345,373,400])dot(c,250,j,9.3);
   line('M250 408 l43 35 -43 34 -43 -34 Z M250 419 l28 24 -28 24 -28 -24 Z',4,ice);
   flake(c,250,443,23);
@@ -114,6 +126,11 @@ export function skyline(small){
   line('M124 217 V132 Q219 110 310 132 V219 M128 166 Q219 146 310 166 M124 235 V285 M314 235 V285',2.4,white);
   c.fillStyle=white;c.font='bold 25px Georgia';c.textAlign='center';
   [...'ИРКУТСК'].forEach((ch,j)=>{c.fillText(ch,150+j*22,150+7*Math.pow((j-3)/3,2))});
+  for(const k of [119,311]){
+   line('M'+k+' 118 v-30 m-5 7 h10 m-5 -12 v-9',2.2,ice);
+   dot(c,k,81,3.5,warm)
+  }
+  for(let j=0;j<7;j++)dot(c,141+24*j,121+8*((j-3)/3)**2,2.1,warm);
   trim('M340 300 V247 H354 V188 H381 V165 H426 V188 H454 V245 H468 V300 Z');
   line('M351 202 H457 M350 236 H460 M348 256 H459 M402 167 V109 L399 90 L411 75 L419 94 L414 115 V167 M385 294 V271 Q402 244 421 271 V294',3);
   for(let i=0;i<6;i++)line('M'+(369+i*14)+' 207 V231',3);

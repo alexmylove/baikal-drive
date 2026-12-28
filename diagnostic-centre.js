@@ -1,5 +1,6 @@
 // Baikalskaya 109, cadastral outline in the sector, not the cinema at 107.
 // Local +x follows the front wall; -v points to the avenue and fountain.
+import {desktopTier} from './desktop-quality.js';
 import {at} from './mesh.js';
 import {band,frame,sign,steps} from './city-parts.js';
 import {edgeFrame} from './chkalova.js';
@@ -45,14 +46,120 @@ function wing(S,p,L,count,main,snow,start=0){
   if(main)for(const v of [.31,.75,1.19])band(S,p,x,6.83+v,-.462,bay,.029,0x1fa9b9)
  }
 }
-function portal(b,g,p,snow){
+// Separate the white door leaves from the fixed side panes. The small
+// portal lettering is permanent; dated anniversary banners are omitted.
+function entranceDoors(S,p,x,w,y,main,detail){
+ const width=main?1.99:1.75,h=main?2.36:2.26;
+ band(S,p,x,y,-.149,w,2.95,0xe5e6df);
+ const wing=(w-width)/2;
+ for(const k of [-1,1]){
+  const X=x+k*(width+wing)/2;
+  band(S,p,X,y+.079,-.167,wing-.088,h-.12,0x354348);
+  if(wing>1)band(S,p,X,y+.075,-.194,.067,h-.098,ice);
+  const a=x+k*width/4;
+  band(S,p,a,y+.06,-.17,width/2-.121,h-.11,k<0?0x243b42:0x354952);
+  band(S,p,a,y+.73,-.193,width/2,.067,chalk);
+  band(S,p,a,y+.14,-.191,width/2-.122,.52,0x45535b);
+  if(detail){
+   const u=x+k*.155;
+   S.box(p,u,y+.88,-.243,.046,.428,.071,0xceb884);
+   for(const v of [.88,1.27])S.box(p,u,y+v,-.213,.045,.054,.106,0x9e8e71)
+  }
+ }
+ for(let i=0;i<4;i++)band(S,p,x+w*(i-1.5)/4,y+h+.038,-.163,w/4-.074,2.84-h,panes[i+1]);
+ if(main){
+  band(S,p,x-1.37,y+1.29,-.214,.38,.48,0xe0dcd2);
+  band(S,p,x+2.01,y+1.49,-.221,.58,.34,0xc0c6c6);
+  for(const a of [-1.22,1.22])band(S,p,x+a,y+1.39,-.223,.116,.116,0xebb531)
+ }
+}
+function accessRamp(b,p,world){
+ const S=b.solid,M=b.metal;
+ const a=3.71,c=10.72,u=-4.212,v=-2.491;
+ const base=S.idx.length;
+ S.box(p,2.945,-.31,-3.074,1.538,.93,2.292,0x9f9990);S.contact?.stepTop(S,base);
+ const [x,,z]=at(p,c,0,(u+v)/2);
+ const foot=world.contactGround(x,z,world.route.past(x,z))+.103-p.y;
+ const y=(s)=>.62+(foot-.62)*(s-a)/(c-a);
+ const top=(t,d,h=0)=>at(p,t,y(t)+h,d);
+ const start=S.idx.length;
+ S.quad(top(a,u),top(c,u),top(c,v),top(a,v),world.winter?0xc7c8c3:0x9b9790,undefined,[0,1,0]);
+ S.contact?.stepTop(S,start);
+ for(const d of [u,v]){
+  S.quad(at(p,a,-.55,d),at(p,c,-.55,d),top(c,d),top(a,d),0x72685d);
+  for(const h of [.46,.91])M.rod(top(a,d,h),top(c,d,h),.035,al,5);
+  for(let j=0;j<=4;j++){
+   const k=a+(c-a)*j/4;
+   M.rod(top(k,d,-.07),top(k,d,.92),.039,al,5)
+  }
+  M.contact?.edge(top(a,d),top(c,d),.043,.91,'handrail')
+ }
+ // Keep the walkable strip level with the landing. The last ramp post
+ // on the landing is offset from the wall and the stair return.
+ for(const h of [.46,.91])M.rod(top(a,u,h),at(p,2.203,.62+h,u),.035,al,5);
+ M.rod(at(p,2.203,.6,u),at(p,2.203,1.54,u),.041,al,5);
+ for(const k of [-1,1]){
+  const x=k*1.98;
+  for(const h of [.46,.91]){
+   if(k<0)M.rod(at(p,x,.62+h,-2.68),at(p,k*3.19,.62+h,-2.33),.036,al,5);
+   M.rod(at(p,x,-.036+h,-4.18),at(p,x,.62+h,-2.68),.037,al,5)
+  }
+  for(const z of [-4.16,-3.29,-2.68]){
+   const y=.62+(z+2.68)*.443;
+   M.rod(at(p,x,y-.18,z),at(p,x,y+.93,z),.038,al,5)
+  }
+ }
+}
+function flowerbeds(b,site,world){
+ const S=b.solid,compact=world.mobile||desktopTier>0;
+ const flowers=[0xe7d2c2,0xa54dac,0xe8a23c,0x844a9a,0xf6d5aa,0xb7383d];
+ for(const x of [-25.87,-10.28]){
+  const q=site(x,-26.44,.095),len=6.9;
+  S.box(q,0,-.34,0,2.55,.65,len,0xb58871);
+  S.box(q,0,.285,0,2.61,.062,len+.07,world.winter?0xdbe0e6:0xd19f81);
+  S.box(q,0,.338,0,2.24,.043,len-.35,world.winter?0xe9edf2:0x3c5633);
+  S.contact?.box(q.x,q.y-.24,q.z,q.h,2.59,len,.65,'flowerbed');
+  for(let j=-3;j<=3;j++){
+   const w=.43+.075*Math.cos(j*2.3);
+   S.rod(at(q,0,.372,j*.837),at(q,0,.91+w*.21,j*.837),w,world.winter?0xa9bbc0:0x4f7035,compact?4:6,w*.34);
+   if(world.winter)S.rod(at(q,0,.773,j*.837),at(q,0,1.06,j*.837),w*.764,0xf3f7f8,5,.075)
+  }
+  if(!world.winter)for(let k=0;k<(compact?10:21);k++)for(const d of [-1,1]){
+   const z=(k+.5)/(compact?10:21)*6.29-3.15;
+   const a=d*(.775+.123*Math.cos(21*k)),h=.48+.058*Math.sin(k*14+d);
+   const v=flowers[(k*7+d+1)%6],w=compact?.29:.152;
+   S.quad(at(q,a-w,.377,z+.1),at(q,a+w,.377,z-.1),at(q,a+w,h,z+.19),at(q,a-w,h,z+.23),v,undefined,[0,1,0]);
+   if(!compact)S.quad(at(q,a-.11,h,z-.17),at(q,a+.15,h,z-.14),at(q,a+.095,h+.043,z+.17),at(q,a-.142,h,z+.13),v,undefined,[0,1,0])
+  }
+ }
+ // The rings follow the sloping paving, not a level disc over the plaza.
+ if(!world.winter)for(const [r,R,col] of [[2.74,2.98,0x746058],[2.98,3.54,0xbd907d],[3.54,3.73,0x7d6856],[3.73,4.14,0xb5a795]]){
+  const n=compact?24:48;
+  const point=(j,w)=>{
+   const a=j*2*Math.PI/n,t=site(-18.08+w*Math.cos(a),-29.05+w*Math.sin(a),.143);
+   return [t.x,t.y,t.z]
+  };
+  for(let j=0;j<n;j++)S.quad(point(j,r),point(j,R),point(j+1,R),point(j+1,r),col,undefined,[0,1,0])
+ }
+}
+function portal(b,g,p,world){
+ const snow=world.winter,detail=!world.mobile&&desktopTier===0;
  const S=b.solid,q=frame(p,-17.95);
  S.box(q,0,-1,.56,21.56,6.12,1.23,chalk);
  S.box(q,0,.07,-.065,21.55,.46,.14,0x92877c);
  for(let k=-8;k<=8;k++)band(S,q,k*1.24,.54,-.064,.032,4.53,0xc3c5c2);
  for(let i=0;i<5;i++)band(S,q,0,.59+i*.936,-.067,21.54,.034,0xb5bdbb);
- for(const [x,w,n] of [[-7.55,4.49,4],[0,6.11,6],[7.48,4.42,4]]){
-  glass(S,q,x,.67,-.111,w,2.96,n,x>0?2:0);
+ for(const [x,w] of [[-7.55,4.49],[0,6.11],[7.48,4.42]]){
+  const main=x===0;
+  const width=main?5.32:3.17;
+  entranceDoors(S,q,x,width,main?.62:.403,main,detail);
+  if(!main){
+   S.box(q,x,3.66,-.273,6.83,1.02,.58,0xbec1bc);
+   for(let j=-3;j<=3;j++)band(S,q,x+j*.918,3.68,-.58,.025,.97,0x888d8e);
+   band(S,q,x,4.18,-.583,6.79,.019,0x8c9393);
+   steps(b,q,x,x<0?-.098:.095,-1.62,3.46,1.47,x<0?.501:.308,3,snow);
+   continue
+  }
   for(let j=-1;j<=1;j+=2)S.box(q,x+j*w/2,.57,-.169,.16,3.18,.26,chalk);
   S.box(q,x,3.59,-.173,w+.53,.22,.4,al)
  }
@@ -62,22 +169,22 @@ function portal(b,g,p,snow){
   S.box(q,k*6.98,4.94,2.71,7.6,.26,6.12,deep);
   S.box(q,k*6.98,5.2,2.71,7.56,.08,6.12,snow?0xe4e8eb:teal)
  }
- S.box(q,0,3.76,-1.12,7.18,.83,2.56,0xb4afa7);
- S.box(q,0,4.59,-1.12,7.34,.086,2.64,snow?chalk:ice);
+ S.box(q,0,3.745,-1.12,7.25,1.266,2.56,0xb9b7b2);
+ for(const a of [-2.69,-1.77,-.893,0,.893,1.77,2.69])band(S,q,a,3.779,-2.412,.019,1.21,0x89857e);
+ band(S,q,0,4.39,-2.413,7.25,.025,0x85867f);
+ for(const k of [-1,1]){band(S,q,k*3.754,2.56,-.114,.74,.5,0xb7b9b2);
+  for(let j=0;j<4;j++)band(S,q,k*3.754,2.634+j*.104,-.131,.616,.026,0x6a6b63)
+ }
+ S.box(q,0,5.01,-1.12,7.34,.086,2.64,snow?chalk:ice);
  S.box(q,0,4.52,.28,10.84,1.24,1.21,chalk);
- sign(g,q,0,5.24,-.36,10.42,.75,'ДИАГНОСТИЧЕСКИЙ ЦЕНТР','#007681');
- sign(g,q,-7.48,4.17,-.19,3.42,.68,'АПТЕКА','#006566');
- sign(g,q,7.49,4.17,-.19,5.5,.57,'ФИЛОСОФИЯ ЗДОРОВЬЯ','#006566');
- steps(b,q,0,-.22,-4.34,6.38,2,.84,5,snow);
+ sign(g,q,0,5.401,-2.31,7.42,.69,'ДИАГНОСТИЧЕСКИЙ ЦЕНТР','#007681');
+ sign(g,q,-7.48,4.17,-.603,3.42,.68,'АПТЕКА','#006566');
+ sign(g,q,7.49,4.17,-.603,5.5,.57,'ФИЛОСОФИЯ ЗДОРОВЬЯ','#006566');
+ steps(b,q,0,-.235,-4.34,4.36,2,.855,5,snow);
+ for(const j of [0,4])band(S,q,0,-.132+j*.171,-4.369+j*.4,3.95,.049,snow?ice:0xe9c954);
  const idx=S.idx.length;
  S.box(q,0,-.38,-1.18,6.38,1,2.34,0xb0aaa2);S.contact?.stepTop(S,idx);
- for(const x of [-3.06,3.06]){
-  for(let j=0;j<3;j++){
-   const y=.012+.365*j,z=-4.13+.875*j;
-   b.metal.rod(at(q,x,y-.11,z),at(q,x,y+.82,z),.042,al)
-  }
-  b.metal.rod(at(q,x,.79,-4.26),at(q,x,1.61,-2.28),.049,al)
- }
+ accessRamp(b,q,world);
 }
 function atrium(S,p,W,D,snow){
  const c=frame(p,0,8.31,D/2),n=32;
@@ -95,7 +202,7 @@ function atrium(S,p,W,D,snow){
  }
 }
 
-function cascade(b,p,snow){
+function cascade(b,p,snow,compact){
  const S=b.solid;S.contact?.circle(p.x,p.y-.37,p.z,2.74,1.03,'fountain');
  const turn=(y,r,h,R,c)=>S.rod(at(p,0,y),at(p,0,h),r,c,24,R);
  const slate=0x3f4847,grey=0x797d79;
@@ -105,9 +212,20 @@ function cascade(b,p,snow){
  turn(1.46,1.44,1.59,1.45,grey);turn(1.59,1.45,1.62,.01,snow?chalk:0x608791);
  turn(1.59,.27,2.55,.13,slate);turn(2.22,.19,2.51,.75,slate);
  turn(2.51,.75,2.6,.76,grey);turn(2.6,.76,2.62,.001,snow?chalk:0x74969d);
+ turn(2.56,.148,2.94,.152,slate);turn(2.92,.17,3.135,.018,snow?chalk:0x98bfd4);
+ turn(.255,2.726,.305,2.809,0x353837);turn(.305,2.809,.369,2.754,0x696963);
  if(!snow)for(let i=0;i<22;i++){
   const t=i*Math.PI/11,a=Math.cos(t),v=Math.sin(t);
-  S.rod(at(p,a*1.43,1.56,v*1.43),at(p,a*1.69,.53,v*1.69),.02,0xafd5d8,3,.037);
+  const high=at(p,a*1.43,1.56,v*1.43),low=at(p,a*1.69,.53,v*1.69);
+  S.rod(high,low,.013,0x9dbcc3,3,.025);
+  if(!compact){
+   // Static drops occupy the bowl only, using the existing opaque batch.
+   for(let j=1;j<=6;j++){
+    const u=j/7,r=1.44+.278*u,theta=t+.094+.057*Math.sin(16*i+j*21);
+    const x=r*Math.cos(theta),z=r*Math.sin(theta),y=1.595-u*u*1.17;
+    S.tri(at(p,x-.017,y,z),at(p,x,y-.109,z+.024),at(p,x+.023,y,z-.011),j%3?0xb2c9ce:0xe1eeef)
+   }
+  }
   if(i%2===0)S.rod(at(p,a*.74,2.57,v*.74),at(p,a*.98,1.61,v*.98),.02,0xacd7df,3,.031)
  }
 }
@@ -126,14 +244,15 @@ function garden(b,p,world){
    b.sidewalk.quad(point(l,A),point(r,A),point(r,B),point(l,B),snow?0xd8e0e7:color,[0,0,(r-l)/4,(B-A)/4])
   }
  }
- flag(-42,-13.61,44,-10.11,0xc5b8a5);flag(-30,-10.11,-5,0,0xcfc7bb);
- flag(-30,-35.8,-4,-13.61,0xcabeb0);flag(-42,-35.8,-30,-32.76,0xb1a392);
+ flag(-42,-13.61,44,-10.11,0xb1bccc);flag(-30,-10.11,-5,0,0xc2cbd4);
+ flag(-30,-35.8,-4,-13.61,0xb9c3cf);flag(-42,-35.8,-30,-32.76,0xb1a392);
  flag(-4,-20.99,42,-13.61,0xc1b8ab);flag(5.47,-35.8,11.6,-20.99,0xb9afa3);
  flag(-4,-38.46,43,-35.8,0xa29889);flag(-30,-38.46,-4,-35.8,0xa29889);
  flag(-20.07,-67.4,-15.96,-38.46,0xb0ab9e);
  flag(-41.6,-68.13,44,-65.71,0xc6bdaf,.118);
  for(const x of [-22.8,-13.2])flag(x-.16,-35.8,x+.16,-4.68,0x937565,.124);
- cascade(b,site(-18.08,-29.05,.096),snow);
+ flowerbeds(b,site,world);
+ cascade(b,site(-18.08,-29.05,.096),snow,world.mobile||desktopTier>0);
  for(const x of [-26.22,-10.06,-2.2,10.58,24.65,38.8]){
   const t=site(x,-14.41,.09);
   b.metal.rod(at(t,0,-.2),at(t,0,4.36),.085,0x343c40,6,.046);
@@ -171,5 +290,5 @@ export function clinic(b,g,world,id,poly){
   const [q,L]=edgeFrame(poly[(4-j)%4],poly[(7-j)%4],p.y);
   wing(S,q,L,j%2?10:8,j!==2,snow,j===0?3:0)
  }
- portal(b,g,p,snow);atrium(S,p,W,D,snow);garden(b,p,world)
+ portal(b,g,p,world);atrium(S,p,W,D,snow);garden(b,p,world)
 }

@@ -1,3 +1,4 @@
+import {pierHeight} from './lake-fixtures.js';
 import {clamp} from './route.js';
 import {beachLevel,TOP,GATE,BOTTOM,WALL,OUT} from './lake-steps.js';
 
@@ -26,8 +27,9 @@ export function footPoint(sim,x,z,seed,y,traffic=true){
  const pad=traffic?0:.22;
  if(box(x,z,c,c.heading,1.81+pad,4.7+pad))return null;
  const p=r.past(x,z,seed),{s,d,bank}=p;
- if(s>64450&&d>bank-.31||s<590&&d>bank-1.6)return null;
- const h=ground(sim,x,z,p,false,y);
+ if(s<590&&d>bank-1.6)return null;
+ const h=s>64450&&d>bank-.31?pierHeight(r,x,z,p,y):ground(sim,x,z,p,false,y);
+ if(h===null)return null;
  if(Math.abs(h-y)>.317)return null;
  if(traffic)for(const v of sim.traffic.renderCars){
   if(v.active&&Math.abs(v.y-h)<2&&box(x,z,v,v.h,v.wid,v.len))return null

@@ -43,6 +43,7 @@ import {makeQuay,quayIds} from './landmarks-quay.js';
 import {curbReserved,streetLife,onStopPad} from './vehicle-park.js';
 import {streetFile,pavingLevel,layOut,chevrons,exitNear} from './crossings.js';
 import {shoreVisual} from './landmarks-shore-level.js';
+import {portTone} from './port-cliff.js';
 import {shoreDetails} from './landmarks-shore.js';
 import {modelledMarketIds} from './landmarks-ring-harbour.js';
 import {shorePlace} from './shore-places.js';
@@ -226,8 +227,7 @@ function scatter(b,r,world,seg,roads){
  const rnd=rng(seg*1294129+511),lo=seg*250;
  // Preserve the original RNG stream, but never register a collision
  // cylinder for a tree that was intentionally removed from the visual lot.
- const hidden=seg===63||seg===64||seg===193?
-  {tree:new Batch(),solid:new Batch(),trunk:new Batch(),snow:new Batch()}:null;
+ const hidden=seg===63||seg===64||seg===193?consumeTree:null;
  const town=isTown(lo),step=town?7.34:5.16;
  for(let s=lo;s<Math.min(lo+250,LENGTH+33);s+=step){
   const u=s+rnd()*step;
@@ -290,6 +290,7 @@ function groundMesh(world,cx,cz,size,n){
   const h=world.contactGround(x,z,p);
   pos.setXYZ(i,x,p.s>68200?shoreVisual(p,h):h,z);uv.setXY(i,x/9,z/9);
   const c=landTone(x,z,world.winter,isTown(p.s)?1-smooth(p.dist,7,23):0);
+  if(p.s>72300&&h<6.7&&!world.winter)portTone(c,p.s,p.d,h);
   colors.push(c.r,c.g,c.b)
  }
  mesh.setAttribute('color',new T.Float32BufferAttribute(colors,3));mesh.computeVertexNormals();
@@ -430,7 +431,9 @@ export class Scenery{
        const [i,t]=hill,[x,z]=villageRoad[i],[u,v]=villageRoad[i+1];
        if(Math.hypot(p.s-x-t*(u-x),p.d-z-t*(v-z))<11)continue
       }
-      tree(b,[p.x,this.ground(p.x,p.z,p)-.32,p.z],8+rand()*15,j%3?4:3,rand,false,this.winter)
+      const base=[p.x,this.ground(p.x,p.z,p)-.32,p.z],size=8+rand()*15;
+      if(p.s>=72300&&p.d>p.bank-4)drawTree(consumeTree,base,size,j%3?4:3,rand,false,this.winter);
+      else tree(b,base,size,j%3?4:3,rand,false,this.winter)
      }
     }
     let n=0;for(let d of batch.b){mark(b,d[0],()=>house(b,r,this,d,true,g),g);

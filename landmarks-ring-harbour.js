@@ -1,3 +1,4 @@
+import {block,shoreLamp,quayPanel} from './lake-fixtures.js';
 import {solidAt,postAt,padAt} from './landmarks-square.js';
 // Beyond the end of the drive the bazaar, boat rows and the five-storey
 // Vera form the visible foreground of the observation wheel. They stream
@@ -106,7 +107,7 @@ function rows(b){
 function podkova(b){
   const [x,z,yaw,w,d]=harbour[287000365];
   b.site([x,z],yaw,()=>{
-    b.box(0,-1.434,0,w,5.674,d,0xcbab82);
+    block(b,'podkova',0,-1.434,0,w,5.674,d,0xcbab82);
     b.roof(0,4.142,0,w+.226,1.727,d+.449,b.winter?snow:0x684d41,.067);
     for(let k=0;k<8;k++)b.panel(0,3.312+k*.115,d/2,w,.027,.024,stone);
     sign(b,2.6,d/2+.116,7.444,.738,'КАФЕ ПОДКОВА',0x446e65);
@@ -114,6 +115,7 @@ function podkova(b){
     for(const s of sides)b.pane(s*2.557,1.029,d/2+.057,1.596,1.414,{frame:brown,detail:false});
     b.box(0,2.491,d/2+.614,7.914,.143,1.637,b.winter?snow:chalk);
     b.box(0,-.247,d/2+.715,8.828,.619,1.47,stone);
+    padAt(b,8.828,1.47,0,.372,d/2+.715,'tread');
     b.at(w/2,0,0,PI/2,()=>{
       b.panel(0,-.813,0,d,1.391,.053,brown);
       for(let j=0;j<20;j++)b.panel(0,.623+j*.172,.023,d,.021,0,0x927c63);
@@ -121,25 +123,26 @@ function podkova(b){
         {frame:brown,trim:.077,detail:false,lintel:.778});
       for(const s of sides)b.pipe(s*(d*.5-.275),4.217,.271,iron);
       sign(b,2.851,.069,8.176,.718,'КАФЕ ПОДКОВА',0x446e65);
-      b.box(0,.123,.561,d-.67,.493,.812,0x635043);
+      block(b,'podkova-planter',0,.123,.561,d-.67,.493,.812,0x635043);
       if(!b.winter)for(let k=0;k<8;k++)b.oval((k-3.5)*1.346,.72,.573,.742,.353,.349,0x536931,5);
     });
     b.at(-w/2-5.323,0,.812,0,()=>{
-      shed(b,0,0,10.691,d-1.602,5.229,0x318096,iron);
+      shed(b,0,0,10.691,d-1.602,5.229,0x318096,iron,'briz');
       const z=d/2-.782;
-      display(b,10.638,z,'БРИЗ',blue);
+      display(b,10.638,z,'БРИЗ',blue,'briz');
       sign(b,3.478,z+.053,10.377,1.322,'МИНИМАРКЕТ',0x33557e);
       b.rod([4.812,5.292,z],[4.812,7.276,z],.05,salt,4);
       for(let j=0;j<3;j++)b.box(3.84,6.434+j*.268,z,1.918,.267,.043,[0x417134,0xefe9db,0x416592][j]);
     });
     for(let i=0;i<2;i++)b.at(-w/2-15.354-i*9.382,0,1.826,0,()=>{
-      shed(b,0,0,9.284,8.291,3.709,i?chalk:ochre,iron);
-      display(b,9.033,4.151,i?'АПТЕКА':'КАШЕМИР',i?0x46744c:0x514433);
+      shed(b,0,0,9.284,8.291,3.709,i?chalk:ochre,iron,'market-side');
+      display(b,9.033,4.151,i?'АПТЕКА':'КАШЕМИР',i?0x46744c:0x514433,'market-side');
     });
     b.at(.01,0,-d*.5,PI,()=>{
       for(let i=0;i<5;i++)b.pane((i-2)*2.192,.788,0,1.729,2.157,{frame:brown,detail:false});
       b.box(0,-.398,1.743,w+.152,.516,3.578,0x846548);
-      for(const s of sides)b.box(s*(w/2-.361),.051,3.069,.191,3.397,.185,brown);
+      padAt(b,w+.152,3.578,0,.118,1.743,'tread');
+      for(const s of sides)block(b,'podkova-pillar',s*(w/2-.361),.051,3.069,.191,3.397,.185,brown);
       b.box(0,3.443,1.872,w+.427,.197,3.924,b.winter?snow:iron);
     });
   },3.318,true);
@@ -153,7 +156,8 @@ function vera(b){
   const cedar=sheet(0x44332f),roof=sheet(0x763e36),dark=glass(0x363c41);
   b.site([22594.9,34102.05],-.884,()=>{
     b.box(0,-2.682,0,w,4.27,front*2,0x956043);
-    solidAt(b,'vera',w,4.69,front*2,0,-2.682,0);
+    // Rear ground climbs above the low lake-facing plinth.
+    solidAt(b,'vera',w,8.26,front*2,0,-2.682,0);
     b.box(0,1.56,0,w,10.741,front*2,white);
     for(const s of sides)b.at(0,0,s*front,s>0?0:PI,()=>{
       const n=7,span=w/n;
@@ -182,6 +186,7 @@ function vera(b){
       b.box(x,14.894,front-1.67,2.587,.247,3.942,b.winter?snow:roof);
     }
     for(const s of sides)b.at(s*w*.5,0,0,s*PI*.5,()=>{
+      solidAt(b,'vera-side',front*2,4.05,.351,0,1.522,.195);
       b.panel(0,1.522,.02,front*2,14.652,.235,chalk);
       for(let j=0;j<4;j++){
         const y=1.609+j*3.499;
@@ -227,7 +232,7 @@ function vera(b){
       }
     });
     b.box(0,-1.611,front+4.09,w+6.209,1.632,8.514,b.winter?snow:0x9e8d81);
-    b.box(-3.211,-.113,front+7.61,8.01,.382,.318,0x91644e);
+    block(b,'vera-sign',-3.211,-.113,front+7.61,8.01,.382,.318,0x91644e);
     b.sign(-3.211,.233,front+7.843,7.934,.925,'ГРИБОЕДОВ','#f2e5d7','#56352a');
   },4.642,true);
 }
@@ -270,8 +275,8 @@ function strand(b){
       slope(a,c,-27.91,7,-27.91,7,13);
     }
     const u=edge(a),v=edge(c);
-    b.slab(make(a,7,3.315),make(a,u,3.315),make(c,v,3.315),make(c,7,3.315),
-      b.winter?snow:0xc2b7a3,[7/4.817,a/4.817,u/4.817,c/4.817],'sidewalk');
+    quayPanel(b,make(a,7,3.315),make(a,u,3.315),make(c,v,3.315),make(c,7,3.315),
+      b.winter?snow:0xc2b7a3,[7/4.817,a/4.817,u/4.817,c/4.817]);
     b.face(make(a,u,-1.152),make(c,v,-1.152),make(c,v,3.315),make(a,u,3.315),0x83796b);
     b.face(make(a,u,2.911),make(a,u-.069,2.911),make(a,u-.069,-.709),make(a,u,-.709),0x6a6b63);
     b.rod(make(a,u,3.216),make(c,v,3.216),.144,0xa59c8f,4);
@@ -295,6 +300,7 @@ function strand(b){
     const lip=s+3.516,mid=O.at(lip,edge(lip)-1.863);
     b.site([mid.x,mid.z],PI/2-mid.h,()=>{
       if(i%2===0){
+        shoreLamp(b,0,-.224,0,4.705,.16);
         b.turn(0,-.224,0,black,[[0,.211],[.723,.152],[1.13,.098],[4.493,.061]],6);
         for(const s of sides){
           b.rod([0,3.459,0],[s*.462,3.992,0],.053,black,4);
@@ -302,9 +308,9 @@ function strand(b){
         }
         b.oval(0,4.481,0,.244,.268,.238,white,8);
       }
-      b.box(1.346,-.057,0,.522,.863,.519,0x446051);
+      block(b,'pier-bin',1.346,-.057,0,.522,.863,.519,0x446051);
       b.box(1.346,.801,0,.565,.078,.565,black);
-      b.box(-2.141,-.017,-.554,1.183,2.311,.092,frame);
+      block(b,'pier-sign',-2.141,-.017,-.554,1.183,2.311,.092,frame);
       b.sign(-2.141,.674,-.499,1.086,1.421,['ПРОГУЛКИ','ПО БАЙКАЛУ'],'#f1e7d8','#276087');
       b.at(-2.141,0,-.613,PI,()=>b.sign(0,.674,0,1.086,1.421,['ПРОГУЛКИ','ПО БАЙКАЛУ'],'#f1e7d8','#276087'));
     },3.31,true);
@@ -335,6 +341,8 @@ function landing(b){
   b.site(a,heading(a,c),()=>{
     const w=span(a,c);
     b.box(w/2,-.684,0,w,.771,6.213,0x897463);
+    padAt(b,w,6.213,w/2,.087,0);
+    solidAt(b,'landing-rail',w,.89,.169,w/2,.031,2.846);
     for(const s of sides)b.box(w/2,.055,s*2.697,w,.169,.338,0x6a4833);
     b.box(w/2,.031,2.846,w,.761,.093,iron);
     b.box(w/2,.812,2.838,w,.111,.169,silver);
@@ -350,7 +358,7 @@ function landing(b){
   b.site(xyz(72050,17.476),PI/2-O.at(72050).h,()=>{
     for(let i=0;i<3;i++){
       const x=-7.293+i*7.519;
-      b.box(x,-.803,0,6.841,3.273,5.975,blue);
+      block(b,'wheel-kiosk',x,-.803,0,6.841,3.273,5.975,blue);
       b.panel(x,.924,2.988,5.473,1.274,.064,lake);
       b.box(x,.837,3.283,5.763,.137,.936,white);
       b.roof(x,2.437,0,7.421,2.382,6.417,b.winter?snow:0x387eae,.182);
@@ -475,7 +483,7 @@ function watersideStalls(b){
         table(i+j,w);
         if(!b.winter&&(i+j)%4!==2)shade(i+2*j);
         if(i%4===0){
-          b.box(-w/2-.224,-.083,-.114,.378,.548,.459,slat);
+          block(b,'market-crate',-w/2-.224,-.083,-.114,.378,.548,.459,slat);
           b.box(-w/2-.224,.433,-.114,.341,.036,.41,woodColor);
         }
       },height,true);
@@ -485,7 +493,7 @@ function watersideStalls(b){
       const p=b.r.at(first+5.661,8.243);
       b.plant([p.x,p.z],5.443+b.random()*2.618,i===6?3:2,3.271);
       b.site([p.x,p.z],PI/2-p.h,()=>{
-        b.box(0,-.045,0,1.253,.411,1.239,0x827464);
+        block(b,'market-planter',0,-.045,0,1.253,.411,1.239,0x827464);
         b.box(0,.361,0,1.159,.053,1.147,b.winter?snow:0x544e36);
       },3.31,true);
     }

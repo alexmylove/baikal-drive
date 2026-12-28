@@ -1,5 +1,6 @@
 // Lenina 5, OSM relation 15966824. Join the two mapped front edges
 // across the entrance node, rather than repeating two storeys per half.
+import {museumRelief} from './city-heritage.js';
 import {at,axis} from './mesh.js';
 import {pin,sign,steps,post} from './city-parts.js';
 import {storey,roofHip} from './city-parcels.js';
@@ -92,6 +93,7 @@ export function artMuseum(world,b,g,o,H){
  piece(0,4.52,-.323,3.976,.359,ivory,.896);
  ogee(B,p,0,4.914,-.708,1.903,.695,.155,ivory,16);
  piece(-2.113,1.749,-.244,.463,.73,0x3c362e);
+ museumRelief(world,b,p);
  steps(b,p,0,-.19,-1.43,2.645,1.12,.457,3,o.snow);
  roofHip(b,p,.7,H,6.28,L+R+.2,12.72,1.868,o.snow?0xe4e7eb:0x687375);
  piece(0,13.566,-.112,13.46,1.42,plaster,.596);

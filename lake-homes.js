@@ -43,6 +43,8 @@ const shops={
  1191779705:[wine,timber,2,'','','lodge'],
  519206520:[teal,0xc18a60,1,'ПЛОВ И ПОЗЫ','','cafe'],
  793644857:[teal,silver,1,'','','izba'],
+ // Ostrovskogo 1. OSM 793644853, POI 3662533660.
+ 793644853:[teal,0xd3af7b,1,'','1','garden'],
  907753041:[steel,honey,1,'ПОДЛЕМОРЬЕ','31','lodge'],
  793644855:[wine,cedar,2,'','31Б','lodge'],
  1419344938:[teal,0x9a704e,1,'','','izba'],
@@ -184,6 +186,18 @@ function front(b,g,o,e,cfg,H,base,story){
  if(!main)return;
  if(l>5.32)drain(b,p,l*.5-.33,H,-.216,grey);
  if(no&&l>3.31)addressPlate(b,g,p,-l*.5+.65,2.28,-.291,no);
+ if(kind==='garden'){
+  const x=(door+.5-count*.5)*pitch,h=base+story-.328;
+  B.box(p,x,h-.327,-.254,4.55,.654,.122,teal);
+  sign(g,p,x+.25,h,-.33,3.682,.534,'СОЛНЫШКО','#fff1c8');
+  // Small carved sun on the entrance fascia, in the same facade batch.
+  const a=x-1.815;
+  for(let i=0;i<8;i++){
+   const k=i*Math.PI/4,v=Math.cos(k),u=Math.sin(k);
+   B.rod(at(p,a+v*.176,h+u*.176,-.352),at(p,a+v*.268,h+u*.268,-.352),.021,0xffd06a,4)
+  }
+  B.rod(at(p,a,h,-.325),at(p,a,h,-.363),.14,0xffd06a,9)
+ }
  if(o.id===1419344943){
   const u=l*.5-.727;
   B.box(p,u,1.44,-.177,.956,1.119,.135,0x393133);

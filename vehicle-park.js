@@ -4,6 +4,7 @@
 import * as T from 'three';
 import {axis,at,Batch,boardTexture} from './mesh.js';
 import {width,isTown,clamp,smooth,mix,rng} from './route.js';
+import {stopInsets} from './city-bay-fronts.js';
 import {parked,palette,parkingInstances} from './vehicle-lot.js';
 
 const PI=Math.PI,TAU=2*PI;
@@ -433,6 +434,7 @@ function stop(route,item,b,winter){
   for(let k of [-1,1])b.lit.box(p,-.391,2.334,k*.822,.106,.017,1.153,0xd4d8c8);
   if([3912,4120,6536].includes(key))kiosk(b,p,-half-2.147,key,winter);
   }
+  if(round)stopInsets(b,p,key,depth,half);
   const pole=-(half+.68),lampPitch=town?34:93;
   const nearLamp=Math.abs((s+side*pole)-Math.round((s+side*pole)/lampPitch)*lampPitch)<1.2;
   const x=1.056-offset,z=nearLamp?-pole:pole;

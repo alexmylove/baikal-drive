@@ -3,6 +3,7 @@
 // through lanes leave the route at the eastern gore and rejoin in the west.
 // Station is a monotone traffic coordinate. On the north side a Euclidean
 // nearest projection would jump across 300 m of the southern carriageway.
+import {ringExits} from './city-ring.js';
 import {width,smooth,mix} from './route.js';
 const nodes=[
  [-14329.17,-11571.08],[-14317.98,-11568.54],[-14307.37,-11566.77],
@@ -96,6 +97,7 @@ export function returnPose(r,s,inner){
 // shared road. All of these faces feed TerrainContact in the same sector.
 export function ringPaint(world,b,index){
  const r=world.route,get=path(r),winter=world.winter;
+ if(index===30||index===31)ringExits(world,b,index);
  const p=(s,d,h)=>{
   const a=get(s),x=a.x+a.rx*d,z=a.z+a.rz*d;
   // Lower the joining strip to the main mesh before lanes overlap.
@@ -109,7 +111,7 @@ export function ringPaint(world,b,index){
   const half=u=>3.58+1.49*u.third;
   // Include the narrow unsurfaced break between mapped pieces at 7526 m.
   if(s<7536||s>=7836)strip(b.road,-3.58,3.58,-3.58,3.58,.008,winter?0xfefefe:0xd0d1d8);
-  if(s%10<4){
+  if(s%10<4&&Math.abs(a.x+14045.54)>3.2){
    for(const k of (a.third>.42?[-1,1]:[0])){
     const d=k*half(a)/3,f=k*half(e)/3;
     strip(b.paint,d-.064,d+.064,f-.064,f+.064,.052,winter?0xaaa79b:0xe3e1da);

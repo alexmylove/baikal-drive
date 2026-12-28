@@ -1,3 +1,4 @@
+import {verandaTrim} from './city-heritage.js';
 import {ShapeUtils,Vector2} from 'three';
 import {fitRoof,supported} from './roof-plan.js';
 import {axis,at} from './mesh.js';
@@ -328,6 +329,7 @@ function entranceSquare(world,b,g){
   S.box(p,m*4.63,-.52,-1.429,.246,4.73,.254,0x684633);
   S.box(p,m*4.63,3.81,-1.429,.38,.371,.399,ivory)
  }
+ verandaTrim(world,b,p,l);
  S.box(p,0,3.11,-1.924,4.36,1.247,.22,0x2d664f);
  sign(g,p,0,3.769,-2.068,3.94,.816,'КРУЖАЛЬ','#a42e28','#f6edd7','bold 93px Georgia',4);
 }

@@ -1,3 +1,4 @@
+import {block} from './lake-fixtures.js';
 import {solidAt,postAt} from './landmarks-square.js';
 import {mark} from './history-tags.js';
 // OSM nodes 1593934019 and 957145955. The deck is based on the wave-shaped
@@ -100,7 +101,7 @@ function stone(b){
   b.oval(-.142,3.064,.489,.117,.086,.051,0x49382a,10);
   b.rod([-.126,3.031,.513],[-.1,2.949,.535],.018,bronze,6);
   b.sign(-.144,2.164,.493,.789,.33,['АЛЕКСАНДР','ВАМПИЛОВ','1937 — 1972'],'#6b625a','','Georgia',.688);
-  b.box(-1.07,.041,1.214,.694,.502,.396,bone);
+  block(b,'memorial-plinth',-1.07,.041,1.214,.694,.502,.396,bone);
   b.box(-1.07,.529,1.214,.789,.115,.436,marble);
   for(const s of sides)b.box(-1.07+s*.191,.073,1.435,.092,.424,.044,marble);
   // Low square surround and posts at the edge of the paving.
@@ -108,7 +109,7 @@ function stone(b){
   for(let i=0;i<6;i++)for(let j=0;j<5;j++)b.box((i-2.5)*.718,.012,(j-1.633)*.729,.706,.107,.717,floor);
   for(let i=0;i<=6;i++){
     const x=(i-3)*.712;
-    for(const s of sides)if(i%2===0)b.box(x,.076,s*1.821+.261,.104,.347,.104,bone);
+    for(const s of sides)if(i%2===0)block(b,'memorial-marker',x,.076,s*1.821+.261,.104,.347,.104,bone);
   }
   for(const s of sides){
     b.box(s*2.169,.087,.266,.092,.131,3.816,bone);
@@ -230,7 +231,8 @@ function waveDeck(b){
 function information(b){
   const x=14.686,z=-4.314;
   b.at(x,0,z,-.661,()=>{
-    for(const s of sides)b.box(s*.594,-.861,0,.053,3.119,.061,dark);
+    for(const s of sides)block(b,'memorial-board',s*.594,-.861,0,.053,3.119,.061,dark);
+    solidAt(b,'memorial-board',1.32,1.079,.057,0,1.148);
     b.box(0,1.148,0,1.32,1.079,.057,0x2d393f);
     b.panel(0,1.196,.03,1.249,.968,.032,0xe8e5dc);
     b.panel(-.374,1.671,.066,.288,.412,.012,0x817771);

@@ -6,6 +6,7 @@ import {garden} from './landmarks-kirov-paths.js';
 import {centre,place,vertex,level} from './landmarks-kirov-garden.js';
 import {seat,bin,edging,blossoms,postAt,solidAt,bulbAt} from './landmarks-square.js';
 import {Batch} from './mesh.js';
+import {desktopTier} from './desktop-quality.js';
 import {bush} from './verge.js';
 
 const iron=sheet(0x282e2d),trim=sheet(0x47473c),lamp=glow(0xfff6de),granite=0x985e4b;
@@ -186,8 +187,8 @@ export function approach(b){
     for(let k=0;k<n;k++){
       const t=(k+.5)/n;
       place(b,a[0]+(c[0]-a[0])*t,a[1]+(c[1]-a[1])*t,Math.atan2(a[1]-c[1],c[0]-a[0]),()=>{
-        if(!b.world?.mobile)for(const s of sides)for(const v of sides)b.rod([0,.6+v*.31,0],[s*.559,.6,0],.024,iron,3);
-        b.box(0,.851,0,d/n,.048,.053,iron);
+        if(!b.world?.mobile&&desktopTier!==2)for(const s of sides)for(const v of sides)b.rod([0,.6+v*.31,0],[s*.559,.6,0],.024,iron,3);
+        b.box(0,.851,0,d/n,.086,.084,iron);
       });
     }
   }
@@ -269,7 +270,7 @@ function paths(b){
  }
 }
 function rail(b,a,c){
- const compact=b.world?.mobile;
+ const compact=b.world?.mobile||desktopTier===2;
  const d=Math.hypot(c[0]-a[0],c[1]-a[1]),n=Math.ceil(d/(compact?4.7:2.66)),w=d/n;
  for(let j=0;j<n;j++){
   const t=(j+.5)/n;
@@ -279,9 +280,19 @@ function rail(b,a,c){
    if(!compact)b.box(0,.27,0,w,.055,.31,b.winter?snow:0xd9ab9a);
    b.box(-w/2,.27,0,.079,.88,.083,iron);
    for(const flip of [0,PI])b.at(0,0,0,flip,()=>{
-    for(const h of [.354,.966])b.strip(-w/2,h,w/2,h,0,.048,0,iron);
+    // The existing medium LOD retains edges wider than 8 cm. Use a
+    // rolled cap with a deep top return rather than isolated stanchions.
+    b.strip(-w/2,.345,w/2,.345,0,.084,0,iron);
+    b.strip(-w/2,.976,w/2,.976,0,.094,0,iron);
     for(let i=-3;i<=3;i++)b.strip(i*w/8,.35,i*w/8,i%2?1.07:.96,0,.032,0,iron);
-    if(!compact)for(const s of sides)for(const v of sides)b.strip(0,.66+v*.29,s*w/4,.66,0,.031,0,iron);
+    for(const s of sides)for(const v of sides)b.strip(0,.66+v*.29,s*w/4,.66,0,.086,0,iron);
+    if(!compact)for(const s of sides){
+     const x=s*w*.382;
+     b.strip(x-.117,.664,x,.864,0,.034,0,iron);
+     b.strip(x,.864,x+.117,.664,0,.034,0,iron);
+     b.strip(x+.117,.664,x,.464,0,.034,0,iron);
+     b.strip(x,.464,x-.117,.664,0,.034,0,iron)
+    }
    });
   });
  }

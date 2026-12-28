@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {ringRoadTree} from './city-ring.js';
 import {plazaBlock,plazaGround} from './kirov-grade.js';
 import {desktopTier} from './desktop-quality.js';
 import {Batch,clearGeometry} from './mesh.js';
@@ -226,6 +227,8 @@ function cover(layer,b,t){
   if(y< -33.4)continue;
   const index=forest&&rand()<.69?3+Math.floor(rand()*2):[0,1,2,5][Math.floor(rand()*4)];
   const height=forest?13+rand()*14:type===9?4.6+rand()*7:7.5+rand()*9;
+  // Match the two draws in crown() so the rest of the tile stays fixed.
+  if(tx> -14163&&tx< -14083&&tz> -11612&&tz< -11531&&ringRoadTree(tx,tz)){rand();rand();continue}
   crown(b.tree,tx,y-1.4,tz,height,index,rand);b.stands++;
   b.physical?.tree(tx,y-1.4,tz,height)
  }

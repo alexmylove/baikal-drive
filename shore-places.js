@@ -2,6 +2,27 @@ import {axis,at} from './mesh.js';
 import {sign,band} from './city-parts.js';
 import {roofHip} from './city-parcels.js';
 
+// Path strips run from the threshold to the verge. Wind toward the sky.
+// Use the same height as the terrain vertices and existing gravel contacts.
+function footpath(b,q,start,run,left,right,coat){
+ const w=b.solid.contact?.world,n=Math.ceil(run/1.2);
+ function point(i,side){
+  const u=i/n,v=start-u*run;
+  const p=at(q,side*(left+u*(right-left)),.035,v);
+  if(w&&i){
+   const h=w.contactGround(p[0],p[2],w.route.past(p[0],p[2]))+.054;
+   p[1]+=(h-p[1])*Math.min(1,i*.41)
+  }
+  return p
+ }
+ let a=point(0,-1),c=point(0,1);
+ for(let i=1;i<=n;i++){
+  const u=point(i,-1),v=point(i,1);
+  b.gravel.quad(a,u,v,c,coat,[(i-1)*run/n/2.6,0,i*run/n/2.6,1],[0,1,0]);
+  a=u;c=v
+ }
+}
+
 // OSM 907753043 (node 8296713717), 263772989, 326525344.
 // Positions follow the imported walls. Materials and trims are illustrative.
 export function shorePlace(b,g,id,poly,p,y,winter){
@@ -19,10 +40,21 @@ export function shorePlace(b,g,id,poly,p,y,winter){
    for(const side of [-1,1])B.box(edge,side*w*.465,.02,0,.123,2.75,.28,0x73442d);
    B.tri([x,y+2.79,z],[u,y+2.79,v],[q.x,y+4.46,q.z],winter?0xd9e1eb:i%2?0xa78a69:0xc2a37d);
   }
+  // Timbers and two concentric collars frame the smoke vent.
+  for(const [x,z] of poly)B.rod([x,y+2.812,z],at(q,0,4.49),.052,0x68412a,4);
+  B.rod(at(q,0,4.125),at(q,0,4.263),1.01,0x854531,12,.964);
+  B.rod(at(q,0,4.488),at(q,0,4.609),.896,winter?0xebf0f3:0x432e25,12,.81);
   B.rod(at(q,0,4.06),at(q,0,4.53),.85,0x644737,10,.75);
   B.box(q,0,0,-3.93,1.47,2.23,.33,0x663b21);
+  for(const k of [-1,1]){
+   B.box(q,k*.753,0,-4.11,.12,2.273,.143,0x9e472e);
+   B.box(q,k*.362,.821,-4.107,.546,1.08,.085,0x3c5059);
+   B.box(q,k*.119,.854,-4.18,.047,.312,.063,0xd8af69)
+  }
+  B.box(q,0,-.071,-4.674,2.243,.205,1.319,winter?0xe1e7eb:0x947352);
+  B.contact?.stepTop(B);
   sign(g,q,0,2.58,-4.14,3.54,.59,'АЛТАН','#ffe1a3','#792c20');
-  b.gravel.quad(at(q,-1.23,.036,-4),at(q,1.23,.036,-4),at(q,1.77,.018,-11),at(q,-1.77,.018,-11),winter?0xe1e5eb:0xae9875,[0,0,1,3],[0,1,0]);
+  footpath(b,q,-4.47,6.53,1.23,1.77,winter?0xe1e5eb:0xae9875);
   return true
  }
  if(id!==263772989&&id!==326525344)return false;
@@ -45,11 +77,12 @@ export function shorePlace(b,g,id,poly,p,y,winter){
  sign(g,q,0,3.23,-d/2-.14,5.8,.76,'АДМИНИСТРАЦИЯ','#fff4d6','#264358');
  for(const k of [-1,1])B.box(q,k*1.22,-.15,-d/2-1.23,.135,2.7,.135,0x354447);
  for(let i=0;i<3;i++){
-  B.box(q,0,-.18,-d/2-.47-i*.34,2.47,.45-i*.092,.71,0x90897f);
+  // Keep the outer risers in place, with a 1 cm overlap at the joints.
+  const depth=i===0 ? .71 : .35;
+  B.box(q,0,-.18,-d/2-.825-i*.34+depth/2,2.47,.45-i*.092,depth,0x90897f);
   B.contact?.stepTop(B)
  }
- const reach=14;
- b.gravel.quad(at(q,-1.17,.062,-d/2),at(q,1.17,.062,-d/2),at(q,1.41,.054,-d/2-reach),at(q,-1.41,.054,-d/2-reach),winter?0xe4e9ef:0xaf9e83,[0,0,1,5],[0,1,0]);
+ footpath(b,q,-d/2-.815,13.185,1.17,1.41,winter?0xe4e9ef:0xaf9e83);
  for(const side of [-1,1])for(let i=0;i<3;i++)B.box(q,side*w*.5,1.02,-d*.29+i*d*.29,.14,1.68,1.39,0x39464b);
  roofHip(b,q,0,H,0,w+.62,d+.62,2.14,winter?0xebf0f3:0x576464);
  return true
@@ -106,8 +139,13 @@ function hotel(b,g,q,w,d,winter){
   for(let j=1;j<=3;j++){
    const h=.74+j*2.95;
    B.box(q,x,h,z-.78,5.36,.23,1.7,tan);
-   B.box(q,x,h+1.08,z-1.52,5.28,.093,.12,steel);
-   for(let i=-6;i<=6;i++)B.box(q,x+i*.41,h+.23,z-1.52,.045,.85,.044,steel);
+   // Solid brick faces with pale quoins. Keep the two sides open.
+   B.box(q,x,h+.22,z-1.52,5.21,.812,.189,0xa65839);
+   B.box(q,x,h+1.032,z-1.52,5.36,.102,.286,winter?0xe7edf1:beam);
+   for(const u of [-1,1]){
+    B.box(q,x+u*2.445,h+.18,z-1.53,.302,.881,.302,0xead8b4);
+    B.box(q,x+u*.937,h+.401,z-1.626,1.719,.461,.045,0x974930)
+   }
    for(const u of [-1,1])B.box(q,x+u*2.53,h+.2,z-.765,.078,.88,1.49,steel);
   }
   for(const u of [-1,1])B.box(q,x+u*2.45,3.76,z-1.48,.23,8.85,.24,0xefe0bc);
@@ -121,6 +159,8 @@ function hotel(b,g,q,w,d,winter){
  }
  B.box(q,0,2.74,z-1.34,5.8,.29,2.92,beam);
  B.box(q,0,3.05,z-2.68,6.55,.83,.19,0x383b34);
+ B.box(q,2.482,1.83,z-.13,.941,.52,.163,0x294962);
+ sign(g,q,2.482,2.091,z-.223,.767,.413,'1','#f8f6df');
  sign(g,q,0,3.47,z-2.8,6.25,.64,'ХРАНИТЕЛЬ БАЙКАЛА','#ffe3a6');
  for(let i=0;i<3;i++){
   B.box(q,0,-.18,z-1.2-i*.57,4.14,.61-i*.103,1.31,0x82776b);

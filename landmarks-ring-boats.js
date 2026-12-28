@@ -1,4 +1,5 @@
-import {solidAt} from './landmarks-square.js';
+import {pierSteps,pierRail} from './lake-fixtures.js';
+import {solidAt,padAt} from './landmarks-square.js';
 // Small craft at the waterline. The cabin, hull stripe, bow flare,
 // outboard and canvas awning are geometry, not photographs or decals.
 import {sheet,glass,snow,sides,PI} from './landmarks-masonry.js';
@@ -67,25 +68,23 @@ export function moor(b,s,d,yaw,length,variant,roofed=false){
 // The upper landing joins the road terrace and the steps meet the low float.
 export function finger(b,from,to,height=3.208,width=1.214,stairs=9,timber=true){
   const length=span(from,to),yaw=heading(from,to)+PI/2;
-  const touch=b.shared?.solid?.contact;
-  if(touch)for(let i=0;i<4;i++){
-    const f=(i+.5)/4,top=.58+(height-.58)*Math.max(0,1-(i/4)*length/Math.min(.64*length,(height-.572)*1.627));
-    touch.box(from[0]+(to[0]-from[0])*f,-.2,from[1]+(to[1]-from[1])*f,-yaw,width,length/4,top+.2,'finger')
-  }
   b.site(from,yaw,()=>{
     const H=.572,D=length,run=Math.min(D*.64,(height-H)*1.627);
     const W=width,finish=b.winter?snow:timber?deck:0xadaba5;
     b.box(0,H-.489,(run+D)*.5,W,.492,D-run,black);
     b.box(0,H-.087,(run+D)*.5,W+.097,.116,D-run,finish);
+    padAt(b,W+.097,D-run,0,H+.029,(run+D)*.5,'tread');
+    solidAt(b,'finger',W,.521,D-run,0,H-.492,(run+D)*.5);
     const n=Math.max(2,stairs),dy=(height-H)/n;
     for(let i=0;i<n;i++){
       const z=run*(i+.5)/n;
-      b.box(0,height-dy*i-dy-.093,z,W,dy+.094,run/n+.008,finish);
+      pierSteps(b,0,height-dy*i-dy-.093,z,W,dy+.094,run/n+.008,finish);
     }
     for(const s of sides){
       const x=s*W*.456;
       b.rod([x,height-.081,0],[x,H-.138,run],.094,black,4);
       if(stairs>5){
+        pierRail(b,x,height,H,run,n);
         b.rod([x,height+.917,0],[x,H+.917,run],.037,silver,5);
         for(let i=0;i<=3;i++)b.rod([x,height-(height-H)*i/3-.117,run*i/3],
           [x,height-(height-H)*i/3+.907,run*i/3],.033,salt,4);

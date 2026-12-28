@@ -1,6 +1,7 @@
 // Lenina 16, plot 103155558. Local x follows each surveyed wall.
 // From the car the side wing appears first, then the banking hall,
 // then the rounded junction with the recessed residential wing.
+import {desktopTier} from './desktop-quality.js';
 import {axis,at} from './mesh.js';
 import {band,frame,sign} from './city-parts.js';
 import {roofHip,storey} from './city-parcels.js';
@@ -17,6 +18,22 @@ function window(S,p,x,y,w,h,i,near=true){
   band(S,p,x,y-.11,-.12,w+.32,.126,0xe7c29c)
  }
 }
+function recessedBalconies(b,p,w,near,snow){
+ const S=b.solid,x=-w*.5+4.46;
+ for(const h of [4.51,8.94,13.37]){
+  S.box(p,x,h,-.804,5.1,.212,1.71,0xd39872);
+  S.box(p,x,h+.206,-1.625,5.17,.085,.149,snow?0xe8ecf1:0xefbd96);
+  for(const y of [.37,1.24])S.box(p,x,h+y,-1.561,5.02,.067,.088,mullion);
+  for(const d of [-1,1]){
+   S.box(p,x+2.436*d,h+.215,-.827,.061,1.073,.068,bronze);
+   S.box(p,x+2.436*d,h+1.24,-.827,.065,.067,1.51,mullion)
+  }
+  const n=near?22:9;
+  for(let j=0;j<=n;j++)band(S,p,x+4.92*(j/n-.5),h+.312,-1.559,.046,.967,mullion)
+ }
+ for(let j=0;j<6;j++)band(S,p,-w*.5+8.87,13.91+j*.461,-.047,17.41,.039,0xb78876);
+ S.box(p,x-2.95,.36,-.151,.131,17.48,.21,0x897869)
+}
 function gallery(b,g,p,w){
  const S=b.solid,dx=w/6;
  S.box(p,0,4.38,-.19,w+.57,12.61,.42,0xe4d9c4);
@@ -31,6 +48,11 @@ function gallery(b,g,p,w){
    band(S,p,x,y+3.03,-.502,span,.19,mullion)
   }
   for(const k of [-2,-1,0,1,2])band(S,p,x+k*span*.244,4.68,-.51,k%2?.069:.119,9.8,mullion);
+  for(const [y,h] of [[5.09,2.58],[8.29,2.56],[11.52,2.57]]){
+   const u=x-span*.49;
+   band(S,p,u+span*.119,y,-.485,span*.216,h,i%2?0x63513f:0x736047);
+   band(S,p,u+span*.626,y+.19,-.485,span*.211,h-.19,i%3?0x655b4d:0x786948)
+  }
   if(i!==5){
    const a=x+dx/2;
    S.box(p,a,4.41,-.46,dx*.27,10.21,.3,0xf4e7d3);
@@ -42,7 +64,7 @@ function gallery(b,g,p,w){
   S.box(p,0,y,-.435,w+.47,.226,.74,bronze);
   S.box(p,0,y+.134,-.48,w+.65,.19,.85,gold)
  }
- sign(g,p,0,15.67,-.713,w*.91,1.38,'Г О С Б А Н К      С С С Р','#ffe09b','','700 110px Georgia',12);
+ sign(g,p,0,15.67,-.713,w*.91,1.38,'Г О С Б А Н К      С. С. С. Р.','#ffe09b','','700 107px Arial',10);
  for(let j=0;j<8;j++){
   const x=(j-3.5)*w/8;
   band(S,p,x,17.18,-.033,w*.097,1.29,mullion);
@@ -89,9 +111,11 @@ export function bankWing(world,b,g,o,H){
    if(!round&&exposed&&j>0&&j%3===0)S.box(p,x-step/2,4.45,-.11,1.015,H-5,.34,0xf5e9d5)
   }
   if(round){
+   if(j===2||j===5)S.box(p,L*.5-.25,4.52,-.084,.536,8.72,.254,0xeedbc0);
+   for(let k=0;k<6;k++)band(S,p,0,13.88+k*.48,-.036,L,.046,0x956e56);
    for(const y of [4.61,8.87,13.33,17.91])S.box(p,0,y,-.15,L+.21,.19,.41,0xd89979)
   }
-  if(front)gallery(b,g,frame(p,8.42),L-18.7);
+  if(front){gallery(b,g,frame(p,8.42),L-18.7);recessedBalconies(b,p,L,!world.mobile&&desktopTier===0,o.snow)}
   if(j===1||j===6||j===7){
    const depth=j===1?15:16.4;
    roofHip(b,p,0,H,depth*.5-.26,L+.46,depth,3.94,roof,.79);

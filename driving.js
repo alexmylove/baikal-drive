@@ -199,7 +199,7 @@ export class Drive{
   // Same water levels as the two water meshes. Bank distance and actual
   // tyre height keep bridges, piers and dry hollow roads drivable.
   const level=s<630?-32.8:0;
-  if(s>=64420&&d>Math.max(4,bank-27)){
+  if(s>=64420&&d>(s>=72300?bank-27:Math.max(4,bank-27))){
    const depth=-(c.contactBase??c.bodyHeight);
    if(depth<=0||this.winter&&s>=67889){this.submerged=0;return}
    // Water acts on the body while falling, not just on grounded tyres.

@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {rng} from './route.js';
+import {makeTufts,growTuft} from './lake-bottom.js';
 
 // Small local tile only while submerged. All objects placed in world coordinates
 // on the same triangles the suspension samples. Litter is illustrative.
@@ -18,16 +19,19 @@ export class Dive {
   this.x=x;this.z=z;
   const n=world.mobile?430:860;
   const stones=new T.InstancedMesh(new T.IcosahedronGeometry(),new T.MeshStandardMaterial({roughness:.92}),n);
-  const algae=new T.InstancedMesh(new T.ConeGeometry(1,1,4),new T.MeshLambertMaterial({color:0x537248}),100);
+  const algae=makeTufts(100);
+  stones.count=0;
   for(let i=0;i<n;i++){
    const u=x+rand()*44-22,v=z+rand()*44-22,h=floor(u,v),r=.068+.54*rand()**3;
    transform.position.set(u,h-.022,v);transform.rotation.set(rand()*.57,rand()*6.28,rand()*.41);
-   transform.scale.set(r,r*.62,r*(.58+rand()));transform.updateMatrix();stones.setMatrixAt(i,transform.matrix);
-   stones.setColorAt(i,new T.Color().setHSL(.06+rand()*.12,.07+rand()*.18,.23+rand()*.26));
-   if(i<100){
-    transform.position.y+=.13;transform.scale.set(.05,.16+rand()*.52,.063);
-    transform.updateMatrix();algae.setMatrixAt(i,transform.matrix)
-   }
+   transform.scale.set(r,r*.62,r*(.58+rand()));transform.updateMatrix();
+   const hue=.06+rand()*.12,sat=.07+rand()*.18,lum=.23+rand()*.26;
+   const seed=i<100?rand():Math.abs(Math.sin(u*23.17+v*9.51));
+   if(h>-.09)continue;
+   const j=stones.count++;
+   stones.setMatrixAt(j,transform.matrix);
+   stones.setColorAt(j,new T.Color().setHSL(hue,sat,lum));
+   growTuft(algae,transform,u,h,v,r,seed)
   }
   g.add(stones,algae);
   this.tyres=[];
@@ -44,7 +48,7 @@ export class Dive {
  }
  render(stage,p,time){
   const {scene,camera,renderer:r,world}=stage,{x,y,z}=camera.position;
-  if(p.s<64420||p.d<4||y>=-.035||world.winter&&p.s>=67889){this.clear();return false}
+  if(p.s<64420||(p.s<72300?p.d<4:p.d<p.bank-25)||y>=-.035||world.winter&&p.s>=67889){this.clear();return false}
   if(this.group&&(world!==this.world||Math.hypot(x-this.x,z-this.z)>13))this.clear();
   if(!this.group){
    this.world=world;this.group=new T.Group();scene.add(this.group);

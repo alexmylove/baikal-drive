@@ -64,7 +64,16 @@ function facade(b,g,p,w,i,main,winter){
   S.box(p,side*.086,1.993,-.391,.046,.388,.052,steel);
   for(const k of [-1,1])S.box(p,side*3.12+k*.818,1.25,-.306,.168,.217,.032,0xb76954)
  }
+ // The left pier carries the red school plaque. Two clerestory
+ // panes above the white doors sit behind the edge of the canopy.
+ for(const side of [-1,1]){
+  panel(S,p,side*.71,3.187,-.368,.043,.583,ivory);
+  panel(S,p,side*.71,1.083,-.369,1.221,.056,grey);
+  panel(S,p,side*.71,2.958,-.369,1.221,.038,grey);
+  for(let j=1;j<=4;j++)panel(S,p,side*3.822,-.192+j*.318,-1.724,.413,.023,0x776358)
+ }
  S.box(p,0,4.282,-.992,11.742,.192,2.321,winter?snow:0x53585e);
+ panel(S,p,0,4.302,-2.163,11.701,.107,0x868788);
  for(let j=0;j<6;j++){
   S.box(p,0,-.471,-.349-j*.259,7.487-j*.054,1.496-j*.168,.268,0x948276);
   S.contact?.stepTop(S)
@@ -74,7 +83,7 @@ function facade(b,g,p,w,i,main,winter){
   S.contact?.box(...at(p,side*3.822,-.72,-.913),p.h,.421,1.595,2.064,'school-stair');
   S.box(p,side*3.822,1.345,-.913,.453,.061,1.636,winter?snow:0xb29c85)
  }
- tag(g,p,2.081,2.927,-.485,1.084,.449,'#8d2f26','#fff1d3','ШКОЛА № 39');
+ tag(g,p,-1.847,2.935,-.486,.897,.576,'#8d2f26','#fff1d3','ШКОЛА № 39');
  tag(g,p,-w*.5+1.124,3.744,-.177,1.807,.412,'#245f93','#f6f4ee','БАЙКАЛЬСКАЯ  176')
 }
 

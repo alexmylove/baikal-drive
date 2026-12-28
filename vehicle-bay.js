@@ -3,6 +3,7 @@
 // and colours are in qa/vehicle/baikal.md. No map tiles or panorama images.
 import * as T from 'three';
 import {mark} from './history-tags.js';
+import {retailWindows} from './city-ring.js';
 import {westFrontages,westIds,westLetters} from './vehicle-bay-west.js';
 import {axis,at,Batch,boardTexture} from './mesh.js';
 import {clamp,mix,rng} from './route.js';
@@ -613,6 +614,7 @@ function mall(w,b){
     for(let j=1;j<ny;j++)rect(b.solid,q,x,y+dy*j/ny,z-.007,width,.023,colour);
   };
   lines(p,0,W,.686,H-.69,-.017,0x999c99);
+  retailWindows(w,b,p);
   for(const x of [-21.628,1.552,20.241]){
     const width=x<0?9.846:10.624;
     trim(b,p,x,3.831,-.36,width,10.931,.744,green);

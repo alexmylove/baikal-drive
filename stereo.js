@@ -113,7 +113,10 @@ export class Stereo{
  }
  remember(){
   if(this.list.length&&this.program!=='files'){
-   this.prefs.playback={program:this.program,index:this.index,seconds:this.element.currentTime};
+   // A silent or still-loading deck has a requested resume point, but its media clock is 0.
+   // Preserve it until metadata exists; after that, intentional seeks (including 0) win.
+   const seconds=this.element.readyState>=1?this.element.currentTime:(this.element.currentTime||this.deck.position||0);
+   this.prefs.playback={program:this.program,index:this.index,seconds};
    this.store(this.prefs)
   }
  }

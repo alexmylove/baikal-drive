@@ -1,3 +1,4 @@
+import {block} from './lake-fixtures.js';
 import {solidAt,postAt} from './landmarks-square.js';
 import {mayak} from './landmarks-mayak.js';
 // Waterfront plots opposite Mayak. Footprints come from the six tagged
@@ -52,7 +53,7 @@ function flowerpot(b,x,y,z,w=.856){
 }
 function infoCentre(b){
   const w=6.131,d=3.893;
-  b.box(0,-2.62,0,w,5.477,d,oak);
+  block(b,'visitor-info',0,-2.62,0,w,5.477,d,oak);
   ledger(b,0,.224,d/2,w,2.561,0x603e2b,12);
   for(const s of sides){
     pane(b,s*1.595,.931,d/2+.055,1.633,1.348,2,white);
@@ -85,7 +86,10 @@ function ticketArch(b,w,d){
       b.panel(s*3.068,.012,.399,2.182,5.312,.027,shadow);
       for(const h of [.121,1.47,2.752,3.469,4.126,5.247])b.panel(s*3.068,h,.429,2.195,.044,.032,white);
       b.panel(s*3.068,.096,.434,.071,5.201,.029,white);
-      for(const x of [1.357,4.363])b.panel(s*x,-.128,.345,.419,6.327,.161,white);
+      for(const x of [1.357,4.363]){
+        solidAt(b,'ticket-pier',.419,3.08,.161,s*x,-.128,.4255);
+        b.panel(s*x,-.128,.345,.419,6.327,.161,white);
+      }
       b.panel(s*3.059,5.876,.362,2.518,.306,.138,white);
     }
     porch(0,2.581,2.646,3.857,3);
@@ -116,7 +120,7 @@ function ticketArch(b,w,d){
   label(b,-9.438,3.104,front+2.357,5.173,.771,'КАССА',0x355684,'#f4f3e7');
   label(b,-9.438,2.771,front+2.351,5.173,.407,'ТУРИСТИЧЕСКАЯ ИНФОРМАЦИЯ',0xe8e8d8,'#447657');
   for(const x of [-11.573,-9.569,-7.051]){
-    b.box(x,.237,front+2.037,.193,2.724,.217,green);
+    block(b,'ticket-canopy',x,.237,front+2.037,.193,2.724,.217,green);
     b.panel(x,.267,front+2.149,.056,2.679,.017,white);
   }
   pane(b,-10.57,.899,front+.009,2.303,1.712,2,green);
@@ -168,7 +172,7 @@ function coffeeHouse(b,w,d){
     b.box(0,1.002,.497,5.071,.139,.931,wood);
     label(b,0,2.349,.15,5.907,.971,['COFFEE','LIKE'],0x2e3332,'#efeede','Arial',.937);
     b.box(0,2.19,.326,5.687,.138,.608,black);
-    b.box(-2.893,.082,.281,.189,2.389,.219,black);
+    block(b,'coffee-post',-2.893,.082,.281,.189,2.389,.219,black);
     for(let i=0;i<8;i++){
       const x=-1.944+.477*i;
       b.box(x,1.094,.461,.224,.098,.294,i%3?oak:chalk);
@@ -184,7 +188,7 @@ function coffeeHouse(b,w,d){
   b.box(a,3.017,front+.811,8.429,.178,2.278,b.winter?snow:0x9d8b63);
   for(const s of [-1,0,1]){
     pane(b,a+s*2.568,.783,front+.118,2.164,1.564,2,wood);
-    b.box(a+s*3.814,.086,front+1.846,.131,3.003,.131,wood);
+    block(b,'station-canopy',a+s*3.814,.086,front+1.846,.131,3.003,.131,wood);
   }
   b.steps(.164,-.109,front,13.964,.221,2,stone,.645);
   b.at(0,0,-front,PI,()=>{
@@ -203,7 +207,7 @@ function coffeeHouse(b,w,d){
     b.panel(0,2.922,.048,d,.191,.209,wood);
   });
   b.at(8.579,0,2.715,0,()=>{
-    b.box(0,-.047,0,2.721,2.867,4.184,wood);
+    block(b,'station-stall',0,-.047,0,2.721,2.867,4.184,wood);
     b.roof(0,2.815,0,3.017,1.167,4.306,b.winter?snow:black,.021);
     b.panel(0,.889,2.092,2.126,1.163,.041,shadow);
     b.panel(0,.047,2.092,2.651,.826,.097,0xc78252);
@@ -351,7 +355,7 @@ function gabledAwning(b,z,y){
     const x=side*1.92;
     b.face([0,y+.808,z+2.252],[x,y,z+2.252],[x,y,z],[0,y+.808,z],b.winter?snow:green);
     b.face([0,y+.808,z+2.252],[0,y+.808,z],[x,y,z],[x,y,z+2.252],b.winter?snow:green);
-    b.box(side*1.602,-.186,z+1.91,.132,3.007,.132,oak);
+    block(b,'forester-porch',side*1.602,-.186,z+1.91,.132,3.007,.132,oak);
     b.strip(x,y,0,y+.808,z+2.251,.158,.073,green);
   }
   b.face([-1.916,y,z+2.241],[1.916,y,z+2.241],[0,y+.808,z+2.241],null,green);
@@ -431,6 +435,13 @@ function stationCourt(b,root){
         b.face(offset(s,f,-5.042),offset(t,g,-5.042),offset(t,g,-.177),offset(s,f,-.177),m,.873);
         for(const y of [-.881,-1.836,-2.791])
           b.face(offset(s,f+.018,y),offset(t,g+.018,y),offset(t,g+.018,y+.034),offset(s,f+.018,y+.034),0x776b5e);
+        // The quay lip sits below the pavement. Stop a vehicle on the water
+        // side against the retaining wall, never add a barrier on the deck.
+        const wall=(u,v)=>{
+          const [x,y,z]=offset(u,v+.071,-5.219);
+          return [x+b.base.x,y+b.base.y,z+b.base.z];
+        };
+        b.shared?.solid?.contact?.edge(wall(s,f),wall(t,g),.092,5.103,'quay-wall');
         b.rod(offset(s,f+.071,-.116),offset(t,g+.071,-.116),.092,0xb7af9e,4);
       }
     }

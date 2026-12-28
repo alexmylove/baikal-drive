@@ -105,6 +105,8 @@ function service(r,b,winter){
   // that footprint is solid. An open canopy is NOT a solid box.
   b.physical?.box(p.x,p.y-1.1,p.z,p.h,9,length,h+1.1,'visual-service-wall');
   b.solid.box(p,0,h,0,9.76,.29,length+.74,roof);
+  b.physical?.box(...at(p,0,h,0),p.h,9.76,length+.74,.29,'hall-eaves');
+  b.physical?.box(...at(p,-4.87,h-.22,0),p.h,.1,length+.73,.43,'hall-fascia');
   b.metal.box(p,-4.87,h-.22,0,.1,.43,length+.73,gates?iron:blue);
   const n=Math.floor(length/(gates?5.4:3.22)),step=length/n;
   for(let i=0;i<n;i++){

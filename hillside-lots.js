@@ -1,5 +1,5 @@
 // Gorkogo uphill, mapped plots from the existing ODbL layer. A vernacular
-// reconstruction, not surveyed trim or address labels. See the private ledger.
+// reconstruction. House numbers follow the OSM tags. Plate designs are illustrative. See the private ledger.
 // Left-hand lots use the number of storeys in the extract; no invented school.
 import {at,axis} from './mesh.js';
 import {villagePoint,hillAt} from './port-road.js';
@@ -84,6 +84,27 @@ function vestibule(S,p,x,n,compact){
  }
 }
 
+// Reuse the streamed facade batch for enamel plates, including the digits.
+// Geometry instead of another canvas texture, mesh or light for every lot.
+const numbers={287000355:123,287000356:125,287000357:127,287000358:129,287000359:131,
+ 287000360:133,311546280:135,287000361:137,287000362:139};
+const digitMask=[63,6,91,79,102,109,125,7,127,111];
+function plate(S,p,x,h,no){
+ const mark=(a,y,w,l,z,c)=>S.quad(at(p,x+a-w/2,h+y-l/2,z),at(p,x+a+w/2,h+y-l/2,z),
+  at(p,x+a+w/2,h+y+l/2,z),at(p,x+a-w/2,h+y+l/2,z),c);
+ mark(0,0,.756,.386,-.184,white);
+ mark(0,0,.724,.357,-.188,0x285173);
+ for(let j=0;j<3;j++){
+  const pos=(j-1)*.201,mask=digitMask[Math.floor(no/10**(2-j))%10];
+  for(let i=0;i<7;i++)if(mask&(1<<i)){
+   const flat=i===0||i===3||i===6;
+   const a=flat?0:i<3?.064:-.064;
+   const y=flat?(i===0?.12:i===3?-.12:0):i===1||i===5?.06:-.06;
+   mark(pos+a,y,flat?.136:.027,flat?.026:.122,-.193,white)
+  }
+ }
+}
+
 export function hillsideLot(b,world,id,poly){
  const style=styles[id];if(!style)return false;
  const [front,wall,trim,tin,H,turn]=style,S=b.solid,ice=world.winter,mid=mean(poly);
@@ -112,6 +133,7 @@ export function hillsideLot(b,world,id,poly){
    }
    continue
   }
+  if(i===front&&numbers[id]&&w>4.5)plate(S,p,-w/2+.661,Math.min(2.478,H-.449),numbers[id]);
   const count=Math.max(1,Math.round((w-.66)/(clinic?2.56:flats?3.23:2.79)));
   const entry=clinic&&i===front?1:face&&flats?2:face&&[287000358,287000359,311546280].includes(id)?count-2:-1;
   for(let j=0;j<count;j++){

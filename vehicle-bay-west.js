@@ -5,6 +5,7 @@ import * as T from 'three';
 import {axis,at,boardTexture} from './mesh.js';
 import {rng,mix} from './route.js';
 
+import {cinemaFrame} from './city-bay-fronts.js';
 import {mark} from './history-tags.js';
 export const westIds=[
   136955274,133025387,120282076,133025378,139487259,648967170,81154552,129741602,
@@ -827,6 +828,7 @@ export function westFrontages(kit){
     for(let j=-8;j<=8;j++)trim(b,q,j*.692,4.774,-1.674,.449,11.14,.30,j%2?0x83817d:0x747570);
     screen(b,q,0,6.434,-1.996,10.202,4.71,'lake');
     label(b,q,0,12.73,-2.711,11.48,2.275,'film');
+    cinemaFrame(w,b,q);
     // Glazed double doors under the suspended frame, handrails outside their sweep.
     trim(b,q,0,-.722,-.777,11.732,4.293,.68,slate);
     touch?.box(...at(q,0,-.722,-.777),q.h,11.732,.68,4.293,'cinema-doors');

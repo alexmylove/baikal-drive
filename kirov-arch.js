@@ -1,10 +1,11 @@
 // Lenina 14B. The simplified sector polygon spans OSM service 784118394.
 // Preserve its roof, split the two ground-floor piers around the passage.
 import {axis,at,roadSign,boardTexture} from './mesh.js';
+import {desktopTier} from './desktop-quality.js';
 import {band} from './city-parts.js';
 import {windowBay,pane} from './city-windows.js';
 
-// Original lake-and-swifts frieze. The paint follows the blank brick frontage
+// Original freehand study with masonry gaps and lettering. The paint follows the blank brick frontage
 // facing the parking lot. No external raster is referenced, packed or cached.
 function paintedWall(g,p,x,y,w,h,compact){
  const tex=boardTexture(compact?1024:2048,compact?80:160,(c,W,H)=>{
@@ -14,32 +15,54 @@ function paintedWall(g,p,x,y,w,h,compact){
    for(let j=2;j<xy.length;j+=2)c.lineTo(xy[j],xy[j+1]);c.closePath();c.fill()
   };
   const circle=(x,y,r,col)=>{c.fillStyle=col;c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill()};
-  const ground=c.createLinearGradient(0,0,2048,0);
-  for(const [v,col] of [[0,'#235375'],[.21,'#35857f'],[.47,'#c3a3a6'],[.74,'#ebbd78'],[1,'#6ababc']])ground.addColorStop(v,col);
-  c.fillStyle=ground;c.fillRect(0,0,2048,160);
-  for(const [x,y,r,col] of [[376,87,85,'#ef9760'],[1622,89,81,'#ffe6ac'],[117,45,34,'#4289ac'],[1961,24,64,'#508e99']])circle(x,y,r,col);
-  for(let j=0;j<18;j++){
-   const x=j*127-91,y=14+(j*37)%57;
-   poly(j%3?'#386178':'#375174',x-82,142,x+56,y,x+178,114,x+220,152);
-   poly('#dce6d7',x+15,y+35,x+56,y,x+113,y+43,x+69,y+24,x+60,y+40,x+52,y+20,x+34,y+32);
-   poly(j%2?'#248686':'#599f98',x-40,135,x+52,y+43,x+165,114,x+101,149);
+  // Scale by brick courses. Groups keep their own palettes, negative
+  // space and overpaint so this reads as a painted wall, not a billboard.
+  c.fillStyle='#779899';c.fillRect(0,0,2048,160);
+  const stroke=(color,w,points,fill)=>{
+   c.strokeStyle=color;c.lineWidth=w;c.lineJoin='round';c.beginPath();
+   for(let j=0;j<points.length;j+=2)c.lineTo(points[j],points[j+1]);
+   if(fill){c.closePath();c.fillStyle=fill;c.fill()}
+   c.stroke()
+  };
+  const tones=[['#6879a7','#a8cccc','#34374f'],['#b28ca8','#9da555','#192929'],
+   ['#73649a','#ce97af','#172f3f'],['#47719b','#a8bec0','#213038'],
+   ['#baa47c','#e3be95','#573c47'],['#746a8a','#c8ae7d','#28293a'],
+   ['#498779','#aaad80','#2c4443'],['#bc8069','#8d9ea2','#273842']];
+  for(let i=0;i<8;i++){
+   c.save();c.translate(i*256-12,0);
+   const [base,a,b]=tones[i];c.fillStyle=base;c.fillRect(0,0,280,160);
+   for(let j=0;j<13;j++)circle(17*j+11,16+(j*43+i*11)%129,13+j*2,j%2?'#f7edd737':'#ffffff21');
+   if(i===4||i===7){
+    const y=i===4?71:46;
+    circle(129,y+79,123,a);poly(b,12,120,31,44,117,6,205,13,264,103,143,42,109,66,84,38);
+    for(const k of [-1,1]){
+     c.save();c.translate(132+k*57,y+22);c.scale(k,1);
+     stroke(b,5,[-41,2,-14,-13,28,-8,46,3,7,17,-29,11],'#e1d8b8');
+     circle(-2,3,14,b);circle(-5,1,7,'#83656d');circle(1,-1,3,'#efe5c3');
+     stroke(b,8,[-34,-20,11,-37,43,-27]);c.restore()
+    }
+    stroke(b,4,[127,y+31,113,y+60,144,y+63])
+   }else{
+    poly(a,0,115,98,15,167,42,267,3,270,131,64,151);
+    for(let j=0;j<4;j++){
+     c.save();c.translate(60*j+4,j%2?7:-6);
+     const sig=[-12,132,34,65,6,75,43,33,90,16,57,79,115,51,59,114,57,88,30,123];
+     stroke('#f1dcbe',11,sig,b);stroke(b,5,sig,j%2?a:b);
+     stroke(j%2?b:'#e7d2ab',2,[0,132,27,105,42,75,67,32]);
+     c.restore()
+    }
+   }
+   for(let j=0;j<22;j++){
+    const x=(j*71+i*6)%264,y=(j*17+2)%139;
+    circle(x,y,1+j%4,j%3?b:'#eee4d0');
+    if(j%3===0){c.fillStyle=b;c.fillRect(x,y,1.8,28-j*.56)}
+   }
+   c.restore()
   }
-  poly('#1e454c',0,108,290,118,510,90,721,112,1359,103,1471,81,1805,113,2048,88,2048,160,0,160);
-  for(let i=0;i<42;i++){
-   const a=i*53;
-   poly(i%2?'#69c7b5':'#e1b963',a-85,137,a+78,118+i%8,a+39,132+i%9,a-8,141);
+  for(const x of [180,797,1427,1910]){
+   stroke('#1b2b32',7,[x-81,1,x+41,94,x-16,89,x+104,163]);
+   stroke('#e7dcd3',3,[x-81,1,x+41,94,x-16,89,x+104,163])
   }
-  for(const [x,y,s] of [[76,58,1.13],[212,29,.82],[490,48,.79],[1575,67,1.06],[1813,41,.66],[1900,81,1.05]]){
-   c.save();c.translate(x,y);c.scale(s,s);c.rotate(-.18);
-   poly('#232837',-66,-24,-48,-19,-19,-1,0,3,31,-14,81,-24,43,-6,7,12,6,21,18,33,-3,22,-17,36,-12,16,-33,5);
-   c.restore();
-  }
-  c.save();c.transform(1,-.037,-.152,1,1026,81);c.textAlign='center';c.textBaseline='middle';c.font='900 137px Arial';
-  c.lineJoin='round';const word='ИРКУТСК';
-  for(const [col,thick,d] of [['#311f37',21,6],['#dfa270',14,2],['#182b45',8,0]]){
-   c.lineWidth=thick;c.strokeStyle=col;c.strokeText(word,-d,d,792)
-  }
-  c.fillStyle='#f8d787';c.fillText(word,0,0,792);c.restore();
   // Broken paint over running bond, with discontinuous mortar joints.
   c.fillStyle='rgba(36,24,29,.39)';
   for(let i=0;i<52;i++){
@@ -61,10 +84,10 @@ function paintedWall(g,p,x,y,w,h,compact){
 }
 function streetWall(b,g,world,p,l,lo,hi,H){
  const B=b.solid,M=b.metal,colour=0xd99d7f;
- const red=(u,v,y,h)=>band(b.brick,p,(u+v)/2,y,0,v-u,h,colour,[u/3.3,0,v/3.3,h/3.3]);
+ const red=(u,v,y,h)=>band(b.brick,p,(u+v)/2,y,0,v-u,h,colour,[u/2.42,0,v/2.42,h/2.42]);
  // No windows along the long wall. Only the through passage breaks the base.
  red(0,l,4.4,H-4.4);red(0,lo,-4,8.4);red(hi,l,-4,8.4);
- paintedWall(g,p,lo/2,1.15,lo-.13,4.37,world.mobile);
+ paintedWall(g,p,lo/2,1.507,lo-.13,3.713,world.mobile||desktopTier===2);
  B.box(p,l*.5,H-.42,-.112,l+.11,.269,.328,0x6d5141);
  B.box(p,l*.5,H-.121,-.158,l+.302,.165,.487,world.winter?0xdfebf5:0x514842);
  B.box(p,lo*.5,3.409,-.077,lo,.127,.164,0xdad6ce);
@@ -82,6 +105,17 @@ function streetWall(b,g,world,p,l,lo,hi,H){
   M.rod(at(p,x,4.741,-.072),at(p,x,5.161,-.391),.023,0x4e372e,4)
  }
  B.box(p,lo/2,5.146,-.397,lo,.056,.051,0x46352d);
+ // Low open rail around the service recess. Keep the vehicle opening
+ // and travel aisle clear. One contact box for the whole guard.
+ const k=11.17,tone=0xb33323;
+ for(const j of [0,.49,.93])B.box(p,k,j-.086,-1.14,3.34,.067,.071,tone);
+ for(let j=-5;j<=5;j++)B.box(p,k+j*.326,-.51,-1.14,.056,1.41,.054,tone);
+ B.contact?.box(...at(p,k,-.48,-1.14),p.h,3.37,.084,1.43,'parking-rail');
+ for(const x of [k-1.621,k+1.621]){
+  B.box(p,x,-.348,-1.103,.66,.387,.52,0xa28376);
+  B.box(p,x,-.043,-1.108,.63,.091,.54,world.winter?0xe5ecf1:0xcfbeb6);
+  B.contact?.box(...at(p,x,-.41,-1.108),p.h,.66,.54,.49,'block')
+ }
  for(const x of [8.41,10.119])B.box(p,x,H-5.66,-.064,.562,3.15,.156,0x814530);
  // The mapped lot stops short of the wall. Pave the strip to the aisle,
  // leaving the arch and the marked vehicle entrances free.

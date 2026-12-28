@@ -1,7 +1,7 @@
 import {setHistoryItems} from './history-tags.js';
 import {HistoryPicker} from './history-pick.js';
 let catalogue,job;
-export function loadHistory(){return job??=fetch(new URL('heritage.json',import.meta.url)).then(async r=>{
+export function loadHistory(){return job??=fetch(new URL('heritage.json?v=r14',import.meta.url)).then(async r=>{
  if(!r.ok)throw Error('HTTP '+r.status);const data=await r.json();if(data.version!==1||!Array.isArray(data.items))throw Error('Неизвестный каталог');
  const rows=data.items.filter(x=>x.id&&x.title&&x.text&&Number.isFinite(x.routeM));catalogue=new Map(rows.map(x=>[x.id,x]));setHistoryItems(rows)
 }).catch(e=>{console.warn('Исторический гид временно недоступен:',e);catalogue=new Map();job=null})}
@@ -19,6 +19,11 @@ function dateLabel(raw){
  if(m)return ru(new Date(m[1]+'T12:00:00Z'));if(/^\d{4}-\d\d$/.test(s))return new Intl.DateTimeFormat('ru-RU',{year:'numeric',month:'long',timeZone:'UTC'}).format(new Date(s+'-15T12:00:00Z')).replace(/\sг\.$/,'');
  if(m=s.match(/^(\d{3}0)s$/i))return m[1]+'-е годы';if(m=s.match(/^between (\d{4}) and (\d{4})$/i))return m[1]+'–'+m[2]+' годы';
  if(m=s.match(/^(\d{1,2})(?:th|st|nd|rd) century$/i)){const roman=['','I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII','XIII','XIV','XV','XVI','XVII','XVIII','XIX','XX','XXI'];return (roman[+m[1]]||m[1])+' век'}
+ if(m=s.match(/^before (\d{4})$/i))return 'до '+m[1]+' года';
+ if(m=s.match(/^early (\d{3}0)(?:-е годы|s)$/i))return 'начало '+m[1]+'-х годов';
+ if(m=s.match(/^(\d{1,2}\s+[а-яё]+\s+\d{4})\s+\(.*original upload date.*\)$/i))return m[1];
+ if(m=s.match(/^(\d{1,2})\s+(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{4})(?:,\s*\d{2}:\d{2}:\d{2})?(?:\s*\((original upload date)\))?$/i)){
+  const months=['january','february','march','april','may','june','july','august','september','october','november','december'];return (m[4]?'Опубликовано: ':'')+ru(new Date(Date.UTC(+m[3],months.indexOf(m[2].toLowerCase()),+m[1],12)))}
  if(m=s.match(/^taken on\s+([^,]+)(?:,.*)?$/i))return ru(new Date(m[1]+' 12:00:00 GMT'));return s
 }
 function credit(f){let a=(f.author||'').trim();if(!a||/unknown\s*author|author\s*unknown|неизвестн.{0,8}автор|автор.{0,8}неизвест/i.test(a))return 'Автор неизвестен';return 'Фото: '+a}
@@ -130,9 +135,9 @@ export class HistoricalGuide{
  }
  photo(step){
   if(!this.entry)return;const u=this.ui,photos=(this.entry.photos||[]).filter(f=>url(f.src,true));
-  u.fig.hidden=!photos.length;u.pager.hidden=photos.length<2;const ref=this.entry.photoReference,href=ref?.status==='external-reference-only'?url(ref.url):null;const duplicate=photos.some(f=>url(f.url)===href);u.ref.hidden=!href||duplicate;u.ref.firstElementChild.textContent=photos.length?'Ещё фото у источника':'Фото на сайте источника';if(href){u.ref.href=href;u.ref.title=ref.title||'Перейти к оригиналу'}else u.ref.removeAttribute('href');if(!photos.length){u.img.removeAttribute('src');return}
+  u.fig.hidden=!photos.length;u.pager.hidden=photos.length<2;const ref=this.entry.photoReference,href=ref?.status==='external-reference-only'?url(ref.url):null;const duplicate=photos.some(f=>url(f.url)===href);u.ref.hidden=!href||duplicate;u.ref.firstElementChild.textContent=ref?.label||(photos.length?'Ещё фото у источника':'Фото на сайте источника');if(href){u.ref.href=href;u.ref.title=ref.title||'Перейти к оригиналу'}else u.ref.removeAttribute('href');if(!photos.length){u.img.removeAttribute('src');return}
   this.photoIndex=(this.photoIndex+step+photos.length)%photos.length;const f=photos[this.photoIndex];
-  u.img.hidden=false;u.frame.setAttribute('aria-busy','true');u.img.onload=()=>u.frame.setAttribute('aria-busy','false');u.img.onerror=()=>{u.frame.setAttribute('aria-busy','false');u.img.hidden=true;u.caption.textContent='Фотография не загрузилась. Ссылка на оригинал в источниках.'};
+  u.img.hidden=false;u.frame.setAttribute('aria-busy','true');u.img.onload=()=>u.frame.setAttribute('aria-busy','false');u.img.onerror=()=>{u.frame.setAttribute('aria-busy','false');u.img.hidden=true;u.caption.replaceChildren(el('span','history-image-name','Фотография не загрузилась.'));const by=el('span','history-credit');if(link(by,'Открыть оригинал фотографии ↗',f.url))u.caption.append(by)};
   u.img.alt=f.caption||this.entry.title;u.img.src=url(f.src,true);if(u.img.complete&&u.img.naturalWidth)u.frame.setAttribute('aria-busy','false');const desc=el('span','history-image-name',f.caption||this.entry.title),by=el('span','history-credit',[credit(f),dateLabel(f.date)].filter(Boolean).join(' · '));if(f.license){by.append(document.createTextNode(' · '));if(!link(by,licenseName(f.license),f.licenseUrl))by.append(document.createTextNode(licenseName(f.license)))}if(url(f.url)){by.append(document.createTextNode(' · '));const original=link(by,'Оригинал ↗',f.url);original?.setAttribute('aria-label','Открыть оригинал фотографии: '+(f.caption||this.entry.title))}u.caption.replaceChildren(desc,by);
   u.count.textContent=(this.photoIndex+1)+' / '+photos.length;u.count.setAttribute('aria-label','Фотография '+(this.photoIndex+1)+' из '+photos.length)
  }

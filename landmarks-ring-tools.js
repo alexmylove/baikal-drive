@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {postAt} from './landmarks-contact.js';
 import {Quay} from './landmarks-quay-tools.js';
 import {Batch} from './mesh.js';
 import {bush,birch} from './verge.js';
@@ -23,6 +24,10 @@ export class District extends Quay{
     this.herb=new Batch();
     this.modern=new Batch();
     this.tree=new Batch();
+  }
+  pipe(x,h,z=.19,m,offset=.28,bottom=.22){
+    super.pipe(x,h,z,m,offset,bottom);
+    if(this.index>=257)postAt(this,'shore-drain',.086,h-bottom-.75,x,bottom+.32,z);
   }
   altitude([x,z]){
     return this.world?.paving(x,z)??this.r.past(x,z).y+.038;

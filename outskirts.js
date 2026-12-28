@@ -5,6 +5,7 @@ import * as T from 'three';
 import {axis, at, Batch, boardTexture, roadSign} from './mesh.js';
 import {rng, mix, smooth} from './route.js';
 import {parkingRows} from './vehicle-park.js';
+import {tractEntrance} from './lake-fixtures.js';
 
 const plans={
   449516097: [[-10937.57,-11445.55],[-10938.49,-11419.21],[-10924.79,-11419.17],[-10923.68,-11445.18]],
@@ -400,6 +401,7 @@ function crossing(b){
   box(b.solid,p,mid,deck-.13,0,L+2.97,.14,2.58,0x70757a);
   for(const d of [-23.55,6.45,right]){
     box(b.concrete,p,d,-1.34,0,1.56,1.85,2.52,0xc7c8c1);
+    b.solid.contact?.box(...at(p,d,-1.34,0),p.h,1.56,2.52,1.85,'passage-plinth');
     for(const z of [-.79,.79]){
       box(b.solid,p,d,.51,z,.73,deck-1.6,.72,0xe6e1d8);
       box(b.solid,p,d,4.75,z,1.03,1.01,1.04,0xd7d8d1);
@@ -462,6 +464,7 @@ function crossing(b){
       if(i===18)b.solid.contact?.stepTop(b.solid);
     }
     box(b.concrete,p,d,floor-.825,-15.8,2.9,.8,1.82,0xbeb9b1);
+    b.solid.contact?.stepTop(b.concrete);
     for(const a of [-1,1]){
       const x=d+a*1.174;
       const flight=(s0,s1,y0,y1)=>{
@@ -525,8 +528,7 @@ function storefront(b,p,x,w,y,shade){
 }
 
 function portal(b,p,x,width,tint,h){
-  box(b.solid,p,x,-.02,.52,width,.28,1.12,0x777e81);
-  box(b.solid,p,x,-.37,.95,width+.56,.47,1.67,0x777e81);
+  tractEntrance(b.solid,p,x,width);
   box(b.metal,p,x,h,.99,width+.49,.18,2.12,tint);
   box(b.solid,p,x,h+.19,.99,width+.49,.06,2.14,top(b,steel));
   for(const a of [-1,1]){

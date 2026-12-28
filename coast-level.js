@@ -1,3 +1,4 @@
+import {portBank,portGround} from './port-cliff.js';
 import {ridge} from './geo/west-bank.js';
 import {shore} from './geo/coast.js';
 import {retainingProfile} from './landmarks-shore-level.js';
@@ -7,6 +8,7 @@ const band=(x,a,b,w)=>ease(x,a-w,a)*(1-ease(x,b,b+w));
 
 export function shoreWidth(s,original){
  if(s<=64400)return original;
+ if(s>=72300)return s<72305?mix(shore[shore.length-1]*.1,portBank(s),ease(s,72300,72305)):portBank(s);
  const k=Math.min((s-64400)*.5,shore.length-1.0001),i=k|0;
  let surveyed=mix(shore[i],shore[i+1],k-i)*.1;
  // Leave room under the new east-side parking lane, walk and stone revetment.
@@ -32,12 +34,20 @@ export function shoreWidth(s,original){
 export function shoreGround(p){
  const {d,s,bank,y}=p;
  if(s<64420||d<0&&s<71676)return null;
+ let terminal;
+ if(s>=72300){
+  const grade=4.52+4.9*ease(-d,18,79)+3.6*ease(s,72035,72285)+4.65*ease(-d,101,208);
+  const land=mix(mix(4.52,3.19,ease(d,0,6.1)),grade,ease(-d,0,10));
+  terminal=portGround(s,d,bank,land);
+  if(s>=72322)return terminal;
+  if(d<0)return mix(land,terminal,ease(s,72300,72322))
+ }
  const wheel=band(s,72058,72122,36);
  if(s>=71676&&d<0){
-  if(s>71920&&d< -10){
+  if(s>71920){
    // Smooth climb following the 30 m DEM shelf, with no cliff at d=-94.
    const grade=4.52+4.9*ease(-d,18,79)+3.6*ease(s,72035,72285)+4.65*ease(-d,101,208);
-   return grade-1.33*wheel*ease(d,-15,-7)
+   return mix(4.52,grade,ease(-d,0,10))-1.33*wheel*ease(d,-15,-7)
   }
   if(d< -94)return null;
   return mix(y-.22,4.52,ease(s,71676,71823))+ease(-d,52,94)*8-1.33*wheel*ease(d,-15,-7)
@@ -99,7 +109,8 @@ export function shoreGround(p){
  if(s>71621&&s<71673&&d>8.81)
   g=mix(g,Math.min(g,-.31),band(s,71625,71669,4)*ease(d,8.81,10.16));
  const level=retainingProfile(s,d,bank,g,y);
- return streamBed(s,d,bank,level)
+ const bed=streamBed(s,d,bank,level);
+ return s>=72300?mix(bed,terminal,ease(s,72300,72322)):bed
 }
 
 // Lateral GLO-30 measurements. Taper the coarse surface to street level

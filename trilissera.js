@@ -1,5 +1,6 @@
 // Baikalskaya at Trilissera. Preserve the survey footprints (including
 // near-side contact walls). The rear attic of no. 56 is not a full storey.
+import {natureHouse} from './city-bay-fronts.js';
 import {ShapeUtils,Vector2} from 'three';
 import {axis,at,roadSign,boardTexture} from './mesh.js';
 
@@ -145,6 +146,7 @@ export function trilisseraPlot(world,b,g,id,poly){
  if(!lot||poly.length!==4)return false;
  const [street,H,no,s]=lot;
  const y=world.route.at(s).y+(no===77?-.074:no===75?-.182:.081),S=b.solid;
+ if(no===54){natureHouse(world,b,g,id,poly,y,letters);return true}
  S.contact?.house(id,poly,y-5,H+5);
  const points=poly.map(v=>new Vector2(...v));
  const reverse=ShapeUtils.area(points)>0?Math.PI:0,ice=world.winter;

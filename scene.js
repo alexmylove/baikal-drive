@@ -325,12 +325,17 @@ export class Stage{
     Object.assign(s.camera,{left:-span,right:span,top:span,bottom:-span});s.camera.updateProjectionMatrix();s.needsUpdate=true}
    this.film.setBudget(tier);this.sea.setBudget(tier);this.pendingDesktopTargets=false;
   }
-  if(this.winter!==sim.winter||phone&&this.loadedDetail!==this.detailMaps||!phone&&this.world&&this.loadedLite!==this.assetsLite){
+  // Desktop facade detail is baked into the sector meshes, independently
+  // of the texture set. Rebuild only behind the loading screen.
+  if(!this.world||this.winter!==sim.winter||phone&&this.loadedDetail!==this.detailMaps||
+     !phone&&(this.loadedLite!==this.assetsLite||this.loadedWorldTier!==desktopTier)){
+   this.warmed=false;
    this.tramView?.dispose();this.tramView=new TramView(this.scene,sim.winter);
    this.world?.dispose();this.world=null;
    const [mats]=await Promise.all([makeMaterials(sim.winter,this.detailMaps,!!this.assetsLite),this.light.set(sim.winter,false,undefined,!!this.assetsLite)]);
    this.loadedDetail=this.detailMaps;this.loadedLite=this.assetsLite;
    this.world=new Scenery(route,this.scene,mats,sim.winter);
+   this.loadedWorldTier=desktopTier;
    this.winter=sim.winter
   }
   loading(.37,'Загружаем Jetta '+(this.carQuality==='detail'?'· детальная':'· лёгкая'));

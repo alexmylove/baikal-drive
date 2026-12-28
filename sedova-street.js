@@ -1,5 +1,6 @@
 // Painted lane guides follow the directed Sedova slip lanes from OSM.
 // Keep scene props off the 3-lane merge and the smaller exit at the fork.
+import {sideLine,directionArrow,streetFrame,crossing} from './city-markings.js';
 const alignments={"107839501":[[-16389.16,-12772.09],[-16380.94,-12766.06]],"107839502":[[-16346.5,-12770.16],[-16363.15,-12767.09],[-16365.95,-12766.83],[-16368.91,-12766.82],[-16372.17,-12767.12],[-16375.52,-12767.44],[-16378.22,-12767.92],[-16381.08,-12768.67],[-16389.16,-12772.09]],"137827351":[[-16346.5,-12770.16],[-16349.5,-12766.69],[-16350.57,-12764.96],[-16351.61,-12763.21],[-16352.58,-12760.19],[-16353.06,-12756.78],[-16352.98,-12753.54],[-16352.27,-12749.74],[-16351.48,-12747.5],[-16350.12,-12744.93],[-16344.86,-12736.59]],"137827855":[[-16344.86,-12736.59],[-16281.88,-12682.2]],"176910392":[[-16281.88,-12682.2],[-16290.48,-12672.8],[-16302.65,-12653.44],[-16303.48,-12652.4],[-16326.62,-12628.21],[-16407,-12532.11],[-16411.84,-12526.59]],"369253415":[[-16271.89,-12691.31],[-16280.77,-12697.9],[-16283.48,-12700.1],[-16286.73,-12703.08],[-16288.77,-12705.41],[-16291.03,-12708.45],[-16293.55,-12711.92],[-16295.85,-12715.59],[-16298.16,-12719.74],[-16300.97,-12725.17],[-16303.09,-12730.01],[-16304.99,-12734.52],[-16310.25,-12748.04],[-16314.41,-12759.42],[-16315.24,-12761.04],[-16316.19,-12762.28],[-16317.75,-12763.98],[-16319.42,-12765.66],[-16321.88,-12767.2],[-16330.43,-12771.87],[-16338.89,-12771.29],[-16343.08,-12770.7],[-16346.5,-12770.16]],"1155972208":[[-16414.91,-12790.78],[-16389.16,-12772.09]],"1157826997":[[-16380.94,-12766.06],[-16344.86,-12736.59]]};
 export function sedovaVerge(x,z){
  if(x< -16406||x> -16267||z< -12790||z> -12621)return false;
@@ -9,23 +10,7 @@ export function sedovaVerge(x,z){
 }
 export function sedovaPaint(world,b){
  const color=world.winter?0xb6b09e:0xeae7db;
- function paint(path,offset,limit,dash=true){
-  const pts=[...path];let at=0;
-  for(let i=1;i<pts.length;i++){
-   const [x,z]=pts[i-1],[X,Z]=pts[i],dx=X-x,dz=Z-z,L=Math.hypot(dx,dz);
-   if(L<.05)continue;
-   const vertex=(t,n)=>{
-    const a=x+(dx*t-dz*n)/L,c=z+(dz*t+dx*n)/L;
-    return [a,world.paving(a,c)+.026,c]
-   };
-   for(let j=0;j<L&&at+j<limit;j+=1.5){
-    if(dash&&(at+j)%7>2.81)continue;
-    const k=Math.min(j+1.51,L);
-    b.paint.quad(vertex(j,offset-.065),vertex(j,offset+.065),vertex(k,offset+.065),vertex(k,offset-.065),color,undefined,[0,1,0])
-   }
-   at+=L
-  }
- }
+ const paint=(path,offset,limit,dash=true)=>sideLine(world,b.paint,path,offset,limit,color,dash);
  const a=alignments;
  const main=[...a[1155972208],...a[107839501].slice(1),...a[1157826997].slice(1)];
  paint(main,0,87);
@@ -36,12 +21,12 @@ export function sedovaPaint(world,b){
   paint(a[107839502],d,22,false)
  }
  paint(a[137827351].slice(2),-1.93,21,false);
- const stripes=(s,d,w,h)=>{
-  const r=world.route;
-  for(let j=0;j<Math.floor(w/.57);j++){
-   const pt=(k,z)=>{const p=r.at(s-w/2+j*.57+k,d+z);return [p.x,world.paving(p.x,p.z)+.039,p.z]};
-   b.paint.quad(pt(0,-h),pt(0,h),pt(.52,h),pt(.52,-h),j%2||world.winter?color:0xd8bc60,undefined,[0,1,0])
-  }
- };
- stripes(5181,13.5,5.54,1.55);stripes(5061.3,-24,4.62,1.42)
+ // Centre the three guides on the outbound leg beyond the slip merge.
+ const [p,q]=a[137827855],road=streetFrame(world,p,p,q);
+ for(const d of [-3.36,0,3.36])directionArrow(b.paint,(u,w)=>road(26+u,d+w),color);
+ // 13681747122 on the service exit and 13707561930 on Lopatina
+ // have different bearings. The route normal is neither of these.
+ const lane=a[176910392];
+ crossing(world,b.paint,lane[1],lane[0],lane[2],5.54,3.1,color);
+ crossing(world,b.paint,[-16306.9,-12789.1],[-16316.01,-12783.82],[-16304.02,-12790.59],5.56,2.84,color)
 }

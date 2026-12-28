@@ -1,3 +1,4 @@
+import {portico} from './city-heritage.js';
 import {mark} from './history-tags.js';
 // Загурского. Both public walkways were measured separately, OSM ways
 // 1546532181 and 165373704. Coordinates in the street frame at Sedova, 26.
@@ -153,6 +154,7 @@ function hall(world,b,g,p){
  for(let h of [2.91,4.8,7.18,9.56,11.75])M.box(foy,0,h,-.21,26.22,.119,.16,0xaca999);
  S.box(foy,0,3.79,-1.48,27.42,.78,3.37,0xf1ead7);
  M.box(foy,0,4.51,-1.49,27.56,.082,3.6,0x666456);
+ portico(world,b,p,foy);
  foyerLetters(g,foy);
  for(let j=0;j<11;j++)band(M,p,-72.8+j*.92,14.78,37.91,.54,8.94,glass);
  // Thin reveal joints and the recess between the front and stage volumes.

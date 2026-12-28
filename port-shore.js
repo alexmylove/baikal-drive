@@ -52,6 +52,8 @@ export function portShore(world,b){
    if(u.s<71696){
     if(!post||u.s%2===0){
      if(post){
+      // A one-metre lead-in is shorter than the general rod threshold.
+      c.contact?.edge(f(post,-.091,.172),f(u,-.091,.172),.035,.868,'quay-rail');
       for(const h of [.172,.914,1.04])m.rod(f(u,-.091,h),f(post,-.091,h),h===1.04?.035:.021,0x303636,5);
       m.rod(f(post,-.091,.192),f(u,-.091,.898),.016,0x303636,5);
       m.rod(f(u,-.091,.192),f(post,-.091,.898),.016,0x303636,5)

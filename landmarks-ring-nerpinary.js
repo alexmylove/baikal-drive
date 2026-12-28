@@ -1,3 +1,4 @@
+import {block,pierSteps} from './lake-fixtures.js';
 import {solidAt} from './landmarks-square.js';
 // OSM 589282659. The front cap, arched steel roof, stairs and service gate
 // follow the current Nerpinary building on Gorkogo 101A, Listvyanka.
@@ -99,8 +100,11 @@ function ramp(b){
   const x=-7.057;
   for(let i=0;i<17;i++){
     const z=.424+i*.316;
-    b.box(x,2.885-i*.179,z,1.897,.182,.318,b.winter?snow:0xb1b1a9);
-    for(const s of sides)if(i%4===0)b.box(x+s*.887,2.984-i*.179,z,.077,1.251,.076,trim);
+    pierSteps(b,x,2.885-i*.179,z,1.897,.182,.318,b.winter?snow:0xb1b1a9);
+    for(const s of sides){
+      solidAt(b,'nerpa-rail',.09,1.37,.319,x+s*.887,2.86-i*.179,z);
+      if(i%4===0)b.box(x+s*.887,2.984-i*.179,z,.077,1.251,.076,trim);
+    }
   }
   for(const s of sides){
     const u=x+s*.89;
@@ -117,11 +121,11 @@ function ramp(b){
   }
   b.panel(-6.786,2.872,.379,2.372,1.001,.061,sea);
   b.sign(-6.786,3.032,.446,2.236,.672,['БАЙКАЛЬСКИЙ','НЕРПИНАРИЙ'],'#ffffec');
-  b.box(-9.726,.041,5.719,.63,.938,.624,sea);
+  block(b,'nerpa-bin',-9.726,.041,5.719,.63,.938,.624,sea);
   b.box(-9.726,.979,5.719,.671,.093,.671,trim);
 }
 function service(b){
-  b.box(-10.902,-4.687,-9.443,5.784,10.777,18.291,0xd3cfc6);
+  block(b,'nerpa-service',-10.902,-4.687,-9.443,5.784,10.777,18.291,0xd3cfc6);
   b.roof(-10.902,6.091,-9.443,6.107,1.927,18.577,b.winter?snow:0x9ca5ab,11.8);
   b.panel(-10.831,3.607,-.293,2.773,2.004,.059,white);
   b.panel(-10.831,3.726,-.217,2.482,1.773,.059,shade);

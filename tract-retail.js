@@ -65,6 +65,7 @@ export function novaKiosk(world,b,g,poly){
  const p=axis((x+u)*.5,world.paving(x,z),(z+v)*.5,Math.atan2(v-z,u-x));
  const panel=(a,h,s,l,t,d,c)=>b.solid.box(p,a,h,s,l,t,d,c);
  panel(0,-.6,3.69,w,4.09,7.36,0xe0d6bf);
+ b.solid.contact?.box(...at(p,0,-.6,3.69),p.h,w,7.36,4.09,'nova-kiosk');
  panel(0,-.3,.04,w,.71,.16,0x493530);
  panel(0,3.05,3.66,w+.13,.49,7.54,0x553731);
  panel(0,3.08,-.152,w-.1,.55,.191,0xaf3b31);

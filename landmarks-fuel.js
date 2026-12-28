@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import {Builder,PI,TAU,sides,sheet,glass,metal,glow,snow} from './landmarks-masonry.js';
 import {Batch,boardTexture} from './mesh.js';
 import {FUEL,rng,fuelLane,fuelPylon,fuelSigns} from './route.js';
+import {islandPaint} from './city-ring.js';
 import {servicePose,serviceGrade,fuelStops} from './fuel-stops.js';
 
 const navy=sheet(0x282a2b),steel=sheet(0xbfc4c1),white=sheet(0xecefe9);
@@ -485,6 +486,7 @@ export function makeFuel(route,winter=false,mats=null,bulbs=null){
   market(b);
   pricePylon(b);
   markings(b);
+  islandPaint(b);
   return b.complete(mats);
 }
 

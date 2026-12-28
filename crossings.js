@@ -20,6 +20,7 @@ export async function streetFile(i){
  if(!loaded.has(i)){
   if(globalThis.document?.documentElement?.hasAttribute?.('data-mobile')&&loaded.size>=6)loaded.delete(loaded.keys().next().value);
   const src=new URL('geo/streets/'+String(i).padStart(3,'0')+'.bin',import.meta.url);
+  if(i===15)src.search='?v=r14';
   const task=fetch(src).then(res=>{if(!res.ok)throw Error('Не загружены улицы '+i);return res.arrayBuffer()});
   loaded.set(i,task);task.catch(()=>{if(loaded.get(i)===task)loaded.delete(i)})
  }

@@ -1,5 +1,6 @@
 // Incoming Lenina traffic follows 30192527, 30192511, 848888546 and
 // 863820000 to Zhelyabova. The two directional ways share the asphalt.
+import {directionArrow,sideLine} from './city-markings.js';
 const start=1336,stop=1120;
 export const onKirov=s=>s>stop&&s<=start;
 const geometry=new WeakMap();
@@ -62,6 +63,21 @@ export function kirovPose(r,s,inner,contact=true){
 // existing crosswalk on Lenina. Both are nonphysical pigment.
 export function approachMarkings(world,b){
  const r=world.route,color=world.winter?0xc1bbae:0xede8dc;
+ // 1135725462 (four lanes) divides into 138700361 (three ahead)
+ // and 30192532 (two entering Zhelyabova). Keep the shared lane.
+ for(let lane=0;lane<4;lane++){
+  const sample=(s,x)=>{
+   const p=r.at(1198+s,-6.6+(lane+.5)*3.3+x);
+   return [p.x,p.y+.032,p.z]
+  };
+  directionArrow(b.paint,sample,color,lane<2?-1:0,lane!==0)
+ }
+ // Split guide only. No painted gore, raised divider or fictitious kerb.
+ const branch=[[-18366.65,-15199.18],[-18358.1,-15187.54],[-18348.63,-15180.6],
+  [-18340.94,-15178.31],[-18330.98,-15178.55],[-18318.92,-15182.6]];
+ sideLine(world,b.paint,branch,0,50.4,color,true,9.3);
+ const receive=[[-18318.92,-15182.6],[-18294.88,-15191.25],[-18283.69,-15195.28],[-18275.43,-15198.25],[-18248.98,-15208.33]];
+ sideLine(world,b.paint,receive,3.29,62.2,color,true,4.2);
  for(const offset of [0,-3.29]){
   const sample=(s,w)=>{
    const p=kirovPose(r,s,false,false),q=kirovPose(r,s,true,false);

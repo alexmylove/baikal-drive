@@ -1,0 +1,108 @@
+// Baikalskaya street elevations. No external textures or independent lights.
+// Keep these surfaces in the owner sector's existing opaque batches.
+import {at,axis} from './mesh.js';
+import {desktopTier} from './desktop-quality.js';
+
+function panel(b,p,x,y,z,w,h,col){
+ const v=(u,t)=>at(p,x+w*u,y+h*t,z);
+ b.quad(v(-.5,0),v(.5,0),v(.5,1),v(-.5,1),col)
+}
+
+// The three eaves and two paired windows are visible in the August
+// 2025 reference. Keep the address, with no claim about the tenant.
+export function natureHouse(world,b,g,id,poly,y,letters){
+ const S=b.solid,ice=world.winter,detail=!world.mobile&&desktopTier===0;
+ const [a,d,c,e]=poly;
+ const width=Math.hypot(c[0]-e[0],c[1]-e[1]),depth=Math.hypot(c[0]-d[0],c[1]-d[1]);
+ const p=axis((c[0]+e[0])/2,y,(c[1]+e[1])/2,Math.atan2(e[1]-c[1],e[0]-c[0]));
+ const bark=0x422f2b,trim=0x2d2322,sill=0x59413a,glass=[0x414448,0x52494a,0x464644,0x656060];
+ const tin=ice?0xe1e6e5:0x196357,edge=ice?0xbccecd:0x194f47;
+ S.contact?.house(id,poly,y-5,8.64);
+ S.box(p,0,-3,depth/2,width,6.64,depth,bark);
+ S.box(p,0,-1.09,depth/2,width+.053,1.71,depth+.065,0x544d4b);
+ if(detail)for(let k=0;k<19;k++)panel(S,p,0,.653+.153*k,-.011,width,.022,trim);
+ for(const side of [-1,1]){
+  const X=side*width*.224;
+  panel(S,p,X,1.031,-.032,3.043,1.423,trim);
+  for(const k of [-1,1]){
+   const x=X+k*.744;
+   panel(S,p,x,1.122,-.048,1.313,1.222,glass[(side+1)+(k>0?1:0)]);
+   panel(S,p,x,1.122,-.071,.031,1.222,0x987b6c);
+   for(const h of [1.525,1.91])panel(S,p,x,h,-.073,1.313,.031,0x997e70);
+   if(detail)panel(S,p,x+.221*k,1.223,-.061,.509,.143,0x808274)
+  }
+  S.box(p,X,.997,-.073,3.114,.105,.197,sill);
+  const q=axis(...at(p,side*width*.5,0,depth/2),p.h-side*Math.PI/2);
+  for(const j of [-1,0,1]){
+   panel(S,q,j*2.9,1.03,-.034,1.906,1.433,trim);
+   panel(S,q,j*2.9,1.12,-.059,1.752,1.252,glass[j+1]);
+   panel(S,q,j*2.9,1.12,-.073,.066,1.252,sill)
+  }
+ }
+ letters(g,p,0,2.966,-.081,1.568,.609,'#ac3124','Байкальская  54');
+ function tier(w,l,y,h,W,L){
+  const ring=(x,z,h)=>[[-x,-z],[x,-z],[x,z],[-x,z]].map(([u,v])=>at(p,u,h,depth*.5+v));
+  const A=ring(w/2,l/2,y),B=ring(W/2,L/2,y+h);
+  for(let j=0;j<4;j++){
+   const k=(j+1)%4;
+   S.quad(A[j],A[k],B[k],B[j],j%2?edge:tin);
+   const down=([x,h,z])=>[x,h-.168,z];
+   S.quad(down(A[j]),down(A[k]),A[k],A[j],trim);
+   S.rod(A[j],B[j],.047,edge,4)
+  }
+  if(detail){
+   for(let j=1;j<6;j++){
+    const row=(t,k)=>at(p,k*(w+(W-w)*t)*.5,y+h*t+.013,depth/2-(l+(L-l)*t)*.5);
+    const v=j/6;S.quad(row(v,-1),row(v,1),row(v+.029,1),row(v+.029,-1),edge)
+   }
+  }
+ }
+ tier(width+.68,depth+.65,3.715,.855,6.394,9.254);
+ S.box(p,0,4.52,depth/2,6.418,.972,9.286,bark);
+ for(const side of [-1,1])for(let i=0;i<4;i++){
+  const x=side*(.411+i*.615);
+  panel(S,p,x,4.662,(depth-9.286)/2-.024,.555,.643,glass[i])
+ }
+ tier(7.178,9.913,5.483,.735,3.889,6.592);
+ S.box(p,0,6.19,depth/2,3.953,.763,6.661,bark);
+ tier(4.723,7.23,6.941,.616,.059,2.541);
+ S.box(p,0,7.51,depth/2,.112,.087,2.591,edge)
+}
+
+export function cinemaFrame(world,b,q){
+ const M=b.metal;
+ // Panel joints around the folded gold return. The inner screen keeps
+ // the original project artwork. Use a dark frame and a thin light reveal.
+ for(const side of [-1,1]){
+  for(const y of [5.24,6.91,8.58,10.25,11.92,13.59,15.26]){
+   panel(M,q,side*6.802,y,-3.412,1.106,.037,0x916337)
+  }
+  for(const x of [-4.6,-2.3,0,2.3,4.6])panel(M,q,x,9.788+side*6.222,-3.412,.041,1.098,0xa57448);
+  panel(M,q,side*5.193,6.283,-2.076,.164,5.048,0xc3baba);
+  panel(M,q,0,8.746+side*2.439,-2.076,10.416,.132,0x514b49);
+  panel(M,q,side*4.782,1.252,-1.283,.578,1.885,0x3e555f)
+ }
+ if(world.mobile||desktopTier>0)return;
+ for(let j=-4;j<=4;j++){
+  const x=(j+.5)*1.035;
+  panel(M,q,x,2.828,-1.289,.924,.073,0xc1bdba);
+  panel(M,q,x,1.193,-1.289,.924,.137,0x868685)
+ }
+}
+
+// On the existing glazed walls, add safety dots, a low kick strip and
+// painted side trim at the five stops between Trilissera and the school.
+export function stopInsets(b,p,key,depth,half){
+ if(![4120,4202,4872,4950,5804].includes(key))return;
+ const frame=key===5804?0x66505b:key<4700?0x5c4337:0x4e5e68;
+ const cold=desktopTier===2||document.documentElement.hasAttribute('data-mobile');
+ for(const k of [-1,1]){
+  const q=k===1?axis(p.x,p.y,p.z,p.h+Math.PI):p;
+  panel(b.metal,q,0,.159,-half-.034,depth*2-.08,.222,frame);
+  panel(b.metal,q,0,2.059,-half-.033,depth*2-.12,.093,frame);
+  if(!cold)for(let i=-2;i<=2;i++){
+   const x=i*.269,y=1.245,z=-half-.061;
+   b.metal.quad(at(q,x-.059,y,z),at(q,x,y-.059,z),at(q,x+.059,y,z),at(q,x,y+.059,z),key===5804?0xd5ccdf:0xf2cf68)
+  }
+ }
+}

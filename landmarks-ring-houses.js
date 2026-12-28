@@ -1,3 +1,4 @@
+import {block,shoreLamp} from './lake-fixtures.js';
 import {solidAt,padAt} from './landmarks-square.js';
 import {mark} from './history-tags.js';
 // The shore lots use their surveyed OSM ground outlines. Their facades
@@ -191,6 +192,7 @@ function legend(b,path){
 // display case in front of the museum. Its glazing is represented by fine
 // steel ribs to keep the viewing angle open in both directions.
 function submersible(b){
+  solidAt(b,'museum-display',3.988,4.604,6.21,0,-1.521);
   b.box(0,-1.521,0,3.988,2.127,6.21,b.winter?snow:white);
   b.box(0,.596,0,4.014,.09,6.237,salt);
   for(const s of sides){
@@ -284,7 +286,7 @@ function museum(b,path){
     b.box(x,15.954,-.996,1.421,.176,1.157,bar);
   }
   b.at(13.137,0,8.678,0,()=>{
-    b.box(0,-.489,1.216,5.993,5.761,2.443,0xd5cfb6);
+    block(b,'museum-door',0,-.489,1.216,5.993,5.761,2.443,0xd5cfb6);
     b.box(0,5.137,1.168,6.301,.287,2.874,cream);
     b.box(0,5.414,1.168,6.421,.093,2.982,b.winter?snow:0x934538);
     b.pane(0,1.028,2.456,3.241,3.729,{panes:4,color:g,frame:white,lintel:.66,trim:.102});
@@ -303,11 +305,11 @@ function museum(b,path){
     b.face([x,-.161,25.376],[x+2.997,-.161,25.376],[x+2.997,-.017,18.384],[x,-.017,18.384],
       b.winter?snow:0x8c8981,1-q);
   }
-  b.box(-.791,-1.413,11.548,21.622,1.647,4.631,b.winter?snow:0x67684a);
+  block(b,'museum-bed',-.791,-1.413,11.548,21.622,1.647,4.631,b.winter?snow:0x67684a);
   b.box(-.797,.192,13.824,22.017,.124,.291,b.winter?snow:cream);
   for(let j=0;j<10;j++){
     const x=-10.706+j*2.174;
-    b.box(x,.075,14.517,.987,.385,.723,stone);
+    block(b,'museum-planter',x,.075,14.517,.987,.385,.723,stone);
     b.box(x,.431,14.517,.835,.062,.609,b.winter?snow:0x503822);
     if(!b.winter)for(let k=0;k<6;k++){
       const u=x+(k%3-1)*.233,z=14.317+Math.floor(k/3)*.299;
@@ -318,6 +320,7 @@ function museum(b,path){
   for(const x of [-10.997,-8.163,-5.653,-3.484,-.373,1.643,3.578,5.692,8.673,9.972])
     verger(b,x,11.457+b.random()*1.131,13.859+b.random()*2.47,3);
   for(const x of [-11.663,-1.68,9.633]){
+    shoreLamp(b,x,-.194,15.911,3.363,.058);
     b.rod([x,-.194,15.911],[x,3.142,15.911],.058,black,5);
     b.oval(x,3.169,15.911,.224,.247,.224,white,10);
   }
@@ -367,6 +370,7 @@ function shaman(b,path){
     }
     b.box(0,-1.433,1.216,w,1.547,2.752,b.winter?snow:walnut);
     b.box(0,-.897,4.361,2.389,.927,3.713,b.winter?snow:stone);
+    padAt(b,2.389,3.713,0,.03,4.361,'tread');
     for(const s of sides)b.box(s*1.152,.008,4.309,.089,.073,3.517,stone);
     b.face([-8.966,3.229,2.661],[8.966,3.229,2.661],[8.966,3.613,.078],[-8.966,3.613,.078],b.winter?snow:g);
     ticket(b,0,3.105,2.621,4.017,.735,'КАФЕ   ШАМАН',walnut);
@@ -394,7 +398,7 @@ function bochka(b,path){
       b.box(1.813,2.841,.886,3.117,.151,1.728,b.winter?snow:sky);
       b.box(1.813,-.873,3.613,2.958,.897,7.049,b.winter?snow:stone);
       b.steps(1.817,-.018,.126,2.482,.173,2);
-      for(const s of sides)b.box(1.813+s*1.474,-.021,1.462,.11,2.87,.11,blue);
+      for(const s of sides)block(b,'bochka-post',1.813+s*1.474,-.021,1.462,.11,2.87,.11,blue);
       ticket(b,1.813,2.681,1.798,3.709,.728,'БАЙКАЛЬСКАЯ БОЧКА');
     }
   });
@@ -404,6 +408,7 @@ function bochka(b,path){
   for(const x of [3.434,12.417,14.393])verger(b,x,9.469,10.422,0);
   for(let j=0;j<8;j++){
     const x=1.182+j*2.109;
+    solidAt(b,'bochka-fence',2.11,1.641,.137,x+1.047,-.159,10.814);
     b.box(x,-.159,10.814,.122,1.641,.128,walnut);
     b.box(x+1.047,.098,10.814,2.094,.389,.137,cedar);
     b.box(x+1.047,1.278,10.814,2.083,.134,.137,cedar);

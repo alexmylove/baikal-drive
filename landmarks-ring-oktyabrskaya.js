@@ -44,7 +44,7 @@ function wings(b,id,y,floors,body,roof,balcony=false,publicUse=false){
             b.steps(u,-.271,.217,2.277,.949,6,concrete,.314);
             if(publicUse){
               b.panel(u,2.467,.213,1.436,.541,.026,ivory);
-              b.sign(u,2.498,.248,1.373,.443,admin?'АДМИНИСТРАЦИЯ':'ДЕТСКИЙ САД № 3','#2e4d67');
+              b.sign(u,2.498,.248,1.373,.443,admin?'АДМИНИСТРАЦИЯ':'ДЕТСКИЙ САД № 2','#2e4d67');
             }
             continue;
           }
@@ -58,6 +58,11 @@ function wings(b,id,y,floors,body,roof,balcony=false,publicUse=false){
           if(balcony&&front&&k>0&&(l%5===0||l%5===3)&&!(l===0&&i!==7)){
             const cover=b.random()>.43;
             b.box(u,base-.077,.583,2.596,.149,1.167,concrete);
+            // The uphill verge can reach the lower balcony. Keep the
+            // space beneath it free, even on a steep terrace.
+            solidAt(b,'nikola-balcony',2.596,.149,1.167,u,base-.077,.583);
+            solidAt(b,'nikola-parapet',2.591,.944,.113,u,base+.05,1.133);
+            for(const s of sides)solidAt(b,'nikola-parapet',.092,.962,1.122,u+s*1.229,base+.057,.574);
             b.box(u,base+.05,1.133,2.591,.944,.113,
               [ivory,blue,0x816248,stucco,green][Math.floor(b.random()*5)]);
             for(const s of sides)b.box(u+s*1.229,base+.057,.574,.092,.962,1.122,ivory);
@@ -119,6 +124,7 @@ function wharfShed(b,id,y,h,wall,roof,port=false){
         const u=w*((i+.5)/count-.5);
         if(port&&(i%4!==2)){
           const door=w/count-.346;
+          solidAt(b,'nikola-door',door,h-.744,.12,u,.081,.06);
           b.panel(u,.081,0,door,h-.744,.082,i%3?slate:green);
           b.panel(u,.127,.097,.046,h-.852,.035,coal);
           b.panel(u,h-1.881,.122,door-.441,.661,.043,window);
