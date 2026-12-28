@@ -1,3 +1,4 @@
+import {tagGeometry} from './history-tags.js';
 // Mesh writer for the street landmarks. The builders operate in metres and
 // submit directly to a few indexed batches, without creating an Object3D per trim.
 import * as THREE from 'three';
@@ -234,7 +235,7 @@ export class Builder {
       g.setAttribute('normal',new THREE.Int16BufferAttribute(batch.normals.map(v=>Math.round(v*32767)),3,true));
       g.setAttribute('color',new THREE.Uint8BufferAttribute(batch.colors.map(v=>Math.min(255,Math.round(v*255))),3,true));
       if(batch.uv.length)g.setAttribute('uv',new THREE.Float32BufferAttribute(batch.uv,2));
-      g.setIndex(batch.indices);
+      g.setIndex(batch.indices);tagGeometry(g,batch);
       g.computeBoundingSphere();
       const material=new THREE.MeshStandardMaterial({...finishes[i],vertexColors:true});
       if(!i)material.map=stucco();

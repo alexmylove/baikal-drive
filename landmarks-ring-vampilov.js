@@ -1,3 +1,4 @@
+import {mark} from './history-tags.js';
 // OSM nodes 1593934019 and 957145955. The deck is based on the wave-shaped
 // lookout opened in July 2026. Rectangular coordinates below are measured
 // from the centre of the marble stone, with +Z towards the road.
@@ -259,7 +260,7 @@ export function vampilov(b){
     }
     const fence=[[-5.459,6.774],[-5.459,-2.682],[9.724,-2.682],[9.724,6.611],[2.816,6.611]];
     for(let j=1;j<fence.length;j++)fencing(b,fence[j-1],fence[j]);
-    stone(b);
+    mark(b,'vampilov-lake',()=>stone(b));
     waveDeck(b);
     information(b);
     for(const x of [10.394,13.661,16.299])b.oval(x,.029,8.202,.291,.261,.29,concrete,9);

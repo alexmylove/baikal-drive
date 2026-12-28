@@ -272,6 +272,12 @@ class FreeChassis {
 
   advance(c,h,surface) {
     const q=this.q,r=this.arm;
+    // Spin freely without tyre forces or wheel-based steering in the air.
+    for(let i=0;i<4;i++){
+      const wheel=c._w[i];
+      wheel.treadSpeed*=Math.exp(-h*(.075+c.brake*14+(i>=2?c.handbrake*24:0)));
+
+    }
     const drag=Math.exp(-h*c.engineSpec.airDrag*Math.hypot(c.vx,c.vz)/MASS);
     c.vx*=drag;c.vz*=drag;
     const old=c.heading,dx=c.vx*h,dz=c.vz*h;
@@ -319,6 +325,10 @@ class FreeChassis {
       if(delta>.001)continue;
       const p=this.points[count]??={arm:new Vector3(),friction:new Vector3()};
       const closing=-(this.vy+omega.z*r.x-omega.x*r.z);
+      if(!tyre&&SHELL[i-4][1]>1.4 && closing>3.1 && closing>(c.roofImpact?.impact||0)){
+        const [x,y,z]=SHELL[i-4];
+        c.roofImpact={x,y,z,nx:Math.sign(x),nz:0,impact:closing,roof:true};
+      }
       if(closing>5.5)c.landingHit=Math.max(c.landingHit,closing);
       p.arm.copy(r);p.normal=0;p.bounce=closing>1.8?.08*closing:0;
       p.friction.set(0,0,0);p.mu=Math.min(.57,c._mu*.58);
@@ -329,6 +339,9 @@ class FreeChassis {
       const p=this.points[n%2?count-k-1:k];
       this.contact(c,p,true);this.contact(c,p,false);
     }
+    // Finite contact patch on the roof or sill dissipates rocking energy.
+    // No damping torque or target orientation in free flight.
+    if(count&&Math.cos(e.x)*Math.cos(e.z)<.45)this.L.multiplyScalar(Math.exp(-h*1.35));
     this.y+=depth;
     c.contactBase=this.y+low;c.contactTop=this.y+high;
     c.bodyHeight=this.y+this.origin.y;
@@ -363,6 +376,7 @@ class FreeChassis {
       c.wheelSpins[i]+=h*w.treadSpeed/TYRE_RADIUS;
     }
     if(handoff) {
+      if(this.vy< -5.5)c.landingHit=Math.max(c.landingHit,-this.vy);
       c._flight=null;
       c.x+=c.visualDx;c.z+=c.visualDz;
       c.visualDx=c.visualDz=0;
@@ -382,6 +396,7 @@ export class CarPhysics {
   }
 
   reset(x = 0, z = 0, heading = 0, speed = 0) {
+    this.roofImpact=null;this.rearRelease=0;
     this.x = x;
     this.z = z;
     this.heading = heading;
@@ -450,7 +465,8 @@ export class CarPhysics {
       // Winter tyres improve grip on packed snow. Do not apply a blanket
       // bonus to summer asphalt or to a patch of exceptionally slick ice.
       if(winter)w.mu*=1+.115*sat((w.mu-.08)/.21)*sat((.68-w.mu)/.19);
-      w.mu *= 1.30; // Same uplift after each surface and winter-specific calculation.
+      // Loose gravel cannot sustain the same lateral acceleration as clean asphalt.
+      w.mu*=ground.offroad?1.015:1.30;
       w.waterDepth=ground.waterDepth||0;
       grip += w.mu;
       const r = sat(ground.roughness || 0);
@@ -504,7 +520,7 @@ export class CarPhysics {
       const arb = (w.travel - pair.travel) * (w.front ? 23000 : 14700)
         + (w.rate - pair.rate) * (w.front ? 560 : 395);
       const stop = 115000 * Math.max(0, w.travel - 0.071) + 85000 * Math.min(0, w.travel + 0.082);
-      const damper = w.rate * (w.rate > 0 ? 1840 : 2420) / (1 + 0.25 * Math.abs(w.rate));
+      const damper = w.rate * (w.rate > 0 ? 1840 : 2420) / (1 + 0.25 * Math.abs(w.rate)) + Math.max(0,w.rate-1.1)*370*sat((w.travel-.024)/.061);
       const spring = w.preload + (w.front ? 25800 : 20700) * w.travel + damper + arb + stop;
       const penetration = w.road - timeToEnd * w.roadV - w.y;
       const load = penetration < -.04 ? 0 : clamp(w.staticLoad + 202000 * penetration + 920 * (w.roadV - w.dy),
@@ -687,7 +703,9 @@ export class CarPhysics {
     const v = this.speed, u = this.lateralSpeed, yaw = this.yawRate;
     const direction = Math.sign(this.gear);
     const speed = Math.abs(v);
-    const assist = sat((speed - 2.5) * 0.4) * (1 - this.handbrake);
+    // Rear contact patches rebuild grip progressively when the handbrake is released.
+    this.rearRelease=follow(this.rearRelease,this.handbrake,this.handbrake>this.rearRelease?22:5.8,dt);
+    const assist = sat((speed - 2.5) * 0.4) * (1 - Math.max(this.handbrake,this.rearRelease));
     const yawLimit = this._mu * G / Math.max(speed, 1);
     const expected = clamp(v * Math.tan(this.steer) / (BASE + 0.0033 * v * v), -yawLimit, yawLimit);
     const beta = Math.atan2(u, Math.max(3, speed));
@@ -753,6 +771,7 @@ export class CarPhysics {
       const resistance = this.normalLoads[i] * R * (w.rolling + 0.0000014 * v * v);
       contact(w, longitudinal, lateral, powered, w.brakeTorque + resistance, dt);
       this.wheelSpins[i] += w.treadSpeed * dt / TYRE_RADIUS;
+      if(!w.front)w.fy*=1-.14*this.rearRelease*sat(Math.abs(lateral)/3);
       const f = w.fx * w.cos - w.fy * w.sin;
       const l = w.fy * w.cos + w.fx * w.sin;
       fx += f;
@@ -831,7 +850,7 @@ export class CarPhysics {
         this._suspension(h * 0.5, h * 0.5);
         this._integrate(h * 0.5);
         this._unsupported=this.normalLoads.every(n=>n<1)?this._unsupported+h:0;
-        if(this._unsupported>.065 || Math.abs(this._roll)>.56 || Math.abs(this._pitch)>.81){
+        if(this._unsupported>.024 || Math.abs(this._roll)>.56 || Math.abs(this._pitch)>.81){
           this._pose();
           this._flight=new FreeChassis(this);
         }

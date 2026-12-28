@@ -1,3 +1,4 @@
+import {fitRoof,supported} from './roof-plan.js';
 // First row of Gorkogo Street. The footprints, street numbers and shop
 // locations are mapped. Individual trims, roof pitches and the small yards
 // are reconstructions. Keep all geometry in the streamed street batches.
@@ -259,7 +260,9 @@ export function lakeHouse(world,b,g,id,point,poly){
  }
  const w=right-left,mid=(right+left)*.5;
  const rise=clamp(Math.min(w,run)*(.23+.125*rnd()),1.19,3.546);
- if(o.edges.length===4&&kind!=='inn'&&kind!=='post'&&l<16&&l<run*1.52){
+ const fitted=!supported(o,p,mid,run*.5,w+.95,run+.896);
+ if(fitted)fitRoof(b,o,H,rise,coat);
+ else if(o.edges.length===4&&kind!=='inn'&&kind!=='post'&&l<16&&l<run*1.52){
   peak(b,p,l,H,run,rise,wall,ivory,roof,snow,kind!=='workshop');
   const q=frame(p,0,0,run,Math.PI);
   b.solid.tri(at(q,-l/2,H),at(q,l/2,H),at(q,0,H+rise),wall,undefined,[p.fx,0,p.fz])
@@ -269,7 +272,7 @@ export function lakeHouse(world,b,g,id,point,poly){
   // Stepped footprint. Follow its original outline with a low parapet.
   for(const e of o.edges)b.solid.box(e.p,0,H,0,e.l+.041,.347,.205,coat)
  }
- if(l>5&&run>4&&o.edges.length<=6&&kind!=='workshop'){
+ if(!fitted&&l>5&&run>4&&o.edges.length<=6&&kind!=='workshop'){
   const x=mid-w*.267,h=H+rise*.961+.756,v=run*.512;
   b.solid.box(p,x,H-.41,v,.573,h-H+.41,.548,o.rnd()<.48?0x915442:0x928981);
   b.solid.box(p,x,h-.1,v,.691,.154,.646,snow?ivory:grey);

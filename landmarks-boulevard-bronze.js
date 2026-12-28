@@ -1,6 +1,7 @@
 // Two fixed public monuments on Lenina. The figures and the little aircraft
 // are reliefs within the bronze batches, never characters or moving objects.
 import {PI,TAU,sides,snow,metal,sheet,glass,bronze} from './landmarks-masonry.js';
+import {solidAt,padAt,postAt} from './landmarks-square.js';
 import {zinc,iron,chalk,alloy,deep,putty} from './landmarks-quay-tools.js';
 
 const dark=bronze(0x302f2a),cast=bronze(0x46443d),raised=bronze(0x615e52);
@@ -108,6 +109,7 @@ function casting(b){
 }
 
 function flowerBowl(b,x,z){
+  postAt(b,'lenina-bowl',.386,.16,x,.59,z);
   const bowl=0x49443d;
   b.turn(x,.59,z,bowl,[[0,.213],[.086,.362],[.116,.351],[.145,.386],[.16,0]],8);
   if(b.winter)return;
@@ -120,9 +122,46 @@ function flowerBowl(b,x,z){
 }
 
 export function monument(b){
-  const y=b.r.at(2043.8).y-b.base.y+.102;
+  // OSM 1249894844 and ways 288319283–285. The perimeter and two
+  // stair axes are mapped. Rise and tread count are a local assumption.
+  const y=b.r.at(2043.8).y-b.base.y+.936;
   b.at(-18204.8-b.base.x,y,-14401.11-b.base.z,-2.636,()=>{
-    b.pad(0,0,0,9.712,10.122,0xb7ad9c);
+    const w=9.712,half=5.735,col=b.winter?snow:0xb7ad9c;
+    b.box(0,-1.27,0,w,1.259,2*half,0x897e70);
+    const top=[[-1,1],[1,1],[1,-1],[-1,-1]].map(([i,k])=>b.transform(i*w/2,0,k*half));
+    b.paving.quad(...top,col,[0,0,w/4,half/2]);
+    padAt(b,w,2*half,0,0,0);
+    solidAt(b,'lenina-base',6.667,.823,6.634,0,-.224,0);
+    solidAt(b,'lenina-core',3.336,4.669,3.336,0,.59,0);
+    for(const dir of sides){
+      const run=dir>0?2.945:4.919,n=dir>0?6:8,t=run/n;
+      // Guard the two exposed side faces without spanning a staircase.
+      const offset=dir*(w/2-.121);
+      solidAt(b,'lenina-wall',.241,1.282,2*half,offset,-1.27,0);
+      b.box(offset,-1.27,0,.248,1.282,half*2,b.winter?snow:0x938776);
+      // The path only covers part of the stair width. Continue the
+      // lower landing down to the verge where the grass is exposed.
+      const toe=dir*(half+run),last=b.transform(0,0,toe);
+      const near=b.r.past(last[0]+b.base.x,last[2]+b.base.z);
+      const lo=near.y+.118-b.base.y-y;
+      const apron=[[-1,0],[1,0],[1,1],[-1,1]].map(([i,k])=>b.transform(i*w/2,lo-.163*k,toe+dir*k*2.52));
+      if(dir>0)apron.reverse();
+      b.paving.quad(...apron,col,[0,0,w/4,.63]);
+      (b.fixtures??=[]).push(['walk',apron.flatMap(([x,y,z])=>[x+b.base.x,y+b.base.y,z+b.base.z])]);
+      for(let j=0;j<n;j++){
+        const d=dir*(half+(j+.5)*t),pt=b.transform(0,0,d);
+        const q=b.r.past(pt[0]+b.base.x,pt[2]+b.base.z);
+        const foot=q.y+.118-b.base.y-y,h=foot*(j+1)/n;
+        b.box(0,h-1.11,d,w,1.11,t+.004,b.winter?snow:j%2?0xa9a398:0xbdb6a9);
+        b.box(0,h-.049,d+dir*(t/2-.021),w,.049,.048,b.winter?snow:0xe1d7c8);
+        padAt(b,w,t+.004,0,h,d);
+        for(const s of sides){
+          const x=s*(w/2-.121);
+          b.box(x,h-.84,d,.242,1.01,t+.006,b.winter?snow:0x94897b);
+          solidAt(b,'lenina-rim',.242,1.01,t+.006,x,h-.84,d)
+        }
+      }
+    }
     b.box(0,-.224,0,6.697,.619,6.43,basalt);
     for(let k=0;k<4;k++)b.at(0,0,0,k*PI*.5,()=>{
       for(let j=0;j<6;j++){

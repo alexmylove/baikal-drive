@@ -1,13 +1,14 @@
 // Collision data lives and dies with the same streamed sectors as the
 // render meshes. Every lookup is in world metres, including the independent
 // alignment and height of the returning carriageway on the Baikal tract.
+import {farPlans} from './geo/far-plans.js';
 import {isTown,gasAccess} from './route.js';
 import {upperTractFloor} from './tract-spans.js';
 import {fuelStops,serviceObstacles} from './fuel-stops.js';
 import {ringLevel,steleX,steleZ,steleY} from './landmarks-ring-level.js';
 
 const CELL=12, KEY=1e5, CONTACT_PADDING=3.25;
-const ROAD=3,SIDEWALK=2,GRAVEL=1;
+const TREAD=4,ROAD=3,SIDEWALK=2,GRAVEL=1;
 const key=(x,z)=>Math.floor(x/CELL)*KEY+Math.floor(z/CELL);
 const q=x=>Math.round(x*5);
 
@@ -21,7 +22,7 @@ class ContactSector{
   for(let i=l;i<=r;i++)for(let j=a;j<=b;j++){
    const k=i*KEY+j;
    let cell=this.map.get(k);
-   if(!cell){cell={faces:[],objects:[]};this.map.set(k,cell)}
+   if(!cell){cell={faces:[],objects:[]};this.map.set(k,cell);this.background?.include(k,cell)}
    cell[kind].push(item)
   }
  }
@@ -33,13 +34,14 @@ class ContactSector{
  }
  circle(x,y,z,r,h,source='pole'){
   if(!(r>0&&h>0))return;
-  const k=q(x)*1e6+q(z),prev=this.poles.get(k);
+  const k=q(x)*1e6+q(z),prev=!this.background&&this.poles.get(k);
   if(prev&&prev.maxY>y-.5&&prev.minY<y+h+.5){
    prev.minY=Math.min(y,prev.minY);prev.maxY=Math.max(y+h,prev.maxY);
    return
   }
   const o={kind:'circle',source,x,z,r,minY:y-.03,maxY:y+h};
-  this.poles.set(k,o);this.add(o,x-r,z-r,x+r,z+r);
+  if(!this.background)this.poles.set(k,o);
+  this.add(o,x-r,z-r,x+r,z+r);
  }
  edge(a,b,r,h,source='rail'){
   const [x,y,z]=a,[x2,y2,z2]=b;
@@ -74,7 +76,39 @@ class ContactSector{
   if(dy<.71||w>.88||l>.88||w<.061||l<.061)return;
   this.box(p.x+p.rx*d+p.fx*s,p.y+h,p.z+p.rz*d+p.fz*s,p.h,w,l,dy,'column')
  }
+ // Groups with a walk-through opening never enter this path. Simple plans
+ // get one oriented box. Concave or skew plans keep their actual perimeter
+ // as narrow boxes so a courtyard never acquires an invisible fourth side.
+ lowHouse(id,poly,foot,roof,perimeter=false){
+  this.houseIds.add(id);
+  const put=(x,z,h,w,l)=>{
+   const y=this.background?foot:this.world.contactGround(x,z,this.world.route.past(x,z));
+   const base=Number.isFinite(y)?y:foot;
+   const c=Math.abs(Math.cos(h)),s=Math.abs(Math.sin(h));
+   const dx=(c*w+s*l)*.5,dz=(s*w+c*l)*.5;
+   this.add({kind:'box',source:id,x,z,h,wid:w,len:l,minY:base,maxY:base+2,
+    low:true,foot,roof,distant:!!this.background},x-dx,z-dz,x+dx,z+dz)
+  };
+  if(!perimeter&&poly.length===4){
+   const [x,z]=poly[0],dx=poly[1][0]-x,dz=poly[1][1]-z,w=Math.hypot(dx,dz);
+   if(w>.2){
+    const c=dx/w,s=dz/w;
+    const project=([u,v])=>[(u-x)*c+(v-z)*s,(u-x)*s-(v-z)*c];
+    const [a,b]=project(poly[2]),[e,f]=project(poly[3]);
+    if(Math.max(Math.abs(a-w),Math.abs(e),Math.abs(f-b))<.095&&Math.abs(b)>.2){
+     const u=(w+a+e)*.25,v=(b+f)*.25;
+     put(x+c*u+s*v,z+s*u-c*v,Math.atan2(s,c),(w+a-e)*.5,Math.abs(b+f)*.5);
+     return
+    }
+   }
+  }
+  for(let j=0;j<poly.length;j++){
+   const [x,z]=poly[j],[u,v]=poly[(j+1)%poly.length],w=Math.hypot(u-x,v-z);
+   if(w>.025)put((x+u)*.5,(z+v)*.5,Math.atan2(v-z,u-x),w+.055,.087)
+  }
+ }
  house(id,poly,y,height){
+  if(farPlans.has(id))return this.lowHouse(id,poly,y,y+height);
   this.houseIds.add(id);
   for(let i=0;i<poly.length;i++){
    const [x,z]=poly[i],[u,v]=poly[(i+1)%poly.length];
@@ -111,7 +145,7 @@ class ContactSector{
  // Architectural additions such as a projecting glass lobby and market
  // stalls can extend past mapped footprints. Index vertical wall panels
  // only, excluding ornamental trim and upper floors.
- facades(p,ids,m,start=0){
+ facades(p,ids,m,start=0,risers=null){
   const y=m?m[13]:0;
   for(let i=start;i<ids.length;i+=3){
    const a=3*ids[i],b=3*ids[i+1],c=3*ids[i+2];
@@ -128,24 +162,45 @@ class ContactSector{
    if(q.dist>145)continue;
    const ground=this.world.ground(.5*(x+u),.5*(z+v),q);
    if(lo>ground+1.66||hi<ground+.16)continue;
-   this.edge([x,lo,z],[u,lo,v],.045,hi-lo,'facade')
+   this.edge([x,lo,z],[u,lo,v],.045,hi-lo-(risers?.has(i)?.045:0),'facade')
   }
  }
  additions(b,group){
-  for(const a of [b.solid,b.concrete,b.brick,b.glass])if(a)this.facades(a.pos,a.idx,null,a.firstFacade??a.idx.length);
+  for(const a of [b.solid,b.concrete,b.brick,b.glass])if(a)this.facades(a.pos,a.idx,null,a.firstFacade??a.idx.length,a.risers);
   group.updateWorldMatrix(true,true);
   group.traverse(o=>{
    const g=o.geometry;
-   if(!g?.index||!o.castShadow||o.name.includes('LOD'))return;
+   // A cutout crown is two or three flat cards several metres wide.
+   // Their crossed planes are never walls. The real trunk owns its post.
+   if(!g?.index||!o.castShadow||o.name.includes('LOD')||o.material===this.world.mats?.tree)return;
    const m=o.matrixWorld.elements;
    if(m[0]!==1||m[5]!==1||m[10]!==1)return;
    this.facades(g.attributes.position.array,g.index.array,m)
   })
  }
- parked(group){
+ streetObjects(group,b){
   // The park builder emits one oriented shadow quad per actual car. Its
   // extents include falloff, so undo those two scale factors for the body.
   group.traverse(o=>{
+   const frame=o.userData.contactFrame;
+   if(frame&&o.geometry?.index){
+    const src=o.geometry.attributes.position.array,pos=new Float64Array(src.length);
+    for(let i=0;i<src.length;i+=3){
+     pos[i]=src[i]+frame[0];pos[i+1]=src[i+1]+frame[1];pos[i+2]=src[i+2]+frame[2]
+    }
+    this.triangles({pos,idx:o.geometry.index.array},frame[3]==='road'?ROAD:frame[3]==='gravel'?GRAVEL:SIDEWALK);
+    delete o.userData.contactFrame
+   }
+   const fixtures=o.userData.fixtures;
+   if(fixtures){
+    for(const [type,...args] of fixtures){
+     if(type==='walk')this.triangles({pos:args[0],idx:[0,1,2,0,2,3]},SIDEWALK);
+     else if(type==='light')b.bulbs?.push(args);
+     else if(type==='box')this.box(...args);
+     else if(type==='circle')this.circle(...args)
+    }
+    delete o.userData.fixtures
+   }
    if(o.name!=='Street · shade')return;
    const p=o.geometry.attributes.position.array;
    for(let i=0;i+11<p.length;i+=12){
@@ -157,10 +212,18 @@ class ContactSector{
    }
   })
  }
- triangles(batch,type){
+ // A solid cap can also support tyres or feet. Reuse just that quad of
+ // the visible batch. Do not feed vertical panels or hidden faces to it.
+ stepTop(batch,start=batch.idx.length-36){
+  this.triangles(batch,TREAD,start,start+6)
+ }
+ walkQuad(batch,start=batch.idx.length-6){
+  this.triangles(batch,SIDEWALK,start,start+6)
+ }
+ triangles(batch,type,start=0,end=batch?.idx.length){
   if(!batch)return;
   const p=batch.pos,ids=batch.idx;
-  for(let i=0;i<ids.length;i+=3){
+  for(let i=start;i<end;i+=3){
    const a=3*ids[i],b=3*ids[i+1],c=3*ids[i+2];
    const x=p[a],z=p[a+2],x2=p[b],z2=p[b+2],x3=p[c],z3=p[c+2];
    const ux=x2-x,uz=z2-z,vx=x3-x,vz=z3-z;
@@ -178,12 +241,99 @@ class ContactSector{
 
 }
 
+
+// Distant coverage is streamed in independent 480 m regions. Store only
+// ground plans and trunk axes in a coarse index. Instantiate the local
+// colliders once, on a query close to a plan, never per rendered frame.
+const BACK=64;
+function forBackCells(x,z,u,v,fn){
+ const a=Math.floor(x/BACK),b=Math.floor(u/BACK),c=Math.floor(z/BACK),d=Math.floor(v/BACK);
+ for(let i=a;i<=b;i++)for(let j=c;j<=d;j++)fn(i*KEY+j)
+}
+class BackgroundContacts{
+ constructor(owner){
+  this.owner=owner;this.bins=new Map();
+  this.active=new ContactSector(owner.world,null);
+  this.active.background=owner;
+ }
+ bin(k){
+  let entry=this.bins.get(k);
+  if(!entry)this.bins.set(k,entry={group:this,trees:[],houses:[]});
+  return entry
+ }
+ tree(x,y,z,height){
+  this.bin(Math.floor(x/BACK)*KEY+Math.floor(z/BACK)).trees.push(x,y,z,height)
+ }
+ house(id,rings,y,roof){
+  let x=Infinity,z=Infinity,u=-Infinity,v=-Infinity;
+  for(const a of rings[0]){
+   x=Math.min(x,a.x);z=Math.min(z,a.y);u=Math.max(u,a.x);v=Math.max(v,a.y)
+  }
+  const plan={id,rings,y,roof};
+  forBackCells(x-.1,z-.1,u+.1,v+.1,k=>this.bin(k).houses.push(plan))
+ }
+ connect(){
+  const pending=this.owner.pendingBack;this.owner.lastBack=null;
+  for(const [k,bin] of this.bins){
+   let set=pending.get(k);if(!set)pending.set(k,set=new Set());
+   set.add(bin)
+  }
+ }
+ activate(k,bin){
+  const part=this.active;
+  this.bins.delete(k);
+  const a=bin.trees;
+  for(let i=0;i<a.length;i+=4){
+   const h=a[i+3];
+   part.circle(a[i],a[i+1],a[i+2],Math.min(.32,.013*h),h,'far-tree')
+  }
+  for(const plan of bin.houses){
+   const {rings,id,y,roof}=plan;
+   if(!rings)continue;
+   for(const ring of rings){
+    const poly=ring.map(p=>[p.x,p.y]);
+    part.lowHouse(id,poly,y-1.6,roof,rings.length!==1)
+   }
+   plan.rings=null
+  }
+ }
+ dispose(){
+  const pending=this.owner.pendingBack;
+  for(const [k,bin] of this.bins){
+   const set=pending.get(k);
+   if(set){set.delete(bin);if(!set.size)pending.delete(k)}
+  }
+  this.bins.clear();this.owner.detach(this.active)
+ }
+}
+
 export class TerrainContact{
  constructor(world){
   this.world=world;this.sectors=new Map();this.cells=new Map();this.visitId=0;
+  this.pendingBack=new Map();this.lastBack=null;
   const route=world.route;
   route.contacts=this;route.freeDrive=Infinity;
   route.obstacles=(x,z,r,visit)=>this.near(x,z,r,visit);
+ }
+ background(){return new BackgroundContacts(this)}
+ include(k,cell){
+  let list=this.cells.get(k);if(!list)this.cells.set(k,list=[]);
+  list.push(cell)
+ }
+ activateBack(x,z,r){
+  const radius=r+.36;
+  const a=Math.floor((x-radius)/BACK),b=Math.floor((x+radius)/BACK);
+  const c=Math.floor((z-radius)/BACK),d=Math.floor((z+radius)/BACK);
+  if(a===b&&c===d){
+   const k=a*KEY+c;if(k===this.lastBack)return;
+   this.lastBack=k
+  }
+  for(let i=a;i<=b;i++)for(let j=c;j<=d;j++){
+   const k=i*KEY+j,set=this.pendingBack.get(k);
+   if(!set)continue;
+   this.pendingBack.delete(k);
+   for(const bin of set)bin.group.activate(k,bin)
+  }
  }
  begin(index,b){
   const part=new ContactSector(this.world,index);
@@ -200,14 +350,11 @@ export class TerrainContact{
  commit(part,b,group){
   const index=part.index;
   if(index<=53)part.additions(b,group);
-  part.parked(group);
+  part.streetObjects(group,b);
   part.triangles(b.road,ROAD);part.triangles(b.sidewalk,SIDEWALK);part.triangles(b.gravel,GRAVEL);
   part.poles.clear();part.edges.clear();
   this.unload(index);
-  for(const [k,cell] of part.map){
-   let list=this.cells.get(k);if(!list)this.cells.set(k,list=[]);
-   list.push(cell)
-  }
+  for(const [k,cell] of part.map)this.include(k,cell);
   this.sectors.set(index,part)
  }
  // Add explicit render-matched detail after commit, without registering
@@ -215,26 +362,27 @@ export class TerrainContact{
  // already shared; only new cell keys need to be attached to the index.
  extend(part,draw){
   const known=new Set(part.map.keys());draw();
-  for(const [k,cell] of part.map)if(!known.has(k)){
-   let list=this.cells.get(k);if(!list)this.cells.set(k,list=[]);list.push(cell)
-  }
+  for(const [k,cell] of part.map)if(!known.has(k))this.include(k,cell);
  }
  unload(index){
   const part=this.sectors.get(index);if(!part)return;
+  this.sectors.delete(index);this.detach(part)
+ }
+ detach(part){
   for(const [k,cell] of part.map){
    const list=this.cells.get(k);if(!list)continue;
    const i=list.indexOf(cell);
    if(i>=0)list.splice(i,1);
    if(!list.length)this.cells.delete(k)
   }
-  this.sectors.delete(index)
  }
  dispose(){
-  this.cells.clear();this.sectors.clear();
+  this.cells.clear();this.pendingBack.clear();this.sectors.clear();
   const r=this.world.route;
   if(r.contacts===this){r.contacts=null;r.obstacles=null;r.freeDrive=0}
  }
  near(x,z,r,visit){
+  if(this.pendingBack.size)this.activateBack(x,z,r);
   const extra=Math.max(0,r-CONTACT_PADDING),id=++this.visitId;
   const l=Math.floor((x-extra)/CELL),a=Math.floor((z-extra)/CELL);
   const u=Math.floor((x+extra)/CELL),b=Math.floor((z+extra)/CELL);
@@ -242,7 +390,23 @@ export class TerrainContact{
    const cells=this.cells.get(i*KEY+j);
    if(cells)for(const cell of cells)for(const o of cell.objects){
     if(o.seen===id||x+r<o.x0||x-r>o.x1||z+r<o.z0||z-r>o.z1)continue;
-    o.seen=id;visit(o)
+    o.seen=id;
+    if(o.low){
+     // A long facade can cross a grade. Resolve elevation at the closest
+     // footprint point against the same streamed terrain as the tyres.
+     const c=Math.cos(o.h),s=Math.sin(o.h),dx=x-o.x,dz=z-o.z;
+     const u=Math.max(-o.wid*.5,Math.min(o.wid*.5,dx*c+dz*s));
+     const v=Math.max(-o.len*.5,Math.min(o.len*.5,dx*s-dz*c));
+     const px=o.x+u*c+v*s,pz=o.z+u*s-v*c;
+     const ground=this.earth(px,pz,this.world.route.past(px,pz));
+     // Do not block a hillside above an entirely buried wall, or empty
+     // space underneath a raised mesh. Never test the upper storeys.
+     const foot=o.distant&&o.foot>ground?Math.min(o.foot,this.world.route.terrain(px,pz)-1.4):o.foot;
+     const floor=Math.max(ground,foot),top=Math.min(ground+2,o.roof);
+     if(top<=floor)continue;
+     o.minY=floor;o.maxY=top
+    }
+    visit(o)
    }
   }
  }
@@ -269,8 +433,9 @@ export class TerrainContact{
   // The mapped spur, its turn uphill and the quay use their own mesh
   // heights. The tangent of the old finish is no longer a surface.
   const extension=s>=71696||s< -90;
-  if(!extension&&off<-.39)return base;
-  let y=-Infinity,kind=0,nearWalk=false,nearStreet=false;
+  const highWalk=s>2770&&s<2975&&referenceY>p.y+3.45;
+  if(!extension&&off<-.39&&!highWalk)return base;
+  let y=-Infinity,tread=-Infinity,kind=0,nearWalk=false,nearStreet=false;
   const cells=this.cells.get(key(x,z));
   if(cells)for(const cell of cells)for(const t of cell.faces){
    if(x<t.lo||x>t.hi||z<t.near||z>t.far)continue;
@@ -279,24 +444,30 @@ export class TerrainContact{
    const dx=x-t.x,dz=z-t.z,u=dx*t.a+dz*t.b,v=dx*t.c+dz*t.d;
    if(u<-.0002||v<-.0002||u+v>1.0002)continue;
    const height=t.y+u*t.y1+v*t.y2;
+   // A mapped side street may extend under a staircase. Use the actual
+   // top at the visitor's level, never hoist traffic onto a higher flight.
+   if(t.type===TREAD){
+    if(Number.isFinite(referenceY)&&height<=referenceY+.54)tread=Math.max(tread,height);
+    continue
+   }
    if(height>referenceY+1.5&&s>10850&&s<11320)continue;
    if(t.type>kind||height>y){kind=t.type;y=height}
   }
-  if(!extension&&off<=.004){
+  if(!extension&&off<=.004&&!(highWalk&&tread>base.height+3.45)){
    base.nearCurb=nearWalk||off>-.34&&isTown(s);
    return base
   }
   if(!kind)y=this.earth(x,z,p);
+  if(tread>y){kind=SIDEWALK;y=tread}
   if(s>7510&&s<7700)y=ringLevel(x,z,y);
   const paved=kind===ROAD,concrete=kind===SIDEWALK,loose=kind===GRAVEL;
   const nearCurb=nearWalk&&(nearStreet||!concrete)||off<.37&&isTown(s);
   const grip=r.winter?(paved?.374:concrete?.315:loose?.273:.229)-.029*r.snowfall:
    (paved?.91:concrete?.78:loose?.61:.52)-r.wetness*(paved?.18:concrete?.21:.152);
-  // Listvyanka: the painted lake is a plane at y=0, whereas its DEM
-  // is a submerged lake bed. Use shallow-water support only on the lake
-  // side of the surveyed bank; never move piers or the asphalt above it.
+  // Match the water shader's solid winter cover. Summer tyres contact the bed.
   const waterDepth=s>=64420&&d>Math.max(4,p.bank-25)?Math.max(0,-y):0;
-  if(waterDepth)y=Math.max(y,-.11);
+  if(waterDepth&&r.winter&&s>=67889)return {height:0,waterDepth:0,grip:.134,roughness:.08,offroad:true};
+  if(waterDepth>.12)return {height:y,waterDepth,grip:Math.min(.33,grip),roughness:.33,offroad:true};
   return {height:y,waterDepth,grip,roughness:paved?.061:concrete?.143:loose?.48:.76,nearCurb,offroad:!paved&&!concrete}
  }
 }

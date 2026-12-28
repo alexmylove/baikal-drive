@@ -89,6 +89,9 @@ export class Hud{
   if(t>this.until||sim.car.overturned){
    let message='';
    if(sim.car.overturned)message='Машина перевернулась';
+   else if(stage.dive?.nearTyre)message='На дне Байкала находят старые шины. Не оставляй мусор на берегу.';
+   else if(s>72498&&sim.p.d< -236)message='Конец игрового маршрута · Панорама';
+   else if(s>72018&&sim.p.d< -50)message='Улица Горького · к Панораме';
    else if(sim.flooded)message='Мотор заглох в воде';
    else if(sim.automatic)message='Автопилот';
    else if(!port&&s>FINISH-101)message='Займи подсвеченное место справа';

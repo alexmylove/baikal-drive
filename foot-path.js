@@ -13,13 +13,13 @@ function inside(x,z,o){
  const a=o.x2-o.x,b=o.z2-o.z,t=clamp((a*X+b*Z)/(a*a+b*b||1),0,1);
  return sq(X-a*t)+sq(Z-b*t)<r*r
 }
-export function ground(sim,x,z,p,linear=false){
+export function ground(sim,x,z,p,linear=false,referenceY=sim.car.height){
  const r=sim.route,{d,s}=p;
  const level=beachLevel(r,s,d,linear);
  if(level!=null)return level;
  if(s>71812&&s<72117.1&&d>7&&d<p.bank+.4)return 3.315;
  if(s>72050&&s<72117.1&&d>=-10&&d<=7)return 3.315;
- return r.surface(x,z,sim.car.height,s).height
+ return r.surface(x,z,referenceY,s).height
 }
 export function footPoint(sim,x,z,seed,y,traffic=true){
  const c=sim.car,r=sim.route;
@@ -27,7 +27,7 @@ export function footPoint(sim,x,z,seed,y,traffic=true){
  if(box(x,z,c,c.heading,1.81+pad,4.7+pad))return null;
  const p=r.past(x,z,seed),{s,d,bank}=p;
  if(s>64450&&d>bank-.31||s<590&&d>bank-1.6)return null;
- const h=ground(sim,x,z,p);
+ const h=ground(sim,x,z,p,false,y);
  if(Math.abs(h-y)>.317)return null;
  if(traffic)for(const v of sim.traffic.renderCars){
   if(v.active&&Math.abs(v.y-h)<2&&box(x,z,v,v.h,v.wid,v.len))return null

@@ -5,6 +5,7 @@ import * as T from 'three';
 import {axis,at,boardTexture} from './mesh.js';
 import {rng,mix} from './route.js';
 
+import {mark} from './history-tags.js';
 export const westIds=[
   136955274,133025387,120282076,133025378,139487259,648967170,81154552,129741602,
   1562667980,1562667981,1562667982,1562667983,1562667984,648976710,857120822,857120838,
@@ -875,11 +876,11 @@ export function westFrontages(kit){
   }
 
   return [
-    [14,theatre],
+    [14,(w,b)=>mark(b,'aistenok',()=>theatre(w,b))],
     [15,(w,b)=>{novy(w,b);europe(w,b);waterTower(w,b);lamps(w,b)}],
     [16,(w,b)=>{archive(w,b);library(w,b)}],
     [18,flats],
-    [19,(w,b)=>{wooden(w,b);offices(w,b);cinema(w,b);catering(w,b)}],
+    [19,(w,b)=>{wooden(w,b);offices(w,b);mark(b,'barguzin',()=>cinema(w,b));catering(w,b)}],
     [20,court]
   ];
 }

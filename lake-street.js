@@ -90,7 +90,9 @@ function lights(world,b,g,index){
   else pole(s,width(s).l-1.98,s<66690||s>67183)
  }
  for(let i=0;i<125;i++){
-  const s=68400+(71959-68400)*i/124;
+  // This spacing is interpolated. Leave room in front of the mapped
+  // seat (5063311554) while keeping the same set of supports and lights.
+  const s=68400+(71959-68400)*i/124+(i===58?1.69:0);
   if(s>=71812)break;
   const d=width(s).l-(s<71045?1.33:2);
   pole(s,d,i%3===0,s>=71557)
@@ -101,6 +103,7 @@ function bridgeRails(b,r,s,side,length,d,paint){
  const h=.951;
  for(let i=0;i<n;i++){
   const p=r.at(s+length*(i/n-.5)),q=r.at(s+length*((i+1)/n-.5));
+  b.metal.contact?.edge(at(p,d,.035),at(q,d,.035),.055,1.05,'bridge-rail');
   b.solid.box(p,d,.04,0,.113,h+.166,.117,paint);
   for(const v of [.276,.637,1.07])b.metal.rod(at(p,d,v),at(q,d,v),.039,paint,5);
   for(const v of [.217,.506,.784]){
@@ -117,6 +120,31 @@ export function lakeFurniture(world,b,g,index){
  const lo=index*250,hi=lo+250,r=world.route;
  if(hi<64610)return;
  guardRails(r,b,lo,hi,lakeRails,world.winter);
+ if(index===284){
+  // Surveyed fence 1419344946 and the approach to 1419344948.
+  // Leave the opening to the landing clear and tie into the brick posts.
+  for(const [a,d,c,e] of [[71150.76,15.96,71150.04,8.44],[71150.04,8.44,71159.5,8.35],[71159.5,8.35,71163.73,5.59],[71163.73,5.59,71190.896,6.387]]){
+   const n=Math.ceil(Math.hypot(a-c,d-e)/2.34),pos=(i,h)=>at(r.at(a+(c-a)*i/n),d+(e-d)*i/n,h);
+   for(let j=0;j<n;j++){
+    const wall=a===71163.73;
+    const A=pos(j,-.12),C=pos(j+1,-.12);
+    b.metal.contact?.edge(A,C,.067,1.51,'lake-fence');
+    b.metal.rod(A,pos(j,1.43),.055,0x474f55,5);
+    if(wall){
+     b.concrete.quad(A,C,pos(j+1,1.36),pos(j,1.36),0x9b9187);
+     b.metal.rod(pos(j,1.38),pos(j+1,1.38),.085,0x66696c,4)
+    }else{
+     for(let h of [.3,1.3])b.metal.rod(pos(j,h),pos(j+1,h),.025,0x404c50,4);
+     for(let k=1;k<11;k++)b.metal.rod(pos(j+k/11,.24),pos(j+k/11,1.35),.014,0x384343,4)
+    }
+   }
+  }
+  // Existing brick and iron perimeter in landmarks-ring-station.js
+  const points=[71190.896,71205.34,71207.619,71210.098,71212.538,71213.783,71216.361,71218.683,71221.227,71223.814,71226.183];
+  for(let i=1;i<points.length;i++)b.metal.contact?.edge(at(r.at(points[i-1]),6.387,-.1),at(r.at(points[i]),6.387,-.1),.106,2,'forester');
+  const q=r.at(71202.31,13.917);
+  b.solid.contact?.box(q.x,q.y-.24,q.z,q.h+Math.PI/2,8.073,6.672,3.3,'garage')
+ }
  lights(world,b,g,index);bays(world,b,g,index);
  if(index===270)cutting(world,b);
  for(const [s,length,d,right] of [[67833,7,-4.98,5.012],[69303,10.6,-4.47,6.964],[70207,10.2,-4.969,8.44],[71096,9.8,-5.7,8.46],[71786,9.16,-5.5,4.52]]){

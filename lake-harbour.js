@@ -43,6 +43,18 @@ function tyre(b,p,x,h,z,r){
 }
 function landing(r,b,row,winter){
  const [id,s,d,t,e,width,h,mode]=row,[p,len]=alignment(r,s,d,t,e);
+ // Primitive hull of the visible pier; the projected span never extends inland.
+ const [cx,,cz]=at(p,0,0,len*.5);
+ b.solid.contact?.box(cx,-1.34,cz,p.h,width,len,h+1.35,'pier-'+id);
+ if(id===263772997&&mode==='branch'&&len>24){
+  for(const z of [6,17,28,38]){
+   for(const k of [-1,1])b.metal.box(p,k*.69,h,z-.81,.09,.46,.54,steel);
+   for(let j=0;j<4;j++)b.solid.box(p,0,h+.421,z-.62-j*.133,1.82,.065,.114,0x966b44);
+   for(let j=0;j<3;j++)b.solid.box(p,0,h+.61+j*.126,z-1.071,1.82,.097,.083,0x815e3e);
+   for(const k of [-1,1])b.metal.box(p,k*.69,h+.44,z-1.071,.066,.52,.085,steel);
+  }
+  for(const k of [-1,1])rails(b,p,k*1.98,2,len-.41,h,h)
+ }
  const wood=mode==='wood',floating=mode==='blue',solid=mode==='stone'||mode==='mole',ice=winter?0xc8d1d7:0;
  const j=Math.ceil(len/(floating?1.75:solid?4.6:2.86)),n=len/j;
  const deck=ice||(floating?0x558192:wood?timber:solid?0x918c84:steel);
@@ -120,6 +132,8 @@ function walkdown(r,b,s,d,t,e,y0,y1,w,winter,dual=true){
 function barge(r,b,g,winter){
  const [p,len]=alignment(r,68417.55,33.45,68482,33.53);
  p.y=0;
+ const [x,,z]=at(p,0,0,len*.5);
+ b.solid.contact?.box(x,-.58,z,p.h,14.18,len,2.88,'barge');
  const charcoal=0x32383c;
  b.metal.box(p,0,-.58,len*.5,14.18,2.669,len,0x353943);
  b.metal.box(p,0,1.98,len*.5,14.48,.204,len+.12,charcoal);
@@ -206,7 +220,11 @@ export function piers(world,b,g,index,boats){
    [71159,43,PI*.431,'tug'],[71187.4,64,PI*1.921,'passenger'],[71337,68,PI*.043,'passenger'],
    [71313.4,81,PI*1.47,'fishing'],[71380.3,40.5,-PI*.49,'fishing'],[71477,91,-.037,'tug'],
    [71514,81,PI*.09,'fishing'],[71721,48,PI*1.083,'passenger']]){
-   if(here(s))moor(r,g,boats,type,s,d,h)
+   if(here(s)){
+    moor(r,g,boats,type,s,d,h);
+    const {boat}=boats.at(-1),q=boat.position;
+    b.solid.contact?.box(q.x,-.82,q.z,-boat.rotation.y,boat.userData.width*.78,boat.userData.length*.88,2.44,'boat')
+   }
   }
  }
 }

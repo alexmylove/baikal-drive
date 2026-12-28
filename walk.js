@@ -222,7 +222,7 @@ export class Walk {
    const aim=new V(p.x,this.y+1.235,p.z);
    cam.position.set(p.x-arm*Math.sin(angle)*Math.cos(this.pitch),this.y+1.827-arm*Math.sin(this.pitch),p.z+arm*Math.cos(angle)*Math.cos(this.pitch));
    const q=this.sim.route.past(cam.position.x,cam.position.z,p.s);
-   cam.position.y=Math.max(cam.position.y,ground(this.sim,cam.position.x,cam.position.z,q)+.418);
+   cam.position.y=Math.max(cam.position.y,ground(this.sim,cam.position.x,cam.position.z,q,false,p.h)+.418);
    cam.lookAt(aim);cam.fov=54;cam.near=.077
   }else{
    cam.position.copy(head);
@@ -237,7 +237,7 @@ export class Walk {
    const stairs=s&&Math.cos(p.yaw-this.body)>.94?{u:(p.s-TOP)/STEP,tread:STEP,rise:tread(r),count:N}:null;
    const earth=(x,z)=>{
     const v=local({x:p.x,z:p.z,heading:this.body},x,-z),q=r.past(v.x,v.z,p.s);
-    return clamp(ground(this.sim,v.x,v.z,q)-p.h,-.34,.34)
+    return clamp(ground(this.sim,v.x,v.z,q,false,p.h)-p.h,-.34,.34)
    };
    rig.update(dt,this.speed,lit?drag?1:.265:0,{stairs,ground:earth,remaining:pack.remaining});
    this.trail(rig,dt,lit,pack.phase==='exhale'&&pack.elapsed<1.83||film&&this.age>1.57&&this.age<2.77)

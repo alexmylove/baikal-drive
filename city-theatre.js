@@ -1,3 +1,4 @@
+import {mark} from './history-tags.js';
 // Загурского. Both public walkways were measured separately, OSM ways
 // 1546532181 and 165373704. Coordinates in the street frame at Sedova, 26.
 import {MeshStandardMaterial} from 'three';
@@ -8,6 +9,7 @@ export const theatreIds=[1495929071,727086191,232983999,232983995,727086189,1257
 const concrete=0xd4cbb8,trim=0xefe9de,stone=0x9f9e98,steel=0x536779,black=0x364048,glass=0x384950;
 const deck=9.76;
 function rails(b,p,width,z,winter){
+ b.metal.contact?.edge(at(p,-width/2,.12,z),at(p,width/2,.12,z),.039,.98,'theatre-rail');
  for(let h of [.12,.89,1.08])b.metal.box(p,0,h,z,width,.045,.06,black);
  const N=Math.round(width/.149);
  for(let j=0;j<=N;j++){
@@ -23,9 +25,11 @@ function globe(b,p,x,y,z,height=2.3){
  ball(b.solid,p,x,y+height+.171,z,.196,0xf8f2e7)
 }
 function crossing(b,p,x,z,u,v,w,winter){
+ // Extend just the floor into the existing abutment at either end.
  const len=Math.hypot(u-x,v-z),q=frame(p,(x+u)*.5,deck,(z+v)*.5,-Math.atan2(v-z,u-x));
- b.solid.box(q,0,-.35,0,len,.342,w,0xb6b8b1);
- if(winter)b.snow.box(q,0,-.01,0,len,.052,w,0xf1f6ff);
+ b.solid.box(q,0,-.35,0,len+.28,.342,w,0xb6b8b1);
+ if(winter)b.snow.box(q,0,-.01,0,len+.28,.052,w,0xf1f6ff);
+ b.solid.contact?.stepTop(winter?b.snow:b.solid);
  for(let k of [-1,1]){
   const offset=k*(w*.5-.17),c=k*(w*.5-.55);
   b.metal.box(q,0,-.4,offset,len,.119,.21,steel);
@@ -167,8 +171,11 @@ function plaza(world,b,g,p){
  // The north staircase goes uphill in five flights. The top forms the theatre square.
  S.box(p,-73,-3,40.5,72,12.41,77,stone);
  S.box(p,-54.4,deck-.69,36.9,71.9,.689,58.4,surface);
+ S.contact?.stepTop(S);
  S.box(p,-47.5,deck-.68,25.9,60.9,.68,37.5,surface);
+ S.contact?.stepTop(S);
  S.box(p,-51.8,deck-1.42,62.76,43.53,1.42,27.7,surface);
+ S.contact?.stepTop(S);
  S.box(p,-37.4,-3,57,20.78,12.74,17.4,stone);
  S.box(p,-27.9,-1,22.26,16.9,9.82,30.87,0x645f5a);
  S.box(p,-27.5,-1,42.6,10.06,9.82,13.58,0x71675e);
@@ -195,10 +202,13 @@ function plaza(world,b,g,p){
  }
  const start=-32.7,end=7.68,length=end-start;
  let y=-.59,high=(deck-y)/5;
+ S.box(p,-29.22,y-.52,start-.301,23.14,.52,.62,surface);
+ S.contact?.stepTop(S);
  for(let j=0;j<5;j++){
   const z=start+length*j/5,a=6.01,land=length/5-a;
   steps(b,p,-29.22,y,z,23.14,a,high,13,snow);
   S.box(p,-29.22,-1.6,z+a+land*.5,23.14,y+high+1.6,land+.05,surface);
+  S.contact?.stepTop(S);
   S.box(p,-29.22,-1.6,z+a*.5,23.14,y+1.55,a+.04,0xc6c0b9);
   for(let k of [-1,1]){
    for(let d of [4.1,5.8,11.38]){
@@ -233,8 +243,10 @@ function plaza(world,b,g,p){
  }
  // Shopfronts and the public stairs at the 130th quarter end.
  S.box(p,23.72,deck-.91,43.26,21.1,.9,14.68,surface);
+ S.contact?.stepTop(S);
  S.box(p,23.8,-1,43,15.91,9.86,14.01,0x695a51);
  S.box(p,21.02,deck-.66,34.1,10.38,.65,6,0xcfc7b8);
+ S.contact?.stepTop(S);
  for(let z of [37.82,48.39]){
   b.concrete.rod(at(p,13.9,-.84,z),at(p,13.9,deck-.83,z),.553,trim,12);
   S.box(p,13.9,deck-1.39,z,1.33,.53,1.45,0xc2bdb6)
@@ -248,6 +260,8 @@ function plaza(world,b,g,p){
  S.box(q,0,-1.6,0,5.94,5.03,6.61,0x958469);
  S.box(q,0,3.4,0,6.21,.34,6.99,0x72695f);
  for(let j=0;j<3;j++)band(b.glass,q,-1.88+j*1.88,.18,-3.36,1.65,2.88,0x465059);
+ S.box(p,21.77,.093,11.316,4.23,.527,.682,surface);
+ S.contact?.stepTop(S);
  steps(b,p,21.77,.62,11.65,4.23,19.5,deck-.62,52,snow);
  for(let x of [19.6,23.94]){
   ribbon(S,p,x,.41,11.65,x,deck-.2,31.15,.42,.76,surface);
@@ -282,7 +296,7 @@ function mall(world,b,g,p){
 }
 export function theatre(world,b,g){
  const p=world.route.at(2850);
- hall(world,b,g,p);
+ mark(b,'zagursky',()=>hall(world,b,g,p),g);
  plaza(world,b,g,p);
  crossing(b,p,-17.1,26,14.23,38.2,4.04,world.winter);
  crossing(b,p,-22.61,42.81,13.51,48,4.07,world.winter);

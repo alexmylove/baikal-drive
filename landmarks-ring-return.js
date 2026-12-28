@@ -42,6 +42,40 @@ function path(r){
  };
  paths.set(r,get);return get
 }
+// Elevation follows the northern arc, whose nearest point on the south
+// carriageway switches by 316 m at the crest. Fit a gentle vertical curve
+// between the existing asphalt tangents. Heights are game estimates in m.
+const levels=[[7450,14.55,-.017],[7510,13.38,-.015],[7556,13.07,0],
+ [7598,13.33,0],[7630,13.03,-.022],[7662,11.98,-.042],
+ [7736,8.85,-.042],[7782,6.99,-.030],[7810,6.32,-.010],[7840,6.00,-.010]];
+function crest(s){
+ let j=0;while(j<levels.length-2&&s>levels[j+1][0])j++;
+ const [a,y,d]=levels[j],[b,z,e]=levels[j+1],m=b-a,t=(s-a)/m;
+ return mix(y,z,t*t*(3-2*t))+m*t*(1-t)*((1-t)*d-t*e)
+}
+const northern=new WeakMap();
+export function ringGround(r,x,z,base){
+ if(x< -14338||x> -14003||z< -11604||z> -11460)return base;
+ let rows=northern.get(r);
+ if(!rows){
+  rows=[];const get=path(r);
+  for(let s=7448;s<=7840;s+=2){const p=get(s);rows.push({s,x:p.x,z:p.z})}
+  northern.set(r,rows)
+ }
+ // x increases monotonically here. Project only nearby two-metre segments.
+ let lo=0,hi=rows.length-1;
+ while(lo<hi){const j=(lo+hi)>>1;if(rows[j].x<x-32)lo=j+1;else hi=j}
+ let best=30*30,s;
+ for(let j=Math.max(0,lo-1);j<rows.length-1&&rows[j].x<x+32;j++){
+  const a=rows[j],b=rows[j+1],u=b.x-a.x,v=b.z-a.z;
+  const t=Math.max(0,Math.min(1,((x-a.x)*u+(z-a.z)*v)/(u*u+v*v)));
+  const d=(x-a.x-u*t)**2+(z-a.z-v*t)**2;
+  if(d<best){best=d;s=a.s+t*2}
+ }
+ if(s==null||s<=7450||s>=7836)return base;
+ const weight=smooth(s,7450,7504)*(1-smooth(s,7784,7836))*(1-smooth(Math.sqrt(best),8,30));
+ return mix(base,crest(s)-.132,weight)
+}
 export function returnLane(s,inner){
  const w=width(s),e=w.c-w.split-w.back*.5;
  // Keep both traffic lanes separate for car-following even where the
@@ -64,13 +98,16 @@ export function ringPaint(world,b,index){
  const r=world.route,get=path(r),winter=world.winter;
  const p=(s,d,h)=>{
   const a=get(s),x=a.x+a.rx*d,z=a.z+a.rz*d;
-  return [x,world.paving(x,z)+h,z]
+  // Lower the joining strip to the main mesh before lanes overlap.
+  const join=h===.008?smooth(s,7836,7884):0;
+  return [x,world.paving(x,z)+h-.026*join,z]
  };
- for(let s=Math.max(index*250,7428);s<Math.min(index*250+250,7954);s+=2){
+ for(let s=Math.max(index*250,7426);s<Math.min(index*250+250,7954);s+=2){
   const a=get(s),e=get(s+2);
   const strip=(batch,l,m,q,t,h,color)=>batch.quad(p(s,l,h),p(s,m,h),p(s+2,t,h),p(s+2,q,h),color,[l/6.4,s/6.4,m/6.4,(s+2)/6.4],[0,1,0]);
   const half=u=>3.58+1.49*u.third;
-  if(s<7516||s>=7836)strip(b.road,-3.58,3.58,-3.58,3.58,.021,winter?0xfefefe:0xd0d1d8);
+  // Include the narrow unsurfaced break between mapped pieces at 7526 m.
+  if(s<7536||s>=7836)strip(b.road,-3.58,3.58,-3.58,3.58,.008,winter?0xfefefe:0xd0d1d8);
   if(s%10<4){
    for(const k of (a.third>.42?[-1,1]:[0])){
     const d=k*half(a)/3,f=k*half(e)/3;

@@ -1,3 +1,4 @@
+import {fitRoof,supported} from './roof-plan.js';
 import {axis,at} from './mesh.js';
 import {band,frame,ribbon,steps,tint,sign,pin,half,ball} from './city-parts.js';
 import {addressPlate,drain,districts,footprint,roofHip,storey} from './city-parcels.js';
@@ -173,9 +174,19 @@ function assemble(world,b,g,o,c){
  left=Math.max(left,-l*.5-2.53);right=Math.min(right,l*.5+2.53);back=clamp(back,3,17);
  const center=(left+right)*.5;
  const w=right-left,rise=Math.min(w*.287,back*.354,3.396)*(.84+o.rnd()*.23);
- if(sedovaRoofs[o.id])foldedRoof(world,b,o,H,steel);
+ const fitted=!sedovaRoofs[o.id]&&!supported(o,p,center,back*.5,w+.94,back+.96);
+ if(fitted){
+  const apex=fitRoof(b,o,H,rise,steel);
+  if(apex&&l>=5.6){
+   const q=axis(apex[0],apex[1],apex[2],p.h);
+   S.box(q,0,-.55,0,.737,1.21,.635,0xa37c5f);
+   S.box(q,0,.66,0,.95,.157,.879,steel);
+   b.metal.box(q,0,.817,0,.482,.321,.473,ash)
+  }
+ }
+ else if(sedovaRoofs[o.id])foldedRoof(world,b,o,H,steel);
  else roofHip(b,p,center,H,back*.5,w+.94,back+.96,rise,steel,.876);
- if(l>=5.6&&!sedovaRoofs[o.id]){
+ if(!fitted&&l>=5.6&&!sedovaRoofs[o.id]){
   const q=frame(p,center-w*.203,H,back*.45);
   S.box(q,0,.183,0,.737,rise+.638,.635,0xa37c5f);
   S.box(q,0,rise+.749,0,.95,.157,.879,steel);
@@ -221,6 +232,7 @@ function hill(world,b,g){
   const h=rise*j/3,z=j*run/3;
   steps(b,q,0,h-.12,z,4.646,4.5,rise/3,10,snow);
   S.box(q,0,-.36,z+5.23,4.71,h+rise/3+.263,1.552,snow?white:0xbdb9ad);
+  S.contact?.stepTop(S);
   for(let x of [-2.167,2.167]){
    ribbon(S,q,x,h-.213,z,x,h+rise/3-.214,z+4.5,.326,.56,trim);
    ribbon(S,q,x,h+rise/3-.214,z+4.5,x,h+rise/3-.214,z+run/3,.326,.56,trim);
@@ -248,12 +260,33 @@ function plaza(world,b){
  const r=world.route,k=r.meta.landmarks.find(v=>v[0]==='babr');
  const p=axis(k[1],r.at(k[5]).y,k[2],-k[3]*Math.PI/180);
  const S=b.solid,snow=world.winter,rnd=rng(8783);
- S.rod(at(p,0,-.77,0),at(p,0,.059,0),6.799,snow?0xeff4f9:0xad9585,30);
- S.rod(at(p,0,.023,0),at(p,0,.1,0),4.783,snow?0xe8ecf1:0xd9c2a8,30);
+ // The old hollow cylinders registered as one pole across all four
+ // entrances. Carry the paving from the plinth to the surrounding walks.
+ S.contact?.box(p.x,p.y-.216,p.z,p.h,4.604,1.917,.736,'babr-base');
+ const centre=at(p,0,.093),outer=6.799,inner=4.783;
+ const atRadius=(i,d)=>{
+  const t=i*Math.PI/18,x=d*Math.sin(t),z=d*Math.cos(t);
+  const a=at(p,x,0,z);
+  const finish=world.paving(a[0],a[2])+.116;
+  a[1]=centre[1]+(finish-centre[1])*smooth(d,1.8,outer);
+  return a
+ };
+ const rim=[],pad=[];
+ for(let i=0;i<36;i++){rim.push(atRadius(i,outer));pad.push(atRadius(i,inner))}
+ const tile=b.sidewalk,uv=([x,y,z])=>[(x-p.x)/3.9,(z-p.z)/3.9];
+ const floor=(a,c,d,col)=>tile.tri(a,c,d,col,[...uv(a),...uv(c),...uv(d)]);
+ for(let i=0;i<36;i++){
+  const n=(i+1)%36,band=snow?0xe3e6ee:0xc2b7ab;
+  floor(centre,pad[n],pad[i],snow?0xf0f2f6:0xdedcda);
+  floor(pad[i],pad[n],rim[n],band);
+  floor(pad[i],rim[n],rim[i],band)
+ }
  for(let j=0;j<36;j++){
   let t=j*Math.PI/18,z=5.56*Math.cos(t),x=5.56*Math.sin(t);
-  const v=frame(p,x,0,z,-t);
   if(j%9===0||j%9===1||j%9===8)continue;
+  const h=pad[j][1]+(rim[j][1]-pad[j][1])*(5.56-inner)/(outer-inner);
+  const v=frame(p,x,h-p.y,z,-t);
+  S.contact?.box(v.x,h-.41,v.z,v.h,1.011,1.29,.823,'babr-planter');
   S.box(v,0,-.41,0,1.011,.743,1.29,0x89756a);
   S.box(v,0,.321,0,.979,.092,1.189,snow?0xf4f7fb:0x556b33);
   if(!snow)bush(b,at(v,0,.36,.25),.57,j%5,rng(718+j),true);

@@ -41,7 +41,17 @@ export function steps(b,p,x,y,v,w,run,rise,count,winter=false){
  const h=rise/count,a=run/count;
  for(let j=0;j<count;j++){
   const z=v+(j+.5)*a;
+  const start=b.solid.idx.length;
   b.solid.box(p,x,y-.25,z,w,.25+(j+1)*h,a+.009,winter?0xc1c4c6:j%2?0xa9a39c:0xafa8a5);
+  // Batch.box emits the tread first. Its risers and underside must
+  // never create an alternate surface beneath a staircase.
+  b.solid.contact?.stepTop(b.solid,start);
+  // Only the two vertical faces crossing the flight are risers. Keep
+  // horizontal collision clearance without inflating their top edges.
+  if(.25+(j+1)*h>=1.459){
+   const risers=b.solid.risers??=new Set();
+   for(const k of [6,9,18,21])risers.add(start+k)
+  }
   b.solid.box(p,x,y+(j+1)*h-.047,z-a*.48,w,.048,a*.11,winter?0xf0f0f3:0xd9d3c8)
  }
 }

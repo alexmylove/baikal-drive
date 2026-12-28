@@ -2,6 +2,7 @@
 // footprints in data/city.json. Visual notes for the frontage, roof shapes
 // and colours are in qa/vehicle/baikal.md. No map tiles or panorama images.
 import * as T from 'three';
+import {mark} from './history-tags.js';
 import {westFrontages,westIds,westLetters} from './vehicle-bay-west.js';
 import {axis,at,Batch,boardTexture} from './mesh.js';
 import {clamp,mix,rng} from './route.js';
@@ -642,7 +643,7 @@ function mall(w,b){
 
 const builders=new Map([
   ...westFrontages({face,trim,rect,window,frame,curtain,entry,frontWalk,boxWall,roofTone,paneUV}),
-  [21,volzhskaya],[23,tsimlyanskaya],[26,(w,b)=>{office(w,b);lisikha(w,b);chapel(w,b)}],
+  [21,volzhskaya],[23,tsimlyanskaya],[26,(w,b)=>{office(w,b);lisikha(w,b);mark(b,'sofia',()=>chapel(w,b))}],
   [27,birchEstate],[28,mall]
 ]);
 

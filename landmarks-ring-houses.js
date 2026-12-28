@@ -1,3 +1,5 @@
+import {solidAt,padAt} from './landmarks-square.js';
+import {mark} from './history-tags.js';
 // The shore lots use their surveyed OSM ground outlines. Their facades
 // are reconstructions from the 2026 travel photographs and street views.
 // See qa/landmarks/RING.md for the references and uncertainty.
@@ -68,9 +70,12 @@ function verger(b,x,z,h,index=4){
   b.plant(xz,h,index);
 }
 function porch(b,x,y,z,w,h,body,cap){
+  solidAt(b,'legend-doorstep',w,1.641,2.073,x,y-1.621,z+.961);
+  padAt(b,w,2.073,x,y+.02,z+.961);
   b.box(x,y-1.621,z+.961,w,1.641,2.073,0x797470);
   b.box(x,y+h,z+1.092,w+.731,.231,2.869,body);
   for(const s of sides){
+    solidAt(b,'legend-column',.176,h,.187,x+(w/2-.131)*s,y,z+1.838);
     b.box(x+(w/2-.131)*s,y,z+1.838,.176,h,.187,body);
     lamp(b,x+(w/2-.131)*s,y+h-.471,z+1.924);
   }
@@ -84,6 +89,10 @@ function turret(b,x,z,r,h,wide){
     for(const y of [1.216,4.417,h-.116])b.turn(0,y,0,coffee,[[0,r],[.058,r+.146],[.206,r+.142],[.274,r]],8);
     for(let i=0;i<8;i++)b.at(0,0,0,TAU*i/8,()=>{
       const d=r*.924,w=r*.767;
+      // Use all eight sides of the actual base, including its timber skirt.
+      const radius=r+.119;
+      solidAt(b,'legend-turret',2*radius*Math.sin(PI/8),4.25,.126,
+        0,-1.841,radius*Math.cos(PI/8)-.059);
       for(let j=0;j<2;j++)b.pane(0,1.797+3.095*j,d,Math.min(w*.673,1.576),1.809,
         {color:g,frame:cream,trim:.073,detail:false});
       for(const s of sides)b.panel(s*w*.471,1.217,d,w*.051,h-1.324,.08,coffee);
@@ -417,6 +426,7 @@ function legendPromenade(b){
     const s=first+(last-first)*i/n,c=foot(s);
     const yaw=PI/2-b.r.at(s).h;
     b.at(...c,yaw,()=>{
+      solidAt(b,'legend-pier',.387,1.557,.398,0,-.413);
       b.box(0,-.413,0,.387,1.377,.398,tone);
       b.box(0,.964,0,.458,.106,.461,white);
       b.box(0,1.070,0,.331,.074,.343,tone);
@@ -424,6 +434,8 @@ function legendPromenade(b){
     if(!i)continue;
     const w=Math.hypot(c[0]-a[0],c[2]-a[2]);
     b.at((a[0]+c[0])/2,(a[1]+c[1])/2,(a[2]+c[2])/2,yaw,()=>{
+      // Only the tile between this pair of posts is closed.
+      solidAt(b,'legend-panel',w,1.425,.272,0,-.441);
       b.box(0,-.441,0,w,.548,.272,tone);
       b.box(0,.867,0,w,.117,.258,white);
       for(let j=0;j<6;j++){
@@ -443,7 +455,7 @@ export function shoreBuildings(b){
   }[b.index];
   if(!entry)return;
   const [id,build,y]=entry,[x,z,yaw,path]=footprints[id];
-  b.site([x,z],yaw,()=>build(b,path),y,true);
+  mark(b,id,()=>b.site([x,z],yaw,()=>build(b,path),y,true));
   if(b.index===268)legendPromenade(b);
 }
 

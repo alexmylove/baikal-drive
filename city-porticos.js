@@ -105,11 +105,30 @@ export function accents(world,b,g,o,c){
  if(f.campus)for(let {p,l,front} of o.edges){
   if(!front||l<13||l>22)continue;
   const w=l-.8;
-  S.box(p,0,H-.616,-1.194,w+1,.65,2.77,bone);
-  for(let i=0;i<6;i++)column(b,p,w*(i/5-.5),.83,-1.979,H-1.42,.482,0xf6e6c6);
+  const north=p.z<-15424,ivory=0xfff5df;
+  S.box(p,0,H-1.64,-1.194,w+1,1.66,2.77,ivory);
+  for(const h of [H-1.71,H-.51,H-.14])S.box(p,0,h,-1.32,w+1.47,.19,3.04,bone);
+  sign(g,p,0,H-1.06,-2.61,w*.92,.618,'ИНСТИТУТ ИНОСТРАННЫХ ЯЗЫКОВ','#6b5032','','bold 94px Georgia',4);
+  for(let i=0;i<6;i++){
+   const x=(w-1.1)*(i/5-.5);
+   column(b,p,x,.83,-1.979,H-2.45,.533,ivory);
+   for(let j=0;j<8;j++){
+    const a=j*Math.PI/4,dx=Math.sin(a),dz=Math.cos(a);
+    S.rod(at(p,x+dx*.42,H-2.69,-1.979+dz*.42),at(p,x+dx*.62,H-1.99,-1.979+dz*.62),.095,bone,5,.164);
+   }
+   S.box(p,x,H-1.96,-1.979,1.48,.24,1.48,ivory);
+  }
   S.box(p,0,.074,-1.17,w+1,.782,2.48,0xb7a58d);
   steps(b,p,0,-.46,-4.413,w+.691,2,1.3,7,snow);
-  pediment(b,p,0,H,-2.636,w+1,2.27,0xe3c184,bone,true)
+  pediment(b,p,0,H,-2.636,w+1,3.14,0xf1c47e,ivory);
+  if(north){
+   const cy=H+1.39;
+   S.rod(at(p,0,cy,-2.65),at(p,0,cy,-2.79),1.25,0x685439,36);
+   S.rod(at(p,0,cy,-2.79),at(p,0,cy,-2.81),1.135,ivory,36);
+   const dial=(a,r)=>at(p,Math.sin(a)*r,cy+Math.cos(a)*r,-2.846);
+   for(let j=0;j<12;j++)S.rod(dial(j*Math.PI/6,.85),dial(j*Math.PI/6,1.05),.042,0x493729,4);
+   for(const [a,r] of [[-1,.64],[1.04,.91]])S.rod(dial(0,0),dial(a,r),.058,0x342c28,5);
+  }
  }
  if(f.university){
   const u=l*.5-5.48,middle=l*.077;

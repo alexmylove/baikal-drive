@@ -59,6 +59,7 @@ export function hinges(hits){
       states[id]={id,hit:h,x:h.x,z:h.z,energy,sign:Math.sign(h.x)||1,impact:h.impact};
   };
   for(const h of hits){
+      if(h.roof)continue;
     const ax=Math.abs(h.x),front=smooth(-1.543,-1.933,h.z),rear=smooth(1.776,2.218,h.z);
     const nose=front*smooth(.127,.858,-h.nz);
     const end=rear*smooth(.24,.817,h.nz);

@@ -143,9 +143,10 @@ export function crossing(b){
   });
 }
 
+import {mark} from './history-tags.js';
 export function flame(b){
   const y=b.r.at(763).y-b.base.y+.641;
-  b.at(-18366.41-b.base.x,y,-15684.898-b.base.z,.17,()=>{
+  mark(b,'flame',()=>b.at(-18366.41-b.base.x,y,-15684.898-b.base.z,.17,()=>{
     b.pad(0,0,0,33.449,42.995,0xc6b7b0);
     for(const s of sides){
       b.box(s*5.746,.024,0,.413,.041,41.562,0x91786e);
@@ -168,9 +169,9 @@ export function flame(b){
       b.face(u,q,[0,1.121,0],null,alloy);
     }
     b.turn(0,1.096,0,glow(0xff9a25),[[0,.079],[.153,.125],[.463,0]],6);
-  });
+  }));
   // Granite bust on the central landing at the south end of the crossing.
-  b.place(508.92,-48.76,0,()=>{
+  mark(b,'beloborodov',()=>b.place(508.92,-48.76,0,()=>{
     b.box(0,-.393,0,2.218,.784,1.599,0x756660);
     b.box(0,.319,0,1.217,2.184,.901,0x9e7660);
     b.box(0,2.411,0,1.334,.158,.969,polished);
@@ -178,5 +179,5 @@ export function flame(b){
     b.turn(0,3.343,0,copper,[[0,.169],[.297,.257],[.504,.239],[.599,.143]],9,true,.87);
     b.turn(0,3.851,0,copper,[[0,.309],[.184,.323],[.218,.042]],10,true,.871);
     b.sign(0,1.834,.466,1.082,.217,'А. П. БЕЛОБОРОДОВ','#f2d694');
-  });
+  }));
 }

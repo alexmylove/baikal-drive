@@ -1,4 +1,4 @@
-import {at} from './mesh.js';
+import {axis,at} from './mesh.js';
 import {band,tint,pin,frame,ball,steps,sign} from './city-parts.js';
 import {districts,footprint,drain,storey,roofHip} from './city-parcels.js';
 import {windowBay,ogee,pediment,balcony,shop,pane} from './city-windows.js';
@@ -11,7 +11,7 @@ const facade={
  80927093:[4,16.3,3.98,0xe5ddd2,0xcac0ad,'bay',{rust:1}],
  80927151:[2,10.1,3.44,0xd3cfc6,0xc6bdb2,'arch',{rust:1,hip:1,trim:0xf8f5e9}],
  80238954:[4,16.7,3.7,0xf5ebd6,0xc8bca9,'flat',{tile:true,accent:'ЕВРАЗИЯ',top:1}],
- 122211151:[4,21.3,3.45,0xf3daaa,0xe8c288,'flat',{campus:1,rust:1}],
+ 122211151:[4,21.3,3.45,0xeab771,0xd39b57,'frame',{campus:1,rust:1,trim:0xfff4dd}],
  103155576:[4,22.2,3.74,0xc4b3a2,0xac9986,'frame',{rust:2,arc:1,trim:0xeadaC4,cityHall:true}],
  103155558:[4,19.1,4.14,0xf2bc9f,0xebae8d,'bay',{rust:1,trim:0xffe6c6,base:0x85827e}],
  103155582:[4,17.1,4.02,0xf2e5d1,0xc59477,'bay',{triples:true,trim:0xfff6eb,base:0x8c715e}],
@@ -33,7 +33,7 @@ const facade={
  830618312:[2,11.53,3.1,0xd2b796,0xa88a6b,'arch',{arc:1,shops:['ASADOR'],hip:1}],
  830618284:[2,11.69,3.22,0xe6d9bb,0xe2c9a6,'frame',{rust:1,arc:1,shops:['ГЛОБУС'],hip:1}],
  129207317:[3,16.89,3.62,0xe6ad9e,0xdc9988,'arch',{arc:2,rust:1,hip:1,trim:0xffeddb,bank:true}],
- 129207369:[4,17.5,3.63,0xf4c0ac,0xe3aa91,'bay',{bal:4,rust:1,shops:['АПТЕКА','POP CAFE']}],
+ 129207369:[4,17.5,3.63,0xeae3da,0xdca8a5,'bay',{double:1,rust:2,trim:0xf5ebda,base:0x854f42,shops:['POP CAFE']}],
  129207342:[2,11.43,3.52,0xcbbca8,0xaa9883,'arch',{hip:1,arc:1,shops:['БЕЛЫЙ ЗОНТ']}],
  109084647:[4,17.5,4.36,0xf8d992,0xe8bf80,'bay',{bal:5,archway:1,shops:['ПОДАРКИ С БАЙКАЛА'],rust:1}],
  109084649:[3,14.9,3.11,0xf3e7d2,0xd8c6b0,'flat',{rust:1,arc:1,shops:['АПТЕКА 24','ТОЧКА БАЙКАЛА']}],
@@ -99,10 +99,17 @@ function frontSide(world,b,g,o,c,e){
    band(S,p,0,y+.031,-.018,l,.021,tint(ground,1.12))
   }
  }
+ if(id===129207369&&grand){
+  S.box(p,0,cut-.17,-.135,l+.06,.273,.462,trim);
+  S.box(p,0,cut+.13,-.101,l+.056,.116,.324,tint(trim,.85));
+  const m=0x47433e;
+  for(let k=-l*.5+.35;k<l*.5;k+=1.161)b.metal.box(p,k,H,.22,.038,.612,.038,m);
+  for(const dy of [.204,.588])b.metal.box(p,0,H+dy,.22,l,.036,.042,m)
+ }
  if(grand&&f.tile)for(let y=.8;y<H-.44;y+=1)band(S,p,0,y,-.017,l,.022,tint(wall,.75));
  const n=main&&f.theatre?21:Math.max(1,Math.round((l-.29)/pitch));
  const span=l/n,dx=k=>span*(k+.5)-l*.5,mid=Math.floor((n-1)/2);
- const door=main?f.bank||f.corner||f.urban?0:mid:-70;
+ const door=f.campus&&front&&l<22?mid:main&&!f.campus?f.bank||f.corner||f.urban?0:mid:-70;
  if(!grand&&l<4)return;
  if(grand){
   for(let a of [-1,1]){
@@ -113,16 +120,26 @@ function frontSide(world,b,g,o,c,e){
  }
  for(let k=0;k<n;k++){
   const x=dx(k);
+  if(f.campus&&front&&l>22&&k)pilaster(b,p,x-span*.5,.53,H,trim,1);
   if(grand&&f.triples&&k)pilaster(b,p,x-span*.5,.436,H,trim);
   if(grand&&f.theatre&&k%3===0&&k>0)pilaster(b,p,x-span*.5,.655,H,tint(ground,1.14),1);
   if(grand&&f.university&&k&&k%6===0)pilaster(b,p,x-span*.5,.568,H,trim,1);
+  if(id===129207369&&grand&&k>0&&k<n&&((k+1)%7<4)&&front){
+   const u=x-span/2;
+   S.box(p,u,cut+.178,-.125,.525,H-cut-.734,.277,trim);
+   for(let j=0;j<9;j++){
+    const h=cut+.647+j*.842;
+    S.box(p,u,h,-.296,.294,.311,.183,tint(trim,j%3===0?.85:.969));
+    S.box(p,u,h+.103,-.383,.41,.091,.101,trim)
+   }
+  }
   const passage=main&&f.archway&&k===mid;
   if(passage)arcade(b,p,x,.02,3.8,3.055,low,trim);
   const entry=k===door&&!f.theatre&&!f.cityHall&&!f.archway;
   for(let v=0;v<levels;v++){
    const height=plinth+v*floor,upper=height+floor;
    if(passage&&v<2)continue;
-   if(!v&&front&&(f.shops||entry)){
+   if(!v&&front&&(f.shops||entry)&&(id!==129207369||k===1||k===n-2||entry)){
     const shopWidth=Math.min(span*(f.shops?.866:.602),4.3);
     const shopHeight=Math.min(3.24,low-.88);
     shop(b,p,x,entry?.09:.26,-.013,shopWidth,shopHeight,k,entry||k%7===1&&!!f.shops);
@@ -156,7 +173,7 @@ function frontSide(world,b,g,o,c,e){
  if(!main)return;
  if(f.shops)for(let k=0;k<f.shops.length;k++){
   let text=f.shops[k],w=Math.min(l/f.shops.length-.65,Math.max(3.46,text.length*.445));
-  let x=l*((k+.5)/f.shops.length-.5),y=Math.min(low-.43,3.741);
+  let x=id===129207369?dx(n-2):l*((k+.5)/f.shops.length-.5),y=Math.min(low-.43,3.741);
   let fill=({'АЛЬФА-БАНК':'#a83227','АПТЕКА':'#237846','АПТЕКА 24':'#096e49','СБЕР':'#1e7543','OZON':'#265da1','ИНВИТРО':'#237885','ОПТИКА':'#742724','ФОКС ПИЦЦА':'#9e3022'})[text]||'#2e302e';
   S.box(p,x,y-.396,-.248,w+.14,.81,.157,0x4c4947);
   sign(g,p,x,y,-.34,w,.759,text,'#fff6dc',fill,'bold 92px Arial',3)
@@ -167,6 +184,65 @@ function frontSide(world,b,g,o,c,e){
  }
  if(f.hip&&!f.bank)roofHip(b,p,0,H,6.292,l+.23,12.88,f.university?2.174:1.829,o.snow?0xf0f3f5:f.historic?0x635858:0x626765);
  if(addresses[id])pin(world,g,...addresses[id],e.s,p,0,H-.066,-.432)
+}
+// OSM 129207345. The café POI predates the closure. Use the actual
+// footprint, a shuttered storefront and a procedural timber entrance.
+export function lenina13a(b,world,poly){
+ const [[x,z],[u,v],[f,t],[a,c]]=poly;
+ const face=axis((x+a)/2,0,(z+c)/2,Math.atan2(c-z,a-x));
+ const S=b.solid,W=Math.hypot(a-x,c-z),L=((u-x+f-a)*face.fx+(v-z+t-c)*face.fz)/2;
+ const y=face.y=Math.max(world.paving(face.x,face.z)+.105,world.ground(face.x,face.z)+.127);
+ const brick=0xab5334,oak=0x663727,rust=0xb3542d,seal=0x382e2a,stone=0x82766c;
+ const roof=world.winter?0xe9ebf0:0x754533;
+ const box=(...args)=>S.box(face,...args);
+ // Keep the side walls on the slightly skew survey rather than extending
+ // a rectangular collision footprint into the passage around the back.
+ S.contact?.house(129207345,poly,y-3,6.18);
+ for(let j=0;j<4;j++){
+  const [x,z]=poly[j],[u,v]=poly[(j+1)%4],q=axis((x+u)/2,y,(z+v)/2,Math.atan2(z-v,x-u)),w=Math.hypot(u-x,v-z);
+  b.brick.box(q,0,-2.61,0,w,5.57,.156,brick);
+  S.box(q,0,-.8,0,w+.047,1.207,.229,stone);
+  for(const h of [.592,.836,2.617])S.box(q,0,h,0,w+.056,.089,.222,0xdcab73);
+  S.box(q,0,2.851,0,w+.343,.201,.481,oak)
+ }
+ roofHip(b,face,0,3.012,L/2,W+1.15,L+1.34,1.857,roof,.36);
+ box(0,2.932,L/2,W+.991,.104,L+1.103,seal);
+ for(const side of [-1,1]){
+  const cx=side*W*.31;
+  box(cx,.968,-.13,3.938,1.644,.135,oak);
+  for(let k=0;k<15;k++)box(cx,1.012+k*.102,-.207,3.764,.095,.044,k%2?0x694937:0x74513c);
+  box(cx,.892,-.188,4.03,.095,.286,0x76513a);
+  for(const d of [1.777,5.99])box(side*d,.166,-.218,.268,2.814,.383,rust);
+  box(side*.578,.057,-.159,1.118,2.391,.198,0x4c3b32);
+  for(let k=0;k<8;k++)box(side*.578,.135+.28*k,-.272,1.043,.252,.038,0x795b43);
+  // Only the two structural uprights interrupt the sheltered apron.
+  b.brick.box(face,side*1.52,-.411,-1.235,.227,3.251,.226,brick);
+  S.contact?.box(...at(face,side*1.52,-.411,-1.235),face.h,.227,.226,3.251,'lenina-porch');
+  box(side*1.52,-.228,-1.235,.321,.495,.344,stone);
+  box(side*1.52,2.66,-1.235,.338,.144,.358,seal)
+ }
+ box(0,.067,-.265,.082,2.399,.082,seal);
+ box(0,-.49,-.901,3.611,.604,1.84,stone);S.contact?.walkQuad(S,S.idx.length-36);
+ // A short footpath bridges the existing setback, below the sill.
+ const toe=world.route.at(world.route.past(face.x,face.z).s,-15.86);
+ const foot=(d,s)=>{
+  const x=toe.x*(1-s)+(face.x-1.72*face.fx)*s+d*face.rx;
+  const z=toe.z*(1-s)+(face.z-1.72*face.fz)*s+d*face.rz;
+  return [x,Math.max(world.paving(x,z)+.106,world.ground(x,z)+.066),z]
+ };
+ for(let i=0;i<8;i++){
+  const a=i/8,c=(i+1)/8;
+  b.sidewalk.quad(foot(-1.07,a),foot(-1.07,c),foot(1.07,c),foot(1.07,a),world.winter?0xe5e8eb:0xb4afa3,[0,i/3,.54,(i+1)/3])
+ }
+ box(0,2.725,-.781,3.955,.194,2.024,oak);
+ pediment(b,face,0,2.861,-1.768,4.078,1.846,rust,0x82381e);
+ box(0,2.984,-1.831,2.109,.35,.148,seal);
+ for(const d of [-1,1]){
+  const a=at(face,2.15*d,2.837,-1.936),c=at(face,0,4.823,-1.936);
+  const u=at(face,0,4.823,2.645),v=at(face,2.15*d,2.837,2.645);
+  S.quad(...(d>0?[a,v,u,c]:[a,c,u,v]),roof);
+  S.rod(a,c,.105,world.winter?roof:0xbf562c,5);S.rod(a,v,.091,oak,4)
+ }
 }
 export function makeLenina(world,b,g,index){
  districts(world,b,g,index,facade,(world,b,g,o,c)=>{

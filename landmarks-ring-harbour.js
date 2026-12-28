@@ -325,6 +325,7 @@ function landing(b){
   const pier=lines[864525028];
   finger(b,xyz(72187.68,42.71),pier[0],3.242,1.582,11);
   const a=xyz(72019.9,28.432),c=xyz(72036.7,30.689);
+  b.shared?.solid?.contact?.box((a[0]+c[0])/2,2.605,(a[1]+c[1])/2,-heading(a,c),span(a,c),6.213,.771,'landing');
   b.site(a,heading(a,c),()=>{
     const w=span(a,c);
     b.box(w/2,-.684,0,w,.771,6.213,0x897463);

@@ -4,6 +4,7 @@
 import * as T from 'three';
 import {clamp,smooth} from './vehicle-mesh.js';
 import {identify,hinges,bend,breakaway,LEFT} from './vehicle-joints.js';
+import {scratches} from './roof-scuffs.js';
 import {bootHinge,createOpenings} from './vehicle-latches.js';
 
 const sq=x=>x*x;
@@ -30,7 +31,7 @@ function scan(rig){
     const source=o.geometry,frame=bodyFrame(o,rig.model);
     if(!source.boundingBox)source.computeBoundingBox();
     const box=source.boundingBox.clone().applyMatrix4(frame);
-    if(box.min.y>1.085||box.max.y<.122)return;
+    if(box.min.y>1.57||box.max.y<.122)return;
     const mirrorOnly=/^Door_[LR]_(?:Grain|SoftTouch|Alloy|BlackPiano|Indicator)$/.test(o.name);
     layers.push({o,source,frame,box,paint:paint.test(o.name),dirty:false,
       mirrorOnly:mirrorOnly?o.name[5]==='L'?LEFT:LEFT+1:0});
@@ -105,6 +106,19 @@ const put=(out,x,y,z)=>{out.x=x;out.y=y;out.z=z};
 function sheet(x,y,z,list,out){
   put(out,0,0,0);
   const ax=Math.abs(x),az=Math.abs(z);
+  if(y>1.22){
+    // Roof skin only, bounded even after a succession of rolls.
+    let dent=0,scuff=0;
+    for(const h of list)if(h.roof){
+      const u=(x-h.x)/.61,v=(z-h.z)/.87,q=1-u*u-v*v;
+      if(q<=0)continue;
+      const weight=q*q*smooth(1.24,1.42,y)*smooth(3,14,h.impact);
+      dent+=weight*(.051+.008*Math.cos(u*14+v*6));
+      const scratch=Math.abs(Math.sin(u*19-v*5+.42*Math.sin(4*v)));
+      scuff=Math.max(scuff,weight*(.18+.68*smooth(.42,.07,scratch)))
+    }
+    out.y=-Math.min(.014,dent*.235);return scuff*.39
+  }
   if(y<.115||y>1.095||ax<.587&&az<1.267)return 0;
   const apron=smooth(1.267,1.938,az);
   const side=smooth(.587,.843,ax);
@@ -250,6 +264,7 @@ function draw(current,hits,parts,focus=null,restoring=false){
       return light.box.distanceToPoint(new T.Vector3(h.x,h.y,h.z))<spread;
     });
   }
+  if(!focus)scratches(current,hits);
   parts.apply(current,states,restoring);
 }
 function snap(current,p){
@@ -301,8 +316,16 @@ export function createCrumple(){
     current.boot.sync(current.layers,refine);
     current.boot.pose(openings.angles[2]);
   }
-  function damage({x,y=.522,z,impact,nx=0,nz=0}={}){
+  function damage({x,y=.522,z,impact,nx=0,nz=0,roof=false}={}){
     if(!current||![x,y,z,impact,nx,nz].every(Number.isFinite)||impact<threshold)return false;
+    if(roof){
+      const p=new T.Vector3(Math.sign(x)*.405,1.44,clamp(z*.67,-.59,.66));
+      const h=makeHit(p,Math.sign(x),0,impact);
+      const i=hits.findIndex(k=>k.roof&&k.x===h.x&&k.z===h.z);
+      if(i<0&&hits.length>=capacity||i>=0&&hits[i].impact>=impact)return false;
+      if(i<0)hits.push(h);else hits[i]=h;
+      openings.hit(h);draw(current,hits,parts,null);syncBoot();return true
+    }
     const body=current.rig.model.parent;
     if(body)body.updateMatrix();
     const inverse=body?body.matrix.clone().invert():new T.Matrix4();
@@ -329,6 +352,7 @@ export function createCrumple(){
     const h={x:p.x,y:p.y,z:p.z,nx,nz,impact,
       depth:.011+.274*power**1.16,width:.373+.446*power,height:.257+.314*power,
       bounds:new T.Box3().setFromCenterAndSize(p,new T.Vector3(1.785,1.156,1.785))};
+    if(h.y>1.22){h.roof=true;h.bounds.min.y=1.22;return h}
     if(Math.abs(h.z)>1.385){
       h.bounds.min.x=-1.071;h.bounds.max.x=1.071;
       h.bounds.min.y=.09;h.bounds.max.y=1.126;
@@ -348,7 +372,7 @@ export function createCrumple(){
     for(const a of saved.slice(0,capacity)){
       if(!Array.isArray(a)||a.length!==6||!a.every(Number.isFinite))continue;
       const [x,y,z,impact,nx,nz]=a;
-      if(Math.abs(x)>1.12||Math.abs(z)>2.6||y<.15||y>.86||impact<threshold||
+      if(Math.abs(x)>1.12||Math.abs(z)>2.6||y<.15||(y>.86&&y!==1.44)||impact<threshold||
         impact>300||Math.abs(Math.hypot(nx,nz)-1)>.001)continue;
       hits.push(makeHit(new T.Vector3(x,y,z),nx,nz,impact));
     }
@@ -364,7 +388,7 @@ export function createCrumple(){
   function resetDamage(){
     hits.length=0;parts.reset();openings.reset();
     for(const entry of cache.values()){
-      entry.boot.reset();
+      scratches(entry,[]);entry.boot.reset();
       for(const layer of entry.layers)undo(layer);
       for(const light of entry.lights)light.o.userData.broken=false;
     }

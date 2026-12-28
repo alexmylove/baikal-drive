@@ -57,6 +57,10 @@ function section(b,a,c,ya,yc,opt={}){
     walk=1.644,sidewalk=true,slope=false,posts=false,phase=0,piers=[.084,.916]}=opt;
   const len=span(a,c),half=w*.5,theta=heading(a,c);
   const at=(t,d,h=0)=>b.xyz(lerp(a,c,t,d),ya+(yc-ya)*t+h,true);
+  // Only 26135651 uses the main carriageway mesh underneath this span.
+  // District sends positions relative to its origin, contacts use world metres.
+  const part=!cover&&bridge&&b.shared?.solid.contact;
+  const global=([x,y,z])=>[x+b.base.x,y+b.base.y,z+b.base.z];
   const line=(i,j,d,width,h,color)=>{
     b.face(at(i,d+width/2,h),at(j,d+width/2,h),at(j,d-width/2,h),at(i,d-width/2,h),color);
   };
@@ -81,6 +85,7 @@ function section(b,a,c,ya,yc,opt={}){
       const u=at(0,inside,.167),v=at(1,inside,.167),w=at(1,outside,.167),t=at(0,outside,.167);
       const q=[t,w,v,u];if(s<0)q.reverse();
       b.slab(...q,b.winter?snow:0xb8b3a5,[0,0,len/5.62,walk/5.62],'sidewalk');
+      if(part)part.walkQuad({pos:q.flatMap(global),idx:[0,1,2,0,2,3]});
       const edge=[at(0,inside,-.179),at(1,inside,-.179),v,u];
       if(s>0)edge.reverse();
       b.face(...edge,curb);
@@ -88,6 +93,11 @@ function section(b,a,c,ya,yc,opt={}){
     if(rail){
       handrail(b,at,outside-s*.147,len,detail,s);
       crash(b,at,inside+s*.211,len,s,detail);
+      if(part){
+        const edgeAt=(d,r,top,id)=>part.edge(global(at(0,d,.167+r)),global(at(1,d,.167+r)),r,top-.167-2*r,id);
+        edgeAt(outside-s*.147,.046,1.107,'bridge-handrail');
+        edgeAt(inside+s*.159,.132,.759,'bridge-guard');
+      }
     }
     if(bridge){
       const faces=[at(0,outside,-1.099),at(1,outside,-1.099),at(1,outside,.161),at(0,outside,.161)];
@@ -227,6 +237,9 @@ export function baikalBridge(b){
   for(const s of sides){
     for(let i=0;i<2;i++){
       const t=(i===0?sa:sc),p=b.r.at(t,s*9.117);
+      const part=b.shared?.solid.contact;
+      part?.box(p.x,p.y-3.499,p.z,p.h,.506,.704,4.812,'bridge-end');
+      part?.box(p.x,p.y+1.303,p.z,p.h,.572,.804,.148,'bridge-cap');
       b.site([p.x,p.z],-p.h,()=>{
         b.box(0,-3.499,0,.506,4.812,.704,concrete);
         b.box(0,1.303,0,.572,.148,.804,b.winter?snow:0xb5b3ad);

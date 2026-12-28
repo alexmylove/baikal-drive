@@ -1,3 +1,4 @@
+import {mark} from './history-tags.js';
 // 25 Октября → Советская. Reference stations in qa/city/REFERENCES.md.
 // +x along the facade, +z into it. These meshes are local to 250 m sectors.
 import * as T from 'three';
@@ -263,7 +264,7 @@ function school(world,b,g){
 }
 export function sovetskaya(world,b,g,i){
  if(i===11)october(world,b,g);
- if(i===12)memorial(world,b,g);
+ if(i===12)mark(b,'parkHill',()=>memorial(world,b,g),g);
  if(i===14)school(world,b,g);
  if(i<=12)fence(world,b,i,2983,3052,14.01,'iron',3.3);
  if(i>=12){

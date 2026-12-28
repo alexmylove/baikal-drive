@@ -2,6 +2,7 @@
 // and the short frontage on the way to the Sedova junction.
 import {PI,TAU,sides,glass,sheet,metal,snow} from './landmarks-masonry.js';
 import {zinc,iron,chalk,alloy,deep,putty} from './landmarks-quay-tools.js';
+import {solidAt} from './landmarks-square.js';
 import {footprints} from './landmarks-quay-paths.js';
 
 const cream=0xf0eee4,tile=0xe3e1d7,port=0x6a2c2a,cocoa=0x422c27;
@@ -61,6 +62,7 @@ export function kiosk(b,id){
         const x=s*5.746;
         displayCase(b,x,s<0);
         b.box(s*3.481,0,1.487,.105,2.856,.109,umber);
+        solidAt(b,'local-canopy-656136256',.105,2.856,.109,s*3.481,0,1.487);
         b.pane(s*2.236,.559,.086,2.05,1.832,{color:glassShop,frame:wood,lintel:0,sill:false,detail:false});
       }
       b.panel(0,.18,.105,1.996,2.344,.183,0x291e18);
@@ -121,6 +123,9 @@ function schoolFence(b){
       const y=p.y-b.base.y;
       b.at(a-b.base.x,y,c-b.base.z,Math.atan2(z-v,u-x),()=>{
         const w=len/n;
+        // Only the eight drawn spans. Leave the remaining outline open.
+        solidAt(b,'school-post',.079,2.82,.094,-w/2,-.55,0);
+        solidAt(b,'school-panel',w,2.111,.05,0,-.018,.021);
         b.box(-w/2,-.55,0,.079,2.82,.094,fence);
         for(const y of [.196,1.901])b.box(0,y,0,w,.043,.039,fence);
         for(let l=-6;l<=6;l++)b.panel(w*l/13,-.018,.021,.036,2.111,0,fence);

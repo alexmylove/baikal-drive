@@ -1,5 +1,6 @@
 // Педагогический институт. Compare the grey tiled building and the smaller
 // two-storey range with the university's own entrance photographs and plan.
+import {solidAt,postAt} from './landmarks-square.js';
 import {PI,TAU,sides,glass,sheet,snow} from './landmarks-masonry.js';
 import {zinc,iron,chalk,alloy,deep,putty} from './landmarks-quay-tools.js';
 
@@ -7,8 +8,15 @@ const tile=0xb7b2ac,white=0xf4f3ec,umber=0x50403f,trim=0xebebe9,grout=0x888684;
 const glassBlue=glass(0x466372),stone=0xb6aaa0,red=sheet(0xb74336);
 const brick=0xa85846,coral=0xce8172,top=sheet(0x92908c);
 
-function barrier(b,s,d,yaw,side=1){
-  b.place(s,d,yaw,()=>{
+function barrier(b,ref,x,z,h,side=1){
+  // The mapped point is on the service centreline. The boom is up.
+  // Leave the 3 m through opening free between the cabinet and verge.
+  const X=x-2.06*Math.cos(h),Z=z-2.06*Math.sin(h);
+  const p=b.r.past(X,Z),y=p.y+.058;
+  b.at(X-b.base.x,y-b.base.y,Z-b.base.z,-h,()=>{
+    solidAt(b,'local-gate-'+ref,.451,1.369,.492,0,-.134);
+    solidAt(b,'local-reader-'+ref,.195,1.182,.187,side*.384,-.126);
+    solidAt(b,'local-arm-'+ref,.107,2.966,.117,0,1.212);
     b.box(0,-.134,0,.427,1.235,.447,0xf5ebd6);
     b.box(0,1.074,0,.491,.161,.524,iron);
     b.box(0,.587,0,.449,.324,.491,red);
@@ -23,6 +31,8 @@ function walkway(b,w){
   const first=-35.78,last=w/2+1.196,n=13,length=last-first;
   for(let k=0;k<=n;k++){
     const u=first+length*k/n;
+    solidAt(b,'local-campus-base',.631,.972,.638,u,-.457,4.522);
+    postAt(b,'campus-shaft',.158,3.719,u,.506,4.522);
     b.box(u,-.457,4.522,.631,.899,.638,stone);
     b.box(u,.417,4.522,.552,.098,.56,white);
     b.turn(u,.506,4.522,white,[[0,.203],[.158,.183],[.21,.154],[3.467,.154],[3.51,.207],[3.66,.214]],8,true);
@@ -34,6 +44,7 @@ function walkway(b,w){
   b.panel(last-4.79,4.383,-.062,10.423,.109,5.926,b.winter?snow:top);
   b.box(last,4.073,-1.364,.53,.374,12.911,white);
   for(const z of [-5.746,-.966]){
+    solidAt(b,'local-campus-pier',.652,4.549,.644,last,-.283,z);
     b.box(last,-.283,z,.652,4.549,.644,trim);
     b.box(last,-.28,z,.73,.695,.726,stone);
   }
@@ -107,8 +118,8 @@ export function institute(b,id){
     }
     if(front)for(const s of sides)b.pipe(s*(w/2-.514),h,.18,white,.05);
   });
-  barrier(b,159.97,-40.12,-.16);
-  barrier(b,214.84,-27.29,1.107);
+  barrier(b,13877480409,-18044.23,-15880.97,1.037);
+  barrier(b,13877480406,-18100.26,-15871.84,2.0711);
 }
 
 function stair(b,x){

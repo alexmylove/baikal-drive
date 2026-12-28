@@ -74,8 +74,16 @@ export function westPoint(route,s,profile=tractProfile(s)){
  const dk=6*t*(1-t)/m,du=(1-t)*(1-3*t),dv=t*(3*t-2);
  const dx=(q.x-p.x)*dk+du*p.dx+dv*q.dx,dz=(q.z-p.z)*dk+du*p.dz+dv*q.dz;
  const scale=Math.hypot(dx,dz)||1,fx=dx/scale,fz=dz/scale;
- const rise=s>END-100?(route.at(END).y-tractProfile(END).reverseY)*smooth(s,END-100,END):s<START+100?(route.at(START).y-tractProfile(START).reverseY)*(1-smooth(s,START,START+100)):0;
- return {s,x,z,y:profile.reverseY+rise,d:profile.center,fx,fz,rx:-fz,rz:fx,h:Math.atan2(fx,-fz)}
+ // The old returning heights predate the graded road.bin. Share its
+ // longitudinal datum on the close parallel run. The two axes, lane
+ // normals and widths remain independent. Keep the elevated ramp and
+ // the widely separated roads including the oblique final junction.
+ const join=s<10952?1-smooth(s,10890,10952):
+   s>11365&&s<16990?smooth(s,11365,11600)*(1-smooth(s,16650,16990)):0;
+ let y=profile.reverseY;
+ if(join>0)y=mix(y,route.raw(s+profile.along,2),join);
+ if(s>END-100)y+=(route.at(END).y-tractProfile(END).reverseY)*smooth(s,END-100,END);
+ return {s,x,z,y,d:profile.center,fx,fz,rx:-fz,rz:fx,h:Math.atan2(fx,-fz)}
 }
 function lanePos(route,s,dir,index,measure){
  const w=measure(s);

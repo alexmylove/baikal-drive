@@ -66,10 +66,11 @@ function starboard(b){
   b.rod([0,16.855,-20.024],[0,15.542,20.163],.017,iron,4);
   b.flag(0,13.331,-20.39,1.38);
 }
+import {mark} from './history-tags.js';
 export function museum(b){
   const ship=new Ship(b.winter);
   ship.batches=b.batches;
-  ship.at(...b.xyz(size,-.092,true),yaw,()=>starboard(ship));
+  mark(ship,'icebreaker',()=>ship.at(...b.xyz(size,-.092,true),yaw,()=>starboard(ship)));
   b.site(size,yaw,()=>{
     for(const s of sides)b.at(s*3.927,0,-23.151,s*PI/2+s*.403,()=>{
       b.sign(0,3.677,.145,5.674,.749,'А Н Г А Р А','#f5ede1');

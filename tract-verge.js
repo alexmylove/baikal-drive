@@ -119,6 +119,7 @@ export function bendBoards(b,r,g,lo,hi,runs=turnBoards){
    if(s<lo||s>=hi||exitNear(s,k,2,4)||a!==30209&&!beamAt(s,k))continue;
    const p=r.at(s),d=k*(width(s).fw+1.74),dir=-k;
    b.metal.rod(at(p,d,-.19),at(p,d,2.4),.042,0x93999a);
+   b.physical?.circle(...at(p,d,-.19),.042,2.59,'bend-marker');
    const tex=boardTexture(192,192,c=>{
     c.fillStyle='#ddf03a';c.fillRect(0,0,192,192);
     c.fillStyle='#bd241b';c.fillRect(15,15,162,162);

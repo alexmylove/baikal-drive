@@ -52,7 +52,13 @@ export function reverseCut(r,x,z,p,h){
  const keep=p.s>22370?1-smooth(Math.abs(p.d),3.7,10):0;
  return mix(h,q.y-.24-bridge*5.82,(1-k)*(1-keep))
 }
-function carriage(b,p,q,W,U,y,side,city,winter){
+// Crossing positions on the westbound axis, OSM (ODbL). These stations
+// are independent of road events recorded on the outbound carriageway.
+export const returnCrossings=[
+ 19399.19, // 13832735224, way 1472908971, marked 2026-05-16
+ 21214.65, // 13832735205, way 495574590, marked 2026-05-16
+];
+function carriage(b,p,q,W,U,y,side,city,winter,crossings){
  const s=p.s,t=q.s,east=side===1,mid=east?0:1;
  const l=east?W.c:-W.back/2,r=east?W.r:W.back/2;
  const a=east?U.c:-U.back/2,c=east?U.r:U.back/2;
@@ -66,7 +72,7 @@ function carriage(b,p,q,W,U,y,side,city,winter){
  if(east?!leftExit:true)band(l+(east?.214:inset(s)),a+(east?.214:inset(t)),!east&&verge?.106:.149);
  if(east?!rightExit:!leftExit)band(r-(east?inset(s):.214),c-(east?inset(t):.214),east&&verge?.106:.149);
  // Always measure dashed lane boundaries from the outside shoulder.
- if((s%12)<4){
+ if((s%12)<4&&!crossings.some(u=>u>=s-1.82&&u<=t+1.82)){
   const u=Math.min(r-l,c-a);
   for(let k=1;k<4;k++){
    if(u-k*W.pw<1.38)break;
@@ -116,8 +122,8 @@ function bridgeSupport(b,a,q,A,B){
 export function dualRoad(b,r,p,q,winter,rail){
  const s=p.s,t=q.s,A=tractProfile(s),B=tractProfile(t);
  const back=westPoint(r,s,A),next=westPoint(r,t,B);
- carriage(b,p,q,A,B,0,1,false,winter);
- carriage(b,back,next,A,B,0,-1,false,winter);
+ carriage(b,p,q,A,B,0,1,false,winter,r.crossings);
+ carriage(b,back,next,A,B,0,-1,false,winter,returnCrossings);
  if(s>=10952&&s<11176)bridgeSupport(b,back,next,A,B);
  if(s<22466&&!(s>11415&&s<11502||s>17444&&s<17597||s>18382&&s<18439||s>20998&&s<21060||s>22348&&s<22408)){
   rail(b,p,q,A,B,winter);

@@ -4,7 +4,7 @@ import {PI,TAU,sides,sheet,metal,bronze,glow,snow} from './landmarks-masonry.js'
 import {steleX,steleZ,steleY,moundRadius,ringLevel} from './landmarks-ring-level.js';
 import {curb,black,salt,silver,span,heading,lerp} from './landmarks-ring-tools.js';
 import {tracks} from './landmarks-ring-paths.js';
-import {seat,bin} from './landmarks-square.js';
+import {seat,bin,postAt,bulbAt} from './landmarks-square.js';
 
 const point=[steleX,steleZ],axis=-.415;
 const goldGrey=metal(0xc9bdac),pale=sheet(0xd8d0bc),bronzeDark=bronze(0x5d5145);
@@ -129,6 +129,7 @@ function tower(b){
   }
 }
 function standard(b){
+  postAt(b,'ring-standard',.346,.489);
   for(let i=0;i<5;i++){
     const tilt=(i-2)*.193;
     const pt=(t,w=0,s=0)=>[Math.sin(tilt)*t+Math.cos(tilt)*w,Math.cos(tilt)*t-Math.sin(tilt)*w,s];
@@ -147,14 +148,16 @@ function standard(b){
   b.turn(0,-.044,0,black,[[0,.346],[.413,.371],[.479,0]],7);
 }
 function lamp(b){
+  postAt(b,'ring-lamp',.082,4.74);bulbAt(b,4.22);
   b.box(0,-.501,0,.126,4.386,.129,black);
   b.box(0,3.883,0,.127,.796,.131,0xf5ebcf);
   b.box(0,4.675,0,.137,.067,.145,black);
   for(const s of sides)b.box(s*.061,3.841,0,.025,.861,.144,black);
 }
+import {mark} from './history-tags.js';
 export function labour(b){
   massing(b);
-  b.site(point,axis,()=>{skirt(b);tower(b)},steleY,true);
+  mark(b,'stele',()=>b.site(point,axis,()=>{skirt(b);tower(b)},steleY,true));
   for(const [x,z] of benches){
     b.site([x,z],Math.atan2(steleX-x,steleZ-z),()=>{
       seat(b);

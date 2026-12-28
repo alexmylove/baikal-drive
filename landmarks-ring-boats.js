@@ -58,6 +58,7 @@ export function runabout(b,length=7.8,variant=0,roofed=false){
 }
 export function moor(b,s,d,yaw,length,variant,roofed=false){
   const q=b.r.at(s,d);
+  b.shared?.solid?.contact?.box(q.x,-.54,q.z,q.h-PI/2-yaw,length*.295,length*.89,1.63,'runabout');
   b.site([q.x,q.z],PI/2-q.h+yaw,()=>runabout(b,length,variant,roofed),.007,true);
 }
 
@@ -65,6 +66,11 @@ export function moor(b,s,d,yaw,length,variant,roofed=false){
 // The upper landing joins the road terrace and the steps meet the low float.
 export function finger(b,from,to,height=3.208,width=1.214,stairs=9,timber=true){
   const length=span(from,to),yaw=heading(from,to)+PI/2;
+  const touch=b.shared?.solid?.contact;
+  if(touch)for(let i=0;i<4;i++){
+    const f=(i+.5)/4,top=.58+(height-.58)*Math.max(0,1-(i/4)*length/Math.min(.64*length,(height-.572)*1.627));
+    touch.box(from[0]+(to[0]-from[0])*f,-.2,from[1]+(to[1]-from[1])*f,-yaw,width,length/4,top+.2,'finger')
+  }
   b.site(from,yaw,()=>{
     const H=.572,D=length,run=Math.min(D*.64,(height-H)*1.627);
     const W=width,finish=b.winter?snow:timber?deck:0xadaba5;
@@ -104,6 +110,7 @@ export function barrier(b,line,y=3.28,h=1.088,solid=false,paint=black){
     const a=line[i-1],c=line[i],w=span(a,c),n=Math.max(1,Math.ceil(w/2.75));
     const at=i=>typeof y==='function'?y(line[i]):y;
     const ya=at(i-1),yc=at(i);
+    b.shared?.solid?.contact?.edge([a[0],ya,a[1]],[c[0],yc,c[1]],.07,h,'port-fence');
     b.site(a,heading(a,c),()=>{
       const point=(t,lift)=>[t*w,ya+(yc-ya)*t+lift,0];
       if(solid){

@@ -38,6 +38,7 @@ function terminal(world,b,g){
   if(s<71812){
    const f=u+2.01,k=v+2.01;
    if(s>=71782&&s<71790)continue;
+   b.metal.contact?.edge(at(a,f,.06),at(q,k,.06),.039,1.02,"quay-rail");
    for(let h of [.49,1.02])b.metal.rod(at(a,f,h),at(q,k,h),h>.7?.032:.019,0x41494e,5);
    b.metal.rod(at(a,f,.06),at(a,f,1.06),.035,0x44484a,6)
   }
@@ -50,19 +51,21 @@ function terminal(world,b,g){
   const [s,d]=path[j-1],[u,v]=path[j],len=Math.hypot(u-s,v-d);
   for(let i=0,n=Math.ceil(len/2);i<=(j===path.length-1?n:n-1);i++){
    const a=mix(s,u,i/n),c=mix(d,v,i/n),p=r.at(a,c);
+   const loose=a>72236;
+   const ripples=loose?.019*Math.sin(a*1.5+c*2.9)+.013*Math.sin(a*3.1-c):0;
    let h=Math.atan2(v-d,u-s);
    if(!i&&j>1)h=.5*(h+Math.atan2(d-path[j-2][1],s-path[j-2][0]));
-   const q=axis(p.x,shoreGround(p)+.066,p.z,p.h+h);
+   const q=axis(p.x,shoreGround(p)+.155+ripples,p.z,p.h+h);
    if(prev){
     const l=arc+Math.hypot(q.x-prev.x,q.z-prev.z);
     const roadway=(point,right,raise)=>{
      const [x,,z]=at(point,right),project=r.past(x,z);
-     const level=Math.max(shoreGround(project)+.064,point.y-.006);
+     const level=shoreGround(project)+.155+(point.y-shoreGround(r.past(point.x,point.z))-.155);
      return [x,level+raise,z]
     };
     for(let k=-2;k<2;k++){
      const x=1.806*k,y=x+1.806;
-     b.road.quad(roadway(prev,x,0),roadway(prev,y,0),roadway(q,y,0),roadway(q,x,0),grey,[x/6.4,arc/6.4,y/6.4,l/6.4],[0,1,0])
+     (loose?b.gravel:b.road).quad(roadway(prev,x,0),roadway(prev,y,0),roadway(q,y,0),roadway(q,x,0),loose&&!winter?0xc7ab89:grey,[x/6.4,arc/6.4,y/6.4,l/6.4],[0,1,0])
     }
     arc=l
    }

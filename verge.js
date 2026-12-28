@@ -5,6 +5,9 @@ import {otherRoad} from './tract-world.js';
 import {exitNear} from './crossings.js';
 
 import {at} from './mesh.js';
+import {insideBuilding} from './geo/occupied.js';
+const empty={quad(){},rod(){},box(){}};
+const omit={tree:empty,trunk:empty,solid:empty,snow:empty};
 
 // Nearest trunks have real volume and surface normals. The crown is a
 // collection of interlocking photographic cards that also casts dappled light.
@@ -27,7 +30,18 @@ function trunk(b,x,y,z,h,idx,rnd,winter){
   b.solid.box({x:x1,y:yy,z:z1,fx:-Math.sin(q),fz:Math.cos(q),rx:Math.cos(q),rz:Math.sin(q)},0,0,0,r*(.2+.67*rnd()),.021+rnd()*.068,r*.19,0x443d37)
  }
 }
-export function birch(b,p,h,idx,rnd,near,winter){
+export function birch(b,p,h,idx,rnd,near,winter,registered=false){
+ // Auxiliary trees share their render sector, including district-local meshes.
+ // Suppressed crowns still consume the same random samples.
+ if(!registered){
+  const contact=b.physical??b.shared?.metal?.contact??b.metal?.contact;
+  if(contact){
+   const origin=b.shared?b.base:null;
+   const X=p[0]+(origin?.x??0),Y=p[1]+(origin?.y??0),Z=p[2]+(origin?.z??0);
+   if(insideBuilding(X,Z))b=omit;
+   else contact.circle(X,Y-.25,Z,clamp(.015*h,.065,.37),h+.35,b.shared?'district-tree':'verge-tree')
+  }
+ }
  const [x,y,z]=p,rot=rnd()*Math.PI,f=idx>=3?.48+rnd()*.29:.61+rnd()*.29;
  const shade=.68+rnd()*.52;
  const color=new T.Color().setRGB(shade*.94,shade,shade*(winter?1.09:.89));

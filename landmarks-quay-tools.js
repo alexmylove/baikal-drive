@@ -182,6 +182,7 @@ export class Quay extends Sculpture {
   }
   complete(){
     const root=this.finish((this.index>=8?'Улица Ленина':this.index>=3?'Сквер Кирова':'Нижняя Набережная')+' · квартал '+this.index);
+    if(this.fixtures)root.userData.fixtures=this.fixtures;
     this.addLabels(root);
     root.traverse(o=>{if(o.isMesh)o.material.userData.local=true;});
     if(this.mats?.sidewalk)this.paving.emit(root,this.mats.sidewalk);

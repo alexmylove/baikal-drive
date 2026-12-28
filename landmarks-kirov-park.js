@@ -1,14 +1,14 @@
 // Kirov Square. Bed edges and the two large axial walks follow OSM.
 // Short spans stay close to the road/DEM blend, even on the east edge.
 import * as T from 'three';
-import {PI,TAU,sides,glass,sheet,metal,bronze,snow} from './landmarks-masonry.js';
+import {PI,TAU,sides,glass,sheet,metal,bronze,snow,glow} from './landmarks-masonry.js';
 import {garden} from './landmarks-kirov-paths.js';
 import {centre,place,vertex,level} from './landmarks-kirov-garden.js';
-import {seat,bin,edging,blossoms} from './landmarks-square.js';
+import {seat,bin,edging,blossoms,postAt,solidAt,bulbAt} from './landmarks-square.js';
 import {Batch} from './mesh.js';
 import {bush} from './verge.js';
 
-const iron=sheet(0x282e2d),trim=sheet(0x47473c),lamp=0xfff6de,granite=0x985e4b;
+const iron=sheet(0x282e2d),trim=sheet(0x47473c),lamp=glow(0xfff6de),granite=0x985e4b;
 const curb=0xbcb29f,brass=bronze(0xb28949),grass=0x829453,walkway=0xc4a08d;
 function walk(b,path,m=walkway,height=.029,turf=false){
   const ring=path.map(([x,z])=>new T.Vector2(x,z)),points=path.map(([x,z])=>vertex(b,x,z,height));
@@ -29,14 +29,15 @@ function ribbon(b,a,c,w,height=.029,m=walkway){
 function lawn(b,id,shrubs=false){
   const path=garden[id];
   const [x,z]=centre(id);
-  walk(b,path,0xe7eece,.039,true);
+  const raised=id===264114492;
+  walk(b,path,0xe7eece,raised?.19:.039,true);
   for(let i=0;i<path.length;i++){
     const [a,c]=path[i],[u,v]=path[(i+1)%path.length];
     const dist=Math.hypot(a-u,c-v),n=Math.ceil(dist/5.26);
     for(let j=0;j<n;j++){
       const t=(j+.5)/n;
       place(b,a+(u-a)*t,c+(v-c)*t,Math.atan2(c-v,u-a),()=>{
-        b.box(0,-.196,0,dist/n+.008,.284,.128,b.winter?snow:curb);
+        b.box(0,raised?-.04:-.196,0,dist/n+.008,.284,.128,b.winter?snow:curb);
       });
     }
   }
@@ -59,6 +60,7 @@ function lawn(b,id,shrubs=false){
 }
 function light(b,scale=1){
   const h=5.287*scale;
+  postAt(b,'park-lamp',.171,h+.31);bulbAt(b,h+.376);
   b.turn(0,-.431,0,iron,[[0,.174],[.562,.192],[.784,.14],[1.314,.111],[1.366,.169],
     [1.459,.114],[1.486,.083],[h-.192,.069],[h-.154,.115],[h+.078,.061]],8,true);
   const globe=(y,z)=>{
@@ -74,6 +76,8 @@ function light(b,scale=1){
   globe(h+.066,0);
 }
 function map(b){
+  solidAt(b,'park-model',2.964,.684,2.024);
+  solidAt(b,'park-board',.472,1.66,.126,-1.742);
   const plate=bronze(0x6a6560),relief=bronze(0x827b6a);
   b.box(0,-.267,0,2.964,.442,2.024,0x6c5a50);
   b.box(0,.164,0,2.948,.411,1.991,granite);
@@ -105,6 +109,7 @@ function bicyclePosts(b){
   for(let i=0;i<5;i++){
     const x=(i-2)*.416;
     b.at(x,0,0,PI/2,()=>{
+      solidAt(b,'park-rack',.975,.825,.07);
       for(const s of sides)b.rod([s*.455,-.048,0],[s*.455,.791,0],.035,iron,5);
       b.rod([-.455,.791,0],[.455,.791,0],.034,iron,5);
     });
@@ -121,6 +126,7 @@ function chess(b){
       if(row<2||row>5){
         const h=row===1||row===6?.542:[.741,.781,.828,.967,.923,.828,.781,.741][j];
         const shade=row<3?0xe8debf:0x39322e;
+        postAt(b,'park-chess',.145,h,x,.119,z);
         b.turn(x,.119,z,shade,[[0,.156],[.081,.161],[.162,.097],[h*.625,.054],
           [h*.727,.091],[h*.842,.109],[h,.022]],7,true);
       }
@@ -130,6 +136,7 @@ function chess(b){
 function artistBoards(b){
   // Small prints on the western railing, in the public panorama.
   for(const [c,s] of [1062.5,1068.21,1073.91,1100.45,1106.17].entries())b.place(s,-11.27,.021,()=>{
+    solidAt(b,'park-panel',1.782,.678,.056,0,.254);
     b.panel(0,.254,0,1.782,.678,.047,0xe3dbc5);
     b.panel(0,.439,.052,1.678,.438,0,0x91bccd);
     b.panel(0,.343,.054,1.683,.169,0,c%2?0x70834b:0x748e9d);
@@ -145,7 +152,9 @@ export function approach(b){
   const west=garden[287807930],east=garden[287807935];
   for(let i=0;i<west.length-1;i++){
     const a=west[i],c=west[i+1],d=east[i+1],e=east[i];
-    walk(b,[a,c,d,e],walkway,.049);
+    const steps=Math.ceil(Math.hypot(a[0]-c[0],a[1]-c[1])/3);
+    const mix=(A,B,j)=>A.map((v,k)=>v+(B[k]-v)*j/steps);
+    for(let j=0;j<steps;j++)walk(b,[mix(a,c,j),mix(a,c,j+1),mix(e,d,j+1),mix(e,d,j)],0xbb8874,.152);
   }
   for(const [id,shrubs] of [[264114492,true],[264114494,true],[264114499,true],
     [264114501,true],[264114504,true],[264114483,false],[264114497,false],[264114496,false]])
@@ -168,6 +177,17 @@ export function approach(b){
           b.box(0,.156,0,L/n,.044,.283,b.winter?snow:0xcc9b8c);
         });
       }
+    }
+  }
+  // Pink granite cap and repeating lozenges on the west railing.
+  for(const [id,i,j] of [[264114483,0,3],[264114497,0,1],[264114496,0,1]]){
+    const a=garden[id][i],c=garden[id][j],d=Math.hypot(a[0]-c[0],a[1]-c[1]),n=Math.ceil(d/2.39);
+    for(let k=0;k<n;k++){
+      const t=(k+.5)/n;
+      place(b,a[0]+(c[0]-a[0])*t,a[1]+(c[1]-a[1])*t,Math.atan2(a[1]-c[1],c[0]-a[0]),()=>{
+        if(!b.world?.mobile)for(const s of sides)for(const v of sides)b.rod([0,.6+v*.31,0],[s*.559,.6,0],.024,iron,3);
+        b.box(0,.851,0,d/n,.048,.053,iron);
+      });
     }
   }
   artistBoards(b);
@@ -219,17 +239,65 @@ function carpet(b){
     });
   }
 }
+// Secondary paths are already baked as narrow, pale pavements (+103 mm).
+// Follow the centre lines with a warm surface above that existing deck.
+function paths(b){
+ const ids=[287807927,287807928,287807931,287807932,287807936,287807937,
+   287807938,287807939,287807940,287807941,287807942,287807943,287808138,
+   287808139,287808140,287808142,287808143,288152138];
+ for(const [k,id] of ids.entries()){
+  const p=garden[id];
+  for(let j=1;j<p.length;j++)ribbon(b,p[j-1],p[j],id===287807931?3.7:2.86,.133+.003*(k%5),0xcb9b84);
+ }
+ for(const id of [264114500,264114503,264114485,264114489,264114506,264114507]) {
+  const p=garden[id];
+  for(let j=0;j<p.length;j++)ribbon(b,p[j],p[(j+1)%p.length],.19,.162,0xe2c8ae);
+ }
+ // Respect openings at the radial paths. Keep the existing detailed rail
+ // along Lenina. The opposite edge uses flat double-sided iron panels.
+ for(const [id,start,end] of [[264114500,0,5],[264114503,1,7],
+    [264114485,2,3],[264114506,0,2],[264114507,2,6]]){
+  const p=garden[id];
+  for(let j=start;j<end;j++)rail(b,p[j],p[j+1]);
+ }
+ const east=garden[287808140];
+ for(let i=1;i<east.length-1;i++){
+  const [x,z]=east[i-1],[u,v]=east[i];
+  const a=[x+1.79,z+1.6],c=[u+1.79,v-1.6];
+  if(v-z>4)rail(b,a,c);
+ }
+}
+function rail(b,a,c){
+ const compact=b.world?.mobile;
+ const d=Math.hypot(c[0]-a[0],c[1]-a[1]),n=Math.ceil(d/(compact?4.7:2.66)),w=d/n;
+ for(let j=0;j<n;j++){
+  const t=(j+.5)/n;
+  place(b,a[0]+t*(c[0]-a[0]),a[1]+t*(c[1]-a[1]),Math.atan2(a[1]-c[1],c[0]-a[0]),()=>{
+   solidAt(b,'park-rail',w+.01,1.15,.26);
+   b.box(0,-.17,0,w+.01,.44,.26,0xb07969);
+   if(!compact)b.box(0,.27,0,w,.055,.31,b.winter?snow:0xd9ab9a);
+   b.box(-w/2,.27,0,.079,.88,.083,iron);
+   for(const flip of [0,PI])b.at(0,0,0,flip,()=>{
+    for(const h of [.354,.966])b.strip(-w/2,h,w/2,h,0,.048,0,iron);
+    for(let i=-3;i<=3;i++)b.strip(i*w/8,.35,i*w/8,i%2?1.07:.96,0,.032,0,iron);
+    if(!compact)for(const s of sides)for(const v of sides)b.strip(0,.66+v*.29,s*w/4,.66,0,.031,0,iron);
+   });
+  });
+ }
+}
 function axis(b,id,w=4.931){
   const p=garden[id];
-  for(let i=0;i<p.length-1;i++)ribbon(b,p[i],p[i+1],w);
+  for(let i=0;i<p.length-1;i++)ribbon(b,p[i],p[i+1],w,.156);
 }
 export function mainAvenue(b){
+  paths(b);
   carpet(b);
   axis(b,287807924,5.301);
   axis(b,287807926,5.371);
   axis(b,287808141,5.193);
-  ribbon(b,[-18355.2,-15461.13],[-18352.71,-15433.63],14.22,.047);
-  ribbon(b,[-18343.15,-15463.38],[-18341.98,-15429.81],21.33,.047);
+  ribbon(b,[-18355.2,-15461.13],[-18352.71,-15433.63],14.22,.125);
+  ribbon(b,[-18343.15,-15463.38],[-18341.98,-15429.81],21.33,.132);
+  ribbon(b,[-18408,-15426.6],[-18278,-15435.4],3.24,.146);
   for(const [x,z] of [[-18359,-15425.87],[-18356.4,-15397.1],[-18354.17,-15371.57],
     [-18352.71,-15344.99],[-18328.27,-15428],[-18326.05,-15399.33],[-18323.87,-15373.46],
     [-18322.06,-15349.88],[-18348.93,-15316.57],[-18318.96,-15319.39],
@@ -274,6 +342,24 @@ export function north(b){
     const p=garden[id],a=p[0],c=p[1];
     edging(b,vertex(b,...a,.086),vertex(b,...c,.086),.689,iron);
   }
+  // Stone edge along the paved plaza. Leave the two pedestrian landings flush.
+  for(const path of [
+    [[-18422,-15502.1],[-18349,-15496.04]],
+    [[-18341.5,-15496],[-18332,-15496.2],[-18270,-15509.6]],
+    [[-18412,-15446],[-18407,-15452.5],[-18399,-15457.5],[-18355,-15469.2],[-18345.4,-15470.19]],
+    [[-18338.8,-15470.87],[-18333,-15471.5],[-18312,-15469.6],[-18292,-15465],[-18283,-15458],[-18276,-15449]]
+  ]){
+    for(let i=1;i<path.length;i++){
+      const [x,z]=path[i-1],[u,v]=path[i],d=Math.hypot(u-x,v-z),n=Math.ceil(d/3.2);
+      for(let j=0;j<n;j++){
+        const f=(j+.5)/n;
+        place(b,x+f*(u-x),z+f*(v-z),Math.atan2(z-v,u-x),()=>{
+          b.box(0,-.17,0,d/n-.012,.299,.218,b.winter?snow:0xbab5a8);
+        });
+      }
+    }
+  }
   const main=garden[1408519240];
-  for(let j=0;j<main.length-1;j++)ribbon(b,main[j],main[j+1],6.097,.033);
+  ribbon(b,main[0],[-18345.08,-15495.75],5.3,.131);
+  ribbon(b,[-18342.1,-15470.42],[-18341,-15460.5],5.3,.169);
 }

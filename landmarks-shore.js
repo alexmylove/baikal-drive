@@ -135,6 +135,20 @@ function retainingWall(b,a,c,winter,seed){
   const rim=(e,f,y,m)=>slab.quad(at(A,e,y),at(A,f,y),at(C,f,y),at(C,e,y),m,
     [0,a.s/1.697,(f-e)/1.697,c.s/1.697]);
   rim(near-(raised?.041:0),far+.067,height,lid);
+  const hits=slab.contact;
+  if(hits){
+    hits.walkQuad(slab);
+    // Keep the seaward face solid only below the actual lip. The flush
+    // sections must remain walkable and the stream gaps stay open.
+    const bottom=p=>xyz(p,far+.068,-1.77);
+    hits.edge(bottom(A),bottom(C),.059,Math.max(A.y,C.y)+height+1.702,'quay-face');
+    if(raised){
+      const U=at(A,(near+far+.026)*.5,0),V=at(C,(near+far+.026)*.5,0);
+      const dx=V[0]-U[0],dz=V[2]-U[2],low=Math.min(A.y,C.y);
+      hits.box((U[0]+V[0])*.5,low+.091,(U[2]+V[2])*.5,Math.atan2(dx,-dz),
+        far-near+.108,Math.hypot(dx,dz),Math.max(A.y,C.y)-low+height-.091,'quay-parapet')
+    }
+  }
   slab.quad(at(C,near-.041,plinth-.014),at(A,near-.041,plinth-.014),
     at(A,near-.041,height),at(C,near-.041,height),cap);
   slab.quad(at(A,far+.067,plinth-.013),at(C,far+.067,plinth-.013),

@@ -1,3 +1,4 @@
+import {mark} from './history-tags.js';
 // OSM 1419344939 & 13045118153, both beside Gorkogo Street.
 // Cross sections and sculptural details are hand authored approximations.
 import {at,axis} from './mesh.js';
@@ -109,7 +110,7 @@ function plaza(world,b,g){
   for(const d of [0,1])B.box(p,a*(9.53-d*4.696),-.127,-4.76,.292,.59,.274,cream)
  }
  sign(g,p,0,3.257,9.39,14.78,2.14,'Л И С Т В Я Н К А','#f7eed6','','600 100px Arial');
- const q=lot(world,69410.54,-13.02);
+ mark(b,'lake-heart',()=>{const q=lot(world,69410.54,-13.02);
  const h=frame(q,0,0,0,-.51),c=0x924436;
  const path=[[0,.141,0,.78],[.089,1.24,.037,.571],[-.086,2.15,0,.43],[.064,3.16,0,.4],[-.055,3.783,.02,.297],[0,4.654,0,.23]];
  B.box(h,0,-.181,0,2.245,.424,1.92,0x88847b);
@@ -134,11 +135,11 @@ function plaza(world,b,g){
   B.rod(at(h,0,3.127,0),at(h,.675*a,4.163,.057),.237,0x704935,8,.159);
   B.rod(at(h,.675*a,4.163,.057),at(h,.633*a,5.024,.031),.159,0x704935,7,.096)
  }
- pin(world,g,'lake-heart','Сердце',69410,q,0,7,0)
+ pin(world,g,'lake-heart','Сердце',69410,q,0,7,0)},g)
 }
 
 export const shoreSites=new Set([1419344939,361826643]);
 export function lakeMonuments(world,b,g,index){
- if(index===282)shrine(world,b,g);
+ if(index===282)mark(b,'baikal-chapel',()=>shrine(world,b,g),g);
  if(index===277)plaza(world,b,g)
 }

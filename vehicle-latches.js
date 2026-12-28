@@ -15,7 +15,14 @@ export function createOpenings(){
   latches[i]=target;
   rate[i]+=target*(i===2?6:5);
  }
- function hit({x,y,z,impact,nx,nz}){
+ const strain=[0,0,0];
+ function hit({x,y,z,impact,nx,nz,roof}){
+  if(roof){
+   const i=x<0?0:1;
+   strain[i]+=Math.max(0,impact-3)*(z<0?1:.49);
+   if(z>0)strain[2]+=Math.max(0,impact-3);
+   pop(i,strain[i],6.1);pop(2,strain[2],6.9);return
+  }
   const side=Math.abs(x);
   if(z>1.82&&nz>.32){
    const centre=1-.56*smooth(.28,.82,side);
@@ -44,13 +51,13 @@ export function createOpenings(){
    }
   }
  }
- function reset(){latches.fill(0);angles.fill(0);rate.fill(0)}
+ function reset(){strain.fill(0);latches.fill(0);angles.fill(0);rate.fill(0)}
  function restore(values){
   reset();
   if(!Array.isArray(values))return;
   for(let i=0;i<3;i++)if(Number.isFinite(values[i]))angles[i]=latches[i]=clamp(values[i],0,limits[i]);
  }
- return {latches,angles,hit,update,reset,restore}
+ return {latches,angles,hit,update,reset,restore,strain}
 }
 
 // Both supplied Web meshes weld the boot skin to the rear body panel.

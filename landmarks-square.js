@@ -6,7 +6,34 @@ const black=sheet(0x333632),edge=sheet(0x43403d),slat=0x875338,back=0x71412c;
 const globe=0xe6e1d3,crown=sheet(0x545851),stone=0xc6bcac;
 const petals=[0xd83b43,0xe39caa,0xf7de70,0xefefe3,0xb7355e];
 
+// Record the same builder transform used by the visible batch. Quay.complete
+// owns one set even when lower LODs share its vertex buffers. The sector
+// consumes the records once at commit, and unloads them with its geometry.
+function siteAt(b,x,y,z){
+ return [b.base.x+b.x+b.cos*x+b.sin*z,b.base.y+b.y+y,b.base.z+b.z+b.cos*z-b.sin*x]
+}
+export function solidAt(b,id,w,h,d,x=0,y=0,z=0){
+ if(!b.base)return;
+ (b.fixtures??=[]).push(['box',...siteAt(b,x,y,z),-Math.atan2(b.sin,b.cos),w,d,h,id])
+}
+export function padAt(b,w,d,x,y,z){
+ if(!b.base)return;
+ const pos=[];
+ for(const [a,c] of [[-1,-1],[1,-1],[1,1],[-1,1]])
+  pos.push(...siteAt(b,x+a*w*.5,y,z+c*d*.5));
+ (b.fixtures??=[]).push(['walk',pos])
+}
+export function postAt(b,id,r,h,x=0,y=0,z=0){
+ if(!b.base)return;
+ (b.fixtures??=[]).push(['circle',...siteAt(b,x,y,z),r,h,id])
+}
+export function bulbAt(b,h){
+ if(!b.base)return;
+ (b.fixtures??=[]).push(['light',...siteAt(b,0,h,0),true,h])
+}
+
 export function seat(b){
+  solidAt(b,'park-seat',1.951,.934,.548,0,.026,-.018);
   for(const s of sides){
     const x=s*.834;
     b.box(x,.349,0,.075,.097,.603,black);
@@ -19,10 +46,13 @@ export function seat(b){
   if(b.winter)b.box(0,.478,-.004,1.92,.048,.449,snow);
 }
 export function bin(b){
+  postAt(b,'park-bin',.238,.759);
   b.turn(0,.03,0,edge,[[0,.227],[.073,.203],[.188,.146],[.713,.241],[.749,.246],[.759,.103]],7);
   b.turn(0,.704,0,b.winter?snow:0x21211e,[[0,.199],[.023,0]],7);
 }
 export function lantern(b,arms=1,height=3.951){
+  postAt(b,'park-lamp',.151,height+.395);
+  bulbAt(b,height+.14);
   b.turn(0,-.534,0,black,[[0,.182],[.714,.189],[.762,.141],[1.179,.14],[1.269,.081],
     [height+.348,.064],[height+.398,.12]],7);
   const ball=(x,y,r)=>{
@@ -46,6 +76,7 @@ export function edging(b,a,c,h=.762,m=black){
     const t=(j+.5)/n,l=len/n;
     b.at(x+(u-x)*t,y+(v-y)*t,z+(w-z)*t,Math.atan2(z-w,u-x),()=>{
       const dy=(v-y)/n;
+      solidAt(b,'park-rail',l,h+.105,.059,0,-.02);
       b.box(-l/2,-.417-dy/2,0,.056,h+.507,.058,m);
       for(const q of [.167,h])b.rod([-l/2,q-dy/2,0],[l/2,q+dy/2,0],.024,m,4);
       for(let k=0;k<8;k++){
@@ -77,6 +108,8 @@ export function allee(b){
     const d=u=>18.914+(u-2055)*.021;
     const p=(u,v)=>b.point(u,d(u)+v,-.021);
     const q=[p(s,4.291),p(t,4.291),p(t,-4.331),p(s,-4.331)];
+    // Continue the south steps onto the visible tiled alley.
+    (b.fixtures??=[]).push(['walk',q.flatMap(([x,y,z])=>[x+b.base.x,y+b.base.y,z+b.base.z])]);
     if(b.mats?.sidewalk)b.paving.quad(...q,b.winter?snow:0xb29b85,[s/6,0,t/6,1.51]);
     else b.face(...q,b.winter?snow:stone);
   }

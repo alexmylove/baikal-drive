@@ -2,10 +2,16 @@
 Alex Mylove  /  Материалы игры
 
 Маршрут и берег
-© OpenStreetMap contributors. Данные дорог, водоёмов и зданий использованы с изменениями по Open Database License 1.0.
+© OpenStreetMap contributors. Данные дорог, водоёмов, лесных массивов и зданий использованы с изменениями по Open Database License 1.0.
 https://www.openstreetmap.org/copyright
 https://opendatacommons.org/licenses/odbl/1-0/
 Игра предназначена для виртуальной поездки. Для навигации на местности она не подходит.
+
+Лесные участки
+Contains modified Copernicus Sentinel data (2026).
+Снимки Sentinel‑2 использованы для оценки растительного покрова. Положение отдельных деревьев и их размеры смоделированы.
+https://registry.opendata.aws/sentinel-2-l2a-cogs/
+https://ewds.climate.copernicus.eu/licences/ec-sentinel
 
 Рельеф
 Mapzen Terrain Tiles, Tilezen / Joerd. Высоты интерполированы и адаптированы под профиль дороги.

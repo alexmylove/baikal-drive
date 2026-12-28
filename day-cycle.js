@@ -112,15 +112,40 @@ export class DayCycle{
    }
   }
   candidates.sort((a,b)=>a.d-b.d);
+  // A contested slot goes dark continuously at equal distance. The ground
+  // field still covers both lights, even with a one-slot phone pool.
+  // Along the road the closest slot may reverse in only 1.5 m. Give
+  // spaced poles a longer fade, while retaining full light for a pair
+  // at one cross-section. Evaluate all competitors so a change of rank
+  // cannot abruptly replace the fade itself.
   for(let j=0;j<list.length;j++){
    const lamp=list[j],pt=candidates[j];
    if(!pt){lamp.intensity=0;continue}
    const [x,y,z,old]=pt.a;
    lamp.position.set(x,y-.22,z);lamp.color.setHex(old?0xffc583:0xffe2b9);
-   lamp.intensity=k*(old?42:148)*(1-smooth(Math.sqrt(pt.d),19,45))
+   const d=Math.sqrt(pt.d);
+   // Include the other currently lit sources, too. The Nth smallest
+   // fade is continuous when second and third place trade positions.
+   const weights=this.rankWeights??=new Float32Array(list.length);
+   weights.fill(1);
+   for(let i=0;i<candidates.length;i++){
+    if(i===j)continue;
+    const other=candidates[i],gap=Math.sqrt(other.d)-d;
+    if(gap>=22)break;
+    const dx=other.a[0]-x,dz=other.a[2]-z;
+    const along=Math.abs(dx*(p.fx??0)+dz*(p.fz??0));
+    const span=Math.min(22,48-d,Math.max(3,along*.7));
+    let value=smooth(gap,0,span);
+    for(let n=0;n<weights.length;n++)if(value<weights[n]){
+     const tmp=weights[n];weights[n]=value;value=tmp
+    }
+   }
+   const weight=weights[weights.length-1];
+   lamp.intensity=k*(old?42:148)*(1-smooth(d,19,45))*weight
   }
   monumentLight(world.poi,k);
   const m=world.mats;
+  m?.road?.userData.streetField?.(world,p,k);
   if(m)for(const v of [m.wood,m.old,m.modern])if(v?.userData.windowLight)v.userData.windowLight.value=k;
   if(m?.tree){m.tree.emissiveIntensity=1-.961*k;m.herb.emissiveIntensity=1-.942*k}
  }

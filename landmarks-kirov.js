@@ -6,6 +6,7 @@ import {north,approach,mainAvenue,southern} from './landmarks-kirov-park.js';
 import {central,tikhvin,runningKirov} from './landmarks-kirov-water.js';
 import {rooms,arcade} from './landmarks-kirov-hotel.js';
 import {colliery,biology} from './landmarks-kirov-facades.js';
+import {decemberTree} from './kirov-tree.js';
 import {holidays} from './landmarks-kirov-winter.js';
 
 const blocks={
@@ -27,6 +28,11 @@ export function makeKirov(route,winter=false,index=4,mats=null,world=null){
   g.name='Сквер Кирова · '+index;
   for(const [focus,houses] of blocks[index]||[])g.add(quarter(route,winter,index,mats,focus,houses,world));
   if(index===4&&!winter)g.add(runningKirov(route,world));
-  if(index===4&&winter)g.add(quarter(route,winter,index,mats,[1013,-69,146,306],[[0,holidays]],world));
+  if(index===4&&winter)g.add(quarter(route,winter,index,mats,[1055,-71,148,306],[[0,holidays]],world));
+  if(index===4&&winter){
+    const tree=decemberTree(world,route);
+    g.add(tree);
+    g.userData.clock=tree.userData.clock;
+  }
   return g;
 }

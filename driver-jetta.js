@@ -201,16 +201,19 @@ export function createJetta(){
  }
  function snapshotDamage(){
   const hits=crumple.snapshot();
-  return hits.length?{v:1,hits,glass:fracture.snapshot(),latches:openings.latches.slice()}:null
+  return hits.length?{v:1,hits,glass:fracture.snapshot(),latches:openings.latches.slice(),strain:openings.strain.slice()}:null
  }
  function restoreDamage(snapshot){
   resetDamage();
   if(snapshot?.v!==1||!crumple.restore(snapshot.hits,snapshot.latches))return false;
+  for(let i=0;i<3;i++){
+   const k=snapshot.strain?.[i];openings.strain[i]=Number.isFinite(k)?Math.max(0,Math.min(90,k)):0
+  }
   fracture.restore(snapshot.glass);poseDoors();
   return true
  }
  const car={root,body,maskGeometry,eye,wheels,mirrors,shade,driver,kind:null,load,update,setCockpit,resetOpenings,toggleWindow,toggleDoor,state,
-  fracture,damage(hit){const changed=crumple.damage(hit);if(changed)fracture.impact(hit);return changed},
+  fracture,damage(hit){const changed=crumple.damage(hit);if(changed&&!hit.roof)fracture.impact(hit);return changed},
   openings,snapshotDamage,restoreDamage,resetDamage,get rig(){return active},setHands:driver.setHands,air:0,wipe:phase=>active?.wipe(phase)};
  return car
 }

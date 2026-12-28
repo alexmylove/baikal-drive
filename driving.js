@@ -4,7 +4,7 @@ import {TripClock} from './trip-clock.js';
 import {CarPhysics,JETTA_ENGINES,highwayResponse} from './physics.js';
 import {Traffic,boundaries,staticClear} from './traffic.js';
 import {TramLine} from './landmarks-tram.js';
-import {WHEEL_BAY} from './port-road.js';
+import {uphill,villageRoad,villagePoint,WHEEL_BAY} from './port-road.js';
 import {Pilot} from './pilot.js';
 
 export const STEP=1/120;
@@ -46,6 +46,9 @@ export class Drive{
   this.usedFuel=resume?.usedFuel??0;
   this.refills=resume?.refills??0;
   this.place(s,resume?.bay&&s>FINISH-60&&s<=FINISH+20?7.5:undefined);
+  const spot=resume?.hill;
+  if(s>=71990&&Array.isArray(spot)&&Number.isInteger(spot[0])&&spot[0]>=0&&spot[0]<villageRoad.length-1&&Number.isFinite(spot[1]))
+   this.placeHill(spot);
   if(resume?.bay&&this.completed&&this.parking)this.engine=false
  }
  place(s=0,d,keepTraffic=false){
@@ -60,8 +63,15 @@ export class Drive{
   this.turn=0;this.reverse=false;this.reverseWait=0;this.idle=true;this.refueling=0;this.hit=0;
   this.engine=this.fuel>0;this.arrived=false;this.stopped=0;this.flooded=false;this.submerged=0;
  }
+ placeHill([i,t]){
+  const r=this.route,q=villagePoint(r,i,clamp(t,0,1));r.station=q.s;
+  this.car.reset(q.x,q.z,q.h);this.car.step(0,{winter:r.winter,brake:1},r.surface);
+  this.p=r.past(q.x,q.z,q.s);this.engine=this.fuel>0;this.reverse=this.flooded=this.automatic=false;this.submerged=0
+ }
  recover(){
   if(this.arrived||this.refueling)return false;
+  const hill=uphill(this.route,this.p);
+  if(hill&&!this.refueling){this.placeHill(hill);return true}
   const r=this.route,maximum=this.p.s>=FINISH-12?WHEEL_BAY:FINISH-24,s0=clamp(this.p.s,0,maximum);
   // Only an explicit reset moves the car. Search the real right lane for
   // a clear spot, without respawning traffic or skipping a red light.
@@ -120,7 +130,7 @@ export class Drive{
  get stoppedAtLake(){return this.parking&&Math.abs(this.car.speed)<.35}
  get winter(){return this.route.winter}
  saved(){
-  return {s:clamp(this.p.s,0,WHEEL_BAY),sport:this.sport,minute:this.clock.minute,rate:this.clock.speed,clockFade:this.clock.fade,completed:this.completed,bay:this.stoppedAtLake&&!this.engine,winter:this.winter,time:this.time,travel:this.travel,fuel:this.fuel,usedFuel:this.usedFuel,refills:this.refills}
+  return {hill:uphill(this.route,this.p),s:clamp(this.p.s,0,WHEEL_BAY),sport:this.sport,minute:this.clock.minute,rate:this.clock.speed,clockFade:this.clock.fade,completed:this.completed,bay:this.stoppedAtLake&&!this.engine,winter:this.winter,time:this.time,travel:this.travel,fuel:this.fuel,usedFuel:this.usedFuel,refills:this.refills}
  }
  interact(engineOnly=false){
   if(this.car.overturned)return '';
@@ -189,23 +199,21 @@ export class Drive{
   // tyre height keep bridges, piers and dry hollow roads drivable.
   const level=s<630?-32.8:0;
   if(s>=64420&&d>Math.max(4,bank-27)){
-   const wet=c._w.filter(w=>w.waterDepth>0&&w.y-w.road<.06);
-   if(wet.length){
-    const submergedDepth=Math.max(...wet.map(w=>w.waterDepth));
-    const resistance=smooth(submergedDepth,.02,.72)*wet.length*.25;
-    const damp=Math.exp(-dt*resistance*(2+.25*Math.hypot(c.vx,c.vz)));
-    c.vx*=damp;c.vz*=damp;c.yawRate*=damp;
-    // In deep water lose only the component travelling further out:
-    // steering, reversing back onto the shore, and recovery still work.
-    const outward=c.vx*this.p.rx+c.vz*this.p.rz;
-    if(outward>0&&submergedDepth>.35){
-     const loss=outward*(1-Math.exp(-dt*18*resistance));
-     c.vx-=loss*this.p.rx;c.vz-=loss*this.p.rz;
-    }
-    const sn=Math.sin(c.heading),cs=Math.cos(c.heading);
-    c.speed=c.vx*sn-c.vz*cs;c.lateralSpeed=c.vx*cs+c.vz*sn;
+   const depth=-(c.contactBase??c.bodyHeight);
+   if(depth<=0||this.winter&&s>=67889){this.submerged=0;return}
+   // Water acts on the body while falling, not just on grounded tyres.
+   const fraction=smooth(depth,.015,1.27),f=c._flight;
+   const resistance=Math.exp(-dt*fraction*(.76+.34*Math.hypot(c.vx,c.vz)));
+   c.vx*=resistance;c.vz*=resistance;c.speed*=resistance;c.lateralSpeed*=resistance;c.yawRate*=resistance;
+   const vy=f?f.vy:c._dy;
+   const lift=dt*fraction*(6.3-1.42*vy*Math.abs(vy));
+   if(f){f.vy+=lift;f.L.multiplyScalar(Math.exp(-dt*fraction*1.52))}
+   else c._dy+=lift;
+   this.submerged=depth>.59?this.submerged+dt:0;
+   if(this.submerged>.22){
+    this.flooded=true;this.engine=this.automatic=false;this.idle=true;this.reverse=false
    }
-   this.submerged=0;return;
+   return;
   }
   const depth=d>Math.max(4,bank-5)&&(s<630||s>14989&&bank<265)?level-c.height:0;
   const drag=smooth(depth,.06,.78);

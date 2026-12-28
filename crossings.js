@@ -8,6 +8,8 @@ import {otherRoad} from './tract-world.js';
 const nearby=Array.from({length:287},(_,i)=>entries.filter(e=>e[0]>=250*i-65&&e[0]<(i+1)*250+65));
 export const openings=i=>nearby[i]||[];
 export function exitNear(s,side,offset=0,padding=2.2){
+ // One continuous paved opening between the two OSM directions.
+ if(side<0&&s>=910&&s<972)return true;
  const list=nearby[clamp(Math.floor(s/250),0,286)];
  return list.some(([k,sign,half,t])=>side===sign&&Math.abs(s-k-clamp(t/Math.sqrt(1-t*t),-2.2,2.2)*offset)<half+padding);
 }

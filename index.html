@@ -19,6 +19,7 @@ if(navigator.userAgentData?.mobile||/Android|iPhone|iPad|iPod/i.test(navigator.u
 <link rel="stylesheet" href="mobile-view.css?v=43">
 <link rel="stylesheet" href="settings.css?v=47">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/addons/"}}</script>
+<link rel="stylesheet" href="./history-guide.css">
 </head>
 <body class="am-air" data-state="home">
 <section id="turnPhone" hidden role="dialog" aria-modal="true" aria-labelledby="turnHeading">
@@ -62,7 +63,7 @@ if(navigator.userAgentData?.mobile||/Android|iPhone|iPad|iPod/i.test(navigator.u
  <symbol id="i-gas" viewBox="0 0 24 24"><path d="M2 21h14M4 21V4q0-2 2-2h6q2 0 2 2v17M4 9h10m0 3h1q2 0 2 2v2q0 2 2 2t2-2V8l-4-4m4 6q-5 0-2-4"/></symbol>
  <symbol id="i-back" viewBox="0 0 24 24"><path d="M2 11a10 10 0 1 1 2 7M2 4v7h7"/></symbol>
 </svg>
-<canvas id="view" aria-label="Дорога из Иркутска в Листвянку"></canvas>
+<canvas id="view" tabindex="-1" aria-label="Дорога из Иркутска в Листвянку"></canvas>
 <div id="glass" aria-hidden="true"></div><div id="impactShade" aria-hidden="true"></div>
 <section id="home" class="screen" aria-label="Начать поездку">
  <div class="wall summer"></div><div class="wall winter"></div>
@@ -262,10 +263,11 @@ if(navigator.userAgentData?.mobile||/Android|iPhone|iPad|iPod/i.test(navigator.u
       <div><kbd>Y</kbd>Все стёкла</div>
       <div><kbd>O</kbd>Дверь водителя</div>
       <div><kbd>K</kbd>Дверь пассажира</div>
+      <div><kbd>7</kbd>Водитель / пассажир</div>
       <div><kbd>5</kbd>Выйти у финиша</div>
       <div><kbd>P</kbd>Пешком к воде</div>
      </div>
-     <p class="fine">Работают и стрелки. Для заднего хода удерживай тормоз после остановки. Потяни мышью, чтобы оглядеться. Колесо меняет расстояние до машины. Зажми B для взгляда назад.</p>
+     <p class="fine">Работают и стрелки. Для заднего хода удерживай тормоз после остановки. Потяни мышью, чтобы оглядеться. Наведи на памятник и нажми, чтобы прочитать его историю; на телефоне просто коснись объекта. Все справки доступны на карте поездки. Колесо меняет расстояние до машины. Зажми B для взгляда назад.</p>
        <p class="fine">На геймпаде левый стик управляет рулём, RT и LT — педалями. Y меняет камеру, X включает ручник, A управляет мотором.</p>
       </details>
      </div>
@@ -342,5 +344,5 @@ if(navigator.userAgentData?.mobile||/Android|iPhone|iPad|iPod/i.test(navigator.u
 </section>
 <button id="returnEnd" class="pill" hidden>К итогам поездки</button>
 <noscript>Для запуска поездки включи JavaScript и открой игру через локальный сервер.</noscript>
-<script type="module" src="main.js?v=settings-r9-47"></script>
+<script type="module" src="main.js?v=integrated-r12-50"></script>
 </body></html>

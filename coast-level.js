@@ -34,6 +34,11 @@ export function shoreGround(p){
  if(s<64420||d<0&&s<71676)return null;
  const wheel=band(s,72058,72122,36);
  if(s>=71676&&d<0){
+  if(s>71920&&d< -10){
+   // Smooth climb following the 30 m DEM shelf, with no cliff at d=-94.
+   const grade=4.52+4.9*ease(-d,18,79)+3.6*ease(s,72035,72285)+4.65*ease(-d,101,208);
+   return grade-1.33*wheel*ease(d,-15,-7)
+  }
   if(d< -94)return null;
   return mix(y-.22,4.52,ease(s,71676,71823))+ease(-d,52,94)*8-1.33*wheel*ease(d,-15,-7)
  }
@@ -88,7 +93,8 @@ export function shoreGround(p){
   const drop=mix(y-.2,y-3.4,ease(d,17,28));
   g=mix(g,mix(drop,-1.6,ease(d,28,44)),viewpoint)
  }
- if(gap< -1.52)g=mix(g,-3,ease(-gap,1.52,6));
+ if(gap< -1.52)g=mix(g,-2.36,ease(-gap,1.52,6))-
+  Math.max(0,Math.min(98,-gap-6))*.139+ease(-gap,6,16)*(.19*Math.sin(s*.37)+.16*Math.sin(d*.5));
  // Cut the coarse terrain back beneath the separately meshed steps.
  if(s>71621&&s<71673&&d>8.81)
   g=mix(g,Math.min(g,-.31),band(s,71625,71669,4)*ease(d,8.81,10.16));

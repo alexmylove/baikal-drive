@@ -1,3 +1,4 @@
+import {mark} from './history-tags.js';
 // Vertices of footprints are ordered with the external face looking toward
 // the viewer. x follows the wall, +v recedes into the room, y is elevation.
 import * as T from 'three';
@@ -67,7 +68,7 @@ export function districts(world,b,g,index,config,render){
  for(let plot of plots){
   if(Math.floor(plot[1]/250)!==index||!Object.hasOwn(config,plot[0]))continue;
   const o=survey(world,plot);
-  render(world,b,g,o,config[o.id])
+  mark(b,o.id,()=>render(world,b,g,o,config[o.id]),g)
  }
 }
 export function addressPlate(b,g,p,x,y,z,text){

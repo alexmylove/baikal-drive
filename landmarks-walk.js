@@ -1,9 +1,11 @@
+import {mark} from './history-tags.js';
 // Pedestrian side of the Lower Embankment. Stations and offsets are measured
 // from the centre of the game's route, positive offset towards the Angara.
 import {PI,TAU,sides,sheet,metal,bronze,glow,snow} from './landmarks-masonry.js';
 import {Sculpture} from './landmarks-babr.js';
 import {rng} from './route.js';
 import {Batch} from './mesh.js';
+import {solidAt,postAt,padAt,bulbAt} from './landmarks-square.js';
 
 const iron=sheet(0x303935),edge=sheet(0x484c46),cap=metal(0x9b8659);
 const cherry=0x87503a,oak=0x98603f,granite=0x958882,stone=0xb6aaa0;
@@ -64,6 +66,7 @@ class Promenade extends Sculpture {
     }
   }
   bench(){
+    solidAt(this,'bank-seat',2.082,1.003,.667,0,.009,-.039);
     // Cast-iron arm rests and warm timber slats.
     for(const s of sides){
       const x=.844*s;
@@ -85,6 +88,7 @@ class Promenade extends Sculpture {
     }
   }
   bin(){
+    postAt(this,'bank-bin',.268,.733);
     this.turn(0,.022,0,iron,[[0,.176],[.069,.214],[.118,.218],[.568,.231],
       [.619,.264],[.688,.268],[.711,.174],[.662,.157],[.617,.01]],9);
     this.turn(0,.443,0,edge,[[0,.241],[.052,.242]],9);
@@ -103,6 +107,7 @@ class Promenade extends Sculpture {
   sapling(s,d,h,kind){
     if(!this.mats?.tree)return;
     this.place(s,d,0,()=>{
+      postAt(this,'bank-tree',h*.014,h*.511,.022,.03,-.02);
       this.crown(0,.026,0,h*.883,h,kind,[.17,.145,.12][kind%3]);
       this.rod([0,.034,0],[.066,h*.511,-.063],h*.014,kind===1?0xc1bbb1:0x60564a,5);
     });
@@ -138,6 +143,7 @@ class Promenade extends Sculpture {
     }
   }
   planter(){
+    postAt(this,'bank-planter',.619,.65);
     this.turn(0,.01,0,granite,[[0,.441],[.081,.472],[.168,.447],[.204,.281],
       [.293,.416],[.456,.623],[.556,.68],[.611,.679],[.643,.584],[.601,.567],[.602,0]],12);
     this.turn(0,.461,0,stone,[[0,.643],[.056,.684],[.081,.681]],12);
@@ -146,6 +152,8 @@ class Promenade extends Sculpture {
   // The river promenade has short metal posts with pale globes in addition
   // to the larger three-arm lamps and road lights placed by streets.js.
   globe(){
+    postAt(this,'bank-lamp',.104,3.396);
+    bulbAt(this,3.196);
     this.turn(0,-.013,0,iron,[[0,.167],[.139,.166],[.225,.112],[.67,.092],[.742,.068],
       [2.876,.057],[2.927,.138],[3.016,.158]],8);
     this.turn(0,2.997,0,glow(0xf4eccf),[[0,.125],[.081,.211],[.204,.247],[.339,.197],[.387,.087]],10,true);
@@ -165,6 +173,7 @@ function plaza(b){
   const O=b.base;
   b.at(gate[1]-O.x,b.route.at(gate[5]).y-O.y+.118,gate[2]-O.z,gate[3]*PI/180,()=>{
     const slate=b.winter?0xd4dce0:0xa28f82,ivory=b.winter?0xe6ecf1:0xddd4c3;
+    padAt(b,37.42,18.792,0,.065,0);
     b.box(0,-.069,0,37.42,.128,18.792,slate);
     for(let i=-6;i<=6;i++){
       const x=2.92*i;
@@ -181,6 +190,7 @@ function plaza(b){
       b.at(s*11.768,.071,-4.607,0,()=>b.planter());
       for(const d of sides)b.at(s*15.896,.072,2.324*d,-s*PI/2,()=>b.bench());
       b.at(s*15.977,.074,-.031,0,()=>b.bin());
+      for(let j=0;j<4;j++)postAt(b,'bank-bollard',.208,.456,s*(7.944+j*3.073),.073,8.446);
       // Red granite safety bollards along the two approaches.
       for(let j=0;j<4;j++)b.turn(s*(7.944+j*3.073),.073,8.446,granite,
         [[0,.209],[.098,.214],[.154,.154],[.333,.161],[.417,.122],[.456,0]],9,true);
@@ -189,6 +199,8 @@ function plaza(b){
   // Small information board beside the marked crossing, separate from the
   // functional road signs. The arch motif remains recognisable at a distance.
   b.place(26.331,15.376,PI,()=>{
+    solidAt(b,'bank-board',1.139,1.577,.099,0,.677,.012);
+    for(const s of sides)solidAt(b,'bank-board-leg',.069,2.313,.113,s*.533);
     for(const s of sides)b.box(s*.533,0,0,.069,2.313,.113,edge);
     b.box(0,.677,0,1.139,1.577,.074,iron);
     b.panel(0,.744,.051,1.012,1.433,.013,0xe3dbc9);
@@ -207,6 +219,8 @@ function playground(b){
   const wood=0xb48050,burgundy=sheet(0x923c30),marine=sheet(0x336980);
   b.place(133.933,19.577,.099,()=>{
     for(const x of [-2.119,2.119]){
+      for(const s of sides)for(const d of sides)solidAt(b,'bank-play-post',.133,2.986,.124,x+s*.763,.051,d*.766);
+      solidAt(b,'bank-play-deck',1.726,.119,1.726,x,1.29);
       for(const s of sides)for(const d of sides)b.box(x+s*.763,.051,d*.766,.133,2.986,.124,wood);
       b.box(x,1.29,0,1.726,.119,1.726,oak);
       b.roof(x,2.92,0,2.229,.936,2.241,b.winter?snow:burgundy);
@@ -215,6 +229,7 @@ function playground(b){
         b.box(x,2.279,s*.782,1.666,.072,.088,wood);
       }
     }
+    solidAt(b,'bank-play-deck',2.675,.113,.944,0,1.311);
     b.box(0,1.311,0,2.675,.113,.944,oak);
     for(const s of sides){
       b.box(0,2.096,s*.411,2.779,.07,.07,marine);
@@ -222,12 +237,18 @@ function playground(b){
       b.rod([2.834,1.448,s*.319],[5.73,.266,s*.319],.077,burgundy);
     }
     b.face([2.828,1.382,.309],[5.762,.187,.309],[5.762,.187,-.309],[2.828,1.382,-.309],b.winter?snow:metal(0xabb1ac));
+    // Follow the descent in short sections without closing the space below.
+    for(let j=0;j<9;j++)solidAt(b,'bank-slide',.333,.147,.762,2.991+.324*j,1.274-j*.133);
+    for(let k=0;k<6;k++)solidAt(b,'bank-step',.237,.184,.727,-4.128+.22*k,.068+.209*k);
     for(let k=0;k<6;k++)b.box(-4.128+.22*k,.068+.209*k,0,.237,.184,.727,wood);
   });
   b.place(147.577,17.563,PI/2,()=>{
+    for(const x of sides)for(const d of sides)for(let k=0;k<6;k++)
+      solidAt(b,'bank-swing-leg',.128,.411,.295,2.176*x,k*.411,d*1.099*(1-(k+.5)/6));
     for(const x of sides)for(const d of sides)b.rod([2.176*x,0,1.099*d],[x*2.176,2.465,0],.064,marine);
     b.box(0,2.424,0,4.598,.144,.139,burgundy);
     for(const x of sides){
+      solidAt(b,'bank-swing',.638,.086,.328,x,.526,.01);
       b.box(x,.526,.01,.638,.086,.328,wood);
       for(const d of sides)b.rod([x+d*.269,.557,.013],[x+d*.282,2.453,0],.012,iron);
     }
@@ -316,6 +337,12 @@ function mixPoint(a,b,t){return a.map((v,i)=>v+(b[i]-v)*t);}
 
 function teacher(b){
   b.place(196.81,18.63,PI,()=>{
+    for(let k=-3;k<=3;k++){
+      const d=k*.4;
+      solidAt(b,'bank-teacher',3.636*Math.sqrt(1-(d/1.49)**2),.386,.405,0,-.042,d)
+    }
+    for(const [x,z,r,h] of [[0,-.147,.378,2.58],[-.744,.099,.224,1.55],[.649,.162,.245,1.48],[.063,.614,.211,1.355]])
+      postAt(b,'bank-sculpture',r,h,x,.372,z);
     b.turn(0,-.076,0,granite,[[0,1.851],[.153,1.844],[.193,1.568],[.329,1.495],[.33,0]],13,false,.769);
     b.turn(0,.246,0,bronzeDark,[[0,1.329],[.113,1.267],[.128,0]],11,false,.787);
     b.at(0,.372,-.147,.128,()=>figure(b,2.586,'teacher'));
@@ -354,6 +381,9 @@ function founders(b){
       const radius=Math.SQRT2;
       b.turn(0,y,0,m,[[0,0],[0,a*radius],[h,u*radius],[h,0]],4);
     };
+    solidAt(b,'bank-base',8.794,.278,8.794,0,-.064);
+    solidAt(b,'bank-plinth',7.72,.469,7.72,0,.214);
+    solidAt(b,'bank-monument',3.81,5.45,3.81,0,.68);
     square(4.397,-.064,4.397,.278,edge);
     square(4.388,.214,3.376,.469,b.winter?snow:red);
     square(2.095,.68,2.095,.229,edge);
@@ -417,7 +447,7 @@ export function makeEmbankment(route,winter=false,i=0,mats=null){
     b.plot([[70.79,11.42,30.05],[123.72,12.001,26.232]]);
     b.plot([[123.73,12.001,13.643],[152.381,12.29,13.186],[152.939,12.298,16.298],[186.731,12.723,16.221]]);
     b.plot([[144.356,21.65,25.683],[152.839,21.548,25.769],[153.336,20.143,25.773],[187.1,20.324,25.813]]);
-    plaza(b);playground(b);teacher(b);
+    plaza(b);playground(b);mark(b,'teacher',()=>teacher(b));
     for(const [s,d,h,j] of [[5,29.027,3.717,1],[19,28.951,4.126,0],[76,23.286,4.47,2],[97,22.69,3.613,1],
       [113.91,22.133,4.932,0],[168.76,23.357,3.87,2],[221,24,3.694,0],[237,24.741,4.219,1]])b.sapling(s,d,h,j);
     for(const s of [-26,4,91,117,166,183])b.benchSet(s,s<100?32.441:27.914,0);
@@ -427,7 +457,7 @@ export function makeEmbankment(route,winter=false,i=0,mats=null){
     for(let k=0;k<11;k++)b.place(80.231+k*3.976,12.856,0,()=>b.foliage(0,.073,0,.34+b.random()*.225,k%6));
   }
   if(i===1){
-    founders(b);
+    mark(b,'founders',()=>founders(b));
     for(const [s,d,h,j] of [[262.15,24.6,3.621,2],[273.72,24.53,4.669,0],[304.45,25.79,4.835,2],
       [324.81,26.57,3.916,0],[342.45,26.28,3.482,1],[408.57,23.8,4.134,0],[425.8,25.1,3.924,1]])b.sapling(s,d,h,j);
     b.plot([[397.331,18.3,28.71],[427.544,18.353,28.727],[432.469,28.481,28.717]]);
@@ -445,8 +475,13 @@ export function makeEmbankment(route,winter=false,i=0,mats=null){
   // Keep the vertex positions near zero to preserve the millimetre details.
   group.position.set(b.base.x,b.base.y,b.base.z);
   group.traverse(o=>{if(o.isMesh)o.material.userData.local=true;});
-  if(mats?.turf)b.turf.emit(group,mats.turf);
+  if(b.fixtures)group.userData.fixtures=b.fixtures;
+  const layer=(batch,mat,kind)=>{
+    const mesh=batch.emit(group,mat);
+    if(mesh)mesh.userData.contactFrame=[b.base.x,b.base.y,b.base.z,kind]
+  };
+  if(mats?.turf)layer(b.turf,mats.turf,'gravel');
   if(mats?.tree)b.trees.emit(group,mats.tree,true);
-  if(mats?.gravel)b.paving.emit(group,mats.gravel);
+  if(mats?.gravel)layer(b.paving,mats.gravel,'gravel');
   return group;
 }

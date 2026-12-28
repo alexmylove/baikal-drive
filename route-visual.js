@@ -4,6 +4,7 @@ import {at,axis,quadRoad,boardTexture,roadSign} from './mesh.js';
 import {width,mix,smooth,rng} from './route.js';
 import {birch,bush} from './verge.js';
 import {bendBoards} from './tract-verge.js';
+import {mappedDetails} from './local-mapped.js';
 import {guardRails} from './guardrail.js';
 
 const windowAt=(s,a,z,fade)=>smooth(s,a-fade,a)*(1-smooth(s,z,z+fade));
@@ -29,6 +30,13 @@ const rails=[[14702,14818,1],[15960,16138,1],[16492,16606,1],[21142,21268,1],
  [30191,30386,0]].map(([a,z,k])=>[a,z,k,-1.12,-.008,6,2]);
 const grey=0x9ca1a1,white=0xe6e5de,iron=0x43494b;
 const v=(r,s,d,h)=>at(r.at(s),d,h);
+function block(b,p,d,h,s,w,t,l,colour,name,walk=false){
+ const index=b.solid.idx.length;
+ b.solid.box(p,d,h,s,w,t,l,colour);
+ b.physical?.box(...at(p,d,h,s),p.h,w,l,t,name);
+ if(walk===3)b.physical?.triangles(b.solid,3,index,index+6);
+ else if(walk)b.physical?.walkQuad(b.solid,index)
+}
 function ribbon(r,m,a,z,l,u,h,c,step=2){
  for(let s=a;s<z;s+=step){
   const t=Math.min(z,s+step);
@@ -40,7 +48,7 @@ function fence(r,b,a,z,offset,c,base=.12,stone=false){
  for(let i=0;i<=n;i++){
   const p=r.at(mix(a,z,i/n)),d=offset(p.s),pt=h=>at(p,d,h+base);
   if(stone&&i%3===0){
-   b.solid.box(p,d,base-.17,0,.33,1.63,.33,0xe2ded0);
+   block(b,p,d,base-.17,0,.33,1.63,.33,0xe2ded0,'soviet-fence-pillar');
    b.solid.box(p,d,base+1.46,0,.421,.095,.421,white)
   }else b.metal.rod(pt(-.16),pt(1.02),.042,c,5);
   if(i===n)break;
@@ -62,7 +70,10 @@ function wires(r,b,from,to,step,offset,height,poles){
   if(poles){
    b.metal.rod(at(p,d,-.54),at(p,d,height+.46),.107,grey,8,.062);
    b.metal.rod(at(p,d,height+.27),at(p,d-2.31,height+.94),.045,grey);
-   b.metal.box(p,d-2.46,height+.89,0,.66,.107,.24,iron)
+   b.metal.box(p,d-2.46,height+.89,0,.66,.107,.24,iron);
+   b.lit.box(p,d-2.46,height+.858,0,.55,.032,.209,0xd3d2c8);
+   b.bulbs?.push(at(p,d-2.46,height+.872));
+   b.physical?.circle(...at(p,d,-.54),.107,height+1,'wire-pole')
   }
   if(s+step>to)break;
   const q=r.at(s+step);
@@ -112,12 +123,13 @@ function service(r,b,winter){
  const p=local(16043,25);
  b.solid.box(p,0,4.92,0,13.3,.57,23,blue);
  b.solid.box(p,0,4.84,0,13.38,.13,23.08,white);
+ b.physical?.box(...at(p,0,4.84,0),p.h,13.38,23.08,.736,'service-canopy');
  b.metal.box(p,0,5.49,0,13.39,.086,23.09,roof);
  for(const z of [-7,0,7]){
-  b.solid.box(p,0,-.25,z,1.6,.47,5.91,grey);
-  b.solid.box(p,0,.21,z,.55,4.66,.61,white);
+  block(b,p,0,-.25,z,1.6,.47,5.91,grey,'service-plinth',3);
+  block(b,p,0,.21,z,.55,4.66,.61,white,'service-support');
   for(const k of [-1,1]){
-   b.solid.box(p,0,.203,z+k*1.52,.88,1.72,.91,blue);
+   block(b,p,0,.203,z+k*1.52,.88,1.72,.91,blue,'service-pump');
    b.solid.box(p,-.45,1.13,z+k*1.52,.045,.58,.72,iron);
    b.lit.box(p,0,4.81,z+k*2.35,.67,.04,1.1,white)
   }
@@ -198,6 +210,7 @@ function city(r,b,g,i,winter){
     const c=winter?0x77836c:[0x58723c,0x6a8248,0x597241][k+1];
     const pt=(a,h)=>at(p,d+a,h,k*1.93);
     b.trunk.rod(pt(0,.15),pt(0,.9),.064,iron);
+    b.physical?.circle(...pt(0,.15),.064,.75,'quay-shrub');
     if(!winter)bush(b,pt(0,.35),radius*2.35,3,rand,true);
     const profile=[[-.84,.48],[-.42,.91],[.09,1],[.61,.81],[.91,.48],[1,0]];
     for(let j=1;j<profile.length;j++){
@@ -239,7 +252,7 @@ function city(r,b,g,i,winter){
   fence(r,b,3427,3471,s=>width(s).l-3.98,0x356149,.116,true);
   const p=r.at(3445);
   for(let j=0;j<2;j++){
-   b.solid.box(p,12.7,.02,-1.34+j*2.7,.139,2.26,2.67,0x61463a);
+   block(b,p,12.7,.02,-1.34+j*2.7,.139,2.26,2.67,0x61463a,'soviet-fence-panel');
    for(let k=0;k<11;k++)b.metal.box(p,12.61,.02,-2.61+j*2.7+k*.248,.046,2.23,.032,0x483a35)
   }
  }
@@ -247,7 +260,12 @@ function city(r,b,g,i,winter){
   fence(r,b,4646,4665,s=>width(s).edge+5.93,dark);
   ribbon(r,b.concrete,4647,4665,14.4,16,.104,pale);
   const p=r.at(4655,16.9);
-  for(const s of [-.78,.78])b.metal.box(p,0,-.49,s,.53,1.00,.07,dark);
+  for(const s of [-.78,.78]){
+   b.metal.box(p,0,-.49,s,.53,1.00,.07,dark);
+   b.physical?.box(...at(p,0,-.49,s),p.h,.53,.07,1,'bay-bench-leg')
+  }
+  b.physical?.box(...at(p,0,.51,0),p.h,.561,2.16,.06,'bay-bench-seat');
+  b.physical?.box(...at(p,.28,.65,0),p.h,.125,2.16,.397,'bay-bench-back');
   for(let n=0;n<5;n++)b.solid.box(p,n*.115-.23,.51,0,.101,.06,2.16,0x886045);
   for(let n=0;n<3;n++)b.solid.box(p,.25+n*.03,.65+n*.14,0,.065,.117,2.16,0x896144);
   if(!winter)for(let j=0;j<18;j++)bush(b,v(r,4647+j,19+Math.sin(j),-.18),1.34,j%5,rng(j),true)
@@ -272,11 +290,13 @@ function city(r,b,g,i,winter){
  if(i===29){
   // Taper on the service side, clear of the main carriageway.
   for(let s=7342;s<7363;s++){
-   const d=width(s).edge+.43,e=width(s+1).edge+.43;
+   // The station island has its own .117 m top and a 24 cm bevel.
+   // Keep the entire stripe on the flat cap, clear of the service lane.
+   const d=width(s).edge+1.17,e=width(s+1).edge+1.17;
    const h=u=>.36+.15*(7363-u);
-   quadRoad(b.road,r.at(s),r.at(s+1),d,d+h(s)+4,e,e+h(s+1)+4,.144,.144,winter?white:0xbab9b6,[0,s/6,1,(s+1)/6]);
-   quadRoad(b.paint,r.at(s),r.at(s+1),d+h(s),d+h(s)+.129,e+h(s+1),e+h(s+1)+.129,.161,.161,pale);
-   if(s%2===0)quadRoad(b.paint,r.at(s),r.at(s+1),d,d+.24,e+h(s+1)-.22,e+h(s+1),.162,.162,pale)
+   quadRoad(b.road,r.at(s),r.at(s+1),d,d+h(s)+3.26,e,e+h(s+1)+3.26,.121,.121,winter?white:0xbab9b6,[0,s/6,1,(s+1)/6]);
+   quadRoad(b.paint,r.at(s),r.at(s+1),d+h(s),d+h(s)+.129,e+h(s+1),e+h(s+1)+.129,.138,.138,pale);
+   if(s%2===0)quadRoad(b.paint,r.at(s),r.at(s+1),d,d+.24,e+h(s+1)-.22,e+h(s+1),.139,.139,pale)
   }
  }
 }
@@ -317,10 +337,14 @@ function shore(r,b,i,winter){
     quadRoad(b.solid,p,q,d,e,d,e,.007,.007,c,[d/2.5,a/2.5,e/2.5,q.s/2.5]);
     if(j%4===0)quadRoad(b.solid,p,q,d,d+.015,d,d+.015,.009,.009,winter?0xbdbfbe:0x7d7e7b)
    }
-   for(const [l,u] of [[-4.34,-3.69],[4.075,6.8]])quadRoad(b.solid,p,q,l,u,l,u,.131,.131,winter?white:n%3?0xa2a39f:0x9b9b97,[l/2,a/2,u/2,q.s/2])
+   for(const [l,u] of [[-4.34,-3.69],[4.075,6.8]]){
+    quadRoad(b.solid,p,q,l,u,l,u,.131,.131,winter?white:n%3?0xa2a39f:0x9b9b97,[l/2,a/2,u/2,q.s/2]);
+    b.physical?.walkQuad(b.solid)
+   }
   }
   for(let s=69283;s<69319;s+=2){
    const p=r.at(s),q=r.at(s+2);
+   b.physical?.edge(at(p,-6.37,-.41),at(q,-6.37,-.41),.047,2.31,'bridge-sheet');
    b.solid.quad(at(p,-6.37,-.41),at(q,-6.37,-.41),at(q,-6.37,1.89),at(p,-6.37,1.89),0x3a5946);
    b.metal.rod(at(p,-6.37,-.37),at(p,-6.37,1.98),.047,iron);
    for(let j=1;j<=9;j++)b.metal.box(p,-6.337,-.19,j*.2,.04,2.061,.049,0x53735f)
@@ -330,18 +354,26 @@ function shore(r,b,i,winter){
   fence(r,b,71622,71667,()=>-7.12,0x3b644d,.01,true);
   for(let s=71624;s<71666;s+=4){
    const p=r.at(s);
-   b.solid.box(p,-6.22,.115,0,.69,.41,1.36,grey);
+   block(b,p,-6.22,.115,0,.69,.41,1.36,grey,'port-planter');
    if(!winter)bush(b,at(p,-6.22,.49),.69,3,rng(s),true)
   }
   const p=r.at(71684);
-  b.solid.box(p,-8.28,-1.55,0,2.73,2.61,26.67,0x99978f);
+  block(b,p,-8.28,-1.55,0,2.73,2.61,26.67,0x99978f,'port-landing',true);
   for(let n=0;n<4;n++)for(let m=0;m<18;m++){
    const z=-12.77+m*1.46+(n%2)*.48;
    b.solid.box(p,-6.885,n*.27-.04,z,.064,.253,1.435,(m+n)%4?0xada99f:0x989893)
   }
-  for(let j=0;j<7;j++)b.solid.box(p,-6.91+j*.326,-.17,0,.338,1.237-j*.148,4.5,winter?white:0xbfbab1);
+  for(let j=0;j<7;j++)block(b,p,-6.91+j*.326,-.17,0,.338,1.237-j*.148,4.5,winter?white:0xbfbab1,'port-tread',true);
   for(const k of [-1,1]){
-   for(const x of [-6.91,-4.95])b.metal.rod(at(p,x,.107,k*2.21),at(p,x,1.98-(x+6.91)*.451,k*2.21),.041,iron);
+   for(const x of [-6.91,-4.95]){
+    const h=1.98-(x+6.91)*.451;
+    b.metal.rod(at(p,x,.107,k*2.21),at(p,x,h,k*2.21),.041,iron);
+    b.physical?.circle(...at(p,x,.107,k*2.21),.041,h-.107,'port-rail-post')
+   }
+   for(let j=0;j<4;j++){
+    const u=j*.49;
+    b.physical?.edge(at(p,-6.91+u,1.98-u*.451,k*2.21),at(p,-6.42+u,1.98-(u+.49)*.451,k*2.21),.043,0,'port-rail')
+   }
    b.metal.rod(at(p,-6.91,1.98,k*2.21),at(p,-4.95,1.096,k*2.21),.043,iron)
   }
  }
@@ -349,7 +381,7 @@ function shore(r,b,i,winter){
 export function localDetails(world,b,g,i,physical){
  const r=world.route,winter=world.winter,lo=i*250;
  // Inherit the renderer's vertex arrays without inheriting collision callbacks.
- const draw={...b,physical};
+ const draw={...b,physical,bulbs:b.bulbs};
  for(const k of ['solid','metal','concrete'])draw[k]=Object.assign(Object.create(b[k]),{contact:null});
  // Reuse the renderer's exact W-beam geometry callback, without making
  // cosmetic reflectors and sign housings separate physics objects.
@@ -357,13 +389,18 @@ export function localDetails(world,b,g,i,physical){
  railsDraw.metal.contact=physical?{edge:(a,c,r,h)=>physical.edge(a,c,r,h,'visual-guardrail'),rod(){},column(){}}:null;
  guardRails(r,railsDraw,lo,lo+250,rails,winter);
  if(i===120||i===121)bendBoards(draw,r,g,lo,lo+250,[[30209,30376,1]]);
+ // Register only the horizontal strips created by this pass. The base
+ // road, crossings and quay already own their previously emitted faces.
+ const roadBegin=b.road.idx.length,concreteBegin=b.concrete.idx.length,gravelBegin=b.gravel.idx.length;
  if(i<=37)city(r,draw,g,i,winter);
- const roadBegin=b.road.idx.length;
+ mappedDetails(world,draw,g,i);
  if(i===64)service(r,draw,winter);
  if(i===193)taltsy(r,draw,winter);
- if(b.road.idx.length>roadBegin)physical?.triangles({idx:b.road.idx.slice(roadBegin),pos:b.road.pos},3);
  if(i===220)rechka(r,draw,winter);
  if(i>=269)shore(r,draw,i,winter);
+ physical?.triangles(b.road,3,roadBegin);
+ physical?.triangles(b.concrete,2,concreteBegin);
+ physical?.triangles(b.gravel,1,gravelBegin);
  for(const a of [11405,14697,15966,16503,21149]){
   if(Math.floor(a/250)===i)wires(r,draw,a,a+(a===15966?180:144),36,s=>width(s).edge+2.68,8.21,true)
  }

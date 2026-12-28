@@ -1,5 +1,5 @@
 import {clamp} from './route.js';
-const actionKeys=['Digit0','Digit5','Digit6','KeyQ','KeyI','KeyO','KeyK','KeyY','Digit1','Digit2','Digit3','Digit4','KeyJ','KeyG','KeyX','KeyT','KeyU','KeyN','KeyC','KeyR','KeyE','KeyH','KeyZ','KeyL','KeyP','KeyM','KeyV','KeyF','Escape','Enter'];
+const actionKeys=['Digit7','Digit0','Digit5','Digit6','KeyQ','KeyI','KeyO','KeyK','KeyY','Digit1','Digit2','Digit3','Digit4','KeyJ','KeyG','KeyX','KeyT','KeyU','KeyN','KeyC','KeyR','KeyE','KeyH','KeyZ','KeyL','KeyP','KeyM','KeyV','KeyF','Escape','Enter'];
 const driveKeys=['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','KeyB'];
 const read=(pad,i)=>pad.buttons[i]?.value||0;
 export class Controls{
@@ -36,7 +36,7 @@ export class Controls{
     return
    }
    canvas.setPointerCapture(e.pointerId);this.dragId=e.pointerId;this.x=e.clientX;this.y=e.clientY;
-   view.drag=true
+   this.dragBegan=false;this.fromX=e.clientX;this.fromY=e.clientY;
   });
   canvas.addEventListener('pointermove',e=>{
    const view=this.view();
@@ -50,13 +50,14 @@ export class Controls{
     return
    }
    if(this.dragId!==e.pointerId)return;
+   if(!this.dragBegan){if(Math.hypot(e.clientX-this.fromX,e.clientY-this.fromY)<5)return;this.dragBegan=true;view.drag=true}
    view.move(e.clientX-this.x,e.clientY-this.y);this.x=e.clientX;this.y=e.clientY
   });
   const dragEnd=e=>{
    if(this.pinch?.id===e.pointerId){this.pinch=null;return}
    if(e.pointerId!==this.dragId)return;
    this.dragId=null;this.pinch=null;
-   if(this.view()){this.view().drag=false;this.view().delay=document.body.dataset.state==='arrived'?Infinity:2.55}
+   if(this.view()){this.view().drag=false;if(this.dragBegan)this.view().delay=document.body.dataset.state==='arrived'?Infinity:2.55}this.dragBegan=false;
   };
   for(const type of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(type,dragEnd);
   canvas.addEventListener('wheel',e=>{

@@ -78,7 +78,7 @@ export function mobileControls({action,keys,getState,getStage,getSim,stereo,pref
   control('mobileForecast','Сменить погоду','KeyT',true),sound,full
  ]);
  drive.querySelector('#lensCycle').textContent='Внешний ракурс';
- const cabin=panel('mobileCabin',[cabinTabView,exit,glass,windows,doors,dash.querySelector('.cab-row')]);
+ const cabin=panel('mobileCabin',[cabinTabView,exit,control('mobileSeat','Сменить место','Digit7',true),glass,windows,doors,dash.querySelector('.cab-row')]);
 
  for(const [i,w] of Array.from(glass.children).entries())w.textContent=['Окно водителя','Окно пассажира','Заднее левое','Заднее правое'][i];
  const [driver,passenger]=cabin.querySelectorAll('[data-door]');

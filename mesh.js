@@ -1,3 +1,4 @@
+import {tagGeometry} from './history-tags.js';
 import * as T from 'three';
 import {clamp} from './route.js';
 const rgb=new T.Color(),up=[0,1,0];
@@ -6,7 +7,7 @@ const rodStart=new T.Vector3(),rodEnd=new T.Vector3(),rodDir=new T.Vector3(),rod
 export const at=(p,d=0,h=0,s=0)=>[p.x+p.rx*d+p.fx*s,p.y+h,p.z+p.rz*d+p.fz*s];
 export const raise=([x,y,z],h)=>[x,y+h,z];
 export const axis=(x,y,z,h=0)=>({x,y,z,rx:Math.cos(h),rz:Math.sin(h),fx:Math.sin(h),fz:-Math.cos(h),h});
-function normal(a,b,c){
+export function normal(a,b,c){
  const u=b[0]-a[0],v=b[1]-a[1],w=b[2]-a[2],x=c[0]-a[0],y=c[1]-a[1],z=c[2]-a[2];
  const A=v*z-w*y,B=w*x-u*z,C=u*y-v*x,l=Math.hypot(A,B,C)||1;
  return [A/l,B/l,C/l]
@@ -56,7 +57,7 @@ export class Batch{
   if(!this.idx.length)return;
   const g=new T.BufferGeometry();
   for(let [k,d,size] of [['position',this.pos,3],['normal',this.nor,3],['uv',this.uv,2],['color',this.color,3]])g.setAttribute(k,new T.Float32BufferAttribute(d,size));
-  g.setIndex(this.idx);g.computeBoundingSphere();
+  g.setIndex(this.idx);tagGeometry(g,this);g.computeBoundingSphere();
   const mesh=new T.Mesh(g,material);mesh.castShadow=cast;mesh.receiveShadow=receive;target.add(mesh);return mesh
  }
 }

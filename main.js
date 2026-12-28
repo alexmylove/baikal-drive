@@ -1,3 +1,4 @@
+
 import {phoneView} from './mobile-view.js';
 import {mobileControls} from './mobile-controls.js';
 const mobile=document.documentElement.hasAttribute('data-mobile');
@@ -105,6 +106,7 @@ function write(){
 function setMode(mode){
  if(contextLost&&mode!=='loading')return;
  if(mode==='home')activity(false);
+ stage?.historyGuide?.modeChanged(mode);
  state=mode;document.body.dataset.state=mode;
  if(['home','help','menu'].includes(mode))setup.sync();
  if(mode!=='play')stereo.show(false);
@@ -244,7 +246,7 @@ async function start(s=0,opt={}){
  audio.enable(prefs.soundSetting);stereo.init();
  activity(true);setMode('loading');progress(.04,'Открываем маршрут');
   await nextFrame();
-  const [,mod]=await Promise.all([needRoute(),import('./scene.js')]);
+  const [,mod,hist]=await Promise.all([needRoute(),import('./scene.js'),import('./history-guide.js').then(async h=>{await h.loadHistory();return h})]);
   progress(.18,winter?'Готовим зимнюю дорогу':'Готовим летнюю дорогу');
   if(!sim)sim=new Drive(road);
   stage?.walk?.leave();
@@ -257,6 +259,8 @@ async function start(s=0,opt={}){
    const compact=mobile||matchMedia('(pointer:coarse)').matches||navigator.hardwareConcurrency<=4;
    stage=new mod.Stage($('#view'),sim,compact);
    stage.maps=maps;
+   stage.historyGuide=new hist.HistoricalGuide(stage,{mode:()=>state,modeTo:setMode,available:()=>!stereo.shown&&!contextLost,reset:()=>{last=carry=nextFrameAt=0}});
+
    stage.smoke.setAudio?.(audio);
    stage.walk.onLake=()=>guide.play(47,sim);
    stage.walk.sound=kind=>audio.foot?.(kind);
@@ -423,7 +427,7 @@ function lampReadout(){
  }
 }
 function action(code){
- if(state==='loading')return;
+ if(state==='loading'||state==='history')return;
  if(state==='walk'&&!['KeyF','KeyV'].includes(code)){stage.walk.key(code);return}
  if(code==='KeyF'){fullscreen();return}
  if(code==='KeyV'){prefs.soundSetting=!prefs.soundSetting;applySettings(true);return}
@@ -447,6 +451,11 @@ function action(code){
   return
  }
  switch(code){
+  case 'Digit7':{
+   const passenger=!stage.view.cockpit||!stage.view.passenger;
+   stage.view.set(true,passenger);
+   hud.notify(passenger?'Вид пассажира':'Вид водителя',sim,1.3);break
+  }
   case 'Digit5':stepOutside();break;
   case 'KeyQ':hud.notify(stage.view.cycle(),sim,1.2);break;
   case 'KeyU':stereo.show(!stereo.shown);cabinReadout();break;
@@ -578,7 +587,7 @@ function refreshSize(){
  if(contextLost)return;
  stage?.resize();
  if(state==='map')maps?.chart(returnTo==='home'?0:sim.p.s);
- if(stage&&sim&&!['home','play','arrived','loading'].includes(state))stage.tick(.001)
+ if(stage&&sim&&!['home','play','arrived','loading','history'].includes(state))stage.tick(.001)
 }
 if(!mobile)addEventListener('resize',refreshSize);
 document.addEventListener('fullscreenchange',()=>{$('#full use').setAttribute('href',document.fullscreenElement?'#i-exit':'#i-full');refreshSize()});

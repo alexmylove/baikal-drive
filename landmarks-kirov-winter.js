@@ -1,59 +1,53 @@
-// Seasonal interpretation of the December 2026 scheme, including the tree
-// at the north end of the long bed, facing the regional administration.
-import {PI,TAU,sides,glass,sheet,glow,gold,snow} from './landmarks-masonry.js';
+// Irkutsk 2027, December 2026. Main tree is built separately in kirov-tree.
+import {PI,TAU,sides,glass,sheet,glow,snow} from './landmarks-masonry.js';
+import {solidAt,postAt} from './landmarks-square.js';
 import {place} from './landmarks-kirov-garden.js';
-
-const light=glow(0xffefd0),amber=glow(0xffb04a),base=sheet(0x444040);
-const foliage=[0x213c33,0x214431,0x32493a,0x284032,0x233d35];
-function tree(b){
-  const radius=y=>Math.max(0,6.491-y*.231);
-  b.turn(0,-1.147,0,base,[[0,6.567],[1.618,6.618],[1.627,0]],28);
-  for(let j=0;j<26;j++){
-    const y=.274+j*1.028,r=radius(y);
-    const n=28;
-    const point=(k,h,u)=>[Math.sin(TAU*(k+.5*j)/n)*u,y+h,Math.cos(TAU*(k+.5*j)/n)*u];
-    for(let i=0;i<n;i++){
-      const a=point(i,0,r),c=point(i+1,0,r);
-      const d=point(i+1,1.481,r-.31),e=point(i,1.481,r-.31);
-      b.face(a,c,d,e,foliage[(i+j*3)%5]);
-      b.face(c,a,point(i+.5,-.33-b.random()*.22,r+.047),null,foliage[(i*3+j)%5]);
-    }
+const light=glow(0xffefd0),base=sheet(0x444040);
+function slide(b){
+  const pine=0x85482a,orange=0xb76633,ice=0xdcecf2;
+  for(const s of sides){
+    for(const z of [-5.4,-3.11])b.box(s*1.95,3.04,z,.156,2.77,.16,pine);
+    b.box(0,5.51,s<0?-5.4:-3.11,4.24,.15,.16,pine);
+    b.rod([s*2.35,5.37,-3],[0,6.83,-3],.125,pine,5);
+    b.rod([s*2.35,5.37,-5.7],[0,6.83,-5.7],.125,pine,5);
+    const roof=[[s*2.4,5.45,-2.79],[s*2.4,5.45,-5.77],[0,6.91,-5.77],[0,6.91,-2.79]];
+    if(s<0)roof.reverse();
+    b.face(...roof,snow);
   }
-  b.turn(0,26.017,0,foliage[0],[[0,.579],[2.114,.012]],12);
-  b.turn(0,27.481,0,light,[[0,.051],[1.39,.451],[2.563,0]],8);
-  for(let i=0;i<8;i++)b.at(0,0,0,i*PI/4,()=>{
-    const r=radius;
-    const p=(a,y)=>[Math.sin(a)*r(y)*1.038,y,Math.cos(a)*r(y)*1.038];
-    for(const y of [5.08,13.43,20.56]){
-      const m=y>19?5.628:y>12?7.139:8.362;
-      for(const s of sides){
-        b.rod(p(0,y),p(.356*s,y+m*.507),.066,light,4);
-        b.rod(p(.356*s,y+m*.507),p(0,y+m),.062,light,4);
-      }
-      const mid=y+m/2,z=r(mid)+.074,w=.068*m;
-      for(let k=0;k<4;k++){
-        const a=k*PI/4;
-        b.strip(-w*Math.cos(a),mid-w*Math.sin(a),w*Math.cos(a),mid+w*Math.sin(a),z,.108,0,light);
-      }
-      b.turn(0,y-.311,r(y)*1.038,amber,[[0,0],[.361,.267],[.785,.021]],6);
+  solidAt(b,'park-slide-board',4.3,.96,.08,-4.37,.15,8.11);
+  solidAt(b,'park-slide-steps',4.17,3.54,5.405,0,-.39,-8.2);
+  // Keep the open space below the high part. Only posts and the actual
+  // slope make contact, each span at its own elevation.
+  for(let j=0;j<22;j++){
+    const z=-2.75+j*.5;
+    solidAt(b,'park-slide-deck',4.25,.67,.503,0,(8-z)*.285-.15,z)
+  }
+  b.panel(-4.37,.15,8.11,4.3,.96,.08,0x522d23);
+  b.sign(-4.37,.29,8.21,4.11,.65,'Иркутск 2027','#fff2c0','#522d23','Georgia');
+  for(const z of [-3,-1,1,3,5,7]){
+    const h=(8-z)*.285;
+    for(const x of sides)solidAt(b,'park-slide-post',.19,h+.35,.18,x*1.93,-.3,z);
+    for(const x of sides)b.box(x*1.93,-.7,z,.19,h+.75,.18,pine);
+    b.box(0,h-.19,z,4.27,.17,.22,pine);
+  }
+  for(const x of [-2.08,0,2.08]){
+    b.box(x,2.93,-4.29,.135,1.03,2.59,orange);
+    for(let j=0;j<22;j++){
+      const z=-3+j*.5,y=(8-z)*.285;
+      b.box(x,y-.22,z+.25,.13,.73,.507,orange);
     }
-  });
-  // Architectural motifs in warm white outline on the base.
-  for(let i=0;i<16;i++)b.at(0,0,0,i*TAU/16,()=>{
-    const h=2.443+(i%3)*.463;
-    b.panel(0,.271,6.773,2.626,h,.036,0x415055);
-    b.panel(0,.574,6.814,2.631,.121,.023,light);
-    b.panel(0,h+.313,6.813,2.688,.118,.023,light);
-    for(const s of sides){
-      b.panel(s*1.222,.265,6.817,.132,h+.064,.019,light);
-      b.strip(s*1.284,h+.398,0,h+1.106,6.813,.115,.019,light);
-    }
-    for(const x of [-.701,0,.701])b.panel(x,.936,6.828,.306,1.138,0,light);
-    b.turn(0,h+1.123,6.851,amber,[[0,.082],[.192,.214],[.783,0]],6);
-  });
+    b.rod([x,3.75,-3],[x,.615,8],.094,pine,6);
+  }
+  for(const x of [-1.04,1.04]){
+    b.face([x-1,3.15,-3],[x-1,.015,8],[x+1,.015,8],[x+1,3.15,-3],ice);
+    b.box(x,2.945,-4.25,2,.21,2.5,snow);
+  }
+  for(let j=0;j<18;j++)b.box(0,-.47,-10.75+j*.3,4.17,.47+(j+1)*.175,.305,pine);
+  for(const x of sides)b.rod([x*2.09,1,-10.9],[x*2.09,4,-5.51],.089,orange,6);
 }
 function booth(b,large=false){
   const timber=0x875441,wall=0x914726,pitch=large?2.54:1.415,h=large?3.261:2.581,w=large?7.884:3.282,d=large?6.292:2.437;
+  solidAt(b,'park-booth',w,h+.21,d,0,-.21);
   b.box(0,-.394,0,w,h+.394,d,timber);
   for(const s of sides){
     const z=s*d/2;
@@ -82,11 +76,12 @@ function stars(b,x,z){
       return [Math.sin(a)*r,3.257+Math.cos(a)*r,0];
     };
     for(let j=0;j<10;j++)b.rod(p(j),p(j+1),.072,light,4);
+    postAt(b,'park-star',.065,2.49);
     b.rod([0,-.251,0],[0,2.49,0],.065,base,5);
   });
 }
 export function holidays(b){
-  place(b,-18344.01,-15444.88,.085,()=>tree(b));
+  place(b,-18340.12,-15398.5,.08,()=>slide(b),.23);
   for(let k=0;k<7;k++){
     stars(b,-18377.47+k*1.008,-15425.02+11.15*k);
     stars(b,-18306.75+k*.619,-15430.53+11.15*k);

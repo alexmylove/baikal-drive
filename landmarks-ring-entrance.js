@@ -1,6 +1,7 @@
 // First rest area on the Baikal highway. The OSM survey shows service way
 // 258085796 running down the parking aisle. The village sign was opened in
 // September 2026. Its exact position is estimated from the opening photos.
+import {solidAt,postAt} from './landmarks-square.js';
 import {PI,TAU,sides,metal,sheet,glass,snow} from './landmarks-masonry.js';
 import {parkingRows} from './vehicle-park.js';
 import {pole} from './landmarks-ring-bridges.js';
@@ -50,6 +51,9 @@ function lakeFacet(b,side){
 function villageSign(b){
   const pos=b.r.at(signS,signD),yaw=-pos.h;
   b.site(entrancePoint,yaw,()=>{
+    solidAt(b,'arrival-foot',2.318,.619,1.213,0,-.496);
+    solidAt(b,'arrival-crown',2.117,.236,1.002,0,.122);
+    solidAt(b,'arrival-sign',1.944,6.661,.539,0,.338);
     b.box(0,-.496,0,2.318,.619,1.213,0x787777);
     b.box(0,.122,0,2.117,.236,1.002,black);
     b.box(0,.338,0,1.944,6.661,.328,iron);
@@ -76,9 +80,11 @@ function map(b){
   const p=b.r.at(66865.31,37.357);
   b.site([p.x,p.z],-p.h-.431,()=>{
     for(const s of sides){
+      solidAt(b,'arrival-map-upright',.069,2.746,.076,s*.913,-.531);
       b.box(s*.913,-.531,0,.069,2.746,.076,salt);
       b.box(s*.913,-.124,0,.127,.144,.143,black);
     }
+    solidAt(b,'arrival-map',2.031,1.459,.114,0,.748);
     b.box(0,.748,0,2.031,1.459,.114,white);
     b.panel(0,1.146,.057,1.991,1.034,.024,0x9db697);
     b.panel(0,1.146,.083,1.992,.266,.011,0x4c879e);
@@ -103,6 +109,7 @@ function signs(b){
   for(const [s,d,f] of [[66749.817,11.148,1],[66871.661,10.837,-1]]){
     const p=b.r.at(s,d);
     b.site([p.x,p.z],-p.h+(f===1?0:PI),()=>{
+      postAt(b,'arrival-parking',.047,3.15,0,-.474);
       b.rod([0,-.474,0],[0,2.676,0],.047,nickel,7);
       b.box(0,2.032,0,.715,.717,.05,white);
       b.panel(0,2.073,.028,.647,.639,.011,blue);
@@ -118,6 +125,8 @@ function lampLine(b){
     const p=b.r.at(s,37.906),base=p.y+.213;
     const pos=b.xyz([p.x,p.z],base,true),yaw=PI*1.5-p.h;
     pole(b,...pos,yaw,7.623);
+    postAt(b,'arrival-lamp',.151,7.64,...pos);
+    b.shared?.bulbs?.push([p.x+2.461*Math.sin(yaw),base+7.851,p.z+2.461*Math.cos(yaw),false,7.851]);
     if(prev){
       const f=t=>prev.map((v,k)=>v*(1-t)+pos[k]*t+(k===1?6.441-2.61*t*(1-t):0));
       for(let j=0;j<7;j++)b.rod(f(j/7),f((j+1)/7),.018,black,4);
@@ -213,6 +222,7 @@ function meshFence(b,root){
     b.box(...local(p,-.217),.066,1.614,.068,black);
     b.box(...local(p,1.373),.086,.053,.085,b.winter?snow:iron);
     if(prev){
+      b.shared?.metal.contact?.edge(at(prev,-.177),at(p,-.177),.037,1.566,'arrival-fence');
       for(const h of [.147,1.331])b.rod(local(prev,h),local(p,h),.032,black,4);
       panel.quad(at(prev,.149),at(p,.149),at(p,1.331),at(prev,1.331),0xffffff,
         [i*3.97,0,(i+1)*3.97,1.742]);

@@ -15,6 +15,7 @@ import {desktopTier,initialDesktopTier,setDesktopTier} from './desktop-quality.j
 import {VehicleFX} from './vehicle-fx.js';
 import {NavigatorPhone} from './driver-phone.js';
 import {createBeams} from './jetta-optics.js';
+import {Dive} from './dive.js';
 import {createJetta} from './driver-jetta.js';
 
 const phone=document.documentElement.hasAttribute("data-mobile");
@@ -46,7 +47,8 @@ class DriverCamera{
   this.zoom=0;this.long=0;this.speedMemory=0;this.lastSpeed=null;this.jolt=0;this.hitAt=-5;this.kick=0;this.chaseRate=0;this.yawLag=0;this.flash=0;
   if(this.fade)this.fade.style.opacity=0;
  }
- set(inside){
+ set(inside,passenger=false){
+  this.passenger=inside&&passenger;
   this.cockpit=inside;this.car.setCockpit(inside);this.reset();
   document.body.classList.toggle('cockpit',inside)
  }
@@ -131,26 +133,28 @@ class DriverCamera{
   this.pitch=follow(this.pitch,clamp(c.bodyPitch,-.21,.21),6.4,dt);
   if(this.cockpit){
    eye.copy(jet.eye);
+   if(this.passenger)eye.x*=-1;
    // As the shoulders turn, the driver leans towards the centre aisle.
    const glance=smooth(Math.abs(theta),.73,2.6);
-   eye.x+=glance*(theta>0?.149:-.051);
-   const consoleLook=smooth(this.lift,.19,.77)*smooth(theta,.05,.47)*(1-smooth(theta,1,1.51));
+   eye.x+=glance*(this.passenger?(theta<0?-.149:.051):(theta>0?.149:-.051));
+   const consoleLook=this.passenger?0:smooth(this.lift,.19,.77)*smooth(theta,.05,.47)*(1-smooth(theta,1,1.51));
    eye.z-=glance*.036+consoleLook*.04;
    eye.x+=consoleLook*.112;
    eye.y+=consoleLook*.026;
    eye.z+=Math.min(.027,this.long*.024-nod*.083);
    eye.x+=shake*.018;
    eye.y-=Math.max(0,nod)*.044;
+   // Apply head motion in the seat frame, even when the chassis is inverted.
+   eye.x-=this.sway*.004;eye.y+=bump*.19;
    jet.body.localToWorld(eye);
    cam.position.copy(eye);
-   const h=c.heading+theta*.98;
-   cam.position.x-=Math.cos(h)*this.sway*.004;cam.position.z-=Math.sin(h)*this.sway*.004;
-   cam.position.y+=bump*.19;
-   cam.rotation.set(c.bodyPitch*.89-.152-this.lift*.69+bump*.3+aimLift*.69,
-    -h-clamp(c.yawRate*.057,-.083,.083),c.bodyRoll+this.sway*.00117*fx+shake*.012,'YXZ');
+   jet.body.getWorldQuaternion(cam.quaternion);
+   cam.rotateY(-theta*.98-clamp(c.yawRate*.057,-.083,.083));
+   cam.rotateX(-.152-this.lift*.69+bump*.3+aimLift*.69);
+   cam.rotateZ(this.sway*.00117*fx+shake*.012);
    cam.fov=(vertical?82:wide?68.5:72.5)+this.zoom*6.52+this.long*1.72;
    cam.near=.016;
-   if(vertical)cam.rotateY(-.138)
+   if(vertical)cam.rotateY(this.passenger?.138:-.138)
   }else if(mode>=3){
    const hood=mode===3;
    jet.body.localToWorld(eye.set(0,hood?1.074:.553,hood?-1.018:-2.266));
@@ -185,7 +189,7 @@ class DriverCamera{
   this.lastMirror=sim.time;
   const cam=this.rear,c=sim.car,jet=this.car.root,r=this.renderer;
   cam.position.copy(jet.localToWorld(temp.set(0,1.35,1.86)));
-  cam.rotation.set(-c.bodyPitch-.037,-c.heading+Math.PI,0,'YXZ');
+  jet.getWorldQuaternion(cam.quaternion);cam.rotateY(Math.PI);cam.rotateX(-.037);
   const hidden=this.hidden??=[];
   const previous=r.getRenderTarget(),shadows=r.shadowMap.autoUpdate;
   try{
@@ -217,6 +221,7 @@ export class Stage{
   this.walk=new Walk(this);
   this.smoke=new VehicleSmoke(this.scene,this.jet,this.camera);
   this.weather=new Weather(this.scene,this.jet,compact);
+  this.dive=new Dive();
   this.light=new Daylight(this.scene,renderer,compact);
   this.sea=new Water(this.scene,this.light,compact,sim.route);
   this.others=(sim.traffic.renderCars??sim.traffic.cars).map(v=>{
@@ -326,6 +331,8 @@ export class Stage{
    this.carQuality='web';return this.jet.load('web')
   });
   await Promise.all([this.world.prepare(sim.p),ready]);
+  // The hill's gravel is streamed after a cold resume.
+  if(!refresh&&sim.p.s>71990&&sim.p.d< -12&&sim.saved().hill)sim.placeHill(sim.saved().hill);
   if(!refresh){this.view.reset();if(!keepDamage)this.jet.resetDamage?.()}
   this.fx?.reset();
   loading(.73,'Настраиваем свет');
@@ -353,6 +360,9 @@ export class Stage{
   jet.root.position.set(c.x+c.visualDx,c.bodyHeight+.008,c.z+c.visualDz);
   jet.root.rotation.set(c.bodyPitch,-c.heading,c.bodyRoll,'YXZ');
   c.winter=winter;c.time=time;c.engine=sim.engine;c.beam=this.beam;c.fogs=this.fogs;c.lights=c.beam>0;
+  if(c.roofImpact){
+   jet.damage(c.roofImpact);c.roofImpact=null
+  }
   if(c.lastImpact){
    const {x,z,nx,nz,speed}=c.lastImpact,dx=x-c.x,dz=z-c.z,sn=Math.sin(c.heading),cs=Math.cos(c.heading);
    jet.damage?.({x:cs*dx+sn*dz,y:.58,z:-sn*dx+cs*dz,impact:speed,nx:-cs*nx-sn*nz,nz:sn*nx-cs*nz});
@@ -395,6 +405,10 @@ export class Stage{
   this.fx?.update(c,{dt,time,winter,weather:this.weather,engine:sim.engine,cockpit,roughness:sim.route.surface(c.x,c.z).roughness});
   if(!render)return;
   r.info.reset();
+  if(this.dive.render(this,here,time)){
+   // Underwater rendering owns a different depth buffer: do not pick landmarks through water.
+   const h=this.historyGuide;if(h){h.picker.forget(r);h.press=null;h.inside=false;h.setActive(null)}return
+  }
   // The initial shadow depth target is allocated by the main pass. An
   // earlier reflection with autoUpdate off binds a non-shadow placeholder.
   if(!r.shadowMap.enabled||this.light.sun.shadow.map){
@@ -411,6 +425,7 @@ export class Stage{
    if(refresh){this.light.sun.shadow.needsUpdate=true;this.sunTime=time}
   }
   if(phone||this.style==="low"||this.compact&&this.style!=="high")r.render(this.scene,this.camera);
-  else this.film.render(r,this.scene,this.camera,this.light,c.speed,cockpit,c,jet.root,this.motion)
+  else this.film.render(r,this.scene,this.camera,this.light,c.speed,cockpit,c,jet.root,this.motion);
+  this.historyGuide?.draw(r,this.camera,phone||this.style==="low"||this.compact&&this.style!=="high"||!this.film?.ready?null:this.film.hdr.depthTexture);
  }
 }

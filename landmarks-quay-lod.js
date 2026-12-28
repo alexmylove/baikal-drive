@@ -1,3 +1,4 @@
+import {mark} from './history-tags.js';
 // Each block switches at its own focus point. Lower LODs share the same
 // immutable position and material buffers as LOD 0. Only triangle indices
 // change, so masonry, roof-lines and the glass stay on the original footprint.
@@ -22,7 +23,10 @@ function filterIndices(g){
 export function quarter(route,winter,index,mats,focus,houses,world=null){
   const b=new Quay(route,winter,index,mats);
   b.world=world;
-  for(const [id,build] of houses)build(b,id);
+  for(const [id,build] of houses){
+    const special={monument:'lenin',aviators:'aviators',central:'kirov'};
+    mark(b,id||special[build.name],()=>build(b,id))
+  }
   const scope=b.complete();
   const [s,d,close=134,far=282]=focus,t=route.at(s,d);
   const lod=new T.LOD();
@@ -40,6 +44,16 @@ export function quarter(route,winter,index,mats,focus,houses,world=null){
       for(const [k,a] of Object.entries(source.attributes))g.setAttribute(k,a);
       g.boundingSphere=source.boundingSphere;
       g.setIndex(v);
+      // Filters preserve triangle order; masonry allocates fresh vertices per face.
+      // Remap index spans with binary search instead of touching every triangle.
+      if(source.userData.hRanges){
+        const idx=source.index.array,at=(a)=>{
+          if(a>=idx.length)return v.length;
+          const min=idx[a];let lo=0,hi=v.length/3;
+          while(lo<hi){const mid=(lo+hi)>>1;if(v[3*mid]<min)lo=mid+1;else hi=mid}return lo*3
+        };
+        g.userData.hRanges=source.userData.hRanges.map(([id,a,n])=>[id,at(a),at(a+n)-at(a)]).filter(t=>t[2]>0)
+      }
       const mesh=new T.Mesh(g,m.material);
       mesh.name=m.name+' · LOD '+(i+1);
       mesh.castShadow=i===0&&m.castShadow;

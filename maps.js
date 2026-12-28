@@ -1,4 +1,5 @@
 import {CHAPTERS,LENGTH,FINISH,width,clamp,smooth,zone} from './route.js';
+import {portPlots} from './geo/port-plots.js';
 import {END_SPUR,WHEEL_BAY,villageRoad} from './port-road.js';
 import {fuelStops} from './fuel-stops.js';
 function pump(ctx,x,y,r){
@@ -52,6 +53,7 @@ export class Maps{
   const draw=(p,a)=>{p.moveTo(a[0],a[1]);for(let k=2;k<a.length;k+=2)p.lineTo(a[k],a[k+1])};
   for(let [w,t,a] of batch.r)draw(w>4.5?major:roads,a);
   for(let [id,n,t,a] of batch.b)draw(structures,a);
+  if(i===143)for(const plot of portPlots)draw(structures,plot[3]);
   const result={roads,structures,major};this.grid.set(i,result);return result
  }
  radar(sim,stage){
@@ -60,7 +62,7 @@ export class Maps{
   ctx.resetTransform();ctx.fillStyle='#192127';ctx.fillRect(0,0,420,420);
   ctx.translate(210,249);ctx.scale(scale,scale);ctx.rotate(-c.heading);ctx.translate(-c.x,-c.z);
   ctx.fillStyle='#22465c';for(const path of this.water)ctx.fill(path,'evenodd');
-  for(let j=Math.floor(s/500)-1;j<=Math.floor(s/500)+1;j++){
+  for(let j=Math.min(143,Math.floor(s/500))-1;j<=Math.min(143,Math.floor(s/500))+1;j++){
    if(j<0||j>143)continue;
    if(!this.grid.has(j)){
     if(stage.world.parts.has(j))stage.world.parts.get(j).then(b=>this.local(b,j)).catch(()=>{});
@@ -82,6 +84,9 @@ export class Maps{
    const a=this.r.at(station.s,station.d);ctx.save();ctx.translate(a.x,a.z);ctx.rotate(c.heading);pump(ctx,0,0,18/scale);ctx.restore()
   }
   const green=trace(this.r,Math.max(0,s-4),Math.min(s+radius*1.6,sim.atPort?WHEEL_BAY:FINISH),4,true);
+  if(sim.atPort&&s>71980&&p.d< -12){
+   villageRoad.forEach(([u,d],i)=>{const a=this.r.at(u,d);green[i?'lineTo':'moveTo'](a.x,a.z)});
+  }
   line(ctx,green,'#172a20',11/scale);line(ctx,green,lime,6/scale);
   if(s>FINISH-400&&!sim.completed){
    const a=this.r.at(FINISH,7.5);point(ctx,a.x,a.z,11/scale,lime);

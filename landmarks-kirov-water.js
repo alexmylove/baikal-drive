@@ -2,7 +2,7 @@
 // independent of the slope. The surrounding apron meets the DEM at its rim.
 import {PI,TAU,sides,sheet,snow} from './landmarks-masonry.js';
 import {level,place} from './landmarks-kirov-garden.js';
-import {seat,bin} from './landmarks-square.js';
+import {seat,bin,postAt} from './landmarks-square.js';
 import {spray} from './landmarks-spray.js';
 
 const iron=sheet(0x252326),lip=sheet(0x393435),granite=0x875648,stone=0xb9b7af;
@@ -17,7 +17,7 @@ function pad(b,basin){
   const point=(k,t)=>{
     const a=TAU*k/n,rad=r-.237+(walk-r+.237)*t;
     const px=x+rad*Math.sin(a),pz=z+rad*Math.cos(a);
-    const py=level(b,px,pz,.042);
+    const py=level(b,px,pz,r>5?.175:.042);
     return [px-b.base.x,y+(py-y)*t,pz-b.base.z];
   };
   const emit=(a,c,d,e,m,uv)=>b.mats?.sidewalk?b.paving.quad(a,c,d,e,m,uv):b.face(a,c,d,e,m);
@@ -58,6 +58,7 @@ function central(b){
   const basin=basins[0],{x,z,r,step}=basin;
   pad(b,basin);
   place(b,x,z,0,()=>{
+    postAt(b,'park-fountain',r,.89,0,-.28);
     b.turn(0,-1.23,0,granite,[[0,r],[1.287,r],[1.299,r-.022],[1.641,r-.025],
       [1.657,r],[1.744,r],[1.774,r-.028],[1.776,r-.422]],54,true);
     b.turn(0,.546,0,stone,[[0,r-.422],[-.471,r-.485],[-.496,0]],54);
@@ -66,6 +67,9 @@ function central(b){
       b.turn(0,.084,0,snow,[[0,r-.471],[.087,r-.424],[.118,0]],48);
       b.turn(0,.544,0,snow,[[0,r-.012],[.057,r-.066],[.069,r-.41]],48);
     }
+    // Profile and joints in the red granite coping at street viewing height.
+    b.turn(0,.491,0,b.winter?snow:0xa9715b,[[0,r+.04],[.082,r+.04],[.113,r-.017],[.113,r-.45]],54);
+    for(let j=0;j<54;j++)b.at(0,0,0,j*TAU/54,()=>b.box(0,.6,r-.206,.025,.009,.465,b.winter?snow:0x68423a));
     column(b);
   },step);
   for(const a of [.681,1.554,2.14,3.171,4.08,4.694,5.25,5.79]){
@@ -83,6 +87,7 @@ function tikhvin(b){
   const basin=basins[1],{x,z,r,step}=basin;
   pad(b,basin);
   place(b,x,z,0,()=>{
+    postAt(b,'park-fountain',r,.74,0,-.25);
     b.turn(0,-.96,0,0x6a5651,[[0,r],[.992,r],[1.049,r-.113],[1.283,r-.114],
       [1.32,r],[1.403,r],[1.442,r-.052],[1.444,r-.337]],36);
     b.turn(0,.481,0,b.winter?snow:0x88857c,[[0,r-.337],[-.308,r-.423],[-.41,0]],36);

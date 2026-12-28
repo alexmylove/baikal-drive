@@ -1,3 +1,4 @@
+import {mark} from './history-tags.js';
 // Baikalskaya roundabout, power station, the exit for Solnechny and the
 // Listvyanka sign. Coordinates are in world metres. See qa/landmarks/RING.md.
 import * as T from 'three';
@@ -36,14 +37,14 @@ export function makeRing(route,winter=false,index=30,mats=null,world=null,shared
   b.shared=shared;
   if(world&&shared&&index>=29&&index<=31)ringPaint(world,shared,index);
   if(world&&shared&&index===29)forecourt(world,shared,g);
-  if(index===29){dam(b);outerBank(b,false)}
+  if(index===29){mark(b,'dam',()=>dam(b));outerBank(b,false)}
   if(index===30){labour(b);electricity(b);g.add(localWater(winter))}
   if(index===31){solnechny(b);museum(b);outerBank(b,true)}
   if(index===32)baikalBridge(b);
   if(index===259)lodging(b);
   if(index>=260&&index<=264)oktyabrskaya(b);
   if(index===267)entrance(b,g);
-  if(index===268)shamanRock(b);
+  if(index===268)mark(b,'shaman-rock',()=>shamanRock(b));
   if(index===270)vampilov(b);
   if(index>=284&&index<=286)stationPlots(b,g);
   if(index===286){nerpinary(b);harbourDistrict(b)}

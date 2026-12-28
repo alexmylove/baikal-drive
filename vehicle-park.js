@@ -90,7 +90,23 @@ function stations(route){
     const id=names.findIndex(([,keys])=>keys.includes(key));
     items.push({key,s,side,offset,id});
   }
+  for(const a of items){
+    const t=route.at(a.s,edge(a.s,a.side)+a.offset*a.side);
+    a.pad=t;a.half=a.key===7164?4.7:a.s<11089?2.206:1.75;
+  }
   stationCache.set(route,items);return items;
+}
+// Resolve the final world position, including the tree scatter's longitudinal
+// jitter. Exclude only the platform and its paved approach, never a whole row.
+export function onStopPad(route,s,x,z){
+  for(const a of stations(route)){
+    if(Math.abs(s-a.s)>21)continue;
+    const t=a.pad,dx=x-t.x,dz=z-t.z;
+    const u=(dx*t.rx+dz*t.rz)*a.side,v=Math.abs(dx*t.fx+dz*t.fz);
+    if(u<=1.62&&u>=-2.03&&v<a.half+1.24)return true;
+    if(a.offset>3.9&&u< -2.03&&u> -a.offset&&v<1.46)return true
+  }
+  return false
 }
 // Leave sight lines to the boarding platforms and mapped parking rows.
 export function curbReserved(route,s,side){
@@ -224,7 +240,13 @@ function trafficBoard(b,base,x,y,z,w,h,id){
 function facingRoad(b,p,x,y,z,w,h,id){
   b.paper.quad(at(p,x,y,z+w/2),at(p,x,y,z-w/2),at(p,x,y+h,z-w/2),at(p,x,y+h,z+w/2),0xffffff,uv(id));
 }
+// Match the actual draw axes, including left-hand stops and sloped bays.
+// The camera-facing opening, canopy overhang and boarding pad stay clear.
+function stopBody(b,p,x,y,z,w,h,d,id){
+  b.metal.contact?.box(...at(p,x,y,z),p.h,w,d,h,id)
+}
 function bin(b,p,x,z){
+  stopBody(b,p,x,.012,z,.349,.826,.345,'bus-bin');
   const k=0x293d48;
   b.metal.box(p,x,.012,z,.349,.639,.345,k);
   b.solid.box(p,x,.659,z,.328,.017,.319,black);
@@ -263,6 +285,9 @@ function kiosk(b,p,z,key,winter){
   const wall=orange?0xe8e5de:florist?0x44332f:0x564038;
   const rim=orange?0xeb6724:florist?0x271f1e:0x392623;
   const span=florist?5.34:3.17,u=span*.5,front=florist?.724:-.826;
+  stopBody(b,p,front+1.253,.011,z,2.644,2.64,span+.114,'bus-kiosk');
+  if(florist)stopBody(b,p,front-.174,.398,z,.345,.083,span-.275,'bus-shelf');
+  else if(!closed)stopBody(b,p,front-.176,.818,z,.374,.076,span-.31,'bus-shelf');
   b.solid.box(p,front+1.23,-.843,z,2.81,.909,span+.326,0x64605b);
   b.paint.box(p,front+1.284,.046,z,2.568,2.604,span,wall);
   b.solid.box(p,front+1.253,.011,z,2.644,.217,span+.114,rim);
@@ -306,6 +331,7 @@ function kiosk(b,p,z,key,winter){
 }
 
 function bench(b,p,z,frame,red=false,front=0){
+  stopBody(b,p,front+.349,.002,z,.57,.862,2.004,'bus-bench');
   const wood=red?[0xb72d23,0xcb3b2d]:[0x986842,0xa87851];
   for(let k of [-1,1]){
     for(let x of [.102,.513])b.metal.box(p,x+front,.002,z+k*.769,.061,.434,.058,frame);
@@ -362,12 +388,14 @@ function stop(route,item,b,winter){
       b.metal.box(p,x,.003,z,.078,2.422,.089,frame);
       b.metal.box(p,x,.002,z,.154,.034,.139,steel);
     }
+    stopBody(b,p,0,.142,z,2*depth,2.203,.049,'bus-side');
     b.shelterGlass.quad(at(p,-depth,.143,z),at(p,depth,.143,z),at(p,depth,2.345,z),at(p,-depth,2.345,z),glass);
     for(let h of [.142,1.117,2.297])b.metal.box(p,0,h,z,2*depth,.041,.045,frame);
     b.paint.box(p,.012,1.407,z+.012*k,2*depth-.131,.047,.009,city?0xd4e7e9:0xeada90);
 
   }
   const back=depth-.048;
+  stopBody(b,p,back,.129,0,.058,2.215,2*half,'bus-back');
   for(let z of [-half/3,half/3])b.metal.box(p,back,.071,z,.072,2.3,.069,frame);
   b.shelterGlass.quad(at(p,back,.14,half),at(p,back,.14,-half),at(p,back,2.344,-half),at(p,back,2.344,half),glass);
   for(let h of [.129,1.108,2.294])b.metal.box(p,back,h,0,.058,.044,2*half,frame);
@@ -448,6 +476,7 @@ function subway(b,r,s0,s1,d0,d1,winter,small=false){
       const x=k*(R-.085);
       b.metal.rod(at(p,x,.581),at(p,x,1.888),.056,frame,6);
       if(j===n)continue;
+      b.solid.contact?.edge(at(p,x-.09*k,-.05),at(q,x-.09*k,-.05),.09,.77,'bus-subway');
       const A=at(p,x,.721),B=at(q,x,.721);
       b.solid.quad(at(p,x,-.643),at(q,x,-.643),B,A,base);
       b.solid.quad(A,B,at(q,x-.18*k,.721),at(p,x-.18*k,.721),0x6d7273);
@@ -472,6 +501,7 @@ function subway(b,r,s0,s1,d0,d1,winter,small=false){
     b.metal.rod(at(a,x-k*.131,1.136,-.087*sgn),at(a,x-k*.131,.094,2.127*sgn),.038,steel);
     b.metal.rod(at(a,x-k*.131,.027),at(a,x-k*.131,1.13),.027,steel);
   }
+  stopBody(b,last,0,-.265,0,2*R-.179,.953,.134,'bus-subway-end');
   b.solid.box(last,0,-.728,0,2*R-.179,1.416,.134,base);
   const zSign=sgn<0?PI:0;
   const start=axis(a.x,a.y,a.z,a.h+zSign);
@@ -549,7 +579,7 @@ function lot(b,route,row,winter,world){
   }
   if(striped)for(let i=0;i<=n;i++){
     const z=(i-n*.5)*step;
-    slab(b.solid,-deep+.197,deep-.194,z-.044,z+.044,.012,winter?0xb7b8b0:0xc9cecb);
+    slab(b.solid,-deep+.197,deep-.194,z-.044,z+.044,way===120400100?.052:.012,winter?0xb7b8b0:0xc9cecb);
   }
   for(let i=0;i<n;i++){
     if(i===2&&n>=4&&random()<.58)continue;

@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {desktopTier} from './desktop-quality.js';
-import {windows} from './night-lights.js';
+import {windows,streetField} from './night-lights.js';
 import {DayCycle} from './day-cycle.js';
 import {wetUniforms,wetRoad} from './puddles.js';
 import {HDRLoader} from 'three/addons/loaders/HDRLoader.js';
@@ -109,7 +109,9 @@ export async function makeMaterials(winter,detail=false,lite=false){
   gravelM.customProgramCacheKey=()=> 'gravel'
  }
  const snowM=mat({map:snow,normalMap:smN,normalScale:new T.Vector2(.52,.52),roughness:.84});
- return {...Object.fromEntries(await wallTextures),glass:mat({roughness:.185,metalness:.27,envMapIntensity:1.04}),road,paint,trunk,wood:facades[2],herb:grassCards,forest:mat({map:forest}),tree:trees,old:facades[0],modern:facades[1],turf:mat({map:grass,roughness:1}),sidewalk:mat({map:paving,normalMap:paveN,normalScale:new T.Vector2(.36,.36)}),gravel:gravelM,concrete:mat({map:concrete}),metal:mat({roughness:.48,metalness:.45}),solid:mat({}),lit:new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}),snow:snowM}
+ const sidewalk=mat({map:paving,normalMap:paveN,normalScale:new T.Vector2(.36,.36)});
+ streetField([road,paint,sidewalk,gravelM]);
+ return {...Object.fromEntries(await wallTextures),glass:mat({roughness:.185,metalness:.27,envMapIntensity:1.04}),road,paint,trunk,wood:facades[2],herb:grassCards,forest:mat({map:forest}),tree:trees,old:facades[0],modern:facades[1],turf:mat({map:grass,roughness:1}),sidewalk,gravel:gravelM,concrete:mat({map:concrete}),metal:mat({roughness:.48,metalness:.45}),solid:mat({}),lit:new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}),snow:snowM}
 }
 const environments={};
 async function environment(winter,dusk=false,custom,lite=false){

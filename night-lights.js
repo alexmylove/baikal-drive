@@ -1,5 +1,4 @@
 import * as T from 'three';
-import {at} from './mesh.js';
 
 const bulbVS=`
  uniform float size;
@@ -22,11 +21,13 @@ const bulbFS=`
  }`;
 
 export function lightPoints(g,bulbs,r,segment){
- if(segment===0)for(const s of [-22,13,84,108,159,178])bulbs.push([...at(r.at(s),s<100?30.824:24.151,3.349),true]);
- if(segment===1)for(const s of [384.736,399.183,428.395,454.121])bulbs.push([...at(r.at(s),28.654,3.349),true]);
+ // Promenade globes now register once at their actual model position.
  if(!bulbs.length)return;
  const coords=[];
- for(const a of bulbs)coords.push(a[0],a[1]-.116,a[2]);
+ for(const a of bulbs){
+  a.mount=a[4]??Math.max(2.8,Math.min(10,a[1]-r.past(a[0],a[2]).y));
+  coords.push(a[0],a[1]-.116,a[2])
+ }
  const geo=new T.BufferGeometry();
  geo.setAttribute('position',new T.Float32BufferAttribute(coords,3));
  const u={size:{value:1600},intensity:{value:0}};
@@ -87,5 +88,96 @@ export function monumentLight(poi,k){
    mat.emissive.setScalar(k*energy[id]*1.3);
    mat.emissive.g*=.817;mat.emissive.b*=.526
   }
+ }
+}
+
+// The light field is anchored to the ground in metres. Only the live scenery
+// segments can contribute. Re-centering shifts it by whole texels, so the
+// same road patch keeps the same samples in both directions of travel.
+const side=384,step=1.5,span=side*step;
+function stamp(data,lamp,ox,oy,oz){
+ const [x,y,z,old]=lamp;
+ const cx=(x-ox)/step-.5,cz=(z-oz)/step-.5;
+ if(cx< -16||cz< -16||cx>side+16||cz>side+16)return;
+ const h=lamp.mount-.22,h2=h*h,power=(old?42:148)*h/Math.PI;
+ const ground=Math.min(255,Math.max(0,Math.round((y-lamp.mount-oy)*2+128)));
+ const l=Math.max(0,Math.ceil(cx-16)),r=Math.min(side-1,Math.floor(cx+16));
+ const a=Math.max(0,Math.ceil(cz-16)),b=Math.min(side-1,Math.floor(cz+16));
+ for(let j=a;j<=b;j++){
+  const dz=(j-cz)*step,row=j*side;
+  for(let i=l;i<=r;i++){
+   const dx=(i-cx)*step,d2=h2+dx*dx+dz*dz;
+   if(d2>=576)continue;
+   // Same 24 m cutoff, 1.72 decay, horizontal Lambert receiver as the pool.
+   const fall=1-d2*d2/(576*576),e=Math.round(255*power*fall*fall/Math.pow(d2,1.36));
+   if(!e)continue;
+   const t=(row+i)*4;
+   if(e>data[t+3]){data[t+2]=ground;data[t+3]=e}
+   const channel=t+(old?1:0);
+   data[channel]=Math.min(255,data[channel]+e)
+  }
+ }
+}
+
+// One shared filtered lookup for asphalt, markings, pavements and gravel.
+// Use a diffuse floor instead of adding a second copy of the near light.
+// Depth, wet-road reflection, fog and film exposure remain in the physical
+// material. Separate levels of an interchange must not light one another.
+export function streetField(materials){
+ const origin={value:new T.Vector3()},tex={value:null},amount={value:0};
+ let data,ox,oz,oy;
+ const owners=new Map();
+ for(const mat of materials){
+  const before=mat.onBeforeCompile,key=mat.customProgramCacheKey();
+  mat.customProgramCacheKey=()=>key+'-street12';
+  mat.onBeforeCompile=function(shader,renderer){
+   before.call(this,shader,renderer);
+   Object.assign(shader.uniforms,{lampGrid:tex,lampBase:origin,lampMix:amount});
+   shader.vertexShader='varying vec3 litRoad; uniform vec3 lampBase;\n'+shader.vertexShader
+    .replace('#include <project_vertex>',`#include <project_vertex>
+      litRoad=(modelMatrix*vec4(transformed,1.)).xyz-lampBase;`);
+   shader.fragmentShader='varying vec3 litRoad; uniform sampler2D lampGrid; uniform float lampMix;\n'+shader.fragmentShader
+    .replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
+     if(lampMix>.001){
+      float distanceFade=1.-smoothstep(145.,234.,length(vViewPosition));
+      vec3 patchLight=texture2D(lampGrid,litRoad.xz/${span}.).rgb;
+      float level=1.-smoothstep(1.65,4.35,abs(litRoad.y-(patchLight.b*255.-128.)*.5));
+      vec3 streetColour=vec3(1.,.761,.485)*patchLight.r+vec3(1.,.558,.227)*patchLight.g;
+      vec3 floorLight=diffuseColor.rgb*streetColour*lampMix*level*distanceFade;
+      reflectedLight.directDiffuse=max(reflectedLight.directDiffuse,floorLight);
+     }`);
+  }
+ }
+ const road=materials[0];
+ road.addEventListener('dispose',()=>{tex.value?.dispose();owners.clear()});
+ road.userData.streetField=(world,p,k)=>{
+  amount.value=0;
+  if(k<=.001)return;
+  const x=Math.round(p.x/48)*48-span/2,z=Math.round(p.z/48)*48-span/2;
+  let changed=ox!==x||oz!==z||Math.abs(oy-p.y)>20,n=0;
+  for(const [index,v] of world.segments){
+   if(!v.g.visible||!v.bulbs?.length)continue;
+   n++;
+   if(owners.get(index)!==v.bulbs)changed=true
+  }
+  if(!n)return;
+  if(changed||n!==owners.size){
+   if(!data){
+    data=new Uint8Array(side*side*4);
+    const map=tex.value=new T.DataTexture(data,side,side);
+    map.magFilter=map.minFilter=T.LinearFilter;
+    map.generateMipmaps=false
+   }else data.fill(0);
+   ox=x;oz=z;oy=Math.round(p.y);
+   origin.value.set(ox,oy,oz);
+   owners.clear();
+   for(const [index,v] of world.segments){
+    if(!v.g.visible||!v.bulbs?.length)continue;
+    owners.set(index,v.bulbs);
+    for(const a of v.bulbs)stamp(data,a,ox,oy,oz)
+   }
+   tex.value.needsUpdate=true
+  }
+  amount.value=k*.84
  }
 }

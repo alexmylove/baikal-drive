@@ -7,12 +7,14 @@ import {shoulderWalk,quay,hotelAccess} from './lake-profile.js';
 import {centreSolid,signedSpeeds,twoLaneTract} from './road-edge.js';
 import {tractDetails,shoulder as tractShoulder} from './tract-verge.js';
 import {underSpanPlan} from './tract-spans.js';
-import {dualRoad} from './tract-world.js';
+import {dualRoad,returnCrossings} from './tract-world.js';
+import {westPoint} from './tract.js';
 import {legacyLamp,accentPole} from './city-street.js';
 import {openings,exitNear} from './crossings.js';
 import {powerLines,spanWire} from './trolley-wire.js';
 import {signalState,stopOffset} from './traffic.js';
 import {serviceArea,pavedAt} from './fuel-stops.js';
+import {mark} from './history-tags.js';
 export {signalState};
 function pedestrian(ctx,w,h){
  ctx.fillStyle='#cedf2f';ctx.fillRect(0,0,w,h);ctx.fillStyle='#e7e9ef';ctx.fillRect(18,18,w-36,h-36);
@@ -99,11 +101,24 @@ function lamp(b,p,d,isVintage){
   b.lit.box(p,d-side*2.38,h+.90,0,.91,.05,.38,0xfff5dc);
  }
 }
-function zebra(p,w,b,winter){
- const unit=.57;
- for(let d=Math.ceil((w.l+.09)/unit)*unit;d<w.r-.5;d+=unit){
-  const even=Math.abs(Math.round(d/unit))%2===0;
-  b.paint.quad(at(p,d,.029,-1.62),at(p,d+unit-.023,.029,-1.62),at(p,d+unit-.023,.029,1.62),at(p,d,.029,1.62),winter?(even?0xb5b3a5:0xb6ac83):(even?0xe1dfd3:0xd9b552))
+// Paint follows the two-metre road sections. A single level decal
+// intersects the uphill side and floats above the downhill side.
+function zebra(r,s,b,winter,west=false){
+ const unit=.57,start=s-1.62,end=s+1.62;
+ const nodes=[start];
+ for(let k=2*Math.ceil(start/2);k<end;k+=2)if(k>start)nodes.push(k);
+ nodes.push(end);
+ const rows=nodes.map(t=>{
+  const w=width(t);
+  return west?{p:westPoint(r,t),l:-w.back*.5,r:w.back*.5}:{p:r.at(t),l:w.l,r:w.r}
+ });
+ const left=Math.max(...rows.map(q=>q.l))+.093,right=Math.min(...rows.map(q=>q.r))-.093;
+ const count=Math.floor((right-left+.023)/unit),origin=(left+right-count*unit+.023)*.5;
+ const parity=Math.round(origin/unit);
+ for(let j=0;j<count;j++){
+  const d=origin+j*unit,e=d+unit-.023,even=(parity+j)%2===0;
+  const col=winter?(even?0xb5b3a5:0xb6ac83):(even?0xe1dfd3:0xd9b552);
+  for(let k=1;k<rows.length;k++)quadRoad(b.paint,rows[k-1].p,rows[k].p,d,e,d,e,.027,.027,col)
  }
 }
 function newSignal(p,w,b,group,lights,r){
@@ -128,7 +143,8 @@ function newSignal(p,w,b,group,lights,r){
  roadSign(group,p,w.drive+1.04,h+.12,0,.9,.9,boardTexture(256,256,pedestrian));
  roadSign(group,p,w.l-1.6,3.2,-.122,.79,.79,boardTexture(256,256,pedestrian));
  const stop=p.s-stopOffset(p.s),line=r.at(stop),q=width(stop);
- b.paint.quad(at(line,q.c+.08,.028),at(line,q.r-.15,.028),at(line,q.r-.15,.028,.34),at(line,q.c+.08,.028,.34),0xdad7ca)
+ const other=width(stop+.34);
+ quadRoad(b.paint,line,r.at(stop+.34),q.c+.08,q.r-.15,other.c+.08,other.r-.15,.028,.028,0xdad7ca)
 }
 export function setSignals(lights,time){
  for(const e of lights){
@@ -303,12 +319,22 @@ export function streets(seg,r,b,group,lampList,winter){
   s=t
  }
  for(const s of r.signals)if(within(s)){
-  const a=r.at(s),w=width(s);newSignal(a,w,b,group,lampList,r);zebra(a,w,b,winter)
+  const a=r.at(s),w=width(s);newSignal(a,w,b,group,lampList,r);zebra(r,s,b,winter)
  }
  for(const s of r.crossings)if(within(s)){
-  const a=r.at(s),w=width(s);zebra(a,w,b,winter);
+  const a=r.at(s),w=width(s);
+  // OSM 12597954558 v4 (2026-08-17): crossing:markings=no.
+  // Keep the crossing, sign and its driving logic; omit only the paint.
+  if(s!==850)zebra(r,s,b,winter);
   b.metal.rod(at(a,w.edge+.57,0),at(a,w.edge+.57,3.31),.048,metal);
   roadSign(group,a,w.edge+.57,3.05,-.074,.77,.77,boardTexture(256,256,pedestrian))
+ }
+ for(const s of returnCrossings)if(within(s)){
+  const a=westPoint(r,s),d=-width(s).back*.5-.72;
+  zebra(r,s,b,winter,true);
+  // Standard sign treatment and offset are inferred, not surveyed.
+  b.metal.rod(at(a,d,-.38),at(a,d,3.31),.048,metal);
+  roadSign(group,a,d,3.05,.074,.77,.77,boardTexture(256,256,pedestrian),Math.PI)
  }
  tractDetails(r,b,group,lo,hi,winter);
  const pitch=town?34:93;
@@ -337,7 +363,8 @@ export function streets(seg,r,b,group,lampList,winter){
  for(const [s,t,light] of signs)if(within(s)){
   const p=r.at(s),d=width(s).edge+2.9;
   for(let k of [-1.34,1.34])b.metal.rod(at(p,d+k,-.3),at(p,d+k,3.1),.065,metal);
-  roadSign(group,p,d,2.82,-.09,4.84,1.03,signTexture(t,light),.07);
+  const board=()=>roadSign(group,p,d,2.82,-.09,4.84,1.03,signTexture(t,light),.07);
+  if(s===48219||s===53839)mark(b,s===48219?'taltsy':'bolshaya-rechka',board,group);else board();
  }
  for(let s of [112,7579,8029,...signedSpeeds.map(a=>a[0]),68489,69789,70889])if(within(s)){
   const p=r.at(s),d=width(s).edge+(twoLaneTract(s)?2.04:.84);b.metal.rod(at(p,d,0),at(p,d,3.3),.045,metal);
