@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {angle,mix,clamp,smooth} from './route.js';
 import {TOP,GATE,BOTTOM,STEP,N,WALL,OUT,tread} from './lake-steps.js';
-import {nearCastle,onCastleStairs} from './port-access.js';
+import {nearCastle,onCastleStairs,stairPosition,stairLength} from './port-access.js';
 import {bench,stand,canRest} from './shore-rest.js';
 import {footPoint,ground,pathTo,via} from './foot-path.js';
 import {createWalker} from './vehicle-person.js';
@@ -67,7 +67,7 @@ export class Walk {
    if(door)break
   }
   if(!door)return false;
-  this.seated=false;this.sitPath=false;this.pose=0;
+  this.seated=false;this.sitPath=false;this.pose=0;this.seatWait=0;
   if(!$('footRest')){
    const action=document.createElement('button');
    action.id='footRest';action.type='button';action.className='pill';action.hidden=true;
@@ -169,8 +169,18 @@ export class Walk {
   let fore=throttle-brake,side=steer,mag=Math.hypot(fore,side);
   if(mag>.08){this.path=null;this.sitPath=false;this.seated=false}
   if(this.seated||this.pose>0){
-   this.pose=clamp(this.pose+(this.seated?1:-1)*dt*1.61,0,1);
-   this.speed=0;this.body=bench.h;
+   this.speed=0;
+   // Turn and recover the last planted foot before lowering the body.
+   // The camera is free again once the descent starts.
+   if(this.seated&&!this.pose){
+    this.body+=clamp(angle(bench.h-this.body),-dt*3.1,dt*3.1);
+    this.yaw=damp(this.yaw,bench.h,5.2,dt);
+    if(Math.abs(angle(bench.h-this.body))>.035){this.seatWait=0;return}
+    this.seatWait=(this.seatWait||0)+dt;
+    if(this.seatWait<.63)return;
+   }
+   this.pose=clamp(this.pose+(this.seated?1:-1)*dt*1.36,0,1);
+   this.body=bench.h;
    return
   }
   const p=this.p,s=this.onSteps,speed=s?(running?1.36:.86):running?3.12:this.path?1.87:1.55;
@@ -182,7 +192,7 @@ export class Walk {
     if(!this.path.length){
      this.path=null;this.speed=0;
      if(this.sitPath){
-      this.sitPath=false;this.seated=true;this.yaw=this.body=bench.h;this.pitch=-.326;
+      this.sitPath=false;this.seated=true;this.seatWait=0;this.pitch=-.326;
       this.seatY=this.sim.route.surface(bench.x,bench.z,undefined,p.s).height
      }else if(this.backIn)this.enter();
      else{this.yaw=p.yaw+PI*.5;this.pitch=-.112;this.message('G  Закурить  ·  P  Панорама Байкала',3.3)}
@@ -282,12 +292,28 @@ export class Walk {
    const r=this.sim.route,pack=this.stage.smoke;
    const lit=['puff','smoke','exhale'].includes(pack.phase),drag=pack.phase==='puff'||film&&this.age<1.6;
    rig.root.position.set(p.x,p.h,p.z);rig.root.rotation.y=-this.body;
-   const stairs=s&&p.s<BOTTOM+.5&&Math.cos(p.yaw-this.body)>.94?{u:(p.s-TOP)/STEP,tread:STEP,rise:tread(r),count:N}:null;
+   // Both stairs use the actual tread frame rather than the road yaw.
+   // The castle has six flights of fifteen treads separated by landings.
+   let stairs=null;
+   if(s&&onCastleStairs(p)){
+    const align=Math.cos(bench.h-this.body),dir=Math.sign(align),along=stairPosition(p).along;
+    if(Math.abs(align)>.94){
+     const span=stairLength/6,going=.36,rise=.174,landing=(span-going*15)*.5;
+     const flight=clamp(Math.floor(along/span),0,5),u=(along-flight*span-landing)/going;
+     stairs={u:dir>0?u:15-u,tread:going,rise:dir*rise,count:15}
+    }
+   }else if(s&&p.s<BOTTOM+.5){
+    const align=Math.cos(p.yaw-this.body),dir=Math.sign(align);
+    if(Math.abs(align)>.94)stairs={u:dir>0?(p.s-TOP)/STEP:(BOTTOM-p.s)/STEP,tread:STEP,rise:dir*tread(r),count:N}
+   }
    const earth=(x,z)=>{
     const v=local({x:p.x,z:p.z,heading:this.body},x,-z),q=r.past(v.x,v.z,p.s);
     return clamp(ground(this.sim,v.x,v.z,q,false,p.h)-p.h,-.34,.34)
    };
-   rig.update(dt,this.speed,lit?drag?1:.265:0,{stairs,ground:earth,remaining:pack.remaining,seat});
+   const dx=bench.x-from.x,dz=bench.z-from.z,co=Math.cos(this.body),si=Math.sin(this.body);
+   // Destination-lateral displacement relative to the standing feet.
+   const seatSpan=seat?{x:co*dx+si*dz,z:-si*dx+co*dz}:null;
+   rig.update(dt,this.speed,lit?drag?1:.265:0,{stairs,ground:earth,remaining:pack.remaining,seat,seatSpan});
    this.trail(rig,dt,lit,pack.phase==='exhale'&&pack.elapsed<1.83||film&&this.age>1.57&&this.age<2.77)
   }else this.trail(null)
  }

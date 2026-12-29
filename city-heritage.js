@@ -88,12 +88,7 @@ export function museumRelief(world,b,p){
 
 export function verandaTrim(world,b,p,l){
  const S=b.solid,cream=0xeee6d0;
- // The projecting green sign and the two thin carved bands
- // sit above the walk. The veranda remains open at street height.
- for(const k of [-1,1]){
-  S.box(p,k*1.308,4.271,-1.92,.105,.227,.558,0x6d5943);
-  band(S,p,k*2.091,3.37,-2.048,.654,.608,0x327454)
- }
+ // Lettering is now on the upper cornice. Keep the lower veranda open.
  for(const y of [5.218,7.036])band(S,p,0,y,-1.793,l-.162,.067,cream);
  S.box(p,0,4.045,-1.616,l+.129,.101,.144,0x446450);
  for(let j=0;j<6;j++){

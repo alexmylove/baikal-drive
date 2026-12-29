@@ -6,6 +6,77 @@ const white=sheet(0xefeee8), steel=sheet(0xc2c9c8), iron=sheet(0x59636d);
 const teal=glass(0x3b6075), blue=sheet(0x34659a), canopy=sheet(0xe4b238);
 const graphite=sheet(0x26373e),gasket=sheet(0x18272e),roller=sheet(0x33302c);
 
+// The street view (26 May 2025) places the clock above the entrance.
+// S. Volkov, AG0A0031, July 2026: marker spans ~130 px across a ~435 px
+// rim. Match that silhouette, keeping the dial and plain housings original.
+// This is an original simple, static clock/metal-frame visual marker: no
+// copied ornamental figures, artwork, puppet movement, or music.
+function entranceClock(b){
+  const brass=sheet(0xd2a443),rim=sheet(0xa9843d),silver=sheet(0xb8bec0),face=sheet(0xf1eddd),ink=sheet(0x38414a);
+  // The Gorkogo approach is on local -Z. Keep this static marker outside
+  // the gondola sweep and above the roof of the pedestrian entry.
+  const H=10.16,Z=-5.15,ring=4.63;
+  for(const h of [H-1.42,H+1.40]){
+    const t=(h-.693)/(elevation-.693),x=8.116*(1-t),z=-4.242+1.763*t;
+    for(const s of sides)b.rod([s*x,h,z],[s*x,h,Z+.16],.079,steel,4);
+    b.rod([-x,h,Z+.16],[x,h,Z+.16],.08,steel,4);
+    for(const s of sides){
+      const u=s*Math.sqrt(ring*ring-(h-H)**2);
+      b.rod([u,h,Z+.16],[u,h,Z+.045],.082,steel,4);
+    }
+  }
+  b.at(0,H,Z,PI,()=>{
+    const n=32,point=(r,a,z)=>[r*Math.cos(a),r*Math.sin(a),z];
+    // Simple original clock face and physical outer housing. Thin
+    // framed windows hint at the twelve hour positions without recreating
+    // any individual sculptural window or character from the real piece.
+    for(let i=0;i<n;i++){
+      const a=TAU*i/n,c=TAU*(i+1)/n;
+      b.face([0,0,.06],point(1.038,a,.06),point(1.038,c,.06),null,face);
+      b.face(point(1.038,a,.065),point(1.24,a,.11),point(1.24,c,.11),point(1.038,c,.065),brass);
+      b.face(point(1.24,a,-.12),point(1.24,c,-.12),point(1.24,c,.11),point(1.24,a,.11),rim);
+      b.face([0,0,-.12],point(1.24,c,-.12),point(1.24,a,-.12),null,rim);
+      const A=point(ring,a,-.045),B=point(ring,c,-.045);
+      b.rod(A,B,.048,silver,4);
+    }
+    for(let j=0;j<12;j++){
+      const a=TAU*j/12,cos=Math.cos(a),sin=Math.sin(a),x=4.21*cos,y=4.21*sin;
+      // Functional hour marks, simple sun-like radial fittings and
+      // rectangular housings under the front mounting hoop.
+      b.strip(.83*cos,.83*sin,.995*cos,.995*sin,.073,j%3===0?.049:.025,0,ink);
+      b.strip(1.21*cos,1.21*sin,4.14*cos,4.14*sin,.01,.138,.04,brass);
+      b.box(x,y-.67,-.11,1.23,1.34,.29,j%2===0?rim:silver);
+      b.panel(x,y-.55,.181,1.01,1.1,.029,j%2===0?silver:brass);
+      b.panel(x,y-.45,.212,.82,.9,.009,ink);
+      b.panel(x,y-.40,.222,.73,.8,0,j%2===0?sheet(0x78694b):sheet(0x8c9393));
+    }
+    // Static display, 10:10. Not a recreation of the musical mechanism.
+    b.strip(0,0,-.43,.30,.087,.067,.046,ink);
+    b.strip(0,0,.76,.44,.087,.045,.046,ink);
+    b.box(0,-.045,.144,.095,.095,.057,brass);
+  });
+}
+
+// Shallow yellow arch above the central stairs (AG0A6289). Carry it
+// from the existing side frames, outside the gondolas' +/-1.089 m sweep.
+function stairCover(b,winter){
+  const front=-5.38,back=-1.52;
+  const edge=(i,z)=>{const u=i/4-1;return [2.04*u,4.14-.56*u*u,z]};
+  for(let i=0;i<8;i++){
+    const a=edge(i,front),c=edge(i+1,front),d=edge(i+1,back),e=edge(i,back);
+    b.face(a,e,d,c,winter?snow:canopy);
+    b.face(a,c,d,e,canopy,.88);
+    b.rod(a,c,.052,white,4);
+    b.rod(e,d,.045,steel,4);
+  }
+  for(const s of sides){
+    const x=2.04*s;
+    b.rod([x,3.58,front],[x,3.58,back],.055,white,4);
+    for(const z of [-2.799,-1.459])b.rod([3.008*s,3.58,z],[x,3.58,z],.061,white,4);
+    b.rod([3.008*s,1.78,-2.799],[x,3.58,front],.054,white,4);
+  }
+}
+
 function base(winter){
   const b=new Builder(winter);
   const cover=winter?snow:white;
@@ -84,6 +155,8 @@ function base(winter){
   b.panel(-4.547,1.124,5.646,1.817,.926,.055,teal);
   b.panel(-4.551,1.083,5.676,1.936,.117,.211,blue);
   b.panel(-4.547,1.104,5.723,.054,.954,.046,white);
+  stairCover(b,winter);
+  entranceClock(b);
   return b.finish('Колесо обозрения «Око Байкала»');
 }
 
@@ -102,9 +175,13 @@ function rim(){
       b.rod(C,B,.074,white,6);
       b.rod(C,point(j+1.5,radius-1.785,1.413*s),.073,white,6);
       const H=point(j,1.377,1.979*s);
+      // Two visible intermediate chords on the spokes, ~0.29R and
+      // ~0.56R in the axial July view. Share the existing rotor batch.
+      const inner=radius*.29,outer=radius*.56;
+      b.rod(point(j,inner,1.735*s),point(j+1,inner,1.735*s),.052,white,4);
       b.rod(H,A,.104,white,6);
-      b.rod(point(j,8.864,1.735*s),C,.045,white,5);
-      b.rod(point(j,8.864,1.735*s),point(j+1,8.864,1.735*s),.066,steel,5);
+      b.rod(point(j,outer,1.735*s),C,.045,white,5);
+      b.rod(point(j,outer,1.735*s),point(j+1,outer,1.735*s),.066,steel,5);
       b.rod(H,point(j+1,1.377,1.979*s),.114,white,6);
       b.rod(H,[0,elevation,s*1.973],.115,steel,6);
       b.rod(A,point(j,radius,1.628*s),.241,white,8);

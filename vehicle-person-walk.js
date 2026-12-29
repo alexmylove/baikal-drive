@@ -126,7 +126,7 @@ export function onFoot(root,m,rig){
   const hip=new V(),axis=new V(),direction=new V(),cuff=new V();
   const palm=new Q(),raised=new Q(),temp=new Q(),shaft=new Q();
   let age=0,lift=0,light=0,charge=0,phase=0,alive=true;
-  let movement=0,turn=0,roll=0,swing=0,pelvisY=.88;
+  let movement=0,turn=0,roll=0,swing=0,pelvisY=.88,rootY=0;
   const api={root,mouth,tip,puff:0,update,dispose};
   pelvis.scale.set(.939,.94,.851);
   for(const limb of limbs){
@@ -183,21 +183,43 @@ export function onFoot(root,m,rig){
       const height=Math.sqrt(Math.max(.26,.823*.823-x*x-z*z));
       ceiling=Math.min(ceiling,ac.y+height-hip.y);
     }
-    const yTarget=clamp(ceiling,g.ground+.735-.08*g.stairs,g.ground+.894);
-    pelvisY=dt===0?yTarget:mix(pelvisY,yTarget,fade(36));
-    pelvis.position.y=Math.min(pelvisY,yTarget+.0037);
+    // Smooth pelvis height in world space, not in the frame that jumps
+    // every time the collision sampler changes stair tread.
+    // The upper bound must be respected even when the feet span two heights.
+    const yTarget=Math.min(ceiling,g.ground+.894);
+    const carried=pelvisY+rootY-root.position.y;
+    pelvisY=dt===0||Math.abs(rootY-root.position.y)>.35?yTarget:mix(carried,yTarget,fade(24));
+    pelvisY=Math.min(pelvisY,yTarget+.004);
+    rootY=root.position.y;
+    pelvis.position.y=pelvisY;
     if(seat){
       // Place the hips on the slats and reach the shingle with both heels.
       // The usual leg solver still controls the knee and preserves lengths.
       pelvis.position.y=mix(pelvis.position.y,.536,seat);
       for(const f of g.feet){
-        const {ankle,shoe,contact}=f.leg;
-        const x=.148*f.side,z=-.436+.024*f.side;
-        const h=terrain.ground(x,z);
-        ankle.set(mix(ankle.x,x,seat),mix(ankle.y,h+.075,seat),mix(ankle.z,z,seat));
+        const {ankle,shoe,contact}=f.leg,side=f.side;
+        const shift=terrain.seatSpan??{x:0,z:.78};
+        // Alternate two short recovery steps as the pelvis lowers. The
+        // support foot is fixed in world coordinates during the other step.
+        const t=side<0?smooth(.012,.43,seat):smooth(.455,.923,seat);
+        const x=mix(side<0?-.121:.114,shift.x+.148*side,t)-shift.x*seat;
+        const z=mix(side<0?.054:-.052,shift.z-.436+.024*side,t)-shift.z*seat;
+        const h=terrain.ground(x,z),lift=.058*sin(PI*t)**2;
+        ankle.set(x,h+.075+lift,z);
+        shoe.rotation.set(-.087*sin(PI*t),-side*.12,0,'YXZ');
         shoe.position.copy(ankle);
-        contact.position.set(ankle.x,ankle.y-.071,ankle.z-.044)
+        contact.position.set(x,h+.006,z-.044);
+        contact.rotation.set(0,-side*.12,0);
+        contact.material.opacity=.79-.32*sin(PI*t)**2;
       }
+    }
+    // A seat transition can change both ankle heights after the normal
+    // walking IK target was computed. Enforce the physical reach again.
+    if(seat)for(const f of g.feet){
+      hip.set(.086*f.side,0,0).applyQuaternion(pelvis.quaternion);
+      const a=f.leg.ankle,x=hip.x+pelvis.position.x-a.x,z=hip.z+pelvis.position.z-a.z;
+      const reach=Math.sqrt(Math.max(.04,.823*.823-x*x-z*z));
+      pelvis.position.y=Math.min(pelvis.position.y,a.y+reach-hip.y)
     }
     chest.position.copy(pelvis.position);
     chest.position.y+=breath+.0114*phase;

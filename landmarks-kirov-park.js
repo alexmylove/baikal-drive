@@ -192,7 +192,9 @@ export function approach(b){
       });
     }
   }
-  artistBoards(b);
+  // The June 2026 children's gallery was physically removed on 14 October.
+  // Winter shows the real iron railing alone; no reproduction of the artwork.
+  if(!b.winter)artistBoards(b);
   for(const [s,d] of [[993.5,-11.4],[1017,-11.94],[1040,-12.32],[1076.37,-12.73],
     [1096.31,-12.38],[1121.44,-12.1],[1146.23,-10.73],[1155.41,-12.1],[1188.23,-13.02],[1222.83,-15.71]])
     b.place(s,d,.013,()=>light(b));
@@ -301,6 +303,29 @@ function axis(b,id,w=4.931){
   const p=garden[id];
   for(let i=0;i<p.length-1;i++)ribbon(b,p[i],p[i+1],w,.156);
 }
+// The winter 2026/27 photographs show illuminated strands above the
+// principal walking zones. Suspend a restrained, original icicle-light
+// approximation from the existing paired lamp rows, not new posts or artwork.
+// These three spans stay well inside the park and use the existing light batch.
+function starSky(b){
+ const compact=b.world?.mobile||desktopTier===2,cord=sheet(0x696b66);
+ const links=[
+   [[-18359,-15425.87],[-18328.27,-15428]],
+   [[-18356.4,-15397.1],[-18326.05,-15399.33]],
+   [[-18354.17,-15371.57],[-18323.87,-15373.46]]
+ ];
+ for(const [a,c] of links){
+   const A=vertex(b,...a,4.35),C=vertex(b,...c,4.35);
+   const p=t=>[A[0]+(C[0]-A[0])*t,A[1]+(C[1]-A[1])*t-.57*4*t*(1-t),A[2]+(C[2]-A[2])*t];
+   for(let j=0;j<5;j++)b.rod(p(j/5),p((j+1)/5),.016,cord,3);
+   const n=compact?11:21;
+   for(let j=0;j<n;j++){
+     const [x,y,z]=p((j+.5)/n),h=.14+.25*((j*7)%11)/10;
+     // Small warm vertical lamps, deliberately neutral unbranded geometry.
+     b.rod([x,y,z],[x,y-h,z],compact?.023:.019,lamp,3);
+   }
+ }
+}
 export function mainAvenue(b){
   paths(b);
   carpet(b);
@@ -315,6 +340,7 @@ export function mainAvenue(b){
     [-18322.06,-15349.88],[-18348.93,-15316.57],[-18318.96,-15319.39],
     [-18332.07,-15307.7],[-18320.63,-15273.45],[-18302.23,-15234.21]])
     place(b,x,z,.07,()=>light(b,.892));
+  if(b.winter)starSky(b);
   for(const id of [287807924,287807926]){
     const p=garden[id],c=p[0],d=p[p.length-1],sign=id===287807924?1:-1;
     for(let i=0;i<6;i++){

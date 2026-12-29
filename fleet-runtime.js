@@ -12,7 +12,19 @@ const c5R16=new Set(['19','21','30']);
 const suvR17=new Set(['1','13','24','27']);
 const lacR17=new Set(['2','14','23']);
 const sevenR17=new Set(['4','20','29']);
-const url=(id,k)=>new URL('assets/traffic-r4/'+files[id][k]+(sevenR17.has(String(id))?'?v=r17seven':lacR17.has(String(id))?'?v=r17lac':suvR17.has(String(id))?'?v=r17suv':c5R16.has(String(id))?'?v=r16':xv40R15.has(String(id))?'?v=r15':'?v=r14'),import.meta.url).href;
+const kopekR18=new Set(['12','26','31']);
+const pazR18=new Set(['5','6']);
+const vectorR18=new Set(['8','11']);
+const vmzR18=new Set(['32','33']);
+const tramR18=new Set(['tram0','tram1']);
+const genericBusR18=new Set(['15']);
+const vanR18=new Set(['3','10','18','park3']);
+const parkedR18=new Set(['park0','park1','park2']);
+const sevenR19=new Set(['4','20','29']);
+const park0R19=new Set(['park0']);
+const park1R19=new Set(['park1']);
+const park2R19=new Set(['park2']);
+const url=(id,k)=>new URL('assets/traffic-r4/'+files[id][k]+(park2R19.has(String(id))?'?v=r19park2':park1R19.has(String(id))?'?v=r19park1':park0R19.has(String(id))?'?v=r19park0':sevenR19.has(String(id))?'?v=r19seven':parkedR18.has(String(id))?'?v=r18park':vanR18.has(String(id))?'?v=r19x250':genericBusR18.has(String(id))?'?v=r19bs106route':tramR18.has(String(id))?'?v=r18tram':vmzR18.has(String(id))?'?v=r18vmz':vectorR18.has(String(id))?'?v=r20vector':pazR18.has(String(id))?'?v=r20paz':kopekR18.has(String(id))?'?v=r18kopek':sevenR17.has(String(id))?'?v=r17seven':lacR17.has(String(id))?'?v=r17lac':suvR17.has(String(id))?'?v=r17suv':c5R16.has(String(id))?'?v=r16':xv40R15.has(String(id))?'?v=r15':'?v=r14'),import.meta.url).href;
 const mobile=!!globalThis.document?.documentElement?.hasAttribute?.('data-mobile');
 // A live mesh borrows geometry and maps from the GLB. Only close bitmap
 // sources on final eviction, never on a WebGL context reset.

@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {rng} from './route.js';
 import {makeTufts,growTuft} from './lake-bottom.js';
+import {portBank} from './port-cliff.js';
 
 // Small local tile only while submerged. All objects placed in world coordinates
 // on the same triangles the suspension samples. Litter is illustrative.
@@ -8,8 +9,10 @@ export class Dive {
  clearTile(){
   if(!this.group)return;
   this.group.removeFromParent();
-  this.group.traverse(o=>{o.geometry?.dispose();o.material?.dispose();if(o.isInstancedMesh)o.dispose()});
-  this.group=null;this.tyres=[]
+  const geometries=new Set(),materials=new Set();
+  this.group.traverse(o=>{if(o.geometry)geometries.add(o.geometry);if(o.material)materials.add(o.material);if(o.isInstancedMesh)o.dispose()});
+  for(const geo of geometries)geo.dispose();for(const mat of materials)mat.dispose();
+  this.group=this.stones=this.algae=this.litter=null;this.tyres=[]
  }
  clear(){
   this.nearTyre=false;
@@ -25,33 +28,63 @@ export class Dive {
   const floor=(x,z)=>world.contacts.earth(x,z,world.route.past(x,z));
   this.x=x;this.z=z;
   const n=world.mobile?430:860;
-  const stones=new T.InstancedMesh(new T.IcosahedronGeometry(),new T.MeshStandardMaterial({roughness:.92}),n);
-  const algae=makeTufts(100);
-  stones.count=0;
+  // Reuse the same bounded buffers when the eye crosses a tile border.
+  // Rebuilding stone geometry/material every 13m was unnecessary churn.
+  if(!this.stones){
+   this.stones=new T.InstancedMesh(new T.IcosahedronGeometry(),new T.MeshStandardMaterial({roughness:.92}),n);
+   this.algae=makeTufts(100);
+   this.stones.instanceMatrix.setUsage(T.DynamicDrawUsage);this.algae.instanceMatrix.setUsage(T.DynamicDrawUsage);
+   g.add(this.stones,this.algae);this.litter=[];
+  }
+  const {stones,algae}=this,color=new T.Color();stones.count=0;algae.count=0;
+  // Documented types of litter (IrCity, 09.07.2024); the individual points
+  // are illustrative. No claim that a real tyre currently lies at a point.
+  // Continue beyond the old pier, taking a perpendicular setback from the
+  // diagonal OSM shoreline (rather than a transverse axis offset).
+  const r=world.route;
+  const anchors=[68494,69337,70147,71103,71365,71647,71841,72064,72140].map(s=>r.at(s,r.at(s).bank+11));
+  for(const [s,meters] of [[72362,9],[72547,11],[72609,16]]){
+   const bank=portBank(s),slope=(portBank(s+2)-portBank(s-2))/4;
+   const normal=meters/Math.hypot(slope,1);
+   anchors.push(r.at(s-slope*normal,bank+normal))
+  }
+  const local=anchors.filter(p=>Math.hypot(x-p.x,z-p.z)<=32&&floor(p.x,p.z)<=-.35&&floor(p.x+.54,p.z)<=-.35);
   for(let i=0;i<n;i++){
    const u=x+rand()*44-22,v=z+rand()*44-22,h=floor(u,v),r=.068+.54*rand()**3;
    transform.position.set(u,h-.022,v);transform.rotation.set(rand()*.57,rand()*6.28,rand()*.41);
    transform.scale.set(r,r*.62,r*(.58+rand()));transform.updateMatrix();
    const hue=.06+rand()*.12,sat=.07+rand()*.18,lum=.23+rand()*.26;
    const seed=i<100?rand():Math.abs(Math.sin(u*23.17+v*9.51));
-   if(h>-.09)continue;
+   if(h>-.09||local.some(p=>Math.hypot(u-p.x,v-p.z)<.43+r||Math.hypot(u-p.x-.54,v-p.z)<.14+r))continue;
    const j=stones.count++;
    stones.setMatrixAt(j,transform.matrix);
-   stones.setColorAt(j,new T.Color().setHSL(hue,sat,lum));
+   stones.setColorAt(j,color.setHSL(hue,sat,lum));
    growTuft(algae,transform,u,h,v,r,seed)
   }
-  g.add(stones,algae);
-  this.tyres=[];
-  for(const s of [68494,69337,70147,71103,71365,71647,71841,72064]){
-   const a=world.route.at(s),p=world.route.at(s,a.bank+11);
-   if(Math.hypot(x-p.x,z-p.z)>32)continue;
-   const h=floor(p.x,p.z);
-   const tyre=new T.Mesh(new T.TorusGeometry(.298,.095,9,30),new T.MeshStandardMaterial({color:0x222322}));
-   tyre.position.set(p.x,h+.073,p.z);tyre.rotation.x=1.48;
-   g.add(tyre);this.tyres.push(tyre);
-   const can=new T.Mesh(new T.CylinderGeometry(.047,.046,.16,8),new T.MeshStandardMaterial({color:0xb88658}));
-   can.position.set(p.x+.54,floor(p.x+.54,p.z)+.037,p.z);can.rotation.z=1.57;g.add(can)
+  for(const mesh of [stones,algae]){
+   mesh.instanceMatrix.needsUpdate=true;
+   if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
+   // The instances live in world coordinates and the old frustum sphere may
+   // be several tiles away. The updated sphere keeps the new tile visible.
+   mesh.computeBoundingSphere();
   }
+  this.tyres=[];
+  let used=0;
+  for(const p of local){
+   const h=floor(p.x,p.z),canH=floor(p.x+.54,p.z);
+   // Pool the small litter meshes too; tile changes cannot force a fresh
+   // allocation or retain hidden former locations in the HUD proximity list.
+   let pair=this.litter[used++];
+   if(!pair){
+    const tyre=new T.Mesh(new T.TorusGeometry(.298,.095,9,30),new T.MeshStandardMaterial({color:0x222322}));
+    const can=new T.Mesh(new T.CylinderGeometry(.047,.046,.16,8),new T.MeshStandardMaterial({color:0xb88658}));
+    tyre.rotation.x=1.48;can.rotation.z=1.57;pair={tyre,can};this.litter.push(pair);g.add(tyre,can)
+   }
+   pair.tyre.visible=pair.can.visible=true;
+   pair.tyre.position.set(p.x,h+.073,p.z);pair.can.position.set(p.x+.54,canH+.037,p.z);
+   this.tyres.push(pair.tyre)
+  }
+  for(let i=used;i<this.litter.length;i++)this.litter[i].tyre.visible=this.litter[i].can.visible=false;
  }
  render(stage,p,time){
   const {scene,camera,renderer:r,world}=stage,{x,y,z}=camera.position;
@@ -63,11 +96,10 @@ export class Dive {
      eye.d<(eye.s>=72300?eye.bank-25:Math.max(4,eye.bank-25))||
      world.contacts.earth(x,z,eye)>=-.035){this.clear();return false}
   if(this.world&&world!==this.world)this.clear();
-  if(this.group&&Math.hypot(x-this.x,z-this.z)>13)this.clearTile();
   if(!this.group){
    this.world=world;this.group=new T.Group();scene.add(this.group);
    this.scatter(stage,x,z)
-  }
+  }else if(Math.hypot(x-this.x,z-this.z)>13)this.scatter(stage,x,z);
   // Travelling between seabed tiles must not throw away the framebuffer
   // or recompile the full-screen material. Release them when leaving water.
   if(!this.target){
@@ -90,7 +122,8 @@ export class Dive {
   }
   this.nearTyre=this.tyres.some(o=>o.position.distanceTo(camera.position)<9);
   const w=r.domElement.width,h=r.domElement.height,k=Math.min(1,1280/w);
-  this.target.setSize(Math.floor(w*k),Math.floor(h*k));
+  const rw=Math.floor(w*k),rh=Math.floor(h*k);
+  if(this.target.width!==rw||this.target.height!==rh)this.target.setSize(rw,rh);
   const u=this.pass.material.uniforms;u.t.value=time;u.depth.value=Math.min(1,-y*2);
   const fog=scene.fog,last=r.getRenderTarget();
   this.fog??=new T.FogExp2(0x235159,.087);

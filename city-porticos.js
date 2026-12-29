@@ -157,9 +157,29 @@ export function accents(world,b,g,o,c){
  }
  if(f.historic){
   const W=l*.216;
+  // Sverdlova 14: the Dec 11 2026 corner view shows a taller pointed
+  // chamfer gable and a matching pair along each street elevation.
+  // Closed return roofs join the existing hip at its eaves, not loose signs.
+  for(const e of o.edges.filter(e=>[4,5,6].includes(e.j))){
+   const corner=e.j===5;
+   for(const x of corner?[0]:[-e.l*.5+5.0,e.l*.5-5.0]){
+    const q=e.p,w=corner?e.l-.5:6.25,rise=corner?4.28:3.09;
+    const floor=H-.073,z=-.357,back=corner?3.5:3.9,steel=snow?0xf0f3f5:0x626465;
+    pediment(b,q,x,floor,z,w,rise,tone,0xffdcb3,!corner);
+    const v=(u,h,d)=>at(q,x+u,floor+h,d);
+    S.quad(v(-w/2,0,z),v(0,rise,z),v(0,rise,back),v(-w/2,0,back),steel);
+    S.quad(v(0,rise,z),v(w/2,0,z),v(w/2,0,back),v(0,rise,back),steel);
+    S.tri(v(w/2,0,back),v(-w/2,0,back),v(0,rise,back),tone,undefined,[q.fx,0,q.fz]);
+    if(corner){
+     band(S,q,x,H+.43,z-.015,1.43,1.94,0xffdcb3);
+     band(b.glass,q,x,H+.56,z-.035,1.17,1.69,0x423e43);
+     band(S,q,x,H+.56,z-.052,.061,1.69,0xf4dcc0);
+     band(S,q,x,H+1.34,z-.052,1.17,.063,0xf4dcc0);
+    }
+   }
+  }
   for(let side of [-1,1]){
    const x=side*l*.293;
-   pediment(b,p,x,H-.073,-.357,W,2.61,tone,0xffdcb3,true);
    for(let a of [-1,1]){
     const u=x+a*W*.498;
     S.box(p,u,.165,-.271,.497,H+.67,.553,0xffd5a5);

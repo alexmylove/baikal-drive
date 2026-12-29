@@ -1,6 +1,6 @@
 // OSM 162588295 crosses above 684320649/648. Preserve the Baikalskaya
 // axis, with the two one-way outer feeders still at the traffic lights.
-import {directionArrow,sideLine,crossing} from './city-markings.js';
+import {directionArrow,sideLine,streetFrame} from './city-markings.js';
 import {at,axis} from './mesh.js';
 import {width,smooth,mix} from './route.js';
 
@@ -175,9 +175,26 @@ export function piskunova(world,b){
   [[-16641.25,-13127.56],[-16510.43,-13173.29],[-16481.77,-13183.3],[-16470.71,-13186.5]],
   [[-16470.71,-13186.5],[-16455.06,-13192.48],[-16427.98,-13202.82],[-16421.52,-13205.29],[-16408.46,-13210.27],[-16385.94,-13218.88]]
  ];
+ // Footway bearings on the four upper arms, OSM 657268546,
+ // 657268544, 561523746 and 657268547. Keep stop bars square to the
+ // traffic axis even when the pedestrian line is oblique.
+ const walks=[
+  [[-16472,-13238.04],[-16475.52,-13246.06]],
+  [[-16507.02,-13224.52],[-16511.48,-13238.08]],
+  [[-16478.83,-13175.75],[-16484.67,-13190.75]],
+  [[-16452.6,-13186.02],[-16457.47,-13198.79]]
+ ];
  for(let i=0;i<feeders.length;i++){
   const path=feeders[i],inbound=i%2===0,j=inbound?path.length-2:1;
-  crossing(world,b.paint,path[j],path[j-1],path[j+1],6.18,3.24,white,inbound);
+  const [from,to]=walks[i],x=path[j+1][0]-path[j-1][0],z=path[j+1][1]-path[j-1][1];
+  const a=to[0]-from[0],v=to[1]-from[1],slope=(a*x+v*z)/(v*x-a*z);
+  const point=streetFrame(world,path[j],path[j-1],path[j+1],.039);
+  for(let k=0;k<11;k++){
+   const l=(k-5.5)*6.18/11+.021,r=(k-4.5)*6.18/11-.021;
+   const P=(u,d)=>point(u+slope*d,d);
+   b.paint.quad(P(-1.62,l),P(-1.62,r),P(1.62,r),P(1.62,l),ice||k%2?white:0xd9bf6e,undefined,[0,1,0])
+  }
+  if(inbound)b.paint.quad(point(-2.85,-3.09),point(-2.85,3.09),point(-2.48,3.09),point(-2.48,-3.09),white,undefined,[0,1,0]);
   const approach=inbound?path.slice(0,-1).reverse():path.slice(1);
   sideLine(world,b.paint,approach,0,65,white,true,4.2,.047)
  }

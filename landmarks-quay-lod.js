@@ -66,5 +66,18 @@ export function quarter(route,winter,index,mats,focus,houses,world=null){
     g.visible=false;
     lod.addLevel(g,i===0?close:far,.086);
   }
+  // Three derives the lower switch distance from the level left visible
+  // by the previous pass. A mirror or the water can be across the boundary
+  // from the driver. Restore only this camera's level before applying the
+  // original distance, zoom and hysteresis rules. No extra scene traversal.
+  const levelsByView=new WeakMap(),update=lod.update;
+  lod.update=function(camera){
+    const previous=levelsByView.get(camera)??0;
+    if(previous!==this.getCurrentLevel()){
+      for(let i=0;i<this.levels.length;i++)this.levels[i].object.visible=i===previous
+    }
+    update.call(this,camera);
+    levelsByView.set(camera,this.getCurrentLevel())
+  };
   return lod;
 }

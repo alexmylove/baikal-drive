@@ -3,7 +3,7 @@
 import {desktopTier} from './desktop-quality.js';
 import {at,boardTexture,roadSign} from './mesh.js';
 import {FrontSide,Float32BufferAttribute} from 'three';
-import {band,frame,steps,relief} from './city-parts.js';
+import {band,frame,steps,relief,ball} from './city-parts.js';
 import {edgeFrame} from './chkalova.js';
 import {birch} from './verge.js';
 import {rng} from './route.js';
@@ -24,11 +24,28 @@ function glass(S,p,x,y,z,w,h,n,i){
  // A continuous transom has the same endpoints as the individual panes.
  if(h>1.6)band(S,p,x,y+h*.74,z-.033,w-.09,.063,ice)
 }
-function wing(S,p,L,count,main,snow,start=0){
+// The clinic's 07.07.2025 published view and its 2019 side/aerial
+// photographs show folded window hoods and vent boxes, not an exposed grid.
+// Use opaque geometry in the same batch; there is no new textured/photo mesh.
+function upperHood(S,p,x,h,w,snow){
+ const v=(u,y,z)=>at(p,x+u,y,z);
+ const left=-w*.5,right=w*.5,mid=h+.31,outer=-.74,back=-.16;
+ S.tri(v(left,h,outer),v(right,h,outer),v(0,mid,outer),0x198b95,undefined,[-p.fx,0,-p.fz]);
+ S.quad(v(left,h,outer),v(0,mid,outer),v(0,mid,back),v(left,h,back),snow?0xd9e4e6:edge);
+ S.quad(v(0,mid,outer),v(right,h,outer),v(right,h,back),v(0,mid,back),snow?0xd9e4e6:edge);
+}
+function wallGrille(S,p,x,y){
+ const v=(u,h,z)=>at(p,x+u,y+h,z);
+ const a=v(-.222,-.08,-.61),b=v(.222,-.08,-.61),c=v(.222,.17,-.70),d=v(-.222,.17,-.70);
+ const A=v(-.222,-.08,-.45),B=v(.222,-.08,-.45),C=v(.222,.17,-.45),D=v(-.222,.17,-.45);
+ S.quad(a,b,c,d,0x12747e);S.quad(d,c,C,D,edge);
+ S.quad(b,B,C,c,teal);S.quad(A,a,d,D,teal);S.quad(A,B,b,a,deep);
+}
+function wing(S,p,L,count,main,snow,start=0,side=2){
  const bay=L/count;
  band(S,p,0,-5,0,L,5.53,0x71706d);
  band(S,p,0,.53,0,L,7.78,0xf1f2ed);
- band(S,p,0,.61,-.017,L,3.57,0x8bafb4);
+ band(S,p,0,.61,-.017,L,3.57,side===0?0xc68a75:0x8bafb4);
  relief(S,p,0,4.52,-.12,L,.44,.68,edge);
  relief(S,p,0,4.94,-.035,L,1.91,.24,teal);
  relief(S,p,0,6.85,-.19,L,1.5,.52,teal);
@@ -46,18 +63,37 @@ function wing(S,p,L,count,main,snow,start=0){
    continue
   }
   if(k>=start){
-   glass(S,p,x,.68,-.045,bay-.38,3.54,5,k);
+   if(side===0||side===1&&k===0){
+    // Visible long front wing and first transverse bay in 2019: a
+    // white slab fascia over peach masonry with narrow upright windows.
+    // The existing ground piers and wall extent remain physical.
+    band(S,p,x,.68,-.027,bay-.49,2.38,0xc68a75);
+    for(const d of [-1,1])glass(S,p,x+d*bay*.23,.78,-.045,Math.min(1.35,bay*.29),2.13,2,k+(d===1?1:0));
+    // Keep inside the old columns' depth. A fascia below 1.46 m height
+    // does not generate an additional ground-level collision plane.
+    relief(S,p,x,3.04,-.247,bay,1.14,.73,chalk,12|(k===start?2:k===count-1?1:0));
+    band(S,p,x,3.59,-.615,bay,.025,0xa6a9a7);
+    for(const d of [-.25,.25])band(S,p,x+d*bay,3.047,-.615,.025,1.13,0xa6a9a7);
+   }else glass(S,p,x,.68,-.045,bay-.38,3.54,5,k);
    relief(S,p,x,4.17,-.18,bay,.32,.72,ice,12|(k===start?2:k===count-1?1:0));
    relief(S,p,x-bay/2,-.23,-.27,.53,5.09,.73,chalk,7);
    relief(S,p,x-bay/2,4.41,-.32,.72,.43,.85,ice)
   }
   glass(S,p,x,5.12,-.18,bay-.67,1.59,5,k+6);
   band(S,p,x-bay/2,4.9,-.181,.082,2,deep);
-  for(const t of [-.25,.25]){
-   band(S,p,x+t*bay,6.86,-.47,.041,1.48,deep);
-   relief(S,p,x+t*bay,7.66,-.5,.225,.143,.27,deep)
+  if(side!==2){
+   // The photographed repeat: folded hood at the window head, two
+   // tiny rectangular vent boxes above. Rear service elevation stays simple.
+   upperHood(S,p,x,6.70,bay-.54,snow);
+   for(const t of [-.25,.25])wallGrille(S,p,x+t*bay,7.67);
+   band(S,p,x,7.32,-.455,bay,.026,deep)
+  }else{
+   for(const t of [-.25,.25]){
+    band(S,p,x+t*bay,6.86,-.47,.041,1.48,deep);
+    relief(S,p,x+t*bay,7.66,-.5,.225,.143,.27,deep)
+   }
+   for(const v of [.31,.75,1.19])band(S,p,x,6.83+v,-.462,bay,.029,0x1fa9b9)
   }
-  for(const v of [.31,.75,1.19])band(S,p,x,6.83+v,-.462,bay,.029,0x1fa9b9)
  }
 }
 // Separate the white door leaves from the fixed side panes. The small
@@ -288,6 +324,43 @@ function portal(b,g,p,world){
  S.box(q,0,-.38,-1.18,6.38,1,2.34,0xb0aaa2);S.contact?.stepTop(S,idx);
  accessRamp(b,q,world);
 }
+// The centre's own front and elevated views show the same bank of
+// three stepped louvres to the left of the atrium and one on the right.
+// Hide their lower returns inside the roof without changing the skylight.
+function roofFittings(S,p,D,snow,compact){
+ const cap=snow?0xe8edef:0xabc1c3;
+ for(const [x,h] of [[-15.64,11.84],[-14.19,12.07],[-12.74,12.3],[14.22,11.91]]){
+  const z=D*.418,w=1.446;
+  S.box(p,x,9.36,z,w,h-9.36,1.02,0x299ba9);
+  S.box(p,x,h,z,w+.084,.092,1.119,cap);
+  band(S,p,x,h-.961,z-.524,w-.057,.935,0x505b60);
+  const count=compact?3:6;
+  for(let i=0;i<count;i++)band(S,p,x,h-.893+i*.879/count,z-.541,w-.104,.385/count,0xd1d6d3)
+ }
+ // The parapet at the outer ends of the pharmacy and health centre
+ // carries small white globes. No new spotlights or shadow passes.
+ const portal=frame(p,-17.95);
+ for(const side of [-1,1]){
+  const x=side*9.17;
+  S.box(portal,x,4.635,-.498,.521,.672,.471,chalk);
+  S.box(portal,x,5.304,-.498,.596,.058,.535,cap);
+  S.box(portal,x,5.353,-.498,.172,.115,.172,al);
+  ball(S,portal,x,5.584,-.498,.177,0xebece3,compact?4:6,true)
+ }
+ // Low triangular cap above the central portal, behind the sign face.
+ const top=(x,y,z)=>at(portal,x,y,z);
+ S.tri(top(-2.38,5.746,-.33),top(2.38,5.746,-.33),top(0,6.338,-.33),
+  chalk,undefined,[-p.fx,0,-p.fz]);
+ for(const side of [-1,1]){
+  const x=side*2.413;
+  const [left,right]=side>0?[0,x]:[x,0],height=u=>u===0?6.338:5.746;
+  const a=height(left),b=height(right);
+  S.quad(top(right,b,-.396),top(right,b,1.026),top(left,a,1.026),
+   top(left,a,-.396),snow?0xf1f4f3:teal);
+  S.quad(top(left,a,-.405),top(right,b,-.405),top(right,b+.056,-.405),
+   top(left,a+.056,-.405),al)
+ }
+}
 function atrium(S,p,W,D,snow){
  const c=frame(p,0,8.31,D/2),n=32;
  const v=(j,r,h)=>at(c,r*Math.cos(2*Math.PI*j/n),h,r*Math.sin(2*Math.PI*j/n));
@@ -394,7 +467,9 @@ export function clinic(b,g,world,id,poly){
  S.box(p,0,8.1,D/2,W,.24,D,snow?0xd6e2e3:0x4ec3ca);
  for(let j=0;j<4;j++){
   const [q,L]=edgeFrame(poly[(4-j)%4],poly[(7-j)%4],p.y);
-  wing(S,q,L,j%2?10:8,j!==2,snow,j===0?3:0)
+  wing(S,q,L,j%2?10:8,j!==2,snow,j===0?3:0,j)
  }
- portal(b,g,p,world);atrium(S,p,W,D,snow);garden(b,p,world)
+ portal(b,g,p,world);atrium(S,p,W,D,snow);
+ roofFittings(S,p,D,snow,world.mobile||desktopTier!==0);
+ garden(b,p,world)
 }

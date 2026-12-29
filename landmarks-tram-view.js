@@ -397,17 +397,34 @@ function lanterns(winter){
   return lamps;
 }
 
+function finishSteps(steps){
+  let item;
+  do{item=steps.next()}while(!item.done);
+  return item.value
+}
+
 export function tramModel(v,winter=false,firstDoor=null){
+  return finishSteps(carSteps(v,winter,firstDoor))
+}
+
+// Build the same geometry in order. Only the approach yields between
+// sections. A direct resume inside the tram zone finishes synchronously.
+function* carSteps(v,winter,firstDoor){
   const b=new Builder(winter);
-  cab(b,true);cab(b,false);
-  for(const side of sides)sidesAndDoors(b,side);
-  interior(b);roofGear(b);
+  cab(b,true);yield;
+  cab(b,false);yield;
+  for(const side of sides){sidesAndDoors(b,side);yield}
+  interior(b);yield;
+  roofGear(b);yield;
   const root=finish(b,'Трамвай № 1 · '+v.number);
+  yield;
   boards(root,v);
+  yield;
   const front=bogie(winter),rear={g:front.g.clone()};
   rear.wheels=rear.g.children.filter(m=>m.isGroup);
   front.g.position.z=-base/2;
   rear.g.position.z=base/2;
+  yield;
   const pan=pantograph(winter);
   const doors=sides.map((s,i)=>i===0&&firstDoor?firstDoor:slidingDoors(winter,s));
   const signals=lanterns(winter);
@@ -435,7 +452,7 @@ export function tramModel(v,winter=false,firstDoor=null){
   return {root,sync};
 }
 
-function contactLine(live){
+function* wireSteps(live){
   const b=new Builder(false),origin=live[0].path.point(384);
   const contact=sheet(0x392f2a),suspension=sheet(0x484844);
   for(const v of live){
@@ -445,6 +462,7 @@ function contactLine(live){
       return [p.x-origin.x,p.y-origin.y+TRAM_SIZE.wire+dh,p.z-origin.z];
     };
     for(let i=1;i<track.metres.length;i++){
+      if(i%12===0)yield;
       const a=track.metres[i-1],z=track.metres[i];
       const count=Math.ceil((z-a)/8.16);
       for(let j=0;j<count;j++){
@@ -453,12 +471,14 @@ function contactLine(live){
       }
     }
     const hangers=[];
-    for(let u=0;u<track.length;u+=2.272){
+    for(let u=0,n=0;u<track.length;u+=2.272){
+      if(++n%96===0)yield;
       const p=track.point(u);
       if(Math.abs(p.s-1742)<20||Math.abs(p.s-2480)<21||Math.abs(p.s-2468)<11){
         if(!hangers.length||u-hangers.at(-1)>11.121)hangers.push(u);
       }else if(Math.abs(p.s-Math.round(p.s/34)*34)<1.17)hangers.push(u);
     }
+    yield;
     for(const u of hangers){
       const p=at(u),q=at(u,.628);
       const h=track.tangent(u),x=1.74*Math.cos(h),z=1.74*Math.sin(h);
@@ -473,6 +493,16 @@ function contactLine(live){
   return g;
 }
 
+function* tramSteps(live,winter,door){
+  const models=[];
+  for(const v of live){
+    models.push(yield* carSteps(v,winter,models.length?null:door));
+    yield
+  }
+  const wire=yield* wireSteps(live);
+  return {models,wire}
+}
+
 export class TramView {
   constructor(group,winter=false){
     this.root=new T.Group();
@@ -484,9 +514,21 @@ export class TramView {
   prepare(s,renderer,camera,scene,target){
     // One real door on the approach from either direction. No offscreen draw,
     // forced program query or alternate material. The model adopts it below.
-    if(this.models.length||this.firstDoor||!(s>=1030&&s<1260||s>3150&&s<=3380))return;
-    if(!renderer.extensions.has('KHR_parallel_shader_compile'))return;
-    const door=this.firstDoor=slidingDoors(this.winter,sides[0]);
+    if(this.models.length||!this.source)return;
+    if(!(s>=1030&&s<1280||s>3130&&s<=3380)){
+      if((s<960||s>3450)&&(this.steps||this.prepared))this.cancel();
+      return
+    }
+    if(this.prepared)return;
+    if(this.steps){
+      const step=this.steps.next();
+      if(step.done){this.prepared=step.value;this.steps=null}
+      return
+    }
+    const linked=!!this.firstDoor;
+    const door=this.firstDoor??=slidingDoors(this.winter,sides[0]);
+    this.steps=tramSteps(this.source,this.winter,door);
+    if(linked||!renderer.extensions.has('KHR_parallel_shader_compile'))return;
     const pane=door.children.find(m=>m.name.endsWith('glass'));
     if(!pane)return;
     const previous=renderer.getRenderTarget();
@@ -497,16 +539,28 @@ export class TramView {
   update(live,driver){
     if(!live?.length)return;
     if(!this.models.length){
+      if(this.source!==live){this.cancel();this.source=live}
       if(!live.some(v=>v.active))return;
-      this.models=live.map((v,i)=>{const a=tramModel(v,this.winter,i===0?this.firstDoor:null);a.old=a.root.children.slice();attachFleet(a.root,'tram'+i);return a});
-      this.firstDoor=null;
-      for(const {root} of this.models)this.root.add(root);
-      this.root.add(contactLine(live));
+      const batch=this.prepared??finishSteps(this.steps??tramSteps(live,this.winter,this.firstDoor));
+      this.steps=this.prepared=this.firstDoor=this.source=null;
+      this.models=batch.models;
+      for(const [i,a] of this.models.entries()){
+        a.old=a.root.children.slice();attachFleet(a.root,'tram'+i);
+        this.root.add(a.root)
+      }
+      this.root.add(batch.wire);
     }
     this.root.visible=live.some(v=>v.active||v.layover>0);
     for(let j=0;j<live.length;j++){const v=live[j],a=this.models[j];a.sync(v);if(!a.root.visible)continue;const d=a.root.userData;d.setDistance(Math.hypot(driver.x-v.x,driver.z-v.z));d.setTravel(v.u);d.setDoor(v.door);d.setLights(v.braking,true,v.blink?v.turn:0);if(d.fleetId)for(const o of a.old)o.visible=false}
   }
+  cancel(){
+    // No staged objects have been rendered. Keep only the compiled door,
+    // detached from any unfinished car, if the driver turns away.
+    this.firstDoor?.removeFromParent();
+    this.steps=this.prepared=null
+  }
   dispose(){
+    this.cancel();this.source=null;
     for(const {root} of this.models)root.userData.releaseFleet?.();
     if(this.firstDoor){clearGeometry(this.firstDoor);this.firstDoor=null}
     clearGeometry(this.root);

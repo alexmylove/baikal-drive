@@ -43,7 +43,55 @@ function tyre(b,p,x,h,z,r){
   b.solid.quad(a1,a2,at(p,x-.14*Math.sign(x),a2[1],z+r*Math.sin(k)),at(p,x-.14*Math.sign(x),a1[1],z+r*Math.sin(a)),0x292a2b)
  }
 }
+// The working Rogatka ferry accepts cars; the 06.05.26 published photo
+// shows a paved approach and a low concrete loading pier. OSM 263775273
+// gives the perimeter and 775026998 the centreline. Deck height and the
+// small fixtures remain estimates, not a 2026 engineering survey.
+const ferryPier=[[19219.45,31367.74],[19229.79,31358.01],[19235.43,31364.01],[19225.09,31373.72]];
+const ferryTop=.94;
+function ferryLanding(b,winter){
+ const B=b.solid,C=b.concrete,R=b.road;
+ const top=ferryPier.map(([x,z])=>[x,ferryTop,z]);
+ const bottom=ferryPier.map(([x,z])=>[x,-1.7,z]);
+ const up=[0,1,0];
+ // The driving surface is the real top, not an invisible wall or the
+ // underlying bathymetry. Use the same road batch indexed by contacts.
+ const tex=(...p)=>p.flatMap(a=>[(a[0]-19219)/6.4,(a[2]-31358)/6.4]);
+ const [a,c,d,e]=top;
+ R.tri(a,d,c,winter?0xe2e4e6:0xb8b8b2,tex(a,d,c),up);
+ R.tri(a,e,d,winter?0xe2e4e6:0xb8b8b2,tex(a,e,d),up);
+ for(let k=0;k<4;k++){
+  const i=(k+1)%4,[x,,z]=top[k],[u,,v]=top[i];
+  const len=Math.hypot(u-x,v-z),h=Math.atan2(u-x,z-v),p=axis(x,0,z,h);
+  // Retain the physical solid perimeter below the deck, but no barrier
+  // across the mapped landward entry or onto the absent ferry's ramp.
+  B.contact?.edge(bottom[k],bottom[i],.065,ferryTop+1.7-.28,'pier-263775273-side');
+  const pieces=Math.ceil(len/2.5);
+  for(let n=0;n<pieces;n++){
+   const x0=n*len/pieces,x1=(n+1)*len/pieces;
+   const tone=[0x99978c,0xa5a39a,0x93928d][(k+n)%3];
+   C.quad(at(p,0,-1.35,x1),at(p,0,-1.35,x0),at(p,0,.71,x0),at(p,0,.71,x1),tone,[0,0,(x1-x0)/2.5,1.3],null,.82);
+   C.quad(at(p,0,.71,x1),at(p,0,.71,x0),at(p,0,ferryTop,x0),at(p,0,ferryTop,x1),0xa19b90,[0,0,(x1-x0)/2.5,.1]);
+   // Dark used tyre fenders, concentrated on the exposed water face
+   // and the two side faces; no decorative model or hull in the lane.
+   if(k!==1&&n%2===0){
+    const outward=-.19;tyre(b,p,outward,.185,(x0+x1)/2,.36)
+   }
+  }
+  // Keep the seaward end open like a loading berth. At the side edges
+  // the low mooring posts are visible and collide with the player.
+  if(k===0||k===2){
+   for(const t of [.18,.62,.87]){
+    const z0=len*t,x0=.29;
+    B.rod(at(p,x0,ferryTop,z0),at(p,x0,ferryTop+.29,z0),.075,0x4a4741,7);
+    B.rod(at(p,x0,ferryTop+.25,z0),at(p,x0,ferryTop+.34,z0),.123,0x605e56,7);
+    B.contact?.circle(...at(p,x0,ferryTop,z0),.114,.34,'pier-263775273-bollard')
+   }
+  }
+ }
+}
 function landing(r,b,row,winter){
+ if(row[0]===263775273)return ferryLanding(b,winter);
  const [id,s,d,t,e,width,h,mode]=row,[p,len]=alignment(r,s,d,t,e);
  // Primitive hull of the visible pier; the projected span never extends inland.
  const [cx,,cz]=at(p,0,0,len*.5);
@@ -107,14 +155,23 @@ function landing(r,b,row,winter){
   }
  }
 }
-function rails(b,p,x,start,end,ha,hh,col=paint){
+function rails(b,p,x,start,end,ha,hh,col=paint,contactSource=null){
  const n=Math.max(1,Math.ceil((end-start)/2.58));
  const pos=(t,k)=>at(p,x,mix(ha,hh,t)+k,mix(start,end,t));
  for(let k=0;k<=n;k++){
   const t=k/n;
   b.metal.rod(pos(t,-.12),pos(t,1.087),.038,col,5);
   if(k===n)continue;
-  for(const h of [.46,1.047])b.metal.rod(pos(t,h),pos((k+1)/n,h),.034,col,5)
+  for(const h of [.46,1.047])b.metal.rod(pos(t,h),pos((k+1)/n,h),.034,col,5);
+  // Two steep measured gangways exceed the generic rod slope threshold.
+  // Their visible bars must still stop a pedestrian or car. Subdivide only
+  // the existing lower-to-upper rail interval: no collision below the rail
+  // or across the stair centre, and no new rendered geometry.
+  if(contactSource&&b.metal.contact){
+   const u=(k+1)/n,count=Math.max(1,Math.ceil(Math.abs(end-start)/n/.48));
+   for(let j=0;j<count;j++)b.metal.contact.edge(pos(mix(t,u,j/count),.46),
+    pos(mix(t,u,(j+1)/count),.46),.034,1.047-.46,contactSource)
+  }
  }
 }
 function walkdown(r,b,s,d,t,e,y0,y1,w,winter,dual=true){
@@ -125,8 +182,11 @@ function walkdown(r,b,s,d,t,e,y0,y1,w,winter,dual=true){
   b.solid.box(p,0,h-thick,z,w,thick,step+.011,winter?0xc4c9c6:i%6?0x8c877d:0xa8a297)
   b.solid.contact?.stepTop(b.solid);
  }
+ // The rail-contact audit confirmed both visible rails missing at these
+ // exact two steep stairs. Other approaches use their original contacts.
+ const contactSource=s===70689.85?'pier-stair-867217157':s===70946.12?'pier-stair-867217158':null;
  for(const sign of [-1,1]){
-  if(dual||sign>0)rails(b,p,sign*(w*.5-.087),0,len,y0,y1,0x484745);
+  if(dual||sign>0)rails(b,p,sign*(w*.5-.087),0,len,y0,y1,0x484745,contactSource);
   const u=sign*(w*.5-.09);
   b.metal.rod(at(p,u,y0-.309),at(p,u,y1-.309,len),.138,steel,5)
  }
@@ -212,7 +272,7 @@ export function piers(world,b,g,index,boats){
  }
  if(here(68420))barge(r,b,g,world.winter);
  for(const [s,w] of streams)if(here(s))estuary(r,b,s,w,world.winter);
- for(const [s,d,t,e,h,width] of [[67612,51,67611.7,60,1.94,3.25],[67766,28.6,67765.9,34,.82,1.62],
+ for(const [s,d,t,e,h,width] of [[67766,28.6,67765.9,34,.82,1.62],
   [68687,8.527,68687.4,20,.87,1.88],[69316,8.56,69316.2,15,.58,1.67],[70689.85,8.55,70690.56,13.31,.54,1.37],
   [70946.12,8.618,70946.21,13.421,.64,1.971],[71160.8,11.56,71160.233,17,1.59,2.43],[71310.45,23.5,71309.681,28.62,1.48,2.26]]){
   if(!here(s))continue;

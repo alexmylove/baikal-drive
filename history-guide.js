@@ -1,7 +1,7 @@
 import {setHistoryItems} from './history-tags.js';
 import {HistoryPicker} from './history-pick.js';
 let catalogue,job;
-export function loadHistory(){return job??=fetch(new URL('heritage.json?v=r17',import.meta.url)).then(async r=>{
+export function loadHistory(){return job??=fetch(new URL('heritage.json?v=r20-rc1',import.meta.url)).then(async r=>{
  if(!r.ok)throw Error('HTTP '+r.status);const data=await r.json();if(data.version!==1||!Array.isArray(data.items))throw Error('Неизвестный каталог');
  const rows=data.items.filter(x=>x.id&&x.title&&x.text&&Number.isFinite(x.routeM));catalogue=new Map(rows.map(x=>[x.id,x]));setHistoryItems(rows)
 }).catch(e=>{console.warn('Исторический гид временно недоступен:',e);catalogue=new Map();job=null})}

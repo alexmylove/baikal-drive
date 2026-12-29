@@ -195,7 +195,7 @@ function hotel(b,g,q,w,d,winter){
   band(B,p,x,h+H+.194,z-.096,.238,.138,beam);
   B.box(p,x,h-.13,z-.076,W+.41,.126,.27,winter?0xe1e5e7:tan)
  }
- function gable(p,x,z,W){
+ function gable(p,x,z,W,triangular=false){
   const a=at(p,x-W/2,y-.25,z),c=at(p,x+W/2,y-.25,z),v=at(p,x,y+2.72,z);
   B.tri(a,c,v,tan,undefined,[-p.fx,0,-p.fz]);
   for(const k of [-1,1]){
@@ -203,8 +203,18 @@ function hotel(b,g,q,w,d,winter){
    const E=at(p,x+k*(W/2+.28),y-.32,z+4.3),U=at(p,x,y+2.98,z+4.3);
    if(k>0)B.quad(u,e,E,U,roof);else B.quad(e,u,U,E,roof);
    B.rod(e,u,.124,beam,5);
+   if(triangular)continue;
    const l=x+(k<0?-W*.27:.14),r=x+(k<0?-.14:W*.27);
    B.quad(at(p,l,y-.12,z-.068),at(p,r,y-.12,z-.068),at(p,r,y+(k<0?1.86:.69),z-.068),at(p,l,y+(k>0?1.86:.69),z-.068),0x35424a)
+  }
+  if(triangular){
+   // The narrow lakeward bay on the west return has one triangular
+   // attic light. The broad neighbouring gable has two separate panes.
+   const light=(half,base,peak,offset,color)=>B.tri(
+    at(p,x-half,y+base,z-offset),at(p,x+half,y+base,z-offset),
+    at(p,x,y+peak,z-offset),color,undefined,[-p.fx,0,-p.fz]);
+   light(1.27,-.11,2.21,.055,beam);
+   light(1.11,.025,1.98,.075,0x405866);
   }
  }
  for(let side=0;side<4;side++){
@@ -233,8 +243,14 @@ function hotel(b,g,q,w,d,winter){
   for(const k of [-1,1])for(let i=0;i<21;i++)band(B,p,k*(W/2-.22),.7+i*.55,z-.045,i%2?.36:.58,.51,i%2?0xa75d3e:tan);
   if(side===1){
    gable(p,0,z-.014,7.63);
-   gable(p,W*.37,z-.014,3.59);
-   for(const k of [-1,1])band(B,p,k*W*.244,.76,z-.055,.235,11.785,0x904c36)
+   gable(p,W*.375,z-.014,3.59,true);
+   for(const k of [-1,1])band(B,p,k*W*.244,.76,z-.055,.235,11.785,0x904c36);
+   // Flush vertical trim flanking that bay, visible from below the
+   // headland (1baikal, 20 Oct 2026). No change to the mapped wall.
+   for(const x of [W*.25,W*.486]){
+    band(B,p,x,.68,z-.112,.146,11.74,beam);
+    band(B,p,x-.043,.68,z-.117,.032,11.74,0xc58254);
+   }
   }
   if(side===3)gable(p,0,z-.014,7.24);
   if(side===0||side===2)for(const k of [-1,1])gable(p,k*W*.31,z-.014,6.34)

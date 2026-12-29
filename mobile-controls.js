@@ -142,19 +142,24 @@ export function mobileControls({action,keys,getState,getStage,getSim,stereo,pref
  // A native click may follow pointerup, even on a newly revealed button.
  // Only suppress the matching touch. Keyboard, mouse and assistive clicks stay native.
  document.addEventListener('click',e=>{
-  if(!forwarded.length||!e.isTrusted||!e.detail||e.pointerType&&e.pointerType!=='touch')return;
-  // A view change can block the main thread. Match by pointer even when
-  // the delayed browser click lands on the next screen after another tap.
-  const now=performance.now();
-  const i=e.pointerType==='touch'&&e.pointerId>0
+  const type=e.pointerType;
+  if(!forwarded.length||!e.isTrusted||!e.detail||type&&type!=='touch'&&type!=='mouse')return;
+  // Chromium identifies compatibility clicks by the touch pointer. WebKit
+  // may instead send a trusted mouse click (pointer 1), without a mouse
+  // pointerdown. A real mouse/pen pointerdown retires these pending taps.
+  // Never expire by wall time while preparing a heavy new camera view.
+  const i=type==='touch'&&e.pointerId>0
    ? forwarded.findIndex(t=>t.id===e.pointerId)
-   : forwarded.findIndex(t=>now-t.time<550&&Math.hypot(e.clientX-t.x,e.clientY-t.y)<12);
+   : forwarded.findIndex(t=>Math.hypot(e.clientX-t.x,e.clientY-t.y)<12);
   if(i>=0){
    forwarded.splice(i,1);e.preventDefault();e.stopImmediatePropagation()
   }
  },true);
  document.addEventListener('pointerdown',e=>{
-  if(e.pointerType!=='touch')return;
+  if(e.pointerType!=='touch'){
+   if(e.isTrusted)forwarded.length=0;
+   return
+  }
   // Pointer IDs can be reused. Retire the last tap only on a fresh down,
   // never on a wall-clock deadline while the first cockpit frame compiles.
   const stale=forwarded.findIndex(t=>t.id===e.pointerId);
@@ -168,7 +173,7 @@ export function mobileControls({action,keys,getState,getStage,getSim,stereo,pref
   taps.delete(e.pointerId);
   if(keys.active()&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<12&&tap.b.contains(document.elementFromPoint(e.clientX,e.clientY))){
    if(forwarded.length>=8)forwarded.shift();
-   forwarded.push({id:e.pointerId,x:e.clientX,y:e.clientY,time:performance.now()});
+   forwarded.push({id:e.pointerId,x:e.clientX,y:e.clientY});
    tap.b.click()
   }
  });

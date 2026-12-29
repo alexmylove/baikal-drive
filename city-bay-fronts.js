@@ -106,3 +106,72 @@ export function stopInsets(b,p,key,depth,half){
   }
  }
 }
+
+// The two four-storey houses are separate from the cinema and school.
+// Use the original sector vertices, including their street-facing end.
+// +Z goes into the building. All panels share the existing solid batch.
+export function bayApartments(world,b,id,a,c,h,end){
+ const S=b.solid,green=id===100803386,detail=!world.mobile&&desktopTier===0;
+ const dx=c[0]-a[0],dz=c[2]-a[2],w=Math.hypot(dx,dz);
+ const p=axis((a[0]+c[0])/2,a[1],(a[2]+c[2])/2,Math.atan2(dz,dx)+(end?Math.PI:0));
+ const wall=(x,y,d,width,height,tint)=>panel(S,p,x,y,-d,width,height,tint);
+ const ivory=0xe6e1d3,sill=0xb6b8af,frame=0x465059;
+ const colour=green?(end?0x929e88:0xced3bc):0xd8bdab;
+ const cap=world.winter?0xe5e8e7:green?0xe2e4da:0xc2b1a3;
+ wall(0,.43,0,w,h-.43,colour);
+ wall(0,h-.46,.041,w,.43,cap);
+ wall(0,3.15,.048,w,.21,green?ivory:0xbba28d);
+ if(detail){
+  if(green){
+   const n=Math.round(w/1.53);
+   for(let j=1;j<n;j++)wall(w*(j/n-.5),3.37,.012,.023,h-3.84,0x899583);
+  }
+  for(let j=0;j<(green?6:15);j++)wall(0,3.52+(green?1.46:.59)*j,.017,w,.025,green?0x899583:0xc6aa98)
+ }
+ function opening(x,y,width,height,seed){
+  if(detail)wall(x,y,.043,width,height,ivory);
+  wall(x,y+.075,.065,width-.15,height-.15,[0x557183,0x708796,0x435762,0x7b8e96][seed%4]);
+  if(detail&&width>1.3)wall(x+.17,y+.067,.082,.048,height-.14,ivory)
+ }
+ if(end){
+  // The green tiled return behind the inbound stop has two narrow
+  // window axes and a light fascia. Do not duplicate the shelter.
+  for(const x of [-w*.18,w*.18])for(let f=0;f<3;f++)opening(x,4.14+f*2.99,1.08,1.49,f+1);
+  wall(0,.43,.018,w,2.7,0xb9b8ab);
+  for(const k of [-1,1])wall(k*(w/2-.17),.47,.081,.12,h-.98,0xaba880);
+  return
+ }
+ const bay=w/12;
+ for(let j=0;j<12;j++){
+  const x=(j-5.5)*bay;
+  for(let f=0;f<3;f++){
+   const y=3.63+f*2.94;
+   const porch=green?(j===4||j===8)&&f>0:(j===2||j===8)&&f<2;
+   if(!porch){opening(x,y+.32,1.55,1.65,j+f);continue}
+   // Projecting balconies are above the pavement. Caps and opaque
+   // returns keep the sill closed from below and from either side.
+   const W=2.41,D=.86;
+   S.box(p,x,y,-D/2,W,.145,D,world.winter?cap:sill);
+   S.box(p,x,y+.145,-D+.047,W,.79,.095,green?0xe0e2d9:0xe5d7c7);
+   // Thin balcony side sheets are not freestanding columns.
+   for(const k of [-1,1]){
+    const v=(u,d)=>at(p,x+k*W/2,y+u,d);
+    S.quad(v(.145,-D),v(.145,0),v(.935,0),v(.935,-D),ivory,undefined,[k*p.rx,0,k*p.rz])
+   }
+   opening(x,y+.16,2.10,2.18,j+f);
+   if(green){
+    S.box(p,x,y+.94,-D/2,W,1.54,D,0x637581);
+    wall(x,y+2.42,D+.021,W,.09,ivory);
+    if(detail)for(let k=-2;k<=2;k++)wall(x+k*.58,y+.94,D+.024,.049,1.49,frame)
+   }else wall(x,y+.94,D+.028,W,.055,frame)
+  }
+ }
+ // The shop bays use plain fascia colours, without commercial artwork.
+ wall(0,.44,.026,w,2.69,green?0xd4cabe:0xa29387);
+ for(let j=0;j<9;j++){
+  const x=(j-4)*w/9,door=j===4;
+  opening(x,door?.46:.78,door?1.83:2.86,door?2.19:1.75,2*j+1);
+  wall(x,2.69,.097,w/9-.089,.43,green?[0x4d5650,0x80505a,0x49616c][Math.floor(j/3)]:
+   j<3?0x8e3833:j<6?0xd3c4b4:0x395374)
+ }
+}

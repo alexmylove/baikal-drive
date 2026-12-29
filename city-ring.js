@@ -1,7 +1,7 @@
 // OSM © OpenStreetMap contributors (ODbL), local metre projection.
 // The two arms northeast of the stele continue past the strip sampled
 // by otherRoad. Do not scatter background trees on either carriageway.
-import {sideLine,streetFrame,directionArrow} from './city-markings.js';
+import {sideLine,streetFrame,directionArrow,accessCrossing} from './city-markings.js';
 import {at,axis} from './mesh.js';
 import {width} from './route.js';
 import {desktopTier} from './desktop-quality.js';
@@ -29,7 +29,22 @@ export function ringExits(world,b,index){
  const paint=b.paint,white=world.winter?0xb7b09d:0xe6e1d4;
  if(index!==30)return;
  approachSigns(world,b);
- for(const i of [0,1,2,3]){
+ // Sidewalks 1495798139 and 1495798132 cross the two adjoining
+ // service drives at marked nodes 13686440042 and 13703152287.
+ const serviceStart=paint.pos.length;
+ accessCrossing(world,paint,[-14311.04,-11423.83],[-14312.96,-11412.56],[-14304.06,-11464.84],4);
+ accessCrossing(world,paint,[-14321.11,-11415.11],[-14312.96,-11412.56],[-14322.5,-11415.55],4);
+ matchArmHeight(b.road,paint.pos,serviceStart,-14325,-14307,-11428,-11411);
+ // Northern arms have oblique crossing paths (375905665, 1199472209).
+ // Keep paint strokes parallel to traffic. Move each stroke along its
+ // own lane so both ends meet the mapped footway across the carriageway.
+ function skew(centre,prev,next,from,to){
+  const pt=streetFrame(world,centre,prev,next,.045);
+  const x=next[0]-prev[0],z=next[1]-prev[1];
+  const a=to[0]-from[0],b=to[1]-from[1],slope=(a*x+b*z)/(b*x-a*z);
+  return (s,d)=>pt(s+d*slope,d)
+ }
+ for(const i of [0,1,3]){
   const [centre,prev,next]=nodes[i];
   const point=streetFrame(world,centre,prev,next,.045);
   for(let j=-3;j<=3;j++){
@@ -41,11 +56,12 @@ export function ringExits(world,b,index){
  // Mark both legs of the pedestrian route on the north side of the ring.
  // 3792455428 crosses two lanes, 3792449856 crosses three. Keep each
  // half of a stripe short enough to follow the crown of the road.
- for(const [centre,a,c,n] of [
-  [incoming[5],incoming[4],incoming[6],7],
+ for(const [centre,a,c,n,path] of [
+  [incoming[5],incoming[4],incoming[6],7,[[-14132.87,-11578.32],[-14124.34,-11574.09]]],
+  [...nodes[2],7,[[-14110.75,-11566.42],[-14094.69,-11557.48]]],
   [[-14134.52,-11559.01],[-14130.04,-11557.36],[-14140.45,-11560.92],10]
  ]){
-  const point=streetFrame(world,centre,a,c,.043);
+  const point=path?skew(centre,a,c,...path):streetFrame(world,centre,a,c,.043);
   for(let j=0;j<n;j++){
    const d=(j-(n-1)/2)*.938;
    for(const z of [-1.61,0])
@@ -66,13 +82,13 @@ export function ringExits(world,b,index){
 // The DEM between the two north approaches is steeper than their
 // triangulated street. Project these few decals onto that same mesh
 // once, during construction of sector 30. No per-frame raycasts.
-function matchArmHeight(road,v,first){
+function matchArmHeight(road,v,first,west=-14162,east=-14083,north=-11610,south=-11528){
  const {idx,pos}=road;
  for(let j=0;j<idx.length;j+=3){
   const a=3*idx[j],b=3*idx[j+1],c=3*idx[j+2];
   const x=pos[a],z=pos[a+2],x1=pos[b],z1=pos[b+2],x2=pos[c],z2=pos[c+2];
-  if(Math.max(x,x1,x2)<-14162||Math.min(x,x1,x2)>-14083||
-     Math.max(z,z1,z2)<-11610||Math.min(z,z1,z2)>-11528)continue;
+  if(Math.max(x,x1,x2)<west||Math.min(x,x1,x2)>east||
+     Math.max(z,z1,z2)<north||Math.min(z,z1,z2)>south)continue;
   const dx=x1-x,dz=z1-z,ex=x2-x,ez=z2-z,det=dx*ez-ex*dz;
   if(Math.abs(det)<.00001)continue;
   for(let n=first;n<v.length;n+=3){

@@ -777,10 +777,15 @@ export class Traffic{
    }
    const max=Math.max(near,...vehicles.map(v=>v.s-s));
    const min=Math.min(far,...vehicles.map(v=>v.s-s));
-   const slot=this.cars.find(v=>v.dir===dir&&!v.active&&eligible(v,s+far));
+   // The finished traffic corridor ends before the uphill terminal branch.
+   // A rejected far spawn used to mask the existing valid outbound entry
+   // from behind while returning to Listvyanka. Respect the same cap and
+   // density spacing; never seed cars on the branch without NPC navigation.
+   const farLegal=s+far<=LENGTH+98,nearLegal=s+near<=LENGTH+98;
+   const slot=this.cars.find(v=>v.dir===dir&&!v.active&&eligible(v,farLegal?s+far:s+near));
    if(!slot)continue;
-   if(max<far-spacing(ahead)*.74)this.spawn(slot,s+far,dual&&width(s+far).tract?slot.id%3:slot.id%3===0);
-   else if(dir>0&&min>near+spacing(behind)*.91)this.spawn(slot,s+near,dual&&width(s+near).tract?slot.id%3:slot.id%4===1);
+   if(farLegal&&max<far-spacing(ahead)*.74)this.spawn(slot,s+far,dual&&width(s+far).tract?slot.id%3:slot.id%3===0);
+   else if(dir>0&&nearLegal&&min>near+spacing(behind)*.91)this.spawn(slot,s+near,dual&&width(s+near).tract?slot.id%3:slot.id%4===1);
    if(demand<.25&&slot.active)this.delay[k]=pitch*.76/demand
   }
  }

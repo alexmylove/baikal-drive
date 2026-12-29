@@ -142,6 +142,49 @@ function retail(b,g,p,w,i,winter){
  }
  for(let k of [-1,0,1])S.box(p,k*(w*.5-.11),.037,-.166,.211,4.198,.297,dark)
 }
+// Baikalskaya 174A: Kineskop's current inventory lists the LED wall as
+// 10.56 x 8.64 m; DOOH S002A (26 June 2026) and T-19's reverse view show
+// the same tall rectangular end and red/grey glazed long street elevation.
+// The original single-storey shell omitted two floors. Keep the whole
+// surveyed plan, ground-floor shops and passage/contacts. No copied ad.
+const retailTop=12.02;
+function retailUpper(b,p,w,i,winter){
+ const S=b.solid,maroon=0x6d3942,frame=0x738487,glass=0x526c78,ink=0x29353a;
+ S.box(p,0,4.423,.086,w+.066,retailTop-4.423,.231,i===2?0xa4a09a:maroon);
+ S.box(p,0,retailTop-.14,.036,w+.24,.192,.36,winter?snow:0x5d4142);
+ const glazing=(x,y,W,h,n,m,zOffset=0)=>{
+  panel(S,p,x,y,-.066+zOffset,W,h,frame);
+  const a=W/n,z=h/m;
+  for(let j=0;j<n;j++)for(let k=0;k<m;k++){
+   const u=x+(j+.5-n/2)*a,Y=y+k*z;
+   panel(S,p,u,Y+.033,-.086+zOffset,a-.066,z-.062,[glass,0x70909b,0x63828c,0x425964][(j+2*k)%4])
+  }
+ };
+ if(i===1){
+  const W=10.56,H=8.64,y=3.10;
+  // Media wall faces towards the downstream bus shelter, on the mapped
+  // short end. The blank neutral LED matrix is not a real advert.
+  S.box(p,0,y-.06,-.13,W+.16,H+.12,.26,0x292c2e);
+  S.box(p,0,y,-.277,W,H,.025,ink);
+  for(let j=1;j<8;j++)panel(S,p,W*(j/8-.5),y+.015,-.292,.014,H-.03,0x353d40);
+  for(let j=1;j<6;j++)panel(S,p,0,y+H*j/6,-.294,W-.028,.014,0x343b3e);
+ }else if(i===0){
+  // Wide upper strip and tall glazed corner stack. The central red
+  // cladding surrounds a continuous glass bank rather than a generic
+  // repetition of square apartment windows.
+  const corner=3.58,c=-w*.5+.35+corner*.5;
+  glazing(c,4.56,corner,7.03,4,7);
+  const upperW=w-corner-.75;
+  glazing(-w*.5+corner+.38+upperW/2,9.58,upperW,2.0,Math.ceil(upperW/.97),2);
+  const middleW=w*.46;
+  S.box(p,-w*.16,4.47,-.028,middleW+.48,4.35,.18,0x9ca5a3);
+  glazing(-w*.16,4.77,middleW,3.8,Math.ceil(middleW/.93),3,-.105);
+  panel(S,p,0,8.94,-.109,w-.66,.19,0x583039);
+  // The documented frontage is dark red around the glazing; nothing
+  // outside these panels adds new lighting, textures or draw calls.
+  panel(S,p,w*.5-.34,4.43,-.068,.43,7.18,maroon);
+ }
+}
 export function tsimlyanskayaPlot(world,b,g,id,ps){
  const school=id===80579494;
  if(!school&&id!==805927662)return false;
@@ -151,9 +194,9 @@ export function tsimlyanskayaPlot(world,b,g,id,ps){
   const [x,z]=ps[j],[u,v]=ps[(j+1)%ps.length],w=Math.hypot(x-u,v-z);
   const p=axis((x+u)/2,y,(z+v)/2,Math.atan2(v-z,u-x)+flip);
   if(school)facade(b,g,p,w,j,j<4,world.winter);
-  else retail(b,g,p,w,j,world.winter)
+  else {retail(b,g,p,w,j,world.winter);retailUpper(b,p,w,j,world.winter)}
  }
- const height=y+(school?11.923:4.423);
+ const height=y+(school?11.923:retailTop);
  for(const t of ShapeUtils.triangulateShape(points,[])){
   const [a,c,d]=t.map(i=>[ps[i][0],height,ps[i][1]]);
   S.tri(a,d,c,world.winter?snow:0x676869)

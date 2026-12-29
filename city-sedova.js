@@ -1,7 +1,7 @@
 import {verandaTrim} from './city-heritage.js';
-import {ShapeUtils,Vector2} from 'three';
+import {ShapeUtils,Vector2,Float32BufferAttribute,FrontSide} from 'three';
 import {fitRoof,supported} from './roof-plan.js';
-import {axis,at} from './mesh.js';
+import {axis,at,boardTexture,roadSign} from './mesh.js';
 import {band,frame,ribbon,steps,tint,sign,pin,half,ball} from './city-parts.js';
 import {addressPlate,survey,drain,districts,footprint,roofHip,storey} from './city-parcels.js';
 import {shop,pane,pediment,windowBay,ogee} from './city-windows.js';
@@ -145,13 +145,91 @@ function lateral(b,o,e,c,H){
   if(front&&base>.81&&j!==door&&j%2)band(b.glass,p,x,.17,-.021,.676,.326,0x313539)
  }
 }
-// These two plans have projecting wings. A single rectangle clipped to the
-// longest street edge leaves exposed roof decks and unsupported floating hips.
-// The coordinates below are the rectangles of ways 125726889 and 125726854
-// projected into the same local frame as the theatre across the street.
+// Sedova 26 (Gotlibov house), OSM 125726854. ARM-10's executed restoration
+// elevations: main eave 7.800/ridge 9.910, adjoining lean-to roofs
+// 6.700->5.920 and 6.580->5.850. Stable visible features; the Dec 2026
+// entrance repair is not reconstructed. Use existing footprint as collider.
+function gotlibov(world,b,g,o){
+ const S=b.solid,q={...world.route.at(2850),y:o.y};
+ const stone=0x9c7561,wall=0x865b41,brick=0xb06d49,trim=0xf2eee3,shutter=0xcf9d95;
+ const steel=o.snow?0xf0f2f6:0x5d686b,base=.79,H=7.8;
+ const window=(p,x,y,detail=true,w=1.02,h=1.71)=>{
+  band(S,p,x,y-.12,-.028,w+.36,h+.245,trim);
+  if(detail){
+   for(const k of [-1,1]){
+    const v=x+k*(w*.5+.304);
+    band(S,p,v,y-.04,-.044,.445,h+.10,shutter);
+    for(const t of [.09,.55])band(S,p,v,y+h*t,-.061,.30,h*.32,0xe3c1b6)
+   }
+   pediment(b,p,x,y+h+.13,-.056,w+1.07,.38,shutter,trim);
+   band(S,p,x,y-.17,-.062,w+.96,.142,trim)
+  }
+  band(b.glass,p,x,y,-.066,w,h,0x3e4749);
+  band(S,p,x,y,-.084,.055,h,trim);
+  for(const t of [1/3,2/3])band(S,p,x,y+h*t,-.084,w,.055,trim)
+ };
+ const fascia=(p,l,h,detail)=>{
+  band(S,p,0,h-.31,-.033,l,.26,trim);
+  band(S,p,0,h-.045,-.062,l,.085,trim);
+  if(detail)for(let x=-l*.5+.14;x<l*.5-.08;x+=.31){
+   S.tri(at(p,x-.095,h-.28,-.056),at(p,x+.095,h-.28,-.056),at(p,x,h-.43,-.056),trim,undefined,[-p.fx,0,-p.fz])
+  }
+ };
+ const face=(p,l,h0,h1,kind,useDetail=false,windowCount=0)=>{
+  band(b.concrete,p,0,-6,0,l,6.03,0x948e87,[0,0,l/2.5,2.4],.72);
+  storey(b,p,l,-.31,base+.345,'brick',stone,.72);
+  const h=Math.min(h0,h1),color=kind==='brick'?brick:wall;
+  storey(b,p,l,base,h-base,kind,color,.93);
+  if(h0!==h1){
+   const a=at(p,-l/2,h,0),v=at(p,l/2,h,0),top=at(p,h0>h1?-l/2:l/2,Math.max(h0,h1),0);
+   S.tri(a,v,top,color,undefined,[-p.fx,0,-p.fz]);
+  }else fascia(p,l,h,useDetail);
+  for(let j=0;j<windowCount;j++){
+   const x=(j+.5-windowCount/2)*l/windowCount;
+   window(p,x,1.13,useDetail);
+   window(p,x,h>7?4.51:3.61,useDetail,1.02,h>7?1.87:1.41)
+  }
+  if(useDetail)band(S,p,0,3.98,-.035,l,.096,trim);
+ };
+ const e=o.edges;
+ face(e[9].p,e[9].l,H,H,'log',true,5);
+ face(e[0].p,e[0].l,H,H,'log',false,0);
+ face(e[5].p,e[5].l,H,H,'log',false,0);
+ // Outer side spans a main wall and its lower wooden gallery.
+ const w=e[8].l-2.91;
+ face(frame(e[8].p,(e[8].l-w)*.5),w,H,H,'log',true,2);
+ face(frame(e[8].p,-w*.5),2.91,5.85,6.58,'log',false,0);
+ face(e[6].p,e[6].l,6.58,5.85,'log',false,0);
+ face(e[7].p,e[7].l,5.85,5.85,'log',false,0);
+ // Low sash rows in the brick wing. The entry and steps are not guessed.
+ face(e[1].p,e[1].l,6.7,5.92,'brick',false,0);
+ face(e[2].p,e[2].l,5.92,5.92,'brick',false,0);
+ face(e[3].p,e[3].l,5.92,6.7,'brick',false,0);
+ face(e[4].p,e[4].l,6.7,6.7,'brick',false,0);
+ window(e[1].p,.08,3.6,false,1.,1.32);
+ // Side gallery seen in the restoration photograph: simple repeated glazing.
+ for(let i=0;i<3;i++)window(e[7].p,(i-1)*1.48,3.65,false,.83,1.46);
+ // Cover the true main rectangle, with two distinct lower, supported sheds.
+ S.box(q,18.64,H-.13,-7.53,8.52,.13,12.67,steel);
+ roofHip(b,q,18.64,H,-7.53,8.52,12.67,2.11,steel);
+ const shed=(x0,x1,z0,z1,a,b,c,d)=>{
+  const A=at(q,x0,a,z0),B=at(q,x1,b,z0),C=at(q,x1,c,z1),D=at(q,x0,d,z1);
+  S.quad(A,B,C,D,steel);
+  const lower=([x,y,z])=>[x,y-.11,z];
+  for(const [u,v] of [[A,B],[B,C],[C,D],[D,A]])S.quad(v,u,lower(u),lower(v),steel);
+  // Weatherproof underside closes the sloping return above its supported walls.
+  S.quad(lower(D),lower(C),lower(B),lower(A),steel)
+ };
+ shed(17.91,24.78,-17.16,-13.4,5.87,5.87,6.72,6.72);
+ shed(22.40,25.57,-6.66,-1.35,6.60,5.80,5.80,6.60);
+ for(const x of [17.12,20.18]){
+  S.box(q,x,8.62,-6.0,.62,1.91,.73,0x966347);
+  S.box(q,x,10.48,-6.0,.74,.12,.87,steel)
+ }
+}
+// The neighbouring 125726889 has two folded hips. Keep its existing plan.
 const sedovaRoofs={
- 125726889:[[16.2,24.4,-37.9,-31.5,2.24],[21.4,24.4,-33.5,-27.7,1.31]],
- 125726854:[[14.75,22.5,-13.5,-1.6,2.72],[18.1,24.6,-16.9,-10.65,2.15],[19.1,25.4,-6.5,-1.6,1.74]]
+ 125726889:[[16.2,24.4,-37.9,-31.5,2.24],[21.4,24.4,-33.5,-27.7,1.31]]
 };
 function foldedRoof(world,b,o,H,steel){
  const p={...world.route.at(2850),y:o.y},snow=o.snow;
@@ -162,12 +240,91 @@ function foldedRoof(world,b,o,H,steel){
   roofHip(b,p,x,H+.04,z,w,l,rise,steel,.8);
  }
 }
+// Sedova 2/1, exact 125726875 short end towards the Babr crossing.
+// The owner's facade and January 2026 street photograph show three upper
+// windows, a glazed low entrance on brick plinth, and stairs on the left.
+// Retain the surveyed body and original roof. No logo/photo copied.
+function pavaEnd(world,b,o,e,H){
+ const p=e.p,l=e.l,S=b.solid,M=b.metal,snow=o.snow;
+ const oak=0x493227,cream=0xe1dfcc,shutter=0xb6bbb2,steel=0x484749;
+ const base=1.04,brick=0x9b5140,pale=0xb4b6a2;
+ storey(b,p,l,-.31,base+.345,'brick',0x9c5643,.569);
+ storey(b,p,l,base,H-base,'log',tint(0x4d3025,1.132),.79);
+ S.box(p,0,base-.068,-.027,l+.17,.115,.276,0x877363);
+ S.box(p,0,H-.369,-.141,l+.203,.225,.414,tint(cream,.78));
+ S.box(p,0,H-.172,-.192,l+.421,.183,.583,snow?0xf3f6f7:0x5d6060);
+ for(const side of [-1,1])S.box(p,side*(l*.5-.056),base-.06,-.031,.235,H-base-.084,.198,cream);
+ const win=(x,y,w,h)=>{
+   band(b.glass,p,x,y,-.066,w,h,0x637b86,undefined,.62);
+   const v=w*.5+.056;
+   for(const k of [-1,1]){
+     S.box(p,x+k*v,y-.06,-.083,.112,h+.12,.153,cream);
+     const z=x+k*(v+.242);
+     S.box(p,z,y-.028,-.091,.372,h+.09,.052,shutter);
+     band(S,p,z,y+.096,-.128,.261,h*.38,tint(shutter,.86));
+     band(S,p,z,y+h*.54,-.128,.261,h*.39,tint(shutter,.86))
+   }
+   for(const h0 of [0,h*.53,h])S.box(p,x,y+h0-.022,-.107,w,.062,.105,cream);
+   band(S,p,x,y+.015,-.122,.048,h-.021,cream);
+   S.box(p,x,y-.114,-.106,w+.245,.109,.217,cream);
+   // Broad curved cap, rather than a stereotypical triangular pediment.
+   for(let j=0;j<10;j++){
+     const a=-1+2*j/10,t=-1+2*(j+1)/10,r=w*.5+.205;
+     const h0=k=>y+h+.143+.239*(1-k*k);
+     S.quad(at(p,x+r*a,y+h,-.104),at(p,x+r*t,y+h,-.104),at(p,x+r*t,h0(t),-.104),at(p,x+r*a,h0(a),-.104),cream);
+     M.rod(at(p,x+r*a,h0(a),-.145),at(p,x+r*t,h0(t),-.145),.027,cream,3)
+   }
+ };
+ for(const x of [-2.03,0,2.03])win(x,4.78,1.054,1.83);
+ win(-2.41,1.43,.95,1.76);win(2.42,1.43,.95,1.76);
+ // Existing OSM polygon excludes the small entrance projection. Only the
+ // enclosed brick/glazed bay has a matching outside contact; the staircase
+ // and landing retain actual tread surfaces with an open approach.
+ const cx=.57,w=2.40,depth=1.15,z=-depth/2,land=1.04;
+ const [gx,,gz]=at(p,cx,0,z),baseY=Math.min(-.21,world.contactGround(gx,gz,world.route.past(gx,gz))-p.y);
+ S.box(p,cx,baseY,z,w,land-baseY,depth,brick);
+ S.box(p,cx,land-.075,z,w+.055,.125,depth+.07,pale);
+ S.contact?.box(gx,p.y+baseY,gz,p.h,w,depth,3.54-baseY,'pava-entry');
+ const glass=0x4e6067;
+ band(b.glass,p,cx,land+.05,-depth-.014,w-.083,2.31,glass,undefined,.7);
+ for(const k of [-1,0,1])S.box(p,cx+k*(w*.5-.055),land+.043,-depth-.033,.077,2.36,.097,0x604633);
+ for(const side of [-1,1]){
+   const q=frame(p,cx+side*w*.5,0,z,-side*half);
+   band(b.glass,q,0,land+.05,-.012,depth-.08,2.31,glass,undefined,.71);
+   for(const k of [-1,1])S.box(q,k*(depth*.5-.05),land+.043,-.034,.073,2.36,.08,0x604633);
+ }
+ S.box(p,cx,3.44,z-.065,w+.31,.211,depth+.41,pale);
+ S.box(p,cx,3.651,z-.074,w+.38,.083,depth+.49,snow?0xeaf0f3:0x646c62);
+ // Real left-hand stairs. Lower end follows the game ground and upper
+ // landing meets the glazed entrance; no road-level/route edits.
+ const sx=-1.52,sw=1.16,from=-3.03,end=-.89;
+ const [ax,,az]=at(p,sx,0,from),bottom=Math.min(world.paving(ax,az)+.105,world.contactGround(ax,az,world.route.past(ax,az))+.018)-p.y;
+ const n=Math.max(5,Math.ceil((land-bottom)/.18)),run=end-from;
+ steps(b,p,sx,bottom,from,sw,run,land-bottom,n,snow);
+ const start=S.idx.length;
+ S.box(p,sx,bottom-.15,(end-.14)*.5,sw,land-bottom+.15,-.14-end,snow?0xe4e9ec:0xa69a87);
+ S.contact?.stepTop(S,start);
+ for(const k of [-1,1]){
+   const x=sx+k*(sw*.5-.035),col=steel;
+   for(let j=0;j<=4;j++){
+     const f=j/4,v=from+run*f,y=bottom+(land-bottom)*f;
+     M.rod(at(p,x,y,v),at(p,x,y+.91,v),.028,col,4)
+   }
+   M.rod(at(p,x,bottom+.91,from),at(p,x,land+.91,end),.036,col,5);
+   M.rod(at(p,x,land+.91,end),at(p,x,land+.91,-.14),.036,col,5);
+   M.contact?.edge(at(p,x,bottom,from),at(p,x,land,end),.036,.91,'pava-stair-rail');
+   M.contact?.edge(at(p,x,land,end),at(p,x,land,-.14),.036,.91,'pava-landing-rail')
+ }
+ // Preserve the original per-building seeded roof variation.
+ for(let i=0;i<4;i++)o.rnd()
+}
 function assemble(world,b,g,o,c){
+ if(o.id===125726854)return gotlibov(world,b,g,o);
  const [wall,trim,eave,n,base,title,f={}]=c;
  const {p,l}=o.main,S=b.solid,H=base+(f.chapel?4.682:f.mass?3.831:o.s>2960?3.009:3.532)*n+.37;
  const steel=o.snow?0xf0f2f6:eave;
  footprint(world,b,o,H,steel);
- for(let e of o.edges)lateral(b,o,e,c,H);
+ for(let e of o.edges)if(o.id===125726875&&e.j===2)pavaEnd(world,b,o,e,H);else lateral(b,o,e,c,H);
  let left=0,right=0,back=0;
  for(let a of o.outline){
   const u=(a.x-p.x)*p.rx+(a.y-p.z)*p.rz,v=(a.x-p.x)*p.fx+(a.y-p.z)*p.fz;
@@ -269,6 +426,116 @@ const square=[
  [-17935.28,-13998.38],[-17942.38,-14010.62],[-17945.92,-14008.71],[-17948.33,-14012.30]
 ];
 const paved=ShapeUtils.triangulateShape(square.map(a=>new Vector2(...a)),[]);
+// Navigation board at 52.276109 N, 104.286322 E (OSM 5178411774).
+// Approach 1529023673 gives the board's facing and the line of the plaza.
+// One atlas for this and the lettering at the veranda, in the same sector.
+function quarterGuide(world,b,g,porch){
+ const S=b.solid,winter=world.winter,steel=0x727e7f,ink=0x252629;
+ const point=(x,z,h)=>axis(x,world.paving(x,z)+.14,z,h);
+ const post=point(-17959.63,-14032.15,Math.atan2(14.41,-17.87));
+ S.contact?.box(post.x,post.y-.17,post.z,post.h,1.041,.585,2.528,'quarter-map');
+ S.box(post,0,-.165,0,1.041,.299,.585,0xaca89f);
+ S.box(post,0,.129,0,1.036,.034,.58,winter?0xf1f4f4:0xd3cfc4);
+ S.box(post,0,.161,0,.924,2.199,.06,steel);
+ for(const side of [-1,1]){
+  band(S,post,side*.443,.163,-.036,.037,2.191,0xd1d5cf);
+  S.box(post,side*.438,.164,0,.042,.059,.37,0x7a8182)
+ }
+ const W=752,cut=484;
+ const map=boardTexture(W,128,c=>{
+  c.textAlign='center';c.textBaseline='middle';c.font='bold 97px Arial';
+  c.letterSpacing='3px';
+  c.fillStyle='#233b36';c.fillText('КРУЖАЛЬ',241,70,462);
+  c.fillStyle='#fffdf0';c.fillText('КРУЖАЛЬ',239,66,462);
+  c.translate(W,0);c.rotate(Math.PI/2);
+  c.letterSpacing='0px';
+  const fill=(x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h)};
+  const label=(s,y,size,col='#fff')=>{c.fillStyle=col;c.font='bold '+size+'px Arial';c.fillText(s,64,y,114)};
+  const line=(pairs,color,w)=>{
+   c.strokeStyle=color;c.lineWidth=w;c.beginPath();
+   for(let [x,y] of pairs)c.lineTo(x,y);
+   c.stroke()
+  };
+  fill(0,0,128,268,'#a9b1ac');fill(3,8,122,45,'#253539');
+  label('ИРКУТСК',21,14);label('130-Й КВАРТАЛ',39,10,'#f6d39f');
+  fill(3,53,122,111,'#efeadd');
+  // Original schematic in local metres, north up. Only mapped streets
+  // and paths are used for the geometry of the diagram.
+  c.save();c.beginPath();c.rect(3,53,122,111);c.clip();
+  const xy=(x,z)=>[55+(x+17940.23)*.69,96+(z+14017.97)*.69];
+  const road=[];
+  for(let s=2410;s<2685;s+=4){const {x,z}=world.route.at(s);road.push(xy(x,z))}
+  line(road,'#9b9688',6);line(road,'#fffefa',4);
+  for(const way of [
+    [[-17960.13,-14036.62],[-17958.62,-14034.7],[-17944.21,-14016.83],[-17930.67,-13999.01],[-17921.08,-13986.78],[-17919.56,-13984.84],[-17906.52,-13968.19],[-17894.26,-13952.55],[-17891.66,-13949.23],[-17880.03,-13934.39]],
+    [[-17932.5,-14029.71],[-17934.77,-14027.22],[-17944.21,-14016.83],[-17948.33,-14012.3],[-17954.99,-14004.98]],
+    [[-17896.99,-14005.54],[-17919.56,-13984.84]]
+  ])line(way.map(a=>xy(...a)),'#b08351',2);
+  const dot=(x,y,r,col)=>{c.fillStyle=col;c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill()};
+  dot(...xy(post.x,post.z),4,'#b94639');dot(55,96,3,'#314045');
+  c.fillStyle='#263430';c.font='bold 10px Arial';c.fillText('Бабр',68,108);c.restore();
+  fill(3,164,122,19,'#2b4243');label('ул. 3 Июля',174,10);
+  // Independent route motif, with no copied logos or map tiles.
+  c.lineJoin='round';
+  for(const [pts,col] of [
+   [[[2,195],[40,195],[40,232],[78,232]],'#298879'],
+   [[[23,266],[23,219],[100,219],[100,186]],'#c7785e'],
+   [[[57,198],[57,249],[126,249]],'#4c79a6'],
+   [[[125,205],[80,205],[80,266]],'#e2bc6d']
+  ])line(pts,col,9)
+ });
+ const m=roadSign(g,post,0,0,0,1,1,map),pos=[],uv=[],norm=[],indices=[];
+ m.rotation.y=0;m.material.side=FrontSide;m.name='130-й квартал · вход';
+ function panel(p,x,y,z,w,h,corners){
+  const start=pos.length/3;let i=0;
+  for(const v of [1,-1])for(const u of [-1,1]){
+   const [X,Y,Z]=at(p,x+u*w*.5,y+v*h*.5,z);
+   pos.push(X-post.x,Y-post.y,Z-post.z);
+   norm.push(-p.fx,0,-p.fz);uv.push(...corners[i++])
+  }
+  indices.push(start,start+2,start+1,start+2,start+3,start+1)
+ }
+ const a=(cut-5)/W,t=cut/W;
+ panel(porch,-5.785,7.746,-2.091,3.076,.771,[[0,1],[a,1],[0,0],[a,0]]);
+ panel(post,0,1.296,-.047,.847,1.979,[[1,1],[1,0],[t,1],[t,0]]);
+ for(const [key,data,n] of [['position',pos,3],['normal',norm,3],['uv',uv,2]])
+  m.geometry.setAttribute(key,new Float32BufferAttribute(data,n));
+ m.geometry.setIndex(indices);m.geometry.computeBoundingSphere();
+ // Three slatted seats on the west margin. Spacing interpolated from
+ // the July 2026 public view, keeping the centreline and stairs open.
+ const dx=14.59/24.506,dz=19.69/24.506;
+ for(let j=0;j<5;j++){
+  const along=5.88+j*2.142;
+  const p=point(-17962.92+along*dx+.564*dz,-14031.99+along*dz-.564*dx,Math.atan2(-dz,-dx));
+  const bin=j%2;
+  S.contact?.box(p.x,p.y-.139,p.z,p.h,bin?.419:1.747,bin?.394:.673,1.104,bin?'quarter-bin':'quarter-seat');
+  if(bin){
+   S.box(p,0,-.133,0,.419,.648,.394,ink);
+   S.box(p,0,.514,0,.419,.36,.394,ink);
+   for(let i=0;i<9;i++)band(S,p,0,.065+i*.081,-.211,.362,.058,0x96694a);
+   S.box(p,0,.873,0,.436,.037,.417,winter?0xe2e3e5:steel);
+   continue
+  }
+  const oak=winter?0x96745c:0xa87651;
+  for(const k of [-1,1]){
+   const x=.641*k;
+   for(const side of [-1,1]){
+    const a=[x,-.101,side*.047],v=[x,.429,side*.226];
+    S.rod(at(p,...a),at(p,...v),.069,ink,4,.054)
+   }
+   S.rod(at(p,x,.398,.153),at(p,x,.943,.296),.037,ink,4)
+  }
+  S.box(p,0,.348,-.015,1.732,.089,.559,0x493a31);
+  for(let i=0;i<5;i++){
+   const z=-.275+i*.111;
+   S.quad(at(p,-.875,.444,z),at(p,.875,.444,z),at(p,.875,.444,z+.099),at(p,-.875,.444,z+.099),winter?0xe7eced:oak)
+  }
+  for(let j=0;j<6;j++){
+   const y=.455+j*.084,z=.124+j*.024;
+   S.quad(at(p,-.875,y,z),at(p,.875,y,z),at(p,.875,y+.071,z+.022),at(p,-.875,y+.071,z+.022),j===5&&winter?0xe8edf2:oak)
+  }
+ }
+}
 function entranceSquare(world,b,g){
  const r=world.route,winter=world.winter;
  const floor=(x,z)=>{
@@ -330,8 +597,8 @@ function entranceSquare(world,b,g){
   S.box(p,m*4.63,3.81,-1.429,.38,.371,.399,ivory)
  }
  verandaTrim(world,b,p,l);
- S.box(p,0,3.11,-1.924,4.36,1.247,.22,0x2d664f);
- sign(g,p,0,3.769,-2.068,3.94,.816,'КРУЖАЛЬ','#a42e28','#f6edd7','bold 93px Georgia',4);
+ S.box(p,-5.785,7.347,-1.93,3.119,.147,.228,pine);
+ quarterGuide(world,b,g,p);
 }
 function plaza(world,b){
  const r=world.route,k=r.meta.landmarks.find(v=>v[0]==='babr');

@@ -105,7 +105,25 @@ function blocks(b,r,lo,hi,a,z,winter){
   };
   const x=cross(s),y=cross(t);
   for(let j=0;j<5;j++)b.solid.quad(x[j],x[j+1],y[j+1],y[j],j===3&&winter?0xe6ecef:n%2?0x46474a:0xc7c8c0,undefined,null,.8);
-  b.solid.contact?.edge(x[2],y[2],.205,.425,'barrier');
+  const physical=b.solid.contact;
+  if(physical){
+   // The wall solver expands a line by its radius at both ends. Concrete
+   // blocks have abrupt footprint ends, not capsules, and the exposed tips
+   // taper down to the road. Use short boxes over the actual drawn faces.
+   const taper=Math.min(s-a,z-t)<4.8,count=taper?Math.ceil((t-s)/.37):1;
+   const section=u=>x.map((v,k)=>v.map((m,j)=>mix(m,y[k][j],u)));
+   const centre=c=>[(c[0][0]+c[5][0])*.5,(c[0][2]+c[5][2])*.5];
+   const span=c=>Math.hypot(c[0][0]-c[5][0],c[0][2]-c[5][2]);
+   for(let j=0;j<count;j++){
+    const P=section(j/count),Q=section((j+1)/count),A=centre(P),B=centre(Q);
+    const dx=B[0]-A[0],dz=B[1]-A[1],L=Math.hypot(dx,dz);
+    const bottom=Math.min(P[0][1],P[5][1],Q[0][1],Q[5][1]);
+    const top=Math.max(P[3][1],P[4][1],Q[3][1],Q[4][1]);
+    if(top<=bottom||L<.002)continue;
+    physical.box((A[0]+B[0])*.5,bottom,(A[1]+B[1])*.5,
+     Math.atan2(dx,-dz),Math.max(span(P),span(Q)),L+.006,top-bottom,'barrier')
+   }
+  }
   if(n%3===0&&t-s>1)b.lit.box(r.at(s+.62),width(s).r+.992,.614,0,.066,.094,.076,0xbc401e);
   s=t
  }

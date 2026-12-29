@@ -72,6 +72,12 @@ function contactPose(f,terrain,dt,k,shared){
     const front=(Number(at(toePoint.x,toePoint.z))||0)-toePoint.y;
     ankle.y+=clamp(Math.max(rear,front)+lift+.0006,-.018,.034);
   }
+  // The actual tread may meet the shoe across a blended landing. Prevent
+  // the sole from disappearing into the step while ascending.
+  if(typeof at==='function'&&k){
+    const floor=Number(at(ankle.x,ankle.z))||0;
+    ankle.y=Math.max(ankle.y,floor+.0736);
+  }
   shoe.position.copy(ankle);
   const centre=-.052+.115*clamp(pitch/.44,-1,1);
   contact.position.set(x+s*centre,y+.005-centre*Math.tan(f.grade),z+c*centre);
@@ -118,7 +124,7 @@ function stairFoot(f,stair,ground,dt,idle){
     f.progress+=clamp(t-f.progress,-dt*4.68,dt*4.68);
   }
   t=f.progress;
-  const a=smooth(0,.866,t),b=smooth(.278,1,t),bell=sin(PI*t);
+  const a=smooth(0,.866,t),b=rise<0?smooth(0,.67,t):smooth(.278,1,t),bell=sin(PI*t);
   const swing=bell*bell;
   const z=(u-index-.5-2*a)*tread+.056;
   const sample=n=>{
@@ -135,7 +141,7 @@ function stairFoot(f,stair,ground,dt,idle){
   f.stairX=x+f.side*.019*swing;
   f.stairZ=z;f.stairYaw=-f.side*.076;f.stairPitch=pitch;
   f.stairY=mix(sample(index),sample(index+2),b);
-  f.stairLift=(.042+.023*t)*swing;
+  f.stairLift=((rise<0?.069:.042)+.023*t)*swing;
   f.stairLoad=smooth(.017,.244,cycle)*smooth(1.198,.944,cycle);
   f.stairCycle=cycle;
 }
@@ -246,8 +252,11 @@ export function footwork(root,limbs){
       for(const f of feet){f.x=neutralX(f.side);f.z=neutralZ(f.side);f.yaw=toeOut(f.side);f.lift=f.air=f.pitch=0;f.swing=false;f.stance=true}
     }else{
       const pieces=Math.max(1,Math.ceil(dt*100)),h=dt/pieces;
-      const twist=angle(yaw-rotation)/pieces;
-      for(let i=0;i<pieces;i++)tick(h,lateral/dt,forward/dt,twist);
+      // A seated root moves relative to its seat while the feet take
+      // deliberate support steps, not an ordinary locomotion cycle.
+      const resting=!!terrain?.seat;
+      const twist=resting?0:angle(yaw-rotation)/pieces;
+      for(let i=0;i<pieces;i++)tick(h,resting?0:lateral/dt,resting?0:forward/dt,twist);
     }
     yaw=rotation;origin.copy(root.position);initial=false;
 

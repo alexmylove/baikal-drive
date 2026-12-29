@@ -1,7 +1,7 @@
 import {lakeInformation} from './lake-information.js';
 import {at,axis,boardTexture,roadSign,quadRoad} from './mesh.js';
 import {guardRails} from './guardrail.js';
-import {PIER as FINISH,centre} from './port-road.js';
+import {PIER as FINISH,centre,portLevel,END_SPUR} from './port-road.js';
 import {width,rng} from './route.js';
 import {exitNear} from './crossings.js';
 import {parkingRows} from './vehicle-park.js';
@@ -61,10 +61,19 @@ function banner(ctx,w,h){
  ctx.fillStyle='#2d505e';ctx.textAlign='center';ctx.font='bold 53px Arial';ctx.fillText('БАЙКАЛ',128,h-34,226)
 }
 function lights(world,b,g,index){
- const r=world.route,lo=index*250,hi=lo+250,winter=world.winter;
+ // The last streamed tile is 286; its actual street extends to the wheel.
+ // Do not discard the existing terminal pole list because of nominal 250m bounds.
+ const r=world.route,lo=index*250,hi=index===286?END_SPUR:lo+250,winter=world.winter;
  const pole=(s,d,flyer=false,twin=false)=>{
   if(s<lo||s>=hi||exitNear(s,Math.sign(d),1,.7)||lakeBreaks.some(k=>Math.abs(k-s)<3))return;
-  const p=r.at(s),side=Math.sign(d);
+  const p=r.at(s),side=Math.sign(d),terminal=s>=71750;
+  if(terminal){
+   // The road extrapolation carries the end-of-survey height; the actual
+   // raised walk or verge is elsewhere. Anchor the foot to its own surface.
+   const q=r.at(s,d);
+   p.y=s<71812?portLevel(s,p.y)+.122:world.contactGround(q.x,q.z,q);
+   b.metal.contact?.circle(...at(p,d,-.14),.17,8.62,'port-light-pole');
+  }
   const metal=0x969da0,steel=0x777e81;
   b.metal.rod(at(p,d,-.38),at(p,d,8.48),.116,metal,8,.061);
   b.metal.rod(at(p,d,-.14),at(p,d,.35),.17,steel,8,.138);
@@ -75,7 +84,10 @@ function lights(world,b,g,index){
    b.metal.rod(at(p,d-.167*u,8.657),at(p,d-.468*u,8.757),.055,metal,6,.041);
    b.metal.rod(at(p,d-.468*u,8.757),at(p,d-2.256*u,9.041),.045,metal,6,.042);
    b.solid.box(p,d-2.414*u,9,0,.813,.097,.285,winter?0xc0c7ca:0x687476);
-   b.bulbs?.push(at(p,d-2.462*u,8.969));
+   const bulb=at(p,d-2.462*u,8.969);
+   // Explicit mount height for the last, extended road; both the halo and
+   // the existing batched street field retain their normal night behaviour.
+   b.bulbs?.push(terminal?[...bulb,false,8.969]:bulb);
    b.lit.box(p,d-2.462*u,8.971,0,.574,.039,.266,0xeaf0f0);
   }
   if(flyer){
@@ -96,30 +108,47 @@ function lights(world,b,g,index){
   // seat (5063311554) while keeping the same set of supports and lights.
   const s=68400+(71959-68400)*i/124+(i===58?1.69:0);
   if(s>=71812)break;
+  // The extrapolated support 71758.089 falls inside OSM building 287000339.
+  // It was never visible in the previous sector-clamped build; do not activate it.
+  if(s>71750&&s<71765)continue;
   const d=width(s).l-(s<71045?1.33:2);
   pole(s,d,i%3===0,s>=71557)
  }
  // The 2025 lighting project reaches the Ferris wheel. These five
  // interpolated supports avoid entrances and mapped street openings.
- for(const s of [71836,71879,71904,71934,71966])pole(s,centre(s)-5.72,false,true);
+ // The old 71879 candidate is inside mapped building 287000346. A
+ // six-metre shift places its same interpolated pole on the open verge.
+ for(const s of [71836,71885,71904,71934,71966])pole(s,centre(s)-5.72,false,true);
 }
 function bridgeRails(b,r,s,side,length,d,paint){
+ const terminal=s===71786;
+ // Cheremshanka stream ways 384003045/384003046 run under this deck.
+ // The right edge joins the existing quay railing's exact 8m opening;
+ // left post line stays on the outer walk, never in the driving lane.
+ if(terminal&&side>0)length=8;
+ const point=t=>{
+  const p=r.at(t);
+  if(terminal)p.y=portLevel(t,p.y)+.122;
+  return p
+ };
+ const offset=p=>terminal?(side>0?width(p.s).r+2.01:width(p.s).l-4.58):d;
  const n=Math.ceil(length/1.94);
  const h=.951;
  for(let i=0;i<n;i++){
-  const p=r.at(s+length*(i/n-.5)),q=r.at(s+length*((i+1)/n-.5));
-  b.metal.contact?.edge(at(p,d,.035),at(q,d,.035),.055,1.05,'bridge-rail');
-  b.solid.box(p,d,.04,0,.113,h+.166,.117,paint);
-  for(const v of [.276,.637,1.07])b.metal.rod(at(p,d,v),at(q,d,v),.039,paint,5);
+  const p=point(s+length*(i/n-.5)),q=point(s+length*((i+1)/n-.5));
+  const e=offset(p),f=offset(q);
+  b.metal.contact?.edge(at(p,e,.035),at(q,f,.035),.055,1.05,'bridge-rail');
+  b.solid.box(p,e,.04,0,.113,h+.166,.117,paint);
+  for(const v of [.276,.637,1.07])b.metal.rod(at(p,e,v),at(q,f,v),.039,paint,5);
   for(const v of [.217,.506,.784]){
-   const a=r.at(p.s+v*(q.s-p.s));
-   b.metal.rod(at(a,d,.254),at(a,d,1.081),.021,paint,4)
+   const a=point(p.s+v*(q.s-p.s));
+   b.metal.rod(at(a,offset(a),.254),at(a,offset(a),1.081),.021,paint,4)
   }
-  b.solid.quad(at(p,d-.129*side,-.72),at(q,d-.129*side,-.72),at(q,d-.129*side,.164),at(p,d-.129*side,.164),0x777775);
-  b.solid.quad(at(p,d-.162*side,.163),at(p,d+.108*side,.163),at(q,d+.108*side,.163),at(q,d-.162*side,.163),0x90908a)
+  b.solid.quad(at(p,e-.129*side,-.72),at(q,f-.129*side,-.72),at(q,f-.129*side,.164),at(p,e-.129*side,.164),0x777775);
+  b.solid.quad(at(p,e-.162*side,.163),at(p,e+.108*side,.163),at(q,f+.108*side,.163),at(q,f-.162*side,.163),0x90908a)
  }
- const q=r.at(s+length*.5);
- b.solid.box(q,d,.04,0,.113,h+.166,.117,paint)
+ const q=point(s+length*.5);
+ b.solid.box(q,offset(q),.04,0,.113,h+.166,.117,paint)
 }
 function memoryStone(world,b){
  const x=22283.83,z=33773.19,S=b.solid;
@@ -203,7 +232,7 @@ export function lakeFurniture(world,b,g,index){
  lights(world,b,g,index);bays(world,b,g,index);
  if(index===270)cutting(world,b);
  for(const [s,length,d,right] of [[67833,7,-4.98,5.012],[69303,10.6,-4.47,6.964],[70207,10.2,-4.969,8.44],[71096,9.8,-5.7,8.46],[71786,9.16,-5.5,4.52]]){
-  if(s<lo||s>=hi)continue;
+  if(s<lo||s>=hi&&!(index===286&&s===71786))continue;
   for(const side of [-1,1])bridgeRails(b,r,s,side,length,side>0?right:d,s===69303?0x953630:0x5e6a71);
   if(s===69303){
    // The pavers are on the walks. Keep a continuous carriageway between

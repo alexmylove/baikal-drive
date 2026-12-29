@@ -31,6 +31,9 @@ export function shoreWidth(s,original){
 // Measured lateral widths above. Vertical relief between the road, the
 // waterside streets and landing stages is interpolated from local control
 // levels. Use the same height for the collision surface and the renderer.
+const vampilovService=[[67487.11,54.96,5.96],[67495.27,46.52,6.0],
+ [67502.15,42.27,6.25],[67511.68,37.39,6.86],[67522.74,31.36,8.05],
+ [67537.07,21.86,12.80],[67546.62,16.72,15.10],[67549.99,13.97,15.32]];
 export function shoreGround(p){
  const {d,s,bank,y}=p;
  // Altan sits below street level. Let the yard fall away from the
@@ -107,11 +110,34 @@ export function shoreGround(p){
   const drop=mix(y-.2,y-3.4,ease(d,17,28));
   g=mix(g,mix(drop,-1.6,ease(d,28,44)),viewpoint)
  }
+ // OSM 258085447: the mapped service road lies on a dry lower terrace
+ // beneath the Vampilov lookout, not beneath the lake. GLO-30 samples are
+ // +4.6 to +7.4 m above water here; the old viewpoint drop erroneously
+ // cuts a flooded pit across the carriageway. Raise only that corridor.
+ if(s>67480&&s<67550.5&&d>10&&gap>6){
+  const path=vampilovService;
+  let i=1;while(i<path.length-1&&s>path[i][0])i++;
+  const a=path[i-1],b=path[i],t=Math.max(0,Math.min(1,(s-a[0])/(b[0]-a[0]))),
+   centre=mix(a[1],b[1],t),delta=Math.abs(d-centre)/Math.hypot(1,(b[1]-a[1])/(b[0]-a[0]));
+  const k=(1-ease(delta,3.8,9.3))*ease(s,67480,67487.11)*(1-ease(s,67546.6,67550.5))*ease(gap,6,9);
+  g=mix(g,mix(a[2],b[2],t),k)
+ }
  if(gap< -1.52)g=mix(g,-2.36,ease(-gap,1.52,6))-
   Math.max(0,Math.min(98,-gap-6))*.139+ease(-gap,6,16)*(.19*Math.sin(s*.37)+.16*Math.sin(d*.5));
  // Cut the coarse terrain back beneath the separately meshed steps.
  if(s>71621&&s<71673&&d>8.81)
   g=mix(g,Math.min(g,-.31),band(s,71625,71669,4)*ease(d,8.81,10.16));
+ // OSM 775026998 / 263775273: existing vehicle approach to Rogatka.
+ // A 2026 press photo shows a dry paved apron directly beside the concrete
+ // pier. Match the mapped last approach, not the future reconstruction.
+ // A locally estimated gentle grade blends into the surrounding cliff;
+ // the separately meshed pier takes over at the mapped shore boundary.
+ if(s>67600&&s<67640&&d>37&&d<61.8){
+  const centre=67621.61-.653*(d-43.56);
+  const amount=(1-ease(Math.abs(s-centre),4.4,10.1))*ease(d,37,43.56)*(1-ease(d,58.75,61.8));
+  const grade=mix(1.17,.805,ease(d,43.56,58.1));
+  g=mix(g,Math.max(g,grade),amount)
+ }
  const level=retainingProfile(s,d,bank,g,y);
  const bed=streamBed(s,d,bank,level);
  return s>=72300?mix(bed,terminal,ease(s,72300,72322)):bed

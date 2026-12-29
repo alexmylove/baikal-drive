@@ -6,6 +6,7 @@ import {birch,bush} from './verge.js';
 import {bendBoards} from './tract-verge.js';
 import {mappedDetails} from './local-mapped.js';
 import {guardRails} from './guardrail.js';
+import {lakeRoadSupport} from './lake-ground.js';
 
 const windowAt=(s,a,z,fade)=>smooth(s,a-fade,a)*(1-smooth(s,z,z+fade));
 const courtY=(r,s)=>r.at(16050).y-1.82+.009*(s-16050);
@@ -105,8 +106,9 @@ function service(r,b,winter){
   // that footprint is solid. An open canopy is NOT a solid box.
   b.physical?.box(p.x,p.y-1.1,p.z,p.h,9,length,h+1.1,'visual-service-wall');
   b.solid.box(p,0,h,0,9.76,.29,length+.74,roof);
-  b.physical?.box(...at(p,0,h,0),p.h,9.76,length+.74,.29,'hall-eaves');
-  b.physical?.box(...at(p,-4.87,h-.22,0),p.h,.1,length+.73,.43,'hall-fascia');
+  // The underside of an overhead slab is exact, unlike a sunk foundation.
+   b.physical?.box(...at(p,0,h,0),p.h,9.76,length+.74,.29,'hall-eaves',0);
+  b.physical?.box(...at(p,-4.87,h-.22,0),p.h,.1,length+.73,.43,'hall-fascia',0);
   b.metal.box(p,-4.87,h-.22,0,.1,.43,length+.73,gates?iron:blue);
   const n=Math.floor(length/(gates?5.4:3.22)),step=length/n;
   for(let i=0;i<n;i++){
@@ -404,6 +406,7 @@ export function localDetails(world,b,g,i,physical){
  physical?.triangles(b.road,3,roadBegin);
  physical?.triangles(b.concrete,2,concreteBegin);
  physical?.triangles(b.gravel,1,gravelBegin);
+ if(i===286)lakeRoadSupport(world,b,physical,i);
  for(const a of [11405,14697,15966,16503,21149]){
   if(Math.floor(a/250)===i)wires(r,draw,a,a+(a===15966?180:144),36,s=>width(s).edge+2.68,8.21,true)
  }

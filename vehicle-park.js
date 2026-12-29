@@ -4,6 +4,7 @@
 import * as T from 'three';
 import {axis,at,Batch,boardTexture} from './mesh.js';
 import {width,isTown,clamp,smooth,mix,rng} from './route.js';
+import {desktopTier} from './desktop-quality.js';
 import {stopInsets} from './city-bay-fronts.js';
 import {parked,palette,parkingInstances} from './vehicle-lot.js';
 
@@ -33,7 +34,10 @@ const bays=[
   [2771,-22,3,0,345147433,false],[2787,-26,4,1,345147433,false],
   [2794,-14,3,0,345147433],[2833,-16.08,4,0,345147433,false,1.148],
   [2998,-26,4,1,1412634842],
-  [3832,-18.5,3,1,616114011],[3851,-18.5,9,1,616114011],
+  // Keep the crossing corridors and both one-way aisles clear.
+  // Align the bays in the middle of parking area 616114011, not in
+  // the outgoing aisle. The count is representative, not measured.
+  [3833.375,-21.6,2,1,616114011,false],[3851,-21.6,9,1,616114011],
   [4016,30,4,1,1551935613],
   [4894,18,3,0,374905317],[5027,-29,5,1,730443262],
   [7129,27,5,0,101007718],
@@ -80,7 +84,27 @@ const names=[
   ["Прибайкальская",[63508]],
   ["Никола",[64690,64708]],
   ["Техучасток",[65682,65738]],
-  ["Байкальский музей",[67740]]
+  ["Байкальский музей",[67740]],
+  ["Политехник",[]],["пов. Патроны",[]]
+];
+// Three mapped covered platforms omitted by the old distance-to-main-axis filter.
+// This includes both directions on the independently aligned carriageways.
+// OSM node ids and shelter tags (local extract current to 2026); the dates
+// below are tag timestamps, not street-photo dates. Pavilion dimensions and
+// materials are neutral game approximations because no current photo confirms them.
+// Two older uncovered boarding-point tags beside mapped construction (495573854)
+// are deliberately omitted until the actual current access is verified.
+const mappedTractStops=[
+  [19386,-4485.93,-6941.6,1,'Политехник',true,11685178013], // 2024-03-02
+  [19377,-4376.27,-7017.45,-1,'Политехник',true,1336462751], // 2024-03-02
+  [22006,-3375.83,-4573.88,1,'пов. Патроны',true,1336462740] // 2024-03-02
+];
+// Exact, sheltered OSM platform towards central Irkutsk (1165106206).
+// The 2026 T-19B catalogue photo confirms the curved brown shelter; the
+// corresponding boarding node 14028685175 is on the traffic lane, not the canopy.
+// Keep this independent of route.meta.stops and vehicle/boarding behavior.
+const mappedPlatforms=[...mappedTractStops,
+  [5766.8,-15772.76,-12394.45,-1,'Цимлянская',true,1165106206]
 ];
 const stationCache=new WeakMap();
 function stations(route){
@@ -107,7 +131,14 @@ function stations(route){
 }
 // Resolve the final world position, including the tree scatter's longitudinal
 // jitter. Exclude only the platform and its paved approach, never a whole row.
-export function onStopPad(route,s,x,z){
+export function onStopPad(route,s,x,z,standard=true){
+  // The mapped platform is independent of route offset clamping. Only the
+  // precise platform footprint is cleared; intact surrounding forest remains.
+  for(const [m,u,v,,name,covered] of mappedPlatforms){
+    if(Math.abs(s-m)>12)continue;
+    if(Math.hypot(x-u,z-v)<(covered?2.75:.85))return true
+  }
+  if(!standard)return false;
   for(const a of stations(route)){
     if(Math.abs(s-a.s)>21)continue;
     const t=a.pad,dx=x-t.x,dz=z-t.z;
@@ -127,7 +158,7 @@ export function curbReserved(route,s,side){
 
 const sheets={
   trolley:[1350,8,177,278],bus:[8,8,281,421],park:[307,8,265,265],timetable:[590,8,367,511],poster:[977,8,362,511],
-  flower:[990,1027,532,125],press:[990,1165,532,150],east:[990,1330,532,62],
+  flower:[990,1027,532,125],press:[990,1165,532,150],east:[990,1330,532,62],arrival:[990,1403,532,122],
 };
 for(let i=0;i<names.length;i++)sheets['name'+i]=[8+(i%2)*484,540+Math.floor(i/2)*49,476,44];
 for(let i=0;i<5;i++)sheets['reg'+i]=[987,540+95*i,452,90];
@@ -165,6 +196,16 @@ function labels(ctx,w,h){
     text('7',w/2,237,58,milk,w-24)
   });
   paint('park',(w,h)=>{rect(navy,0,0,w,h);text('P',w/2,148,248,milk)});
+  // OSM 1165328107: electronic departure information at Teatr Kukol
+  // on Baikalskaya. No made-up services or predictions on the display.
+  paint('arrival',(w,h)=>{
+    rect('#171d22',0,0,w,h);rect('#090f12',9,9,w-18,h-18);
+    text('ТЕАТР КУКОЛ',w/2,39,43,'#f6bd4b',w-40);
+    rect('#71421c',21,65,w-42,3);
+    text('ПРИБЫТИЕ',137,93,29,'#faad39',225);
+    text('—   МИН',386,93,30,'#faad39',213);
+    for(let y=14;y<h-10;y+=5)rect('rgba(0,0,0,.25)',12,y,w-24,1.2)
+  });
   paint('timetable',(w,h)=>{
     rect(milk,0,0,w,h);rect('#0d4773',0,0,w,54);text('РАСПИСАНИЕ',w/2,29,30,milk);
     text('Будни',109,81,21,carbon);text('Выходные',265,81,21,carbon);
@@ -416,6 +457,11 @@ function stop(route,item,b,winter){
   }else bench(b,p,0,frame);
   b.solid.box(p,back-.045,.782,.682*half,.064,1.276,.836,light);
   facingRoad(b,p,back-.08,.825,.682*half,.764,1.178,'timetable');
+  if(key===3912){
+    // Flush with the central panel above the bench. Keep the sight line
+    // to the printed schedule and the height of the opening unchanged.
+    facingRoad(b,p,back-.088,1.813,0,1.395,.352,'arrival');
+  }
   if(city){
     b.solid.box(p,back-.047,.318,-.69*half,.065,1.813,1.118,black);
     facingRoad(b,p,back-.085,.36,-.69*half,1.037,1.726,'poster');
@@ -447,14 +493,6 @@ function stop(route,item,b,winter){
     b.metal.box(side,0,2.212,0,2.025,.239,.062,frame);
     b.paper.quad(at(side,-.988,2.23,-.033),at(side,.988,2.23,-.033),
       at(side,.988,2.438,-.033),at(side,-.988,2.438,-.033),0xffffff,uv('name'+id));
-  }
-  if(key===5804){
-    // Narrow violet totem between the subway and the shelter. Its single
-    // column is the rendered box registered by the sector contact callback.
-    const q=axis(...at(p,-.31,0,-4.32),p.h+.43);
-    b.metal.box(q,0,-.224,0,.81,2.536,.172,0x44424e);
-    b.paint.box(q,0,.226,-.093,.736,2.035,.023,0x695283);
-    for(let n=0;n<3;n++)b.paint.box(q,-.058,.67+n*.102,-.108,.482,.033,.016,0xe7d5ed);
   }
 }
 
@@ -542,7 +580,73 @@ function footRail(b,r,s0,s1,side,arched){
   }
 }
 
-function pedestrianDetail(r,i,b,winter){
+// Small fixtures seen in DOOH T-18A/B and IRMB00036A/C. The
+// dimensions/positions of the T-18 and gabion are estimates from the
+// visible street furniture. The pillar at Colour Park is listed 1.4x3m.
+// No advertising image, private registration or commercial text.
+function streetBoard(b,p,w,h,depth,tall=false,winter=false){
+  const tone=0x42484b,fill=0x656976;
+  b.solid.box(p,0,-.11,0,w+.12,.19,depth+.13,0x767976);
+  b.metal.box(p,0,.08,0,w,h-.14,depth,tone);
+  for(const z of [-1,1]){
+    b.solid.box(p,0,.22,z*(depth*.5+.011),w-.126,h-.392,.025,fill);
+    b.solid.box(p,0,h-.51,z*(depth*.5+.026),w-.16,.232,.021,0x3c4658);
+    b.solid.box(p,0,.32,z*(depth*.5+.026),w-.16,.034,.021,0x989d9e);
+  }
+  for(const x of [-1,1])b.metal.box(p,x*(w*.5-.032),.08,0,.063,h-.1,depth+.056,tone);
+  b.solid.box(p,0,h-.064,0,w+.139,.064,depth+.123,winter?0xe1e7eb:tone);
+  stopBody(b,p,0,-.02,0,w+.12,h+.04,depth+.13,tall?'colour-park-pillar':'tsimlyanskaya-board');
+}
+function stoneGabion(b,p,L,winter,compact){
+  const W=.58,H=.69;
+  // A single retaining body serves the visible wire-and-stone box.
+  b.solid.box(p,0,-.43,0,W,H+.43,L,0x807d72);
+  for(const side of [-1,1]){
+    const x=side*(W*.5+.004),n=Math.ceil(L/(compact?.41:.25)),m=compact?2:3;
+    for(let j=0;j<n;j++){
+      const lo=L*(j/n-.5),hi=L*((j+1)/n-.5);
+      for(let k=0;k<m;k++){
+        const a=H*k/m+.018,c=H*(k+1)/m-.017;
+        const tint=[0xa29d90,0x8c8981,0x696b64,0xbbb5a5,0x99978c][(j*13+k*7+(side+1)*3)%5];
+        const d=(j+k)%2?.027:0;
+        const v=[at(p,x,a+.015,lo+.018),at(p,x,c-.025,lo+.031+d),
+          at(p,x,c,hi-.021),at(p,x,a,hi-.026)];
+        if(side>0)v.reverse();
+        b.solid.quad(...v,tint);
+      }
+    }
+    const wire=0x5b625f;
+    for(let j=0;j<=n;j++){
+      const z=L*(j/n-.5);
+      b.metal.box(p,x+side*.009,0,z,.013,H+.012,.014,wire);
+    }
+    for(let j=0;j<=m;j++)b.metal.box(p,x+side*.009,H*j/m,0,.014,.013,L,wire);
+  }
+  b.solid.box(p,0,H,0,W+.01,.034,L+.01,winter?0xd4d8da:0x8d8a80);
+  stopBody(b,p,0,-.31,0,W+.02,H+.36,L,'tsimlyanskaya-gabion');
+}
+function stopSurroundings(r,i,b,winter,w){
+  if(!w?.paving)return;
+  const p=(s,d,dy)=>{
+    const q=r.at(s,d);
+    return axis(q.x,w.paving(q.x,q.z)+dy,q.z,q.h);
+  };
+  if(i===23){
+    // T-18 map pin falls near the kerb, so move the already modelled
+    // sign landwards to the actual existing pedestrian pad. Keep clear
+    // space between its frame and the road railing at the lower edge.
+    streetBoard(b,p(5789.23,8.17,.104),1.10,2.34,.15,false,winter);
+    stoneGabion(b,p(5795.76,9.79,.104),4.6,winter,w.mobile||desktopTier===2);
+    bench(b,p(5795.74,7.61,.104),0,0x423e37);
+    bin(b,p(5798.55,8.73,.104),0,0);
+  }
+  if(i===28){
+    // Catalogue centre 52.25505,104.33586. The mapped walkway edge
+    // is sampled in the game; shift 0.23m landwards for the base.
+    streetBoard(b,p(7142.34,6.90,.12),1.40,3.0,.38,true,winter);
+  }
+}
+function pedestrianDetail(r,i,b,winter,w){
   if(i===23){
     // Tsymlyanskaya. Panoramas show a short grey cover on the footway
     // between OSM stairways 1496414222 and 1493078518.
@@ -558,6 +662,7 @@ function pedestrianDetail(r,i,b,winter){
     footRail(b,r,7201.5,7248.3,1,false);
     footRail(b,r,7219,7271.31,-1,false);
   }
+  stopSurroundings(r,i,b,winter,w);
 }
 
 function lot(b,route,row,winter,world){
@@ -609,20 +714,99 @@ function lot(b,route,row,winter,world){
   }
 }
 
+function mappedTractStop(route,world,row,b,winter){
+  if(!world)return;
+  const [s,x,z,side,name,covered,id]=row,q=route.past(x,z,s),roundCity=id===1165106206;
+  const h=q.h+(side<0?PI:0),ground=world.contactGround(x,z,q),p=axis(x,ground,z,h);
+  const nameId=names.findIndex(([label])=>label===name);
+  // A mapped boarding point is not a licence to invent a driveable lay-by.
+  // Ground follows the existing DEM; only the actual shelter has a small pad.
+  if(covered){
+    const U=[[-.86,-1.62],[.86,-1.62],[.86,1.62],[-.86,1.62]];
+    // Rest the entire boarding slab on the highest nearby terrain sample,
+    // not the centre alone: this prevents grass protruding through the floor.
+    let floor=ground;
+    for(const u of [-.86,0,.86])for(const v of [-1.62,0,1.62]){
+      const [a,,c]=at(p,u,0,v);floor=Math.max(floor,world.contactGround(a,c,route.past(a,c)));
+      if(roundCity)floor=Math.max(floor,world.paving(a,c)+.115);
+    }
+    floor+=roundCity?.018:.07;
+    const base=axis(x,floor,z,h),frame=roundCity?0x57382e:0x51616a,roof=0x526576;
+    const top=U.map(([u,v])=>at(base,u,0,v));
+    const low=top.map(([u,,v])=>[u,Math.min(floor-.12,world.contactGround(u,v,route.past(u,v))),v]);
+    for(let i=0;i<4;i++){const j=(i+1)%4;b.solid.quad(low[i],low[j],top[j],top[i],0x91948e)}
+    b.sidewalk.quad(top[0],top[1],top[2],top[3],winter?0xf0f0ef:0xc2c3bd,[0,0,.7,1.3],[0,1,0]);
+    if(roundCity){
+      // A short, walkable upper-terrace connection to the mapped city shelter.
+      // End elevations come from the existing paving, not a fictional staircase.
+      const a=-4.25,e=-.86,w=.90,tone=winter?0xf0f0ef:0xc2c3bd;
+      const pt=(u,v)=>{
+        const start=at(base,a,0,v),p=at(base,u,0,v);
+        const t=(u-a)/(e-a),y=world.paving(start[0],start[2])+.116;
+        p[1]=y+(floor-y)*t;return p
+      };
+      for(let i=0;i<4;i++){
+        const s=a+(e-a)*i/4,t=a+(e-a)*(i+1)/4;
+        const u=pt(s,-w),v=pt(t,-w),w1=pt(t,w),w0=pt(s,w);
+        b.sidewalk.quad(u,v,w1,w0,tone,[0,0,.33,.68],[0,1,0]);
+        for(const [j,k] of [[u,v],[w1,w0]]){
+          const foot=p=>[p[0],Math.min(p[1]-.035,world.contactGround(p[0],p[2],route.past(p[0],p[2]))),p[2]];
+          b.solid.quad(foot(j),foot(k),k,j,0x91948e);
+        }
+      }
+    }
+    for(const u of [-.72,.72])for(const v of [-1.46,1.46]){
+      const crown=roundCity?2.389+.578*Math.sqrt(1-.957*((u+.046)/1.02)**2)-.036:2.24;
+      b.metal.rod(at(base,u,-.25,v),at(base,u,crown,v),.048,frame,5)
+    }
+    b.shelterGlass.quad(at(base,.73,.18,-1.46),at(base,.73,.18,1.46),at(base,.73,2.09,1.46),at(base,.73,2.09,-1.46),0xaabdc1);
+    stopBody(b,base,.73,.14,0,.065,1.95,2.92,'mapped-bus-'+id);
+    for(const v of [-1.46,1.46]){
+      b.shelterGlass.quad(at(base,-.72,.18,v),at(base,.72,.18,v),at(base,.72,2.09,v),at(base,-.72,2.09,v),0xaabdc1);
+      stopBody(b,base,0,.14,v,1.44,1.95,.065,'mapped-bus-'+id)
+    }
+    if(roundCity){
+      // A low opaque backing beneath glass and the round, supported roof.
+      // Keep the pad's roadward edge open; no invented stair/ramp/lay-by.
+      b.solid.box(base,.743,.16,0,.06,1.08,2.92,0x63544c);
+      canopy(b,base,.75,1.46,frame,true,winter);
+      for(const u of [-.72,.72])b.metal.box(base,u,2.30,0,.063,.118,3.06,frame);
+      b.metal.box(base,-.83,2.27,0,.07,.174,3.26,frame);
+      facingRoad(b,base,-.872,2.28,0,2.86,.16,'name'+nameId);
+      bench(b,base,0,frame,false,-.15);
+    }else{
+      b.metal.box(base,0,2.23,0,1.91,.121,3.35,roof);
+      if(winter)b.snow.box(base,0,2.35,0,1.93,.071,3.36,0xe6e9ed);
+      b.metal.box(base,-.83,2.05,0,.07,.224,3.26,frame);
+      facingRoad(b,base,-.872,2.065,0,2.86,.19,'name'+nameId);
+    }
+  }
+  // The pole/small sign is sized as an ordinary stop, and points along the
+  // relevant traffic direction. The mapped no-shelter position is exact.
+  const v=covered?-2.02:0,u=covered?-.62:0,loc=at(p,u,0,v);
+  loc[1]=world.contactGround(loc[0],loc[2],route.past(loc[0],loc[2],s));
+  const sign=axis(...loc,h);
+  b.metal.rod(at(sign,0,-.32),at(sign,0,2.84),.043,steel,6);
+  trafficBoard(b,sign,0,1.94,-.045,.556,.835,'bus');
+  trafficBoard(b,sign,0,1.64,-.045,.93,.184,'name'+nameId);
+}
+
 export function streetLife(group,route,segment,winter,mats,b,world=null){
   const here=s=>Math.floor(s/250)===segment;
   const stops=stations(route).filter(p=>here(p.s)),parking=bays.filter(row=>here(row[0]));
-  pedestrianDetail(route,segment,b,winter);
-  parkingRows(group,route,parking,winter,b,world,stops);
+  pedestrianDetail(route,segment,b,winter,world);
+  const mapped=mappedPlatforms.filter(row=>here(row[0]));
+  parkingRows(group,route,parking,winter,b,world,stops,mapped);
 }
 
 // rows: [station, offset, spaces, perpendicular, OSM way id, sign?].
-export function parkingRows(group,route,rows,winter,b,world=null,stops=[]){
-  if(!stops.length&&!rows.length)return;
+export function parkingRows(group,route,rows,winter,b,world=null,stops=[],mapped=[]){
+  if(!stops.length&&!rows.length&&!mapped.length)return;
   const types=assets(),extra={};
   for(const name in types)extra[name]=new Batch();
   const shelter={...b,paper:extra.paper,shelterGlass:extra.shelterGlass,autoGlass:extra.autoGlass};
   for(const place of stops)stop(route,place,shelter,winter);
+  for(const row of mapped)mappedTractStop(route,world,row,shelter,winter);
   const cars={...b,...extra,parked:[]};
   for(const row of rows)lot(cars,route,row,winter,world);
   parkingInstances(group,cars.parked);

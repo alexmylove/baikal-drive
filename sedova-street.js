@@ -46,9 +46,37 @@ export function sedovaPaint(world,b){
  for(const d of [-3.36,0,3.36])directionArrow(b.paint,(u,w)=>road(26+u,d+w),color);
  // 13681747122 on the service exit and 13707561930 on Lopatina
  // have different bearings. The route normal is neither of these.
- const lane=a[176910392];
- crossing(world,b.paint,lane[1],lane[0],lane[2],5.54,3.1,color);
- crossing(world,b.paint,[-16306.9,-12789.1],[-16316.01,-12783.82],[-16304.02,-12790.59],5.56,2.84,color)
+ // At 13681747122 the sidewalk 1495798089 bends ON the road.
+ // Keep stripe edges parallel to traffic and fit each half separately.
+ const [prev,node,next]=a[176910392],pt=streetFrame(world,node,prev,next,.039);
+ const dx=next[0]-prev[0],dz=next[1]-prev[1];
+ function slope(x,z){
+  const u=x-node[0],v=z-node[1];
+  return (u*dx+v*dz)/(v*dx-u*dz)
+ }
+ const left=slope(-16285.72,-12670.97),right=slope(-16295.01,-12676.64);
+ const P=(u,d)=>pt(u+d*(d<0?left:right),d);
+ for(let j=-5;j<5;j++){
+  const l=j*.554+.021,h=l+.512;
+  b.paint.quad(P(-1.55,l),P(-1.55,h),P(1.55,h),P(1.55,l),world.winter||j%2?color:0xd9bf6e,undefined,[0,1,0])
+ }
+ // Clip the two existing centre-line quads at 13707561930. Only
+ // the two 107 mm end caps at the crossing node are moved.
+ const v=b.paint.pos;
+ for(let i=0;i<v.length;i+=12){
+  for(const k of [0,6]){
+   const j=i+k;
+   if(Math.abs(v[j]+16306.9)>.08||Math.abs(v[j+2]+12789.1)>.08)continue;
+   if(Math.abs(Math.hypot(v[j]-v[j+3],v[j+2]-v[j+5])-.107)>.004)continue;
+   for(const a of [j,j+3]){
+    const q=i+9-(a-i),f=1.68/Math.hypot(v[q]-v[a],v[q+2]-v[a+2]);
+    if(f<1)for(let n=0;n<3;n++)v[a+n]+=(v[q+n]-v[a+n])*f
+   }
+  }
+ }
+ // 1496414192 crosses Lopatina on a straight bearing. Give crossing()
+ // the normal of the footway, preserving the existing centre and width.
+ crossing(world,b.paint,[-16306.9,-12789.1],[0,0],[13.50,-6.07],5.56,2.84,color)
 }
 // Cross sections of the island inside OSM grass way 80579420. The two
 // values on the right are its Sedova boundary and a seam inside the

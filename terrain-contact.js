@@ -60,10 +60,10 @@ class ContactSector{
   this.edges.set(id,o);
   this.add(o,Math.min(x,x2)-r,Math.min(z,z2)-r,Math.max(x,x2)+r,Math.max(z,z2)+r)
  }
- box(x,y,z,h,wid,len,height,source){
+ box(x,y,z,h,wid,len,height,source,basePadding=.18){
   const c=Math.abs(Math.cos(h)),s=Math.abs(Math.sin(h));
   const dx=(c*wid+s*len)*.5,dz=(s*wid+c*len)*.5;
-  this.add({kind:'box',source,x,z,h,wid,len,minY:y-.18,maxY:y+height},x-dx,z-dz,x+dx,z+dz)
+  this.add({kind:'box',source,x,z,h,wid,len,minY:y-basePadding,maxY:y+height},x-dx,z-dz,x+dx,z+dz)
  }
  rod(a,b,r,rt){
   const radius=Math.max(r,rt);

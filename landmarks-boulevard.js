@@ -23,10 +23,13 @@ const blocks={
 };
 export const boulevardIds=Object.values(blocks).flatMap(rows=>rows.flatMap(([,houses])=>houses.map(([id])=>id).filter(Boolean)));
 
-export function makeBoulevard(route,winter=false,i=8,mats=null){
+export function makeBoulevard(route,winter=false,i=8,mats=null,steps=null){
   const g=new THREE.Group();
   g.name='Бульвар и стадион «Труд»';
-  for(const [focus,houses] of blocks[i]||[])g.add(quarter(route,winter,i,mats,focus,houses));
-  if(i===9&&!winter)g.add(runningFountain(route));
+  // Each quarter has its own deterministic generator, materials and LODs.
+  // On a streaming job the caller owns the group before the first yield.
+  const append=build=>{if(steps)steps.push(()=>g.add(build()));else g.add(build())};
+  for(const [focus,houses] of blocks[i]||[])append(()=>quarter(route,winter,i,mats,focus,houses));
+  if(i===9&&!winter)append(()=>runningFountain(route));
   return g;
 }

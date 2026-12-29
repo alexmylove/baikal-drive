@@ -100,11 +100,15 @@ export class Maps{
   if(this.hill)return this.hill;
   const [x0,z0,k,w,h]=this.r.meta.dem;
   const surface=document.createElement('canvas');surface.width=w;surface.height=h;
-  const ctx=surface.getContext('2d'),img=ctx.createImageData(w,h),D=this.r.dem;
+  const ctx=surface.getContext('2d'),img=ctx.createImageData(w,h),D=this.r.dem,pixels=img.data;
+  // Write into the same Uint8ClampedArray directly. The old array literal
+  // allocated four temporary values for every DEM sample on first map open.
+  // Channel clamping/rounding and all terrain/color calculations stay identical.
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){
    const j=y*w+x,a=(D[j-1]||0)-(D[j+1]||0),b=(D[j-w]||0)-(D[j+w]||0);
    let level=clamp(.056*a+.062*b+(D[j]-560)*.004,-12,32);
-   img.data.set([31+level*.58,48+level*.95,49+level*.88,255],j*4)
+   const p=j*4;
+   pixels[p]=31+level*.58;pixels[p+1]=48+level*.95;pixels[p+2]=49+level*.88;pixels[p+3]=255
   }
   ctx.putImageData(img,0,0);
   this.hill=surface;return surface

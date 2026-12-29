@@ -1,6 +1,6 @@
 // Incoming Lenina traffic follows 30192527, 30192511, 848888546 and
 // 863820000 to Zhelyabova. The two directional ways share the asphalt.
-import {directionArrow,sideLine} from './city-markings.js';
+import {directionArrow,sideLine,streetFrame,crossing} from './city-markings.js';
 const start=1336,stop=1120;
 export const onKirov=s=>s>stop&&s<=start;
 const geometry=new WeakMap();
@@ -79,7 +79,21 @@ export function approachMarkings(world,b){
   [-18340.94,-15178.31],[-18330.98,-15178.55],[-18318.92,-15182.6]];
  sideLine(world,b.paint,branch,0,50.4,color,true,9.3);
  const receive=[[-18318.92,-15182.6],[-18294.88,-15191.25],[-18283.69,-15195.28],[-18275.43,-15198.25],[-18248.98,-15208.33]];
- sideLine(world,b.paint,receive,3.29,62.2,color,true,4.2);
+ // OSM 2031577408 / 192609741 on Zhelyabova. The pedestrian
+ // path crosses all four lanes of 30192511. Cut all three dividers
+ // at the same station. Continue on the four-lane 848888546.
+ const end=receive[2],dist=Math.hypot(end[0]-receive[0][0],end[1]-receive[0][1]);
+ for(const offset of [-3.29,0,3.29]){
+  sideLine(world,b.paint,receive,offset,Math.floor((dist-2)/7)*7,color,true,4.2);
+  sideLine(world,b.paint,receive,offset,62.2,color,true,dist+2)
+ }
+ const pt=streetFrame(world,end,receive[1],receive[3],.035);
+ for(let j=-6;j<=6;j++){
+  const d=j*.99;
+  b.paint.quad(pt(-1.6,d-.245),pt(-1.6,d+.245),pt(1.6,d+.245),pt(1.6,d-.245),color,undefined,[0,1,0])
+ }
+ // Kanadzavy, 2061048341 / 195680611. Bicolour, no island.
+ crossing(world,b.paint,[-18358.35,-15106.2],[-18343.69,-15112.01],[-18418.05,-15082.44],9.5,3.2,color);
  for(const offset of [0,-3.29]){
   const sample=(s,w)=>{
    const p=kirovPose(r,s,false,false),q=kirovPose(r,s,true,false);
@@ -90,6 +104,9 @@ export function approachMarkings(world,b){
   for(let s=1311;s>=(offset?1274:1204);s-=6.2){
    for(let i=0;i<2;i++){
     const a=s-i*1.28,e=a-1.28;
+    // Finish the curved guide where the receiving street begins.
+    const tip=sample(e,0);
+    if((tip[0]-receive[0][0])*(end[0]-receive[0][0])+(tip[2]-receive[0][1])*(end[1]-receive[0][1])>0)break;
     b.paint.quad(sample(a,-.063),sample(a,.063),sample(e,.063),sample(e,-.063),color,undefined,[0,1,0])
    }
   }

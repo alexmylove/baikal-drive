@@ -39,6 +39,7 @@ import {sedova,timberIds} from './city-sedova.js';
 import {dressLenina} from './city-street.js';
 import {leninaIds,makeLenina,lenina13a} from './city-lenina.js';
 import {outerIds,outerStreet,forecourtNoise} from './outskirts.js';
+import {bayApartments} from './city-bay-fronts.js';
 import {bayIds,bayStreet} from './vehicle-bay.js';
 import {birch as drawTree,courtyard,undergrowth,bush,clearing} from './verge.js';
 import {makeQuay,quayIds} from './landmarks-quay.js';
@@ -61,7 +62,7 @@ import {lakeRoad} from './listvyanka.js';
 import {branchNear} from './side-traffic.js';
 import {underSpanPlan} from './tract-spans.js';
 import {piers} from './lake-harbour.js';
-import {roadGroundSteps,roadLimits} from './road-ground.js';
+import {roadGroundSteps,roadLimits,addVerifiedRoadGround} from './road-ground.js';
 const shoreLot=(s,d)=>d>3.9&&(s>65520&&s<65625&&d<60||s>65665&&s<65752&&d<43||s>65750&&s<65842&&d<99||s>65993&&s<66057&&d<75||s>66724&&s<66895&&d<52||s>67496&&s<67543&&d<36||s>67029&&s<67162&&d<58)
  ||d< -3&&(s>67731&&s<67826&&d> -54||s>71392&&s<71494&&d> -38||s>71708&&s<71760&&d> -32);
 let plantingData;
@@ -143,11 +144,12 @@ function house(b,r,world,d,detail,g){
  if(id===129207345)return lenina13a(b,world,poly);
  if(id===105819621)return yardPassage(b,world,id,poly,y,h,g);
  if(s>4028&&s<4220&&trilisseraPlot(world,b,g,id,poly))return;
+ // The kiosk builder owns its exact rectangular body and entrance contacts.
+ if(id===838952470){novaKiosk(world,b,g,poly);return}
  b.solid.contact?.house(id,poly,y-drop,drop+h);
  if(s>5700&&s<5885&&tsimlyanskayaPlot(world,b,g,id,poly))return;
  if(s>71900&&hillsideLot(b,world,id,poly))return;
  if(s>68000&&shorePlace(b,g,id,poly,point,y,world.winter))return;
- if(id===838952470){novaKiosk(world,b,g,poly);return}
  if(id===445262804){novaDacha(world,b,g,poly);return}
  if(s>68000&&lakeHouse(world,b,g,id,point,poly))return;
  if(skip.has(id))return;
@@ -192,6 +194,11 @@ function house(b,r,world,d,detail,g){
   if(style===5||low){
    if(rise)b.solid.tri(top[j],top[k],[x,y+h+rise,z],eave,undefined,[.2,.96,.2])
   }
+  // Keep the original plinth, closed roof, lot and collision hull.
+  if((id===129741541&&j===3||id===100803386&&(j===0||j===3))&&corners.length===4){
+   bayApartments(world,b,id,corners[0],corners[j===0?1:3],h,id===100803386&&j===3);
+   continue
+  }
   if(len<1.6){
     b.solid.quad(baseA,baseV,top[k],top[j],0xc6bdb2);continue
   }
@@ -227,6 +234,21 @@ function house(b,r,world,d,detail,g){
    }
   }
  }
+}
+// Two local exclusions for procedural trees only. Keep the RNG sequence
+// (and the low verge cover) so the rest of each forest stays in place.
+function tractOpening(seg,x,z){
+ if(seg===86){
+  // One winter trunk on a paved triangle of the Patrony exit (406401484).
+  return Math.abs(x+3543.452)<.05&&Math.abs(z+4807.095)<.05
+ }
+ if(seg!==68||x< -5707.81||x> -5638.68||z< -8864.05||z> -8781.13)return false;
+ // Conservative interior of the opening on Sentinel-2, 12 Aug 2026.
+ // OSM wood corners 253313264, 253313265 and the 406401455 junction.
+ const ax=-5707.81,az=-8864.05,bx=-5682.96,bz=-8801.26,cx=-5638.68,cz=-8781.13;
+ return (bx-ax)*(z-az)<(bz-az)*(x-ax)&&
+        (cx-bx)*(z-bz)<(cz-bz)*(x-bx)&&
+        (ax-cx)*(z-cz)<(az-cz)*(x-cx)
 }
 function scatter(b,r,world,seg,roads){
  const rnd=rng(seg*1294129+511),lo=seg*250;
@@ -279,7 +301,7 @@ function scatter(b,r,world,seg,roads){
     if(!town&&j>3)height*=1.43;
     if(!town&&j<2)height*=.75+.27*rnd();
     if(dist>15&&!town&&y<-1&&river)continue;
-    if(dist<17&&onStopPad(r,u,x,z))drawTree(consumeTree,[x,y,z],height,id,rnd,near,world.winter);
+    if(onStopPad(r,u,x,z,dist<17)||tractOpening(seg,x,z))drawTree(consumeTree,[x,y,z],height,id,rnd,near,world.winter);
     else if(hidden&&courtyard(u,d))drawTree(hidden,[x,y,z],height,id,rnd,near,world.winter);
     else tree(b,[x,y,z],height,id,rnd,near,world.winter)
    }
@@ -471,7 +493,14 @@ export class Scenery{
     }
    }
    if(stream&&performance.now()-start>2.5&&await yieldFrame())return;
-   if(i===8||i===9)g.add(makeBoulevard(r,this.winter,i,this.mats));
+   if(i===8||i===9){
+    const steps=stream?[]:null;
+    g.add(makeBoulevard(r,this.winter,i,this.mats,steps));
+    if(steps)for(const build of steps){
+     build();
+     if(performance.now()-start>2.5&&await yieldFrame())return
+    }
+   }
    if(i>=3&&i<=5){
     const square=makeKirov(r,this.winter,i,this.mats,this);
     g.add(square);
@@ -502,7 +531,7 @@ export class Scenery{
     }
    }
    this.contacts.commit(contacts,b,g);
-   this.contacts.extend(contacts,()=>localDetails(this,b,g,i,contacts));
+   this.contacts.extend(contacts,()=>{localDetails(this,b,g,i,contacts);addVerifiedRoadGround(this,b,contacts)});
    for(const [kind,v] of Object.entries(b)){
     const m=v.emit(g,this.mats[kind],['lime','brick','log','solid','old','modern','tree','wood','trunk','concrete','metal'].includes(kind));
     if(m&&['solid','metal','tree','trunk','herb','wood','concrete','brick'].includes(kind)){

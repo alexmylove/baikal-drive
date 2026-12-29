@@ -77,6 +77,89 @@ function gallery(b,g,p,w){
   band(S,p,x,17.88,-.079,w*.092,.075,mullion)
  }
 }
+// Lenina / Kanadzavy. The three pairs of doors and projecting gallery
+// share the two central facets. Offset the shared seam along the bisector
+// to join both faces without a crack at the jamb or the balcony.
+function corner(b,o,j,detail){
+ const S=b.solid,{p,l}=o.edges[j],left=j===3,k=left?-1:1;
+ const seam=Math.tan((o.edges[3].p.h-o.edges[4].p.h)/2);
+ const edge=d=>-k*(l*.5+seam*d);
+ const place=(u,d)=>edge(d)+k*u;
+ const plate=(u,y,d,w,h,c)=>band(S,p,place(u,d),y,-d,w,h,c);
+ const width=d=>Math.abs(edge(d))+l*.5;
+ const course=(y,d,h,c)=>plate(width(d)/2,y,d,width(d),h,c);
+ const skin=0xe6a188,wood=0x996d47,frame=0x543623,glass=0x392f2b;
+ // Keep the stone skirting below the painted plaster. The masonry
+ // behind it, including its original contact faces, remains unaltered.
+ course(.485,.171,1.237,skin);
+ course(1.722,.171,1.237,skin);
+ course(2.959,.171,1.129,skin);
+ course(.082,.248,.568,granite);
+ course(.646,.249,.037,0xd3c6af);
+ // The local paving rises 0.58–0.66 m above the lot datum. Keep
+ // the lower panels above the stone threshold and below the transoms.
+ const leaf=(u,y,d,w,h,c)=>plate(u,.664+(y-.129)*.844,d,w,h*.844,c);
+ for(const center of [.421,2.035,2.877]){
+  const side=center===2.035?1:-1;
+  leaf(center,.129,.254,.837,1.351,frame);
+  leaf(center,1.48,.254,.837,1.351,frame);
+  leaf(center,.176,.265,.782,1.307,wood);
+  leaf(center,1.483,.265,.782,1.274,wood);
+  leaf(center,.883,.275,.693,1.814,glass);
+  leaf(center,.881,.289,.045,1.826,wood);
+  for(let i=1;i<6;i++)leaf(center,.877+i*.304,.292,.699,.045,wood);
+  if(detail){
+   for(const a of [-.18,.18])for(const y of [.245,.546])
+    leaf(center+a,y,.282,.277,.247,0x765037);
+   leaf(center+side*.333,.719,.305,.043,.686,0x4f382a)
+  }
+  leaf(center+side*.29,.816,.323,.054,.464,gold);
+  plate(center,3.102,.237,.837,.703,frame);
+  plate(center,3.161,.251,.726,.58,glass);
+  plate(center,3.16,.266,.043,.587,wood);
+  if(detail)plate(center,3.453,.271,.741,.041,wood)
+ }
+ // Brass plates in the return between the door pairs. No invented text.
+ plate(1.22,1.618,.205,.489,.738,0x785633);
+ plate(1.22,1.65,.218,.437,.681,0xc39960);
+ if(!left)plate(1.22,2.462,.218,.428,.282,0xc39960);
+ // Continuous projecting balcony. The underside and top each use one
+ // trapezoid per facet, closed at both ends rather than by a full box.
+ const v=(y,d,mid)=>at(p,mid?edge(d):k*l*.5,y,-d);
+ const A=v(4.031,1.026,!left),B=v(4.031,1.026,left);
+ const C=v(4.031,0,left),D=v(4.031,0,!left);
+ S.quad(A,D,C,B,0x9e735a);
+ const a=v(5.177,1.026,!left),c=v(5.177,1.026,left);
+ S.quad(a,c,v(5.177,0,left),v(5.177,0,!left),o.snow?0xe8edf0:0xe8b596);
+ if(left)S.quad(D,A,a,v(5.177,0,false),skin);
+ else S.quad(B,C,v(5.177,0,false),c,skin);
+ course(4.031,1.026,1.146,skin);
+ course(4.037,1.034,.123,bronze);
+ course(5.071,1.042,.101,o.snow?0xe5eced:0xf6bd99);
+ for(const x of [.74,2.958]){
+  plate(x,4.301,1.056,1.426,.646,0xaa725b);
+  plate(x,4.363,1.065,1.313,.519,skin)
+ }
+ if(detail)for(let i=-1;i<=1;i++)plate(1.854+i*.142,4.211,1.075,.065,.796,0xa46b52);
+ // The narrow metal letters of БАНК РОССИИ follow the bend, sharing
+ // the existing opaque batch. The historical legend stays on the hall.
+ const word=left?'БАНК':'РОССИИ',step=left?.718:.599;
+ for(let n=0;n<word.length;n++){
+  const cx=place(.435+(left?word.length-1-n:n)*step,.132);
+  const width=left?.503:.427;
+  for(const [x,y,u,v] of lettering[word[n]]){
+   const dx=(u-x)*width,dy=(v-y)*.648,f=.033/Math.hypot(dx,dy);
+   const point=(x,y,k)=>at(p,cx+(x-.5)*width-k*dy*f,17.055+y*.648+k*dx*f,-.132);
+   S.quad(point(x,y,-1),point(u,v,-1),point(u,v,1),point(x,y,1),0xffdc81)
+  }
+ }
+}
+const stem=[0,0,0,1],top=[0,1,1,1],mid=[0,.49,1,.49],base=[0,0,1,0],end=[1,0,1,1];
+const lettering={
+ Б:[stem,top,mid,base,[1,0,1,.49]],А:[[0,0,.5,1],[.5,1,1,0],[.202,.386,.798,.386]],
+ Н:[stem,mid,end],К:[stem,[0,.47,1,1],[0,.47,1,0]],
+ Р:[stem,top,mid,[1,.49,1,1]],О:[stem,top,end,base],С:[stem,top,base],И:[stem,end,[0,0,1,1]]
+};
 function lantern(B,o,H){
  const p=axis(-18375.42,o.y,-15126.5);
  const pt=(i,r,h)=>at(p,Math.cos(i*Math.PI/10)*r,H+h,Math.sin(i*Math.PI/10)*r);
@@ -93,7 +176,7 @@ export function bankWing(world,b,g,o,H){
  const S=b.solid,roof=o.snow?0xe3e8ea:0x646264;
  for(const {p,j,l:L} of o.edges){
   const exposed=j>=1&&j<=8,round=j>=2&&j<=5,front=j===6;
-  const ground=round?0xcf9170:granite,cornerDoor=j===3||j===4;
+  const edgeID=j,ground=round?0xcf9170:granite,cornerDoor=j===3||j===4;
   storey(b,p,L,-.13,4.53,'concrete',ground,.85);
   storey(b,p,L,4.4,H-4.38,'lime',salmon,.91);
   if(L<.7)continue;
@@ -108,7 +191,7 @@ export function bankWing(world,b,g,o,H){
   for(let j=0;j<n;j++){
    const x=step*(j+.5-n/2);
    const w=Math.min(1.89,step*.6);
-   if(exposed)window(b,p,x,.81,w,2.48,j,true);
+   if(exposed&&!cornerDoor)window(b,p,x,.81,w,2.48,j,true);
    else{
     // Retain the ground-floor reveals that the facade collision pass reads.
     band(S,p,x,.81-.089,-.026,w+.18,2.48+.15,bronze);
@@ -116,17 +199,7 @@ export function bankWing(world,b,g,o,H){
     band(S,p,x,.81+.093,-.062,w-.192,2.48-.19,lights[j%lights.length])
    }
    if(cornerDoor){
-    // Narrow door leaves stay independent of collision-generating wall panels.
-    const W=Math.min(step-.42,2.62);
-    for(const k of [-1,1]){
-     const d=x+k*W*.244;
-     for(const h of [.23,1.48,2.73])band(S,p,d,h,-.282,W*.5,1.25,0x78513b);
-     band(S,p,d,.56,-.303,W*.415,2.41,0x332e2b);
-     band(S,p,d,3.135,-.303,W*.415,.51,0x3d3331);
-     band(S,p,d,.56,-.324,.054,3.12,bronze);
-     for(const y of [1.06,1.55,2.04,2.53])band(S,p,d,y,-.324,W*.415,.055,bronze);
-     band(S,p,x+k*.123,1.11,-.344,.053,.49,gold)
-    }
+    corner(b,o,edgeID,!world.mobile&&desktopTier===0)
    }else if(exposed){
     for(const side of [-1,1])band(S,p,x+side*(w*.5+.126),.63,-.053,.083,2.83,0xc39476);
     band(S,p,x,3.36,-.054,w+.337,.1,0xc39476);

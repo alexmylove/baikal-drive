@@ -67,3 +67,17 @@ export function crossing(world,paint,centre,from,to,width,depth,white,stop=false
  }
  if(stop)strip(-width*.5,width*.5,-depth*.5-1.23,-depth*.5-.86,white)
 }
+
+// Narrow marked crossings on service roads. Work in the same coordinate
+// system as streetFrame. Leave clearance at the kerb and split the stripes
+// along their length where the approach tilts towards the parking apron.
+export function accessCrossing(world,paint,centre,from,to,n,offset=0){
+ const point=streetFrame(world,centre,from,to,.052);
+ const tint=world.winter?0xb9b3a5:0xebe7da;
+ for(let j=0;j<n;j++){
+  const d=(j-(n-1)*.5)*.89+offset;
+  for(const s of [-1.5,0]){
+   paint.quad(point(s,d-.219),point(s,d+.219),point(s+1.5,d+.219),point(s+1.5,d-.219),tint,undefined,up);
+  }
+ }
+}

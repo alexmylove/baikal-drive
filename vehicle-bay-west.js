@@ -5,6 +5,7 @@ import * as T from 'three';
 import {axis,at,boardTexture} from './mesh.js';
 import {rng,mix} from './route.js';
 
+import {accessCrossing,streetFrame,directionArrow} from './city-markings.js';
 import {cinemaFrame} from './city-bay-fronts.js';
 import {mark} from './history-tags.js';
 export const westIds=[
@@ -265,6 +266,33 @@ export function westFrontages(kit){
   function novy(w,b){
     // Blue curtain wall is set back from a lower concourse with rolled,
     // individually ribbed stainless sails. The two volumes have different spans.
+    // Drive 616114012, OSM 6356512439 / 6356512432 and the
+    // shopping centre's own parking circulation plan (12 June 2025).
+    // First two crossings are mapped. A third is shown by the
+    // operator but its current exact position is not confirmed.
+    const C=[-16740.96,-13994.28],B=[-16727.18,-13955.41],A=[-16750.61,-14021.52];
+    accessCrossing(w,b.paint,C,A,B,15,3.115);
+    accessCrossing(w,b.paint,B,C,[-16711.3,-13910.57],15,3.115);
+    const length=Math.hypot(B[0]-C[0],B[1]-C[1]);
+    // Opposed one-way aisles on the same existing mapped lot. Keep
+    // the inner flow towards Sovetskaya and the outer flow onwards.
+    // These are wayfinding markings, not a new road or traffic path.
+    const mark=streetFrame(w,C,A,B,.047),tint=w.winter?0xb9b3a5:0xebe7da;
+    for(const u of [20,length+16]){
+      directionArrow(b.paint,(s,d)=>mark(u-s,d-1.6),tint);
+      directionArrow(b.paint,(s,d)=>mark(u+s,d+8.0),tint);
+    }
+    // Continue footway 678876942 over the short gap in the verge.
+    // Its asphalt follows the existing ground, below both raised edges.
+    const pathPoint=(d,t)=>{
+      const x=-16740.96-.935*d+.354*t,z=-13994.28+.354*d+.935*t;
+      return [x,w.ground(x,z)+.024,z];
+    };
+    for(let j=0;j<4;j++){
+      const d=10.22+j*.97;
+      b.solid.quad(pathPoint(d,-.96),pathPoint(d+.97,-.96),pathPoint(d+.97,.96),pathPoint(d,.96),
+        w.winter?0xd9dfe2:0x8d8984,undefined,[0,1,0]);
+    }
     const ref=plot(w,3860,-42,.018);
     const p=face(ref,-45.212,0,7.135),W=111.38,D=55.47,H=29.32;
     const cladding=0x315278,seal=0x22394d;

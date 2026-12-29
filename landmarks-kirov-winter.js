@@ -1,6 +1,7 @@
 // Irkutsk 2027, December 2026. Main tree is built separately in kirov-tree.
 import {PI,TAU,sides,glass,sheet,glow,snow} from './landmarks-masonry.js';
 import {solidAt,postAt} from './landmarks-square.js';
+import {desktopTier} from './desktop-quality.js';
 import {place} from './landmarks-kirov-garden.js';
 const light=glow(0xffefd0),base=sheet(0x444040);
 function slide(b){
@@ -45,6 +46,79 @@ function slide(b){
   for(let j=0;j<18;j++)b.box(0,-.47,-10.75+j*.3,4.17,.47+(j+1)*.175,.305,pine);
   for(const x of sides)b.rod([x*2.09,1,-10.9],[x*2.09,4,-5.51],.089,orange,6);
 }
+// Municipal photograph, December 2026. The log gable faces the
+// fountain. Keep the old footprint and place all trim on its surface.
+function residence(b,w,h,pitch){
+ const compact=b.world?.mobile||desktopTier===2;
+ const pine=0x184337,shade=0x102e28,dark=glass(0x36271e);
+ const silver=glass(0xc9cfcd),oak=0x946545,trim=0x604229;
+ const pane=glass(0x76634b),amber=glow(0xffdfa0);
+ const flat=(x,y,z,a,c,m)=>b.panel(x,y,z,a,c,0,m);
+ const band=(x,y,u,v,z,t,m)=>b.strip(x,y,u,v,z,t,0,m);
+ // Alternating log seams stop at the jambs. The return walls are
+ // deliberately simpler, since only the gable fronts the central walk.
+ for(let side of sides){
+  const edge=side*(w/4+1.15);
+  for(let i=0;i<11;i++){
+   const y=.108+i*.282;
+   flat(edge,y,.012,w/2-2.29,.067,0x392821);
+   if(!compact)flat(edge,y+.068,.014,w/2-2.29,.039,0xa07a5d);
+  }
+ }
+ // Door backing and curtains are behind the glazing. Keep them in
+ // the glass batch: the existing timber footprint already owns contact.
+ flat(0,.157,.02,4.74,2.98,dark);
+ for(let side of sides){
+  flat(1.437*side,.244,.036,1.48,2.736,pane);
+  flat(1.437*side,2.023,.043,1.429,.026,oak);
+  flat(side*2.258,.156,.054,.148,2.91,silver);
+  const corner=[side*2.155,2.96,.047],a=[side*.721,2.96,.047],c=[side*2.155,.875,.047];
+  b.face(side>0?c:a,corner,side>0?a:c,null,glass(side>0?0x59423d:0x2e4145));
+  const x=side*1.393;
+  for(let k=0;k<3;k++){
+   const y=.39+k*.307,a=.434-k*.097;
+   band(x-a,y,x,y+.483,.073,.035,amber);
+   band(x,y+.483,x+a,y,.073,.035,amber);
+  }
+  if(!compact)for(let i=0;i<11;i++){
+   const y=.203+i*.245,x=side*2.257;
+   band(x-.07,y,x+.07,y+.116,.079,.046,trim);
+   band(x+.07,y+.116,x-.07,y+.232,.079,.046,trim);
+  }
+ }
+ flat(0,.244,.053,1.196,2.718,oak);
+ flat(0,.345,.058,1.042,.914,glass(0x907860));
+ flat(0,1.382,.058,1.042,1.491,glass(0xb29870));
+ flat(-.523,1.158,.081,.067,.422,silver);
+ flat(0,3.016,.038,4.697,.129,silver);
+ flat(0,.063,.061,4.843,.111,trim);
+ // Bright gable crosspieces and the small metallic hood over the door.
+ for(const s of sides){
+  band(0,3.117,1.205*s,3.117,.05,.114,trim);
+  band(0,4.06,1.205*s,3.117,.062,.185,silver);
+  band(0,3.898,1.026*s,3.095,.08,.067,dark);
+  band(0,5.288,2.794*s,3.337,.02,.114,oak);
+ }
+ flat(0,3.491,.091,.247,.376,silver);
+ // The two bands share the existing wall and lighting batches.
+ for(const s of sides){
+  const outer=s*(w/2+.127),peak=h+pitch-.016;
+  band(outer,h-.126,0,peak,.289,.499,shade);
+  band(outer,h-.158,0,peak-.11,.298,.288,pine);
+  band(s*3.359,.059,s*3.382,h+.301,.082,.423,pine);
+  const n=compact?9:19;
+  for(let j=0;j<n;j++){
+   const f=(j+.48)/n,x=outer*f,y=peak-(pitch+.126)*f;
+   const drop=.166+.427*((j*7+3)%11)/10;
+   b.face([x-.047,y-.192,.313],[x,y-.192-drop,.313],[x+.047,y-.192,.313],null,light);
+   if(!compact)flat(x,y-.121,.326,.086,.079,j%3?light:amber);
+  }
+  for(let j=0;j<7;j++){
+   const y=.247+.437*j,x=s*(3.357+.061*Math.sin(j*3.8));
+   flat(x,y,.093,.09,.09,light)
+  }
+ }
+}
 function booth(b,large=false){
   const timber=0x875441,wall=0x914726,pitch=large?2.54:1.415,h=large?3.261:2.581,w=large?7.884:3.282,d=large?6.292:2.437;
   solidAt(b,'park-booth',w,h+.21,d,0,-.21);
@@ -53,15 +127,22 @@ function booth(b,large=false){
     const z=s*d/2;
     b.at(0,0,z,s<0?PI:0,()=>{
       b.face([-w/2,h,0],[w/2,h,0],[0,h+pitch,0],null,wall);
+      if(large){
+        if(s>0)residence(b,w,h,pitch);
+        else{
+          b.panel(0,.69,.018,4.752,1.97,.032,glass(0x495657));
+          for(let j of sides)b.panel(j*.753,.69,.058,.105,1.97,0,0x553f32);
+        }
+        return
+      }
       b.panel(0,h,.02,w+.178,.122,.084,light);
       for(const q of sides){
         b.strip(q*(w/2+.319),h-.132,0,h+pitch+.09,.009,.148,.269,snow);
         b.panel(q*(w/2-.117),.084,.022,.171,h,.149,0xefd7a7);
       }
-      b.panel(0,large?.397:.883,.025,w*.768,large?2.133:1.024,.093,glass(0x4f6970));
-      for(const q of sides)b.panel(q*w*.187,.479,.13,.087,large?2.103:1.447,.05,0xf4ddc3);
-      if(!large)b.panel(0,.833,.091,w*.861,.129,.333,0xeccba1);
-      else b.sign(0,2.683,.045,5.51,.583,'РЕЗИДЕНЦИЯ ДЕДА МОРОЗА','#ffefc3','#783121');
+      b.panel(0,.883,.025,w*.768,1.024,.093,glass(0x4f6970));
+      for(const q of sides)b.panel(q*w*.187,.479,.13,.087,1.447,.05,0xf4ddc3);
+      b.panel(0,.833,.091,w*.861,.129,.333,0xeccba1);
     });
     const a=s*(w/2+.323),e=d/2+.356;
     const q=[[a,h-.047,e],[a,h-.047,-e],[0,h+pitch+.24,-e],[0,h+pitch+.24,e]];
