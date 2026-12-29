@@ -1,6 +1,8 @@
 import {axis,at} from './mesh.js';
+import {rng} from './route.js';
+import {birch} from './verge.js';
 import {sign,band} from './city-parts.js';
-import {roofHip} from './city-parcels.js';
+import {roofHip,addressPlate} from './city-parcels.js';
 
 // Path strips run from the threshold to the verge. Wind toward the sky.
 // Use the same height as the terrain vertices and existing gravel contacts.
@@ -23,40 +25,68 @@ function footpath(b,q,start,run,left,right,coat){
  }
 }
 
+// Altan. OSM footprint. Front and lantern based on Voltmetro's
+// 13 Sep 2026 photograph (Commons, CC BY 4.0). No image pixels used.
+// The entrance depth, rear wall and step count are approximations.
+function altan(b,g,poly,p,y,winter){
+ const B=b.solid,q=axis(p.x+p.rx*p.d,y,p.z+p.rz*p.d,p.h-Math.PI/2);
+ const n=36,cloth=0xe6e5de,rope=0x5d5650,wood=0xb17a48,dark=0x684938;
+ const radius=poly.reduce((v,[x,z])=>v+Math.hypot(x-q.x,z-q.z)/poly.length,0);
+ const pt=(i,r,h)=>at(q,Math.sin(i*2*Math.PI/n)*r,h,-Math.cos(i*2*Math.PI/n)*r);
+ // Deliberately keep the original polygon collider and avoid a filled
+ // cylinder primitive, which would add a second, larger trunk contact.
+ for(let i=0;i<n;i++){
+  const strip=(r,a,R,h,c)=>B.quad(pt(i,r,a),pt(i+1,r,a),pt(i+1,R,h),pt(i,R,h),c);
+  strip(radius,-.54,radius,2.54,i%3===0?0xdedfdc:cloth);
+  for(const h of [.37,.87,1.43,2.04])strip(radius+.022,h,radius+.022,h+.054,rope);
+  strip(radius+.046,2.36,radius+.045,2.58,0xdfded9);
+  strip(radius+.045,2.58,1.04,3.83,winter?0xf1f3f5:0xc9cdcf);
+  strip(1.05,3.83,.72,4.14,0xa6c0c6);
+  strip(.73,4.14,.68,4.22,0x646560);
+  if(i%3===0)B.rod(pt(i,1.06,3.82),pt(i,.735,4.16),.026,0x525450,4)
+ }
+ B.rod(at(q,0,4.19),at(q,0,4.26),.69,0xb7b9b8,12,.64);
+ B.rod(at(q,0,4.24),at(q,0,4.39),.37,0x838981,12,.34);
+ const door=axis(q.x,y,q.z,q.h-.34);
+ B.box(door,0,.026,-radius,1.33,2.19,.25,wood);
+ B.box(door,0,.105,-radius-.141,1.06,2.035,.068,dark);
+ for(const h of [.235,1.11])B.box(door,0,h,-radius-.194,.849,.761,.048,0x92552c);
+ B.box(door,.404,.96,-radius-.24,.058,.24,.079,0xcfab66);
+ B.contact?.box(...at(door,0,.04,-radius-.12),door.h,1.33,.293,2.15,'altan-door');
+ // A low landing, stair flight and upper threshold all share tread tops.
+ const top=(x,z,h,w,l,color)=>{
+  B.box(q,x,-.17,z,w,h+.17,l,color);B.contact?.stepTop(B)
+ };
+ const plank=winter?0xd6d6d3:0x9d8b72,ox=.62;
+ top(ox,-4.75,.121,3.68,2.63,plank);
+ for(let i=0;i<6;i++)top(ox,-6.249-i*.368,.265+i*.144,2.55,.371,i%2||winter?plank:0x95816b);
+ top(ox,-8.928,1.095,2.86,1.313,plank);
+ for(const side of [-1,1]){
+  const x=ox+side*1.234;
+  for(let i=0;i<4;i++)B.box(q,x,.075+i*.28,-6.08-i*.722,.084,1.082,.09,wood);
+  const a=at(q,x,1.136,-6.039),c=at(q,x,2.014,-8.308);
+  B.rod(a,c,.059,wood,5);
+  B.contact?.edge(at(q,x,.18,-6.039),at(q,x,1.01,-8.308),.055,.955,'altan-rail');
+  B.box(q,ox+side*1.47,-.15,-6.002,.145,3.166,.152,wood);
+  const l=side>0?3.26:4.84,mid=ox+side*(1.495+l*.5);
+  for(let j=0;j<9;j++)B.box(q,mid,-.041+j*.175,-6.006,l,.165,.113,j%3===0?0x67483d:0x513b33);
+  for(let j=1;j<=2;j++)B.box(q,ox+side*(1.48+l*j/2),-.238,-6.04,.138,1.838,.154,0x624638);
+  B.contact?.box(...at(q,mid,-.041,-6.006),q.h,l,.113,1.568,'altan-fence')
+ }
+ for(const h of [2.478,2.931])B.box(q,ox,h,-6.02,3.51,.203,.19,wood);
+ sign(g,q,ox-2.37,1.123,-6.086,1.316,.362,'АЛТАН','#ffedcf','#564336');
+ const a=at(q,5.19,.021,-4.14);
+ birch(b,a,5.73,4,rng(907753043),true,winter);
+ // Short apron to the pavement. No obstacle or invisible wall at road level.
+ const apron=(z,h,x)=>at(q,ox+x,h,z);
+ b.gravel.quad(apron(-9.57,1.09,-1.43),apron(-13.94,1.289,-1.51),apron(-13.94,1.289,1.51),apron(-9.57,1.09,1.43),winter?0xd1d4d8:0xb39f7e,[0,0,1.4,1.4],[0,1,0]);
+ return true
+}
+
 // OSM 907753043 (node 8296713717), 263772989, 326525344.
 // Positions follow the imported walls. Materials and trims are illustrative.
 export function shorePlace(b,g,id,poly,p,y,winter){
- if(id===907753043){
-  const q=axis(p.x,y,p.z,p.h-Math.PI/2),B=b.solid;
-  // route.past returns the road centre, recover the footprint centre
-  q.x+=p.rx*p.d;q.z+=p.rz*p.d;
-  for(let i=0;i<poly.length;i++){
-   const [x,z]=poly[i],[u,v]=poly[(i+1)%poly.length];
-   const edge=axis((x+u)/2,y,(z+v)/2,Math.atan2(v-z,u-x));
-   const w=Math.hypot(u-x,v-z);
-   B.box(edge,0,-1.7,0,w,4.52,.17,0xc0a780);
-   B.box(edge,0,.92,0,w-.26,1.22,.21,0x354752);
-   for(const h of [.72,2.24,2.62])B.box(edge,0,h,0,w+.09,.112,.29,0x963c28);
-   for(const side of [-1,1])B.box(edge,side*w*.465,.02,0,.123,2.75,.28,0x73442d);
-   B.tri([x,y+2.79,z],[u,y+2.79,v],[q.x,y+4.46,q.z],winter?0xd9e1eb:i%2?0xa78a69:0xc2a37d);
-  }
-  // Timbers and two concentric collars frame the smoke vent.
-  for(const [x,z] of poly)B.rod([x,y+2.812,z],at(q,0,4.49),.052,0x68412a,4);
-  B.rod(at(q,0,4.125),at(q,0,4.263),1.01,0x854531,12,.964);
-  B.rod(at(q,0,4.488),at(q,0,4.609),.896,winter?0xebf0f3:0x432e25,12,.81);
-  B.rod(at(q,0,4.06),at(q,0,4.53),.85,0x644737,10,.75);
-  B.box(q,0,0,-3.93,1.47,2.23,.33,0x663b21);
-  for(const k of [-1,1]){
-   B.box(q,k*.753,0,-4.11,.12,2.273,.143,0x9e472e);
-   B.box(q,k*.362,.821,-4.107,.546,1.08,.085,0x3c5059);
-   B.box(q,k*.119,.854,-4.18,.047,.312,.063,0xd8af69)
-  }
-  B.box(q,0,-.071,-4.674,2.243,.205,1.319,winter?0xe1e7eb:0x947352);
-  B.contact?.stepTop(B);
-  sign(g,q,0,2.58,-4.14,3.54,.59,'АЛТАН','#ffe1a3','#792c20');
-  footpath(b,q,-4.47,6.53,1.23,1.77,winter?0xe1e5eb:0xae9875);
-  return true
- }
+ if(id===907753043)return altan(b,g,poly,p,y,winter);
  if(id!==263772989&&id!==326525344)return false;
  const admin=id===263772989;
  const [x,z]=poly[admin?3:1],[u,v]=poly[admin?0:2];
@@ -74,7 +104,9 @@ export function shorePlace(b,g,id,poly,p,y,winter){
  }
  B.box(q,0,0,-d/2,1.71,2.41,.2,0x3c3934);
  B.box(q,0,2.47,-d/2-.65,3,.18,1.7,0x405453);
- sign(g,q,0,3.23,-d/2-.14,5.8,.76,'АДМИНИСТРАЦИЯ','#fff4d6','#264358');
+ sign(g,q,0,3.42,-d/2-.14,6.21,.69,'АДМИНИСТРАЦИЯ','#fff4d6','#264358');
+ sign(g,q,0,2.973,-d/2-.15,6.21,.33,'ЛИСТВЯНСКИЙ АДМИНИСТРАТИВНЫЙ ОКРУГ','#fff4d6','#264358');
+ addressPlate(b,g,q,w*.5-.61,2.26,-d/2-.129,'87');
  for(const k of [-1,1])B.box(q,k*1.22,-.15,-d/2-1.23,.135,2.7,.135,0x354447);
  for(let i=0;i<3;i++){
   // Keep the outer risers in place, with a 1 cm overlap at the joints.

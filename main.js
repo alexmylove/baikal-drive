@@ -414,7 +414,7 @@ function repair(){
 }
 function finish(){
  const mins=Math.floor(sim.time/60),sec=Math.floor(sim.time%60);
- $('#arrivalText p').textContent=km(sim.travel)+'  ·  '+(mins?mins+' мин ':'')+sec+' с  ·  '+sim.usedFuel.toFixed(1).replace('.',',')+' л';
+ $('#arrivalText p').textContent='«Хранитель Байкала» (бывший Gold)  ·  '+km(sim.travel)+'  ·  '+(mins?mins+' мин ':'')+sec+' с  ·  '+sim.usedFuel.toFixed(1).replace('.',',')+' л';
  guide.play(46,sim);stage.view.delay=0;stage.view.drag=false;keys.clear();
  stage.finishLight.root.visible=false;
  put('save',snapshot());endLook=false;setMode('arrived')
@@ -424,7 +424,7 @@ function driveOn(ignite=true,cockpit=stage.view.cockpit){
  sim.resumeDrive(ignite);
  stage.view.set(cockpit);keys.clear();returnTo='play';endLook=false;
  setMode('play');write();
- hud.notify(sim.engine?(sim.completed?'Свободная поездка · M  Карта':sim.progress>71997?'По улице Горького к гостинице':'К повороту у колеса обозрения'):'1  Окно  ·  G  Закурить  ·  E  Завести мотор',sim,4)
+ hud.notify(sim.engine?(sim.completed?'Свободная поездка · M  Карта':sim.progress>71997?'По улице Горького к «Хранителю Байкала»':'К повороту у колеса обозрения'):'1  Окно  ·  G  Закурить  ·  E  Завести мотор',sim,4)
 }
 function stepOutside(){
  if(!sim?.canExit)return;
@@ -541,7 +541,7 @@ function action(code){
   case 'KeyE':interact();break;
   case 'KeyP': {
    if(sim.refueling)break;
-   if(sim.parking&&sim.progress>=FINISH-2&&!sim.automatic){hud.notify("Ты у гостиницы · остановись и заверши поездку",sim);break}
+   if(sim.parking&&sim.progress>=FINISH-2&&!sim.automatic){hud.notify("Ты у замка · остановись и заверши поездку",sim);break}
    if(!sim.auto(!sim.automatic)){
     hud.notify(sim.fuel<=0?'Бак пуст. Нажми E для помощи':'Вырули на дорогу или нажми R',sim,2.4);break
    }

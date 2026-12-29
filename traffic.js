@@ -309,6 +309,13 @@ function scenery(route,a){
   let box;
   if(o.kind==='wall'){
    const dx=o.x2-o.x,dz=o.z2-o.z,len=Math.hypot(dx,dz);
+   // Listvyanka only. The outer face sits *under* the pavement.
+   // An outbound car can straddle several segments while falling. A
+   // two-sided box would eject it sideways several metres in one tick.
+   // The edge order follows the station, so (-dz, dx) faces the lake.
+   // Keep the face on return, all static probes and the raised parapet.
+   if(o.source==='quay-face'&&a.bodyHeight!==undefined&&
+      ((a.z-o.z)*dx<=(a.x-o.x)*dz||a.vz*dx>a.vx*dz))return;
    const depth=Math.max(.012,o.r||0);
    if(len<.002)return;
    box={fixed:true,x:o.x+dx*.5,z:o.z+dz*.5,h:Math.atan2(dx,-dz),wid:depth*2,len:len+depth*2}

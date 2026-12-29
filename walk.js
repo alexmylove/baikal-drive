@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {angle,mix,clamp,smooth} from './route.js';
 import {TOP,GATE,BOTTOM,STEP,N,WALL,OUT,tread} from './lake-steps.js';
+import {nearCastle,onCastleStairs} from './port-access.js';
 import {footPoint,ground,pathTo} from './foot-path.js';
 import {createWalker} from './vehicle-person.js';
 
@@ -50,7 +51,7 @@ export class Walk {
    this.p.s>=71812&&this.p.d>this.p.bank-3.78||this.p.s>64400&&this.p.d>this.p.bank-1.94)
  }
  get nearCar(){return this.p&&dist(this.p,this.sim.car)<3.72}
- get onSteps(){const {s,d}=this.p;return s>TOP-.46&&s<BOTTOM+.5&&d>WALL&&d<OUT}
+ get onSteps(){const {s,d}=this.p;return s>TOP-.46&&s<BOTTOM+.5&&d>WALL&&d<OUT||onCastleStairs(this.p)}
  get first(){return this.mode!=='film'&&(!this.external||this.mode==='exit'||this.mode==='enter')}
  message(text,seconds=2.3){this.msg=text;this.msgUntil=this.clock+seconds}
  begin(){
@@ -234,7 +235,7 @@ export class Walk {
    const r=this.sim.route,pack=this.stage.smoke;
    const lit=['puff','smoke','exhale'].includes(pack.phase),drag=pack.phase==='puff'||film&&this.age<1.6;
    rig.root.position.set(p.x,p.h,p.z);rig.root.rotation.y=-this.body;
-   const stairs=s&&Math.cos(p.yaw-this.body)>.94?{u:(p.s-TOP)/STEP,tread:STEP,rise:tread(r),count:N}:null;
+   const stairs=s&&p.s<BOTTOM+.5&&Math.cos(p.yaw-this.body)>.94?{u:(p.s-TOP)/STEP,tread:STEP,rise:tread(r),count:N}:null;
    const earth=(x,z)=>{
     const v=local({x:p.x,z:p.z,heading:this.body},x,-z),q=r.past(v.x,v.z,p.s);
     return clamp(ground(this.sim,v.x,v.z,q,false,p.h)-p.h,-.34,.34)
@@ -272,7 +273,7 @@ export class Walk {
   set('footGo',this.atWater?'P · Панорама':this.path&&!this.backIn?'Остановиться':'P · К воде');
   set('footSmoke',pack.phase==='idle'?'G · Закурить ('+pack.count+')':'G · Затяжка');
   $('footOut').hidden=pack.phase==='idle';
-  $('footGo').hidden=film||!(this.atWater||this.p.s>71606&&this.p.s<71693||this.p.s>=71812&&this.p.s<72115);
+  $('footGo').hidden=film||!(this.atWater||nearCastle(this.door,this.p)||this.p.s>71606&&this.p.s<71693||this.p.s>=71812&&this.p.s<72115);
   $('footCamera').hidden=film;
   $('footDrive').hidden=!free;
   $('footMove').hidden=!free

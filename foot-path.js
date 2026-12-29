@@ -1,3 +1,4 @@
+import {nearCastle,onCastleStairs,stairLength,stairPoint,stairPosition} from './port-access.js';
 import {pierHeight} from './lake-fixtures.js';
 import {clamp} from './route.js';
 import {beachLevel,TOP,GATE,BOTTOM,WALL,OUT} from './lake-steps.js';
@@ -107,6 +108,23 @@ function via(sim,start,end){
 }
 export function pathTo(sim,from,door,home){
  const r=sim.route,pt=(s,d)=>r.at(s,d),d=(WALL+OUT)*.5;
+ // Route the actual exit door to the head of the staircase. A direct
+ // grid search through the cliff can cut corners across the rails.
+ if(nearCastle(door,from)){
+  const top=stairPoint(r,-1.34),base=stairPoint(r,stairLength+1.38);
+  const shore=stairPoint(r,55.25),here=stairPosition(from);
+  const on=onCastleStairs(from),low=here.along>stairLength&&from.h<3.6;
+  if(!home){
+   if(low){const path=via(sim,from,shore);return path&&[...path,shore]}
+   if(on)return [base,shore];
+   const path=via(sim,from,top);
+   return path&&[...path,top,base,shore]
+  }
+  if(on||low){
+   const path=via(sim,top,door),head=low?via(sim,from,base):[];
+   if(head&&path)return [...head,...(low?[base]:[]),top,...path,door]
+  }
+ }
  const near=from.s>71606&&from.s<71693&&door.s>71583&&door.s<71698;
  const down=[pt(GATE,12.31),pt(GATE,d),pt(TOP-.26,d),pt(BOTTOM+.8,d),pt(BOTTOM+2.55,16.9)];
  const lower=from.d>WALL&&from.h<1.6,stair=near&&from.d>WALL&&from.d<OUT&&from.s>=TOP&&from.s<BOTTOM;

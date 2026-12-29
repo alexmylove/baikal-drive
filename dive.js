@@ -7,6 +7,7 @@ import {makeTufts,growTuft} from './lake-bottom.js';
 export class Dive {
  clear(){
   this.nearTyre=false;
+  if(this.submergedView){this.submergedView.lastMirror=-10;this.submergedView=null}
   if(!this.group)return;
   this.group.removeFromParent();
   this.group.traverse(o=>{o.geometry?.dispose();o.material?.dispose();if(o.isInstancedMesh)o.dispose()});
@@ -77,7 +78,16 @@ export class Dive {
   const fog=scene.fog,last=r.getRenderTarget();
   this.fog??=new T.FogExp2(0x235159,.087);
   scene.fog=this.fog;
-  try{r.setRenderTarget(this.target);r.render(scene,camera)}
+  try{
+   // This pass returns before the normal road mirrors. Refresh their
+   // existing target in the same fog as the cabin, never a second target.
+   const {view,sim}=stage;
+   if(view.cockpit&&!stage.walk.active&&(!r.shadowMap.enabled||stage.light.sun.shadow.map)){
+    if(view!==this.submergedView){view.lastMirror=-10;this.submergedView=view}
+    if(sim.time-view.lastMirror>=.33)view.mirrors(scene,sim)
+   }
+   r.setRenderTarget(this.target);r.render(scene,camera)
+  }
   finally{r.setRenderTarget(last);scene.fog=fog}
   r.render(this.screen,this.flat);return true
  }

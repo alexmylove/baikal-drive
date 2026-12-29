@@ -94,8 +94,8 @@ export class Hud{
    else if(!sim.completed&&s>TURN+7&&sim.p.d> -12)message='Вернись к повороту у колеса';
    else if(sim.flooded)message='Мотор заглох в воде';
    else if(sim.automatic)message='Автопилот';
-   else if(!sim.completed&&m>FINISH-95)message='Остановись на метке у гостиницы';
-   else if(!sim.completed&&m>TURN+52)message='Улица Горького · к старой гостинице';
+   else if(!sim.completed&&m>FINISH-95)message='Остановись на метке у замка';
+   else if(!sim.completed&&m>TURN+52)message='Улица Горького · к «Хранителю Байкала»';
    else if(!sim.completed&&m>TURN-160)message='У колеса поверни налево';
    else{
     const a=sim.nearestFuel;

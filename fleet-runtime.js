@@ -6,7 +6,9 @@ import {MeshoptDecoder} from './vendor/addons/meshopt_decoder.module.js';
 import files from './fleet-index.js';
 import {prepare,damage} from './traffic-damage.js';
 const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), cache=new Map();
-const url=(id,k)=>new URL('assets/traffic-r4/'+files[id][k]+'?v=r14',import.meta.url).href;
+// Only the eight re-shaped Camry variants need a new cache key. Other fleet models stay warm.
+const xv40R15=new Set(['0','7','9','16','17','22','25','28']);
+const url=(id,k)=>new URL('assets/traffic-r4/'+files[id][k]+(xv40R15.has(String(id))?'?v=r15':'?v=r14'),import.meta.url).href;
 const mobile=!!globalThis.document?.documentElement?.hasAttribute?.('data-mobile');
 // A live mesh borrows geometry and maps from the GLB. Only close bitmap
 // sources on final eviction, never on a WebGL context reset.

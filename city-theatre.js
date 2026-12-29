@@ -6,7 +6,8 @@ import {MeshStandardMaterial} from 'three';
 import {at,Batch,boardTexture} from './mesh.js';
 import {band,frame,half,post,ball,ribbon,sign,steps,pin} from './city-parts.js';
 import {rng} from './route.js';
-export const theatreIds=[1495929071,727086191,232983999,232983995,727086189,125726886];
+import {birch} from './verge.js';
+export const theatreIds=[1495929070,1495929071,727086191,232983999,232983995,727086189,125726886];
 const concrete=0xd4cbb8,trim=0xefe9de,stone=0x9f9e98,steel=0x536779,black=0x364048,glass=0x384950;
 const deck=9.76;
 function rails(b,p,width,z,winter){
@@ -300,7 +301,86 @@ export function theatre(world,b,g){
  const p=world.route.at(2850);
  mark(b,'zagursky',()=>hall(world,b,g,p),g);
  plaza(world,b,g,p);
+ sideCourt(world,b,p);
  crossing(b,p,-17.1,26,14.23,38.2,4.04,world.winter);
  crossing(b,p,-22.61,42.81,13.51,48,4.07,world.winter);
  mall(world,b,g,p)
 }
+
+// Renovated side court, October 2026. Former OSM fountain 78391061
+// beside wing 1495929070, west of service lane 806567423. Local heights
+// follow the sloping terrain here, not the high deck over the highway.
+function sideCourt(world,b,p){
+ const S=b.solid,snow=world.winter;
+ // The generic building used a second storey of historic windows. Keep
+ // its surveyed outline and the existing house contact registered by scenery.
+ const wall=frame(p,-94.92,0,121.51,-half-Math.atan2(1.46,65.38));
+ const length=Math.hypot(1.46,65.38);
+ const body=(u,w,z,d)=>{
+  S.box(wall,u,3.85,z,w,5.78,d,0xdedbcf);
+  S.box(wall,u,9.63,z,w+.055,.109,d+.078,snow?0xe7ebed:0x706f6b)
+ };
+ body(0,length,3.68,7.36);
+ body(-14.91,35.56,10.43,6.16);
+ body(29.95,5.49,9.95,5.23);
+ S.box(wall,0,4.2,-.067,length,2.14,.136,0x885742);
+ band(S,wall,0,6.341,-.073,length,.075,0xb7af9f);
+ for(let i=0;i<16;i++){
+  const u=(i-7.5)*3.94,w=i%5===1?1.27:i%3===0?2.91:3.24;
+  band(S,wall,u,6.405,-.061,w,1.707,0xf4f3e8);
+  const n=w>2?3:1;
+  for(let k=0;k<n;k++){
+   const x=u+w*((k+.5)/n-.5);
+   band(S,wall,x,6.486,-.084,w/n-.086,1.545,[0x485453,0x506365,0x435355,0x334348][(i+k)%4]);
+   if((i+k)%4===1)band(S,wall,x,7.601,-.101,w/n-.09,.426,0x758384)
+  }
+  band(S,wall,u,8.124,-.026,.024,1.504,0xbcb8ad)
+ }
+ // Heights are sampled on a regular 2 m grid. Both the paint and the
+ // contact mesh interpolate the same vertices as the road and the walk.
+ const cache=new Map();
+ function pt(d,z,h){
+  const key=d+512*z;
+  let y=cache.get(key);
+  if(y===undefined){
+   const [x,,v]=at(p,d,0,z);
+   y=world.contactGround(x,v,world.route.past(x,v))-p.y;
+   cache.set(key,y)
+  }
+  return at(p,d,y+h,z)
+ }
+ function strip(batch,a,c,start,end,dy,col,scale=6.4){
+  const n=Math.ceil((end-start)/2),m=Math.ceil((c-a)/2.8);
+  for(let j=0;j<n;j++)for(let k=0;k<m;k++){
+   const u=start+(end-start)*j/n,v=start+(end-start)*(j+1)/n;
+   const x=a+(c-a)*k/m,t=a+(c-a)*(k+1)/m;
+   batch.quad(pt(x,u,dy),pt(t,u,dy),pt(t,v,dy),pt(x,v,dy),col,[x/scale,u/scale,t/scale,v/scale],[0,1,0]);
+   if(batch===b.turf||batch===b.snow)S.contact?.walkQuad(batch)
+  }
+ }
+ const road=snow?0xfefefe:0xd0d1d8,white=snow?0xb7b4ab:0xe6e1d6;
+ strip(b.sidewalk,-94.11,-91.5,97,153,.107,snow?0xe6e8ed:0xbdb6a9,3.6);
+ strip(b.road,-83.58,-79.75,113.7,161.95,.064,road);
+ strip(b.road,-91.5,-83.58,153,161.95,.064,road);
+ strip(b.sidewalk,-91.5,-83.58,130,132.3,.111,snow?0xe6e8ed:0xbdb6a9,3.6);
+ for(let j=0;j<4;j++)strip(b.paint,-91.2+2.56*j,-91.1+2.56*j,153.66,158.86,.095,white);
+ const random=rng(78391061);
+ for(const [a,c] of [[115,130],[132.3,153]]){
+  strip(snow?b.snow:b.turf,-91.5,-83.58,a,c,.152,snow?0xe9eef1:0xabb98d,9.5);
+  for(const d of [-91.5,-83.58]){
+   strip(S,d-.083,d+.083,a,c,.19,snow?trim:0xcac6b9);
+   const count=Math.ceil((c-a)/2),x=d+(d< -90?-.083:.083);
+   for(let j=0;j<count;j++){
+    const u=a+(c-a)*j/count,v=a+(c-a)*(j+1)/count;
+    const A=d< -90?u:v,B=d< -90?v:u;
+    S.quad(pt(x,A,-.047),pt(x,B,-.047),pt(x,B,.19),pt(x,A,.19),0xb9b8b2)
+   }
+  }
+  for(const v of [a,c])strip(S,-91.58,-83.5,v-.086,v+.086,.191,trim);
+  for(let v=a+2;v<c-1;v+=4.68){
+   const h=2.74+.37*Math.sin(v);
+   birch(b,pt(-88.2,v,.153),h,2,random,true,snow)
+  }
+ }
+}
+

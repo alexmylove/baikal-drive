@@ -4,7 +4,8 @@ import {rng} from './route.js';
 import {boardTexture} from './mesh.js';
 import {garland,skyline} from './kirov-illuminations.js';
 
-const TAU=2*Math.PI,tip=27.48,radius=6.01;
+// Survey datum is the paving, not the sprite or the raised foot of the cone.
+const TAU=2*Math.PI,foot=.14,ray=1.26,crown=34-foot-ray,tip=crown-ray,radius=6.01;
 function needles(small){
  const size=small?256:512,random=rng(27012);
  return boardTexture(size,size,(c,w,h)=>{
@@ -37,7 +38,7 @@ export function decemberTree(world,route){
  const x=-18344.01,z=-15444.88,small=world?.mobile;
  const root=new T.Group(),random=rng(20261220);
  root.name='Сквер Кирова · Иркутск 2027';
- root.position.set(x,(world?.paving(x,z)??route.past(x,z).y)+.14,z);
+ root.position.set(x,(world?.paving(x,z)??route.past(x,z).y)+foot,z);
  root.rotation.y=.078;
  root.userData.fixtures=[['circle',x,root.position.y-.15,z,6.36,2.15,'park-tree']];
  function mesh(geo,mat,y){
@@ -62,7 +63,7 @@ export function decemberTree(world,route){
    new T.MeshStandardMaterial({color:0xe9bd54,roughness:.27,metalness:.46,emissive:0x5c3004}),96);
  balls.material.userData.local=true;
  for(let j=0;j<6;j++)for(let i=0;i<16;i++){
-   const h=3.12+j*3.43+(i%2?.28:-.24),r=radius*(1-h/tip)+.116;
+   const h=(3.12+j*3.43+(i%2?.28:-.24))*tip/27.48,r=radius*(1-h/tip)+.116;
    const a=TAU*(i+.48+.5*(j%2))/16,sz=.16-j*.013;
    balls.setMatrixAt(j*16+i,new T.Matrix4().makeScale(sz,sz,sz).setPosition(r*Math.sin(a),h,r*Math.cos(a)));
  }
@@ -80,12 +81,13 @@ export function decemberTree(world,route){
  const garlands=lit(new T.CylinderGeometry(.1,radius+.092,tip,80,1,true,-Math.PI/4),design,tip/2,false);
  garlands.renderOrder=1;
  const town=skyline(small);
- town.wrapS=T.RepeatWrapping;town.repeat.x=4;
- lit(new T.CylinderGeometry(6.39,6.39,4.78,80,1,true,-Math.PI/4-.53),town,2.34,true);
+ // The illuminated arch faces the approach from Chkalova. One wrap, sixteen panels.
+ town.wrapS=T.RepeatWrapping;
+ lit(new T.CylinderGeometry(6.39,6.39,4.78,80,1,true,-2.215),town,2.34,true);
  const p=[],col=[];
  // Three-dimensional rays, alternately long and short.
  for(let j=0;j<12;j++){
-  const a=j*TAU/12,r=j%3===0?1.26:j%3===1?.92:.84;
+  const a=j*TAU/12,r=j%3===0?ray:j%3===1?.92:.84;
   const apex=[Math.sin(a)*r,Math.cos(a)*r,0];
   const base=[[.149,0,0],[0,0,.191],[-.149,0,0],[0,0,-.191]];
   for(let k=0;k<4;k++){
@@ -100,8 +102,8 @@ export function decemberTree(world,route){
  const geo=new T.BufferGeometry();
  geo.setAttribute('position',new T.Float32BufferAttribute(p,3));
  geo.setAttribute('color',new T.Float32BufferAttribute(col,3));geo.computeVertexNormals();
- const star=mesh(geo,new T.MeshStandardMaterial({vertexColors:true,emissive:0xfff8df,side:T.DoubleSide}),28.74);
- mesh(new T.CylinderGeometry(.034,.051,1.43,6),new T.MeshStandardMaterial({color:0xb9965a}),28.03);
+ const star=mesh(geo,new T.MeshStandardMaterial({vertexColors:true,emissive:0xfff8df,side:T.DoubleSide}),crown);
+ mesh(new T.CylinderGeometry(.034,.051,1.43,6),new T.MeshStandardMaterial({color:0xb9965a}),crown-.71);
  // A second array of radial facets keeps the crown visible from Lenina.
  const cross=star.clone();cross.rotation.y=Math.PI/2;cross.scale.setScalar(.92);root.add(cross);
  const spill=new T.MeshBasicMaterial({map:halo(),color:0xffac47,transparent:true,blending:T.AdditiveBlending,depthWrite:false});
@@ -109,7 +111,7 @@ export function decemberTree(world,route){
  reflection.rotation.x=-Math.PI/2;
  const bloom=new T.SpriteMaterial({map:halo(),transparent:true,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false});
  const flare=new T.Sprite(bloom);flare.userData.keep=true;
- flare.position.y=28.74;flare.scale.setScalar(10.5);root.add(flare);
+ flare.position.y=crown;flare.scale.setScalar(10.5);root.add(flare);
  root.addEventListener('sector-dispose',()=>{bloom.map.dispose();bloom.dispose()});
  root.userData.clock=minute=>{
   const darkness=1-T.MathUtils.smoothstep(Math.min(minute,1440-minute),424,557);

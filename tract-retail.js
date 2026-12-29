@@ -1,7 +1,7 @@
 // Original procedural facades. Plan from OSM 445262804 and 656379022.
 // Heights, facade divisions, planting and parking markings are estimates.
 import {axis,at,boardTexture,roadSign} from './mesh.js';
-import {rng,fuelDepth,mix,smooth} from './route.js';
+import {rng,fuelDepth,mix,smooth,limit} from './route.js';
 import {birch,bush} from './verge.js';
 const frame=0x46525b,trim=0xb6b8af,glass=0x436a83;
 function nameplate(g,p,name,y,s,w,h,color,back){
@@ -165,7 +165,7 @@ export function novaDacha(world,b,g,poly){
  novaParking(world,b)
 }
 // Public record confirms only the 12th km, not the individual portal's
-// chainage. The sign is a game direction cue, not real-time traffic data.
+// chainage. Conditions come from Route and match the in-car instruments.
 export function tractDisplay(r,b,g){
  const p=r.at(14096),dark=0x262f36,zinc=0x858d90;
  for(const d of [-6.31,6.31]){
@@ -178,14 +178,28 @@ export function tractDisplay(r,b,g){
   b.metal.rod(at(p,-6.3+i*.9,i%2?7.66:6.24,z),at(p,-5.4+i*.9,i%2?6.24:7.66,z),.035,zinc,6)
  }
  b.solid.box(p,0,5.86,-.57,9.42,2.24,.36,dark);
- const tex=boardTexture(768,168,(c,w,h)=>{
-  c.fillStyle='#14191b';c.fillRect(0,0,w,h);c.fillStyle='#ffbb48';c.font='bold 99px monospace';
-  c.textAlign='center';c.textBaseline='middle';c.fillText('ЛИСТВЯНКА  ↑',w/2,h*.54,w-28);
-  c.fillStyle='#10141899';
-  for(let x=0;x<w;x+=6)c.fillRect(x,0,1,h);
-  for(let y=0;y<h;y+=6)c.fillRect(0,y,w,1)
- });
- roadSign(g,p,0,6.98,-.771,9.13,1.98,tex)
+ const speed=limit(14096);
+ // Reuse a single canvas. Wetness can change while this segment is loaded.
+ const tex=boardTexture(768,168,()=>{}),c=tex.image.getContext('2d');
+ let last=-1;
+ function refresh(){
+  const state=r.winter?2:r.wetness>(last===1?.12:.20)?1:0;
+  if(last===state)return;
+  last=state;
+  c.fillStyle='#11191c';c.fillRect(0,0,768,168);
+  c.textAlign='center';c.textBaseline='middle';c.fillStyle='#ffbe50';
+  c.font='bold 66px Arial';c.fillText('ЛИСТВЯНКА  ↑',295,46,544);
+  c.font='bold 57px Arial';c.fillStyle=state?'#ffd18c':'#ffb643';
+  c.fillText(['СУХО','МОКРО','СНЕГ'][state]+'   '+(r.winter?'−16':'+20')+' °C',295,126,531);
+  c.beginPath();c.arc(675,84,66,0,2*Math.PI);c.strokeStyle='#ff5931';c.lineWidth=11;c.stroke();
+  c.font='bold 81px Arial';c.fillStyle='#ffdc96';c.fillText(speed,675,89,108);
+  c.fillStyle='#11171a66';
+  for(let x=0;x<768;x+=6)c.fillRect(x,0,1,168);
+  for(let y=0;y<168;y+=6)c.fillRect(0,y,768,1);
+  tex.needsUpdate=true
+ }
+ refresh();
+ roadSign(g,p,0,6.98,-.771,9.13,1.98,tex).onBeforeRender=refresh
 }
 // These footprints are normally filtered out of sector-014 by the service
 // station clearing. Do not duplicate the fuel shop, pumps or bank. The

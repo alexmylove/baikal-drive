@@ -62,7 +62,8 @@ const shops={
  210754616:[teal,honey,1,'SHAMAN STONE','59А','cafe'],
  519206519:[wine,cedar,1,'ЭТНОСУВЕНИРЫ','','cafe'],
  210754643:[teal,0xb68765,1,'','','izba'],
- 418577797:[steel,0xba9276,2,'','','lodge'],
+ // Gorkogo 69, OSM wood. Archive and current school directories disagree.
+ 418577797:[steel,0xba9276,2,'','69','timber'],
  418577798:[steel,cedar,1,'','','cafe'],
  418577802:[blue,0xa1785a,1,'','','chalet'],
  418577800:[alum,cedar,1,'','','chalet']

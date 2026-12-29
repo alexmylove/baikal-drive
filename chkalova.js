@@ -64,15 +64,15 @@ function schoolElevation(b,p,w,H,front,world){
  band(S,p,x,.14,-.045,W+.16,H-.14,0x4a4036);
  band(S,p,x,.54,-.078,W-.09,H-1.65,0x26373e);
  for(const d of [-1,1]){
-  S.box(p,x+d*(W/2+.003),.13,-.32,.41,H-.38,.69,0x7d6851);
-  band(b.brick,p,x+d*W/2,.27,-.675,.43,H-.45,0xa88c72,[0,0,.135,H/3])
+  S.box(p,x+d*(W/2+.003),.13,-.32,.41,H-.38,.69,0x6a5241);
+  band(b.brick,p,x+d*W/2,.27,-.675,.43,H-.45,0x8e725d,[0,0,.135,H/3])
  }
  for(let j=0;j<8;j++){
   const y=.61+j*1.86;
   for(let i=-1;i<=1;i++)band(S,p,x+i*.937,y,-.119,.878,1.76,glass[(13+j*3+i)%5]);
-  band(S,p,x,y-.057,-.139,W-.29,.072,0xe7e1d3)
+  band(S,p,x,y-.057,-.139,W-.29,.096,0xf3f1e7)
  }
- for(let j=-1;j<=1;j+=2)band(S,p,x+.47*j,.46,-.151,.072,H-1.55,0xd8dcd9);
+ for(let j=-1;j<=1;j+=2)band(S,p,x+.47*j,.46,-.151,.097,H-1.55,0xf0f0e9);
  S.box(p,x,3.2,-.77,W+.61,.197,1.71,0x5e615c);
  S.box(p,x,3.38,-.79,W+.66,.073,1.74,snow?0xe1e8e9:0xb8b6a5)
 }

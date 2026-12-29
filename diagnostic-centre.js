@@ -1,7 +1,8 @@
 // Baikalskaya 109, cadastral outline in the sector, not the cinema at 107.
 // Local +x follows the front wall; -v points to the avenue and fountain.
 import {desktopTier} from './desktop-quality.js';
-import {at} from './mesh.js';
+import {at,boardTexture,roadSign} from './mesh.js';
+import {FrontSide} from 'three';
 import {band,frame,sign,steps} from './city-parts.js';
 import {edgeFrame} from './chkalova.js';
 const chalk=0xf4f3e9,ice=0xd5e0e0,al=0x8c9799,teal=0x20bac7,deep=0x057880,edge=0x36d4dc;
@@ -142,6 +143,21 @@ function flowerbeds(b,site,world){
   for(let j=0;j<n;j++)S.quad(point(j,r),point(j,R),point(j+1,R),point(j+1,r),col,undefined,[0,1,0])
  }
 }
+// Permanent fascia photographed at the clinic on 25 September 2026.
+// All three rows share the existing single sign plane and material.
+function clinicName(g,q){
+ const map=boardTexture(896,192,(c,w,h)=>{
+  c.textAlign='center';c.textBaseline='middle';c.lineJoin='round';
+  for(const [text,y,size,max] of [['ИРКУТСКИЙ',36,60,355],['ДИАГНОСТИЧЕСКИЙ ЦЕНТР',99,57,782],['им. И.В. Ушакова',158,58,516]]){
+   c.font='bold '+size+'px Arial';
+   c.fillStyle='#41494c';c.fillText(text,w/2+3,y+4,max);
+   c.lineWidth=3.6;c.strokeStyle='#e3ece5';c.strokeText(text,w/2,y,max);
+   c.fillStyle='#00695e';c.fillText(text,w/2,y,max)
+  }
+ });
+ const o=roadSign(g,q,0,4.501,-2.476,6.99,1.494,map);
+ o.material.side=FrontSide;o.name='Иркутский диагностический центр им. И. В. Ушакова'
+}
 function portal(b,g,p,world){
  const snow=world.winter,detail=!world.mobile&&desktopTier===0;
  const S=b.solid,q=frame(p,-17.95);
@@ -154,7 +170,7 @@ function portal(b,g,p,world){
   const width=main?5.32:3.17;
   entranceDoors(S,q,x,width,main?.62:.403,main,detail);
   if(!main){
-   S.box(q,x,3.66,-.273,6.83,1.02,.58,0xbec1bc);
+   S.box(q,x,3.66,-.273,6.83,1.02,.58,0x989fa1);
    for(let j=-3;j<=3;j++)band(S,q,x+j*.918,3.68,-.58,.025,.97,0x888d8e);
    band(S,q,x,4.18,-.583,6.79,.019,0x8c9393);
    steps(b,q,x,x<0?-.098:.095,-1.62,3.46,1.47,x<0?.501:.308,3,snow);
@@ -169,15 +185,23 @@ function portal(b,g,p,world){
   S.box(q,k*6.98,4.94,2.71,7.6,.26,6.12,deep);
   S.box(q,k*6.98,5.2,2.71,7.56,.08,6.12,snow?0xe4e8eb:teal)
  }
- S.box(q,0,3.745,-1.12,7.25,1.266,2.56,0xb9b7b2);
- for(const a of [-2.69,-1.77,-.893,0,.893,1.77,2.69])band(S,q,a,3.779,-2.412,.019,1.21,0x89857e);
- band(S,q,0,4.39,-2.413,7.25,.025,0x85867f);
- for(const k of [-1,1]){band(S,q,k*3.754,2.56,-.114,.74,.5,0xb7b9b2);
-  for(let j=0;j<4;j++)band(S,q,k*3.754,2.634+j*.104,-.131,.616,.026,0x6a6b63)
+ S.box(q,0,3.745,-1.12,7.25,1.511,2.56,0x939b9e);
+ for(const a of [-2.69,-1.77,-.893,0,.893,1.77,2.69])band(S,q,a,3.779,-2.412,.019,1.473,0x747c7e);
+ band(S,q,0,4.714,-2.413,7.25,.038,0x505b5f);
+ // Granite plaque on the left pier between pharmacy and main entrance.
+ // Abstract bronze inset only. The portrait and event banner are omitted.
+ const plaque=-4.212;
+ S.box(q,plaque,1.452,-.123,.832,1.36,.096,0x55595a);
+ band(S,q,plaque,1.48,-.181,.774,1.294,0x777a76);
+ for(let j=0;j<12;j++){
+  const t=j*Math.PI/6,u=t+Math.PI/6;
+  const point=v=>at(q,plaque+.225*Math.cos(v),2.347+.288*Math.sin(v),-.199);
+  S.tri(at(q,plaque,2.347,-.199),point(t),point(u),j<6?0x77583e:0x624730,undefined,[-q.fx,0,-q.fz])
  }
- S.box(q,0,5.01,-1.12,7.34,.086,2.64,snow?chalk:ice);
+ for(const [h,l] of [[1.94,.548],[1.84,.439],[1.741,.514],[1.641,.329]])band(S,q,plaque,h,-.204,l,.038,0x47372c);
+ S.box(q,0,5.256,-1.12,7.34,.086,2.64,snow?chalk:al);
  S.box(q,0,4.52,.28,10.84,1.24,1.21,chalk);
- sign(g,q,0,5.401,-2.31,7.42,.69,'ДИАГНОСТИЧЕСКИЙ ЦЕНТР','#007681');
+ clinicName(g,q);
  sign(g,q,-7.48,4.17,-.603,3.42,.68,'АПТЕКА','#006566');
  sign(g,q,7.49,4.17,-.603,5.5,.57,'ФИЛОСОФИЯ ЗДОРОВЬЯ','#006566');
  steps(b,q,0,-.235,-4.34,4.36,2,.855,5,snow);

@@ -33,6 +33,10 @@ export function shoreWidth(s,original){
 // levels. Use the same height for the collision surface and the renderer.
 export function shoreGround(p){
  const {d,s,bank,y}=p;
+ // Altan sits below street level. Let the yard fall away from the
+ // sidewalk. Depth and side slopes are local estimates, not DEM samples.
+ if(s>70110&&s<70136&&d< -6&&d> -30)
+  return y-.22-.945*band(s,70116,70130,6)*band(-d,12,24,6);
  if(s<64420||d<0&&s<71676)return null;
  let terminal;
  if(s>=72300){

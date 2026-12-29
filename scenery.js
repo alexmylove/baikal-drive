@@ -44,6 +44,7 @@ import {curbReserved,streetLife,onStopPad} from './vehicle-park.js';
 import {streetFile,pavingLevel,layOut,chevrons,exitNear} from './crossings.js';
 import {shoreVisual} from './landmarks-shore-level.js';
 import {portTone} from './port-cliff.js';
+import {portClearing,portLayer} from './port-access.js';
 import {shoreDetails} from './landmarks-shore.js';
 import {modelledMarketIds} from './landmarks-ring-harbour.js';
 import {shorePlace} from './shore-places.js';
@@ -419,7 +420,9 @@ export class Scenery{
    const roads=[...r.signals,...r.crossings];
    if(i%2===0){
     if(i===286){
-     for(const d of portPlots)house(b,r,this,d,true,g);
+     const port=portLayer(b);
+     for(const d of portPlots)house(port.forPlot(d[0]),r,this,d,true,g);
+     port.finish(this,g);
      villageYards(b,this,tree);
      // Keep the hillside treeline off the access road and surveyed plots.
      const rand=rng(4139135);
@@ -432,7 +435,7 @@ export class Scenery{
        if(Math.hypot(p.s-x-t*(u-x),p.d-z-t*(v-z))<11)continue
       }
       const base=[p.x,this.ground(p.x,p.z,p)-.32,p.z],size=8+rand()*15;
-      if(p.s>=72300&&p.d>p.bank-4)drawTree(consumeTree,base,size,j%3?4:3,rand,false,this.winter);
+      if((p.s>=72300&&p.d>p.bank-4)||portClearing(p))drawTree(consumeTree,base,size,j%3?4:3,rand,false,this.winter);
       else tree(b,base,size,j%3?4:3,rand,false,this.winter)
      }
     }

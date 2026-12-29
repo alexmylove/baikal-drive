@@ -7,6 +7,12 @@ import {rng} from './route.js';
 const white=0xe3ded0,iron=0x455056,slate=0x707a7e,oak=0x735038,ink=0x292b2c;
 const snow=0xe4e9ef;
 const styles={
+ // Partizanskaya. OSM contours, schematic cladding and pitches.
+ 302910881:[0,0xceb398,0xeee2cf,0x556a64,3.54,false],
+ 326525339:[0,0x92745f,0x889390,0x765947,2.77,true],
+ 326525340:[0,0x94684e,0xadd0d0,0x663f33,3.27,false],
+ 326525342:[2,0xb7aa86,0x4c6066,0x57616a,3.37,true],
+ 589280854:[0,0x936348,0xe2ceb6,0x6a3833,2.95,true],
  // Street edge, cladding, trim, roofing, eaves, gable faces street.
  287000355:[0,0x936445,0xb9d0cf,0x72685d,3.07,true],
  287000356:[0,0xb3a17a,0x416c70,0x873e35,2.82,false],
@@ -86,7 +92,7 @@ function vestibule(S,p,x,n,compact){
 
 // Reuse the streamed facade batch for enamel plates, including the digits.
 // Geometry instead of another canvas texture, mesh or light for every lot.
-const numbers={287000355:123,287000356:125,287000357:127,287000358:129,287000359:131,
+const numbers={302910881:2,326525340:9,326525342:6,589280854:7,287000355:123,287000356:125,287000357:127,287000358:129,287000359:131,
  287000360:133,311546280:135,287000361:137,287000362:139};
 const digitMask=[63,6,91,79,102,109,125,7,127,111];
 function plate(S,p,x,h,no){
@@ -94,8 +100,9 @@ function plate(S,p,x,h,no){
   at(p,x+a+w/2,h+y+l/2,z),at(p,x+a-w/2,h+y+l/2,z),c);
  mark(0,0,.756,.386,-.184,white);
  mark(0,0,.724,.357,-.188,0x285173);
- for(let j=0;j<3;j++){
-  const pos=(j-1)*.201,mask=digitMask[Math.floor(no/10**(2-j))%10];
+ const digits=String(no);
+ for(let j=0;j<digits.length;j++){
+  const pos=(j-(digits.length-1)*.5)*.201,mask=digitMask[+digits[j]];
   for(let i=0;i<7;i++)if(mask&(1<<i)){
    const flat=i===0||i===3||i===6;
    const a=flat?0:i<3?.064:-.064;
@@ -117,6 +124,7 @@ export function hillsideLot(b,world,id,poly){
  for(let i=0;i<n;i++){
   const p=ctr(i),w=gap(poly[i],poly[(i+1)%n]);
   const face=i===front||clinic&&i===2,detail=face||(!shed&&w<11);
+  if(id===302910881)S.box(p,0,-14,.122,w+.06,14.2,.26,0x776f64);
   S.box(p,0,-4,.122,w+.06,H+4,.26,wall);
   S.box(p,0,-4,.034,w+.027,4.367,.178,flats?0x676059:clinic?0x658092:0x756762);
   S.box(p,0,H-.169,-.007,w+.253,.173,.224,trim);
@@ -175,6 +183,13 @@ export function hillsideLot(b,world,id,poly){
  }else{
   const p=ctr(front),q=axis(mid[0],y,mid[1],p.h+(turn?Math.PI*.5:0));
   const spans=poly.map(([x,z])=>[(x-q.x)*q.rx+(z-q.z)*q.rz,(x-q.x)*q.fx+(z-q.z)*q.fz]);
+  if(id===302910881){
+   // The recessed corner shifts the vertex average off the roof axis.
+   const centre=i=>.5*(Math.min(...spans.map(a=>a[i]))+Math.max(...spans.map(a=>a[i])));
+   const x=centre(0),z=centre(1);
+   q.x+=q.rx*x+q.fx*z;q.z+=q.rz*x+q.fz*z;
+   for(const a of spans){a[0]-=x;a[1]-=z}
+  }
   const size=i=>2*Math.max(...spans.map(a=>Math.abs(a[i]))),w=size(0),d=size(1);
   const lift=flats?.895:Math.min(2.51,d*(shed?.166:.237));
   roof(b,q,w,d,H,lift,tin,ice,wall,!shed);

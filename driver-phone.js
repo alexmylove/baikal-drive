@@ -82,7 +82,7 @@ export class NavigatorPhone{
  draw(maps,sim,stageWorld){
   const c=sim.car,s=sim.progress,r=sim.route,ctx=this.ctx;
   const port=sim.completed,goal=FINISH;
-  const next=port?[goal,'straight','Свободная поездка']:upcomingTurn(s)||[FINISH,'straight','Старая гостиница'];
+  const next=port?[goal,'straight','Свободная поездка']:upcomingTurn(s)||[FINISH,'straight','Хранитель Байкала'];
   const remain=Math.max(0,next[0]-s),near=remain<900,velocity=Math.round(Math.abs(c.speed)*3.6);
   const focus=near?next[1]:'straight';
   const scl=1.97-.72*smooth(Math.abs(c.speed),8,31)+.75*(1-smooth(remain,35,180));

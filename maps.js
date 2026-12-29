@@ -210,6 +210,6 @@ export class Maps{
    }
   }
   this.hits=foci;
-  document.querySelector('#mapCaption').textContent=s>=FINISH-3?'Листвянка · Старая гостиница':s>5?'До финиша '+dist(FINISH-s):km(FINISH)
+  document.querySelector('#mapCaption').textContent=s>=FINISH-3?'Листвянка · Хранитель Байкала':s>5?'До финиша '+dist(FINISH-s):km(FINISH)
  }
 }
