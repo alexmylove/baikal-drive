@@ -88,12 +88,12 @@ function facade(b,g,p,w,i,main,winter){
 }
 
 function retail(b,g,p,w,i,winter){
- const S=b.solid,front=i===0,dark=0x343b42,red=0xad3131;
+ const S=b.solid,front=i===0,dark=0x343b42;
  S.box(p,0,-2.34,.114,w+.068,6.813,.266,0xc7c3b7);
  S.box(p,0,-.82,.041,w+.153,1.23,.182,0x645e57);
  S.box(p,0,4.261,0,w+.339,.188,.38,winter?snow:0x687075);
  if(!front){
-  for(let j=0,n=Math.ceil(w/1.352);j<n;j++)panel(S,p,w*(j/n-.5),.437,-.038,.023,3.85,grey);
+  if(i!==2)for(let j=0,n=Math.ceil(w/1.352);j<n;j++)panel(S,p,w*(j/n-.5),.437,-.038,.023,3.85,grey);
   if(i!==2)for(let j=0;j<3;j++){
    const x=(j-1)*2.54;
    S.box(p,x,.704,-.047,2.491,2.131,.103,steel);
@@ -102,12 +102,17 @@ function retail(b,g,p,w,i,winter){
   }
   return
  }
- // Two independently mapped shops. Original lettering, no ad images.
+ // The former door showroom moved to Versailles. Keep the address and
+ // street glazing without attributing the space to another tenant.
  for(let side of [-1,1]){
-  const door=side>0,color=door?dark:0x587469,X=side*w*.25;
+  const west=side>0,color=west?0x646868:0x587469,X=side*w*.25;
   S.box(p,X,3.129,-.179,w*.498,1.037,.279,color);
-  S.box(p,X,3.021,-.285,w*.501,.116,.519,winter?snow:door?red:0xe1b268);
-  tag(g,p,X,3.668,-.342,door?8.189:7.315,.942,door?'#32393f':'#587469','#f5f4eb',door?'TOREX':'ЗОО LOVE',door?'СТАЛЬНЫЕ ДВЕРИ':'ЗООТОВАРЫ');
+  S.box(p,X,3.021,-.285,w*.501,.116,.519,winter?snow:west?0x94948c:0xe1b268);
+  if(west){
+   panel(S,p,X,3.252,-.331,w*.484,.799,0xb9b9b0);
+   for(let k=-3;k<=3;k++)panel(S,p,X+k*w*.063,3.253,-.343,.021,.798,0x898e8e);
+   tag(g,p,w*.5-1.43,3.625,-.355,2.185,.455,'#245682','#fffef9','БАЙКАЛЬСКАЯ  174А')
+  }else tag(g,p,X,3.668,-.342,7.315,.942,'#587469','#f5f4eb','ЗОО LOVE','ЗООТОВАРЫ');
   for(let j=-2;j<=2;j++){
    const x=X+j*(w/10-.027),entry=j===side;
    const h=entry?.118:.438;
@@ -119,11 +124,13 @@ function retail(b,g,p,w,i,winter){
     for(const k of [-1,1])S.box(p,x+k*.161,.948,-.244,.052,.47,.051,ivory);
     S.box(p,x,2.785,-.449,2.838,.139,.997,winter?snow:steel);
     b.bulbs?.push([...at(p,x,2.766,-.744),true,2.655])
-   }else if(door){
-    for(let k of [-1,1]){
-     S.box(p,x+k*.618,.552,-.175,.938,1.814,.042,[oak,0x514940,0x644f49,0x633a33,0x746952][j+2]);
-     panel(S,p,x+k*.618,.748,-.203,.718,1.433,k===1?0x594b3b:0x6a5c4c);
-     S.box(p,x+k*.618+.333,1.406,-.219,.121,.043,.024,0xd4c59f)
+   }else if(west){
+    // Reflect the pale upper lights against the darker display bays.
+    panel(S,p,x,2.516,-.182,w/10-.206,.448,pane[(j+5)%6]);
+    for(const dir of [-1,1]){
+     const u=x+dir*w*.024;
+     panel(S,p,u,.524,-.181,w*.044,1.792,[0x465664,0x606e78,0x516473][(j+4+dir)%3]);
+     panel(S,p,u,.56,-.196,w*.044,.093,0xb3b3ab)
     }
    }else{
     for(let k=0;k<3;k++){
@@ -135,7 +142,6 @@ function retail(b,g,p,w,i,winter){
  }
  for(let k of [-1,0,1])S.box(p,k*(w*.5-.11),.037,-.166,.211,4.198,.297,dark)
 }
-const oak=0x846449;
 export function tsimlyanskayaPlot(world,b,g,id,ps){
  const school=id===80579494;
  if(!school&&id!==805927662)return false;

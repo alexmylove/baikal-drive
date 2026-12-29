@@ -167,24 +167,96 @@ const waterSource=`
    #include <tonemapping_fragment>
    #include <colorspace_fragment>
  }`;
-// An irregular, fixed world horizon beyond the local DEM. Two ridgelines with
-// atmospheric falloff, independent of the player's yaw and the water grid.
+// Two angular DEM profiles (GLO-30 / GLO-90). 720 samples at .5 degrees,
+// RGBA8: elevation angle, projected distance, peak AMSL height and ridge relief.
+// Derived for the finish camp 51.841651N,104.885022E with standard refraction.
+// 5760 bytes of data, no raster photography, no external requests.
+// Full data credits and disclaimer in credits.txt.
+const horizonData="/wQds/8EHr3/BB6z/wQeov8EH43/BB9z/wQeWP8EHlT/BB5o/wUehf8FH6j/BSCz/wUgpf8FIJX/BSCP/wUhh/8FInL/BSJU/wUiL/8FIRz/BSEh/wUhM/8FIUL/BSBF/wUgQ/8FID//BR84/wYhMf8GJC//BiQ0/wYkS/8GJHD/ByWO/wcmoP8HJ7T/Bye+/wcpv/8HKsX/Byq5/wcrof8HK4z/Bytv/wcrWP8HKlr/BiJl/wQZi/8EGsL/BBvW/wQc1/8EHLv/BBya/wQdpv8FHsH/BR/c/wUf1f8FIKj/BSCT/wUgl/8FIqr/BSLc/wUj8v8FJen/BSbh/wUn1P8FKdf/Bi/r/wYw+/8GMf3/BjL4/wYz8P8GNPH/BjTx/wY17f8GNuv/Bjfj/wY41/8GOL//BjmO/wY5Wv8GOEj/BjM6/wQoOf8EKC3/BCgG/wUpAP8GLwD/BjEk/wc4Vf8HOHv/Bzp2/wc6av8HOU7/Bzc7/wc2MP8HNST/BzUV/wc0C/8HMhT/BzEv/wYvXf8GL4z/Bi6a/wYuhf8GLmf/Bi5L/wYtSv8GLUv/Bi1L/wYsPv8GKzL/BitA/wYqU/8GKmb/Bihh/wYoYP8GKUv/BilB/wYoM/8GKCL/BicQ/wYmAP8GJQD/BiQA/wYiAP8GIQD/BiAA/wYeAPsGHAD2BhwA6wYaANwGGADOBhcAwgYVALYGEwCqBhIAnQYQAIwGDgB7BgwAawYJAFwGBwBOBgUAQAYEADEFAgAoBQEAIg0APiINAGUiDQB/Ig0AgCINAIAiDQCAIg0AgCINAIAiDQCAIg0AgCINAIAiDQCAIg0AgCINAIAiDQCAIg0AgCINAIAiDQCAIg0AgCINAIAiDQCAIg0AgCINAIAiDQCAIg0AgCINAIAiDQCAIg0AgCINAIAiDQCAIg0AgCINAIAiDQCCIg0AhCJwJoQj2k6QI+pTlCbuZZEn7WyQJ+tohCfnZX0n5WN2J+RhfCXiVncm52B2JedbeiTkVnEj6FR5IuVNhSPiUIcl4VmOJeJZiiblXoIm0U+DJu9ngSbzao4m8mqPKb1QiSq7T4Youkp2KLtIdCezQHonsz+EJ7RBgSm6S4Enu0aBJ8VNhijrbJUq9ICTLPSMjyzyiIkrnkGHLKJIky6lUZcwplmRMadbjjGqXoQyrWSEMaVcizKiW5Mzq2ibNqpymTisepY4rnuOOaBxiDqTaI86mG2UO5VwlT6XeY8/nIGFPpJzez2Lan89iWiLP4xwj0CNdo1BinSDQIhwej+IbnU/h2x3Po1wdT6QcnI9kXBwPJFtaDqRaWw4hVdvOJNkdTiJWpE4iFmaPX5dnj+McKA/jXOTP31klUF7ZqdEe23ASYKCuE+BkpNOgZF5SISEb0eEgHdLhIuwTHiBvFR4lLNVeJfFV3icrF14q6VeeLCuXnmvk2J4uZVheLaMY3e6cmF4tXRfeLBrXnmxel95sntge7Z/Xnuzel52q3xdhcF9X4PDbF1wn3dacZdtW2+ZZ1pqjm9XaohoVmqFb1ZvjHZWd5l1VYy1aVOMsHBRjalpU46xd1CTrpZRlriTVpXFnFeVyZBXlsh9VZjIeFWZyYBWmcqGV5nNiFeYzI1Xk8aJWYm7l1mNw5tcldmTXpTdlV2Q1YRejtSEXZXbjV+U4IVhlOWKX4/ZhWCHzIRgi9WEYorXfGCDxoRfhMOFYYXMh2OH1YdiiNR4YYfOZl+DxFVdf7dOWICrVFWAo3RVgaSYWozFll6Z5Y1ajcd7WH+pXVl9qWFWeZtkU3qUZlJ+loBTiq2RVpbHnleYzpdZmdWEWJrVgFed1XRXjLx2VnqegFZ6nX5XeZ5wV3mdbVOLq4NSm8GDWJzWhVid2HtUncxeUZOyYFCJoXRQiaKIUYeiilOOsIVSlryLUpW3jlSTvJZWksKbWJPHiFiPw4ZWjLeYWIy8il2LzYtbjceLWYu+ZFqIvmRXiLRkVImuWlKGpF5RhJ5fT4uhbE2Mm3dOh5eCT4ecjVCHnZFQhJl+UoGabE+DlWNLgopdSYCCcEqNk4ZLmKeDTYqZaEqPl1NEoZlLQamYUkCyoWlAs55xP7KacD26nnk9poeVPohrtUSIe8BKiI7HTIuXtE+Ln5hQiKCRUIqheFCZt3JNqMN4TZuwfU6NoYJPmrh8TqfEeEybrm5MkaF3S5ShgUyXpntNmKt2S5uqcUmfqHFIoal+SaOujUult41Mpr2PS6e8jk2qxYpOq8yRT6nKhFCpznJOpcJxS6e7cEupvXxMo7eJTaK7h02nw31Npb9wS6W4cEmuvnBKq7xsSam2b0emqmVGsrReRL28cEG7r31DuLGCRc3XjUTh7n9E3Ol0Q9jbfkLY2H9Er62GRLW1jkTW4IpGtrqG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";
+function lakeProfile(){
+ const t=new T.DataTexture(Uint8Array.from(atob(horizonData),c=>c.charCodeAt(0)),720,2,T.RGBAFormat,T.UnsignedByteType);
+ t.wrapS=T.RepeatWrapping;t.magFilter=t.minFilter=T.LinearFilter;t.generateMipmaps=false;t.needsUpdate=true;return t
+}
+// Keep the low-poly existing cylinder. On the open-lake arc a two-row profile
+// supplies the outline and physical distance (rather than procedural 2km hills).
 const hillSource=`
  varying vec2 ridgeUV;
+ varying vec3 ridgePos;
  uniform vec3 haze;
- uniform float winter,city,dusk,night;
+ uniform float winter,city,dusk,night,shoreBlend,legacyOffset,legacyScale,cloud,storm;
+ uniform sampler2D profile;
  ${noise}
+ const vec2 referenceEye=vec2(23042.,34310.);
+ const float TAU=6.28318530718;
+ float bearing(vec2 v){return fract(atan(v.x,-v.y)/TAU+1.);}
+ vec4 sampleProfile(vec2 v,float row){return texture2D(profile,vec2(bearing(v)+.5/720.,row));}
+ vec4 decodePeak(vec2 ray,float row){
+   // Two distance-aware lookups correct the angular parallax along the
+   // waterfront. The data are fixed in the world, not attached to yaw.
+   vec2 offset=cameraPosition.xz-referenceEye;
+   vec4 m=sampleProfile(ray*56000.+offset,row);
+   vec2 fromAnchor=ray*max(m.g*110000.,1700.)+offset;
+   m=sampleProfile(fromAnchor,row);
+   float distance0=max(m.g*110000.,1700.);
+   vec2 apex=normalize(fromAnchor)*distance0;
+   float range=max(length(apex-offset),750.);
+   float angle=m.r*.10-.014;
+   float top=(tan(angle)*distance0+2.-cameraPosition.y)/range;
+   return vec4(top,range,455.+2000.*m.b,m.a);
+ }
+ vec3 distantColor(vec4 p,float slope,float near){
+   // Height-driven continuous snowline, not a speckled texture. The smaller
+   // summer caps approximate remnant high snow seen in early June; winter is
+   // more extensive. Snowline is seasonal art direction, not a live snow map.
+   float level=p.z-max(0.,p.x-slope)*p.y;
+   float snow=smoothstep(mix(1710.,695.,winter),mix(1810.,1180.,winter),level);
+   vec3 rock=mix(vec3(.033,.104,.177),vec3(.11,.18,.27),winter);
+   rock*=.92+.19*p.w;
+   rock=mix(rock,vec3(.16,.105,.12),dusk*.56);
+   vec3 snowTone=mix(vec3(.79,.87,.94),vec3(.85,.65,.59),dusk*.63);
+   vec3 base=mix(rock,snowTone,snow*(1.-night)*.90);
+   float air=mix(.47,.80,smoothstep(22000.,100000.,p.y));
+   air-=.045*near+.14*snow*(1.-cloud);
+   air=mix(air,.985,max(cloud*.89,storm));
+   float lower=1.-smoothstep(-.009,.008,slope);
+   air=mix(air,.94,lower*.5);
+   vec3 color=mix(base,haze,air);
+   return mix(color,mix(vec3(.011,.019,.036),haze,.68),night);
+ }
  void main(){
+   vec3 ray= ridgePos-cameraPosition;
+   vec2 dir=normalize(ray.xz);
+   float slope=ray.y/max(length(ray.xz),1.);
+   // The open-water Khamar-Daban arc only. Keep the inlet, inland slopes,
+   // Irkutsk and the tract exactly as before. Blend at the geographic edges.
+   float b=shoreBlend>.001?bearing(dir)*360.:0.;
+   float useDEM=shoreBlend*smoothstep(68.,80.,b)*(1.-smoothstep(254.,268.,b));
+   vec3 demColor=vec3(0.);
+   float demDiff=0.;
+   if(useDEM>.001){
+     vec4 peak=decodePeak(dir,.25);
+     demDiff=peak.x-slope;
+     // Skip every generic fractal noise sample when across open water.
+     if(useDEM>.999&&demDiff<0.)discard;
+     vec4 front=decodePeak(dir,.75);
+     float layer=smoothstep(2200.,10400.,peak.y-front.y)*(1.-smoothstep(front.x-.0026,front.x+.0012,slope))*.75;
+     demColor=mix(distantColor(peak,slope,0.),distantColor(front,slope,1.),layer);
+     if(useDEM>.999){
+       gl_FragColor=vec4(demColor,1.);
+       #include <tonemapping_fragment>
+       #include <colorspace_fragment>
+       return;
+     }
+   }
    float a=ridgeUV.x*6.283185;
-   vec2 dir=vec2(cos(a),sin(a));
-   vec2 p=dir*5.2;
+   vec2 p=vec2(cos(a),sin(a))*5.2;
    float n=n2(p)+.43*n2(p*3.)+.167*n2(p*9.)+.078*n2(p*31.)+.035*n2(p*94.);
    float f=n2(p.yx*.7)+.39*n2(p.yx*5.4)+.09*n2(p*23.)+.04*n2(p*65.);
    float farH=.088+.66*n;
    float nearH=.03+.42*f;
-   float y=ridgeUV.y*1.84-.38;
+   float y=ridgeUV.y*1.84-.38+legacyOffset;
    float l=max(farH,nearH);
-   if(y>l+.003)discard;
+   if(mix((l+.003-y)*legacyScale,demDiff,useDEM)<0.)discard;
    vec3 h=mix(vec3(.116,.195,.235),vec3(.204,.25,.304),winter);
    h=mix(h,vec3(.205,.14,.15),dusk);
    float dust=smoothstep(.04,.77,y+.35*(n2(p*27.)-.5));
@@ -196,7 +268,7 @@ const hillSource=`
      h+=vec3(.21,.21,.23)*dust*winter;
    }
    h*=mix(vec3(1.),vec3(.027,.051,.095),night);
-   gl_FragColor=vec4(h,1.);
+   gl_FragColor=vec4(mix(h,demColor,useDEM),1.);
    #include <tonemapping_fragment>
    #include <colorspace_fragment>
  }`;
@@ -214,8 +286,8 @@ export class Water{
   this.mesh=new T.Mesh(geo,new T.ShaderMaterial({defines:mobile?{MOBILE_WATER:1}:{},uniforms:this.u,vertexShader:waveSource,fragmentShader:waterSource,side:T.DoubleSide}));
   this.mesh.frustumCulled=false;this.mesh.renderOrder=3;scene.add(this.mesh);
   const mountain=new T.CylinderGeometry(1990,1990,345,192,1,true);
-  this.hills=new T.Mesh(mountain,new T.ShaderMaterial({side:T.BackSide,uniforms:uniforms({haze:fog,winter:0,city:0,dusk:0,night:0}),
-    vertexShader:`varying vec2 ridgeUV;void main(){ridgeUV=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);${mobile?'gl_Position.z=.999997*gl_Position.w;':''}}`,fragmentShader:hillSource}));
+  this.hills=new T.Mesh(mountain,new T.ShaderMaterial({side:T.BackSide,uniforms:uniforms({haze:fog,winter:0,city:0,dusk:0,night:0,shoreBlend:0,legacyOffset:0,legacyScale:.094,cloud:0,storm:0,profile:lakeProfile()}),
+    vertexShader:`varying vec2 ridgeUV;varying vec3 ridgePos;void main(){ridgeUV=uv;ridgePos=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(ridgePos,1.);${mobile?'gl_Position.z=.999997*gl_Position.w;':''}}`,fragmentShader:hillSource}));
   this.hills.renderOrder=4;scene.add(this.hills)
  }
  setBudget(tier){
@@ -246,9 +318,14 @@ export class Water{
   this.mesh.visible=near;
   const scale=river?.38:p.s>64639?.77:1.04;
   const base=river?-32.8:p.s>64639?0:p.y-16;
+  const lake=smooth(p.s,66921,67900);
+  const shift=(camera.position.y-base)*lake;
   this.hills.scale.y=scale;
-  this.hills.position.set(camera.position.x,base+scale*104,camera.position.z);
+  this.hills.position.set(camera.position.x,base+scale*104+shift,camera.position.z);
   const h=this.hills.material.uniforms;
+  h.shoreBlend.value=lake;h.legacyOffset.value=shift*1.84/(345*scale);
+  h.legacyScale.value=345*scale/(1990*1.84);
+  h.cloud.value=L.overcast||0;h.storm.value=L.storm||0;
   h.night.value=u.night.value=L.night||0;
   h.winter.value=+L.winter;h.city.value=+river;h.dusk.value=+L.dusk;
   if(!near)return;

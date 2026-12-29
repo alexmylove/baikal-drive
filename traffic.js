@@ -298,6 +298,15 @@ function post(a,o){
  return a.collide?a.collide(nx,nz,depth+.0004,0,0,.085,px,pz):
   exchangeImpulse(a,null,nx,nz,depth+.0004,px,pz,.085)
 }
+// A flying or rolling Jetta has a live world-space chassis interval from
+// FreeChassis. Do not send a horizontal impulse into a lower/upper car
+// when these intervals cannot overlap. Conservative allowance for pitch
+// and roof details; unmeasured coaches retain the existing vertical gate.
+function airborneOverlap(a,b){
+ if(!Number.isFinite(a.contactBase)||!Number.isFinite(a.contactTop)||!Number.isFinite(b.collisionRoof))return true;
+ const pad=.12+.5*b.len*Math.abs(Math.sin(b.slope||0));
+ return a.contactBase<=b.y+b.collisionRoof+pad&&a.contactTop>=b.y-pad
+}
 function scenery(route,a){
  if(!route.obstacles)return 0;
  const y=a.contactBase??a.bodyHeight??a.height??a.y??0,top=a.contactTop??(y+(a.type&&passenger(a)?3.22:a.type==='van'?2.43:1.55));
@@ -336,8 +345,10 @@ export class Traffic{
   this.density=1;
   const query=routeQuery(route);
   const create=(type,color,id)=>{
-   const [len,wid,mass,base]=localSpec(id)?.dimensions??dims[type];
-   const car={id,variantId:id,type,color,len,wid,mass,base,inertia:mass*(len*len+wid*wid)*.082,dir:id%2?1:-1,active:false};
+   const spec=localSpec(id),[len,wid,mass,base,roof]=spec?.dimensions??dims[type];
+   // Taxi signs and the carpet on the roof extend above the nominal shell.
+   const collisionRoof=roof===undefined?undefined:roof+(spec.extra==='carpet'?.47:(spec.extra==='500'||spec.extra==='700')?.23:0);
+   const car={id,variantId:id,type,color,len,wid,mass,base,collisionRoof,inertia:mass*(len*len+wid*wid)*.082,dir:id%2?1:-1,active:false};
    car.laneAt=query?(s,index)=>query(s,car.dir,index):null;
    return car
   };
@@ -970,7 +981,7 @@ export class Traffic{
   for(const v of this.renderCars){
    if(!v.active)continue;
    if(Math.abs(v.x-car.x)<13&&Math.abs(v.z-car.z)<13&&
-      (car._sampled===false||!Number.isFinite(car.height)||Math.abs(v.y-(car.contactBase??car.bodyHeight??car.height))<2.64))hit=Math.max(hit,contact(car,v));
+      (car._sampled===false||!Number.isFinite(car.height)||Math.abs(v.y-(car.contactBase??car.bodyHeight??car.height))<2.64)&&airborneOverlap(car,v))hit=Math.max(hit,contact(car,v));
    if(!v.dynamic&&!v.street)continue;
    for(const o of this.renderCars){
     if(o===v||!o.active||Math.abs(o.x-v.x)>12||Math.abs(o.z-v.z)>12||

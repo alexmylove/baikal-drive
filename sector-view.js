@@ -70,3 +70,50 @@ export function nextStream(jobs,busy,camera){
  }
  return slot
 }
+
+// Opaque, immutable triangle lists only. Never reorder a facade, split a draw
+// or share a visibility decision between the eye, water, mirrors and shadows.
+// Boxes include every vertex, even on a triangle crossing a chunk boundary.
+const localClip=new T.Frustum(),mvp=new T.Matrix4();
+const ordinary=T.Object3D.prototype;
+export function clipStaticRanges(mesh){
+ if(!mesh.isMesh||mesh.isSkinnedMesh||mesh.isInstancedMesh||mesh.isBatchedMesh||
+    mesh.userData.keep||mesh.userData.historyId||mesh.customDepthMaterial||
+    mesh.onBeforeRender!==ordinary.onBeforeRender||mesh.onAfterRender!==ordinary.onAfterRender||
+    mesh.onBeforeShadow!==ordinary.onBeforeShadow||mesh.onAfterShadow!==ordinary.onAfterShadow)return;
+ const g=mesh.geometry,m=mesh.material,p=g.attributes.position,ix=g.index;
+ if(!ix||ix.count<12288||g.drawRange.start||g.drawRange.count!==Infinity||
+    g.groups.length||g.userData.hRanges||g.morphAttributes.position||
+    !p||p.itemSize!==3||p.normalized||!(p.array instanceof Float32Array)||
+    p.isInterleavedBufferAttribute||p.usage!==T.StaticDrawUsage||
+    (!m.isMeshStandardMaterial&&!m.isMeshBasicMaterial)||m.transparent||m.displacementMap)return;
+ if(!g.boundingSphere)g.computeBoundingSphere();
+ if(g.boundingSphere.radius<35)return;
+ const boxes=[],point=new T.Vector3(),size=Math.max(1536,3*Math.ceil(ix.count/288));
+ const vertices=p.array,indices=ix.array;
+ for(let start=0;start<ix.count;start+=size){
+  const box=new T.Box3(),end=Math.min(ix.count,start+size);
+  for(let j=start;j<end;j++)box.expandByPoint(point.fromArray(vertices,3*indices[j]));
+  boxes.push(box.expandByScalar(1))
+ }
+ const pv=p.version,iv=ix.version;
+ let changed=false;
+ function clip(camera){
+  if(mesh.geometry!==g||g.drawRange.start||g.drawRange.count!==Infinity||
+     g.index!==ix||g.attributes.position!==p||p.version!==pv||ix.version!==iv)return;
+  localClip.setFromProjectionMatrix(mvp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(mesh.matrixWorld));
+  let first=0,last=boxes.length-1;
+  while(first<=last&&!localClip.intersectsBox(boxes[first]))first++;
+  while(last>=first&&!localClip.intersectsBox(boxes[last]))last--;
+  if(first===0&&last===boxes.length-1)return;
+  const start=Math.min(first*size,ix.count);
+  g.setDrawRange(start,Math.min((last+1)*size,ix.count)-start);
+  changed=true
+ }
+ function restore(){
+  if(changed){g.setDrawRange(0,Infinity);changed=false}
+ }
+ mesh.onBeforeRender=(renderer,scene,camera)=>clip(camera);
+ mesh.onBeforeShadow=(renderer,object,camera,shadowCamera)=>clip(shadowCamera);
+ mesh.onAfterRender=mesh.onAfterShadow=restore
+}

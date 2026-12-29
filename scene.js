@@ -191,7 +191,9 @@ class DriverCamera{
  }
  mirrors(scene,sim,gain=0){
   if(!this.cockpit)return;
-  const base=phone?.17:desktopEco?.14:this.compact?.095:.052;
+  // On land all multipliers refer to the original Low clock. The camera
+  // is always compact on Low, including full-width desktop displays.
+  const base=phone?.17:desktopEco?.14:(gain||this.compact)?.095:.052;
   if(!(this.cadence??=new MirrorCadence()).due(sim.time,base,gain||1,this.lastMirror))return;
   // Dive owns its existing 330 ms fogged refresh; apply view culling only on land.
   if(gain){
@@ -203,10 +205,14 @@ class DriverCamera{
     face.updateWorldMatrix(true,false);
     if(f.intersectsObject(face)){visible=true;break}
    }
-   if(!visible)return
+   // If the driver looks away, refresh on the first frame back in view.
+   if(!visible){this.lastMirror=-10;return}
   }
   this.lastMirror=sim.time;
-  const cam=this.rear,c=sim.car,jet=this.car.root,r=this.renderer;
+  this.drawRear(scene)
+ }
+ drawRear(scene){
+  const cam=this.rear,jet=this.car.root,r=this.renderer;
   cam.position.copy(jet.localToWorld(temp.set(0,1.35,1.86)));
   jet.getWorldQuaternion(cam.quaternion);cam.rotateY(Math.PI);cam.rotateX(-.037);
   const hidden=this.hidden??=[];
@@ -375,6 +381,7 @@ export class Stage{
    try{await Promise.race([Promise.all(loadingCars),new Promise(ok=>timer=setTimeout(ok,850))])}
    finally{clearTimeout(timer)}
   }
+  let prepareMirror=false;
   if(!this.warmed){
    // Program keys include output colour space and tone mapping. Warm the
    // real main target once, including meshes initially behind the camera.
@@ -382,15 +389,63 @@ export class Stage{
    const r=this.renderer,previous=r.getRenderTarget();
    const direct=phone||this.eco||this.style==='low'||this.compact&&this.style!=='high';
    const target=direct||!this.film?.ready?null:this.film.hdr;
+   // Direct output uses ACES and sRGB. A mirror is a different program
+   // family. Queue the actual visible exterior leaves before the normal
+   // compileAsync barrier, while the loading screen is still in place.
+   // Group traversal borrows leaf references only, never reparents them.
+   if(!phone&&direct&&r.extensions.has('KHR_parallel_shader_compile')){
+    prepareMirror=true;
+    const batch=new T.Group();
+    const include=o=>{
+     if(!o.children.length&&(o.isMesh||o.isLine||o.isPoints||o.isSprite))batch.children.push(o)
+    };
+    for(const root of this.scene.children)if(root!==this.jet.root)root.traverseVisible(include);
+    // A bus entering behind the driver may briefly use its original
+    // procedural body while the GLB loads. One existing proxy covers the
+    // body, windows and instanced wheels. Do not decode or show anything.
+    const bus=this.others.find(o=>o.userData.kind==='bus'&&!o.visible&&o.userData.fleetLOD==null);
+    if(bus)for(const part of bus.children)part.traverseVisible(include);
+    try{
+     r.setRenderTarget(this.view.mirror);
+     r.compile(batch,this.view.rear,this.scene)
+    }finally{r.setRenderTarget(previous)}
+   }
    let ready;
    if(previous!==target)r.setRenderTarget(target);
    try{ready=r.compileAsync(this.scene,this.camera)}
    finally{if(previous!==target)r.setRenderTarget(previous)}
    await ready;
+   // Linking does not upload geometry and maps on first use. Prepare the
+   // reverse orbit once during desktop loading, on the correct output path.
+   // Only a tiny viewport is rasterised. The normal camera draws immediately
+   // afterwards, before this task yields. No mirror or gameplay clocks run.
+   if(!phone&&!this.view.cockpit&&!this.walk.active){
+    const back=this.camera.clone(false),car=sim.car;
+    back.position.x=2*car.x-back.position.x;
+    back.position.z=2*car.z-back.position.z;
+    back.rotateOnWorldAxis(UP,Math.PI);
+    const viewport=target?target.viewport.clone():r.getViewport(new T.Vector4());
+    try{
+     if(target){target.viewport.set(0,0,1,1);r.setRenderTarget(target)}
+     else{r.setRenderTarget(null);r.setViewport(0,0,1,1)}
+     r.render(this.scene,back)
+    }finally{
+     if(target)target.viewport.copy(viewport);
+     else r.setViewport(viewport);
+     r.setRenderTarget(previous)
+    }
+   }
    this.warmed=true
   }
   loading(.93,'Запускаем двигатель');
   this.tick(0,true);
+  // Resolve the first-use GL work on the actual rear view while loading.
+  // The next real mirror pass still uses the original simulation timer.
+  if(prepareMirror&&!this.view.cockpit&&!this.walk.active){
+   const viewport=this.view.mirror.viewport,old=viewport.clone();
+   try{viewport.set(0,0,1,1);this.view.drawRear(this.scene)}
+   finally{viewport.copy(old)}
+  }
   await new Promise(resolve=>requestAnimationFrame(resolve));
  }
  tick(dt,render=true){
@@ -447,7 +502,7 @@ export class Stage{
   }
   if(next!==this.nextFleet){
    this.nextFleet?.userData.releaseFleet?.();
-   this.nextFleet=next;this.nextLinked=false;
+   this.nextFleet=next;this.nextLinked=false;this.nextReflected=false;
    next?.userData.setDistance(drawDistance)
   }
   this.tramView.update(sim.trams.live,c);
@@ -493,13 +548,17 @@ export class Stage{
   if(direct)r.render(this.scene,this.camera);
   else this.film.render(r,this.scene,this.camera,this.light,c.speed,cockpit,c,jet.root,this.motion);
   this.historyGuide?.draw(r,this.camera,direct||!this.film?.ready?null:this.film.hdr.depthTexture);
-  if(next&&!this.nextLinked&&next.userData.fleetLOD===2){
-   this.nextLinked=true;
+  // Only the already selected incoming body needs a second program on the
+  // direct desktop path. Queue the linear reflection on a separate frame.
+  const reflectNext=next&&this.nextLinked&&!this.nextReflected&&direct&&cockpit&&!phone;
+  if(next&&(!this.nextLinked||reflectNext)&&next.userData.fleetLOD===2){
+   if(reflectNext)this.nextReflected=true;
+   else this.nextLinked=true;
    const body=next.children.find(o=>o.visible&&o.name.startsWith('fleet-r4/'));
    if(body&&r.extensions.has('KHR_parallel_shader_compile')){
-    const old=r.getRenderTarget(),target=direct||!this.film.ready?null:this.film.hdr;
+    const old=r.getRenderTarget(),target=reflectNext?view.mirror:direct||!this.film.ready?null:this.film.hdr;
     if(old!==target)r.setRenderTarget(target);
-    try{r.compile(body,this.camera,this.scene)}
+    try{r.compile(body,reflectNext?view.rear:this.camera,this.scene)}
     finally{if(old!==target)r.setRenderTarget(old)}
    }
   }

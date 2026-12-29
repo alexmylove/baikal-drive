@@ -115,6 +115,24 @@ function letterSheet(c){
   label('catering',466,99,'ЗакуCity',null,'#d8702a',89,'italic 900');
   label('archive',818,99,'ГОСУДАРСТВЕННЫЙ АРХИВ','#233e5d','#edd59f',58);
   label('library',627,89,'БИБЛИОТЕКА','#745a3e','#f3d9aa',61);
+  // Last unused 96 x 124 pixels. A small stippled screen in the existing sheet
+  // keeps the punched-metal effect legible without sub-pixel geometry.
+  cell('frit',96,124,(w,h)=>{
+    fill('#e1dfd8',0,0,w,h);
+    for(let k=0;k<5;k++)fill('#b6b6b1',k*w/4,0,.8,h);
+    for(let j=0;j<8;j++){
+      fill('#b4b4af',0,j*h/8,w,.9);
+      if(j>4)continue;
+      for(let k=0;k<4;k++){
+        const cx=12+24*k,cy=(j+.5)*h/8;
+        c.fillStyle='rgba(88,92,94,'+(.56-.089*j)+')';
+        for(let t=0;t<12;t++){
+          const a=t*TAU/12,r=t%2?3.1:5.5;
+          c.beginPath();c.arc(cx+r*Math.cos(a),cy+r*Math.sin(a),1.06,0,TAU);c.fill();
+        }
+      }
+    }
+  });
 }
 export function westLetters(){
   if(!signMaterial){
@@ -289,23 +307,40 @@ export function westFrontages(kit){
     label(b,low,31.838,3.277,-.32,12.437,1.091,'market');
     for(let x of [-26.628,5.612,43.221])entry(w,b,low,x,.339,-.324,3.9);
     const profile=[[4.489,.021],[4.669,-.322],[5.342,-.932],[6.281,-1.386],[7.122,-1.475],[9.387,-1.333],[11.535,-1.193],[13.486,-1.214],[14.243,-1.08],[14.482,-.749],[14.523,-.177]];
-    // Each bay is folded back at both ends, with the reveal casting a deep line.
+    // The concourse has a recessed graphite sign bay. Adjacent returns
+    // open into tapered folds below the perforated part of the cladding.
+    const len=W/18,signX=-4.5*len,signW=3*len;
+    const [u0,v0,u1,v1]=cells.frit;
+    const uv=y=>mix(v0,v1,(y-4.489)/(14.523-4.489));
     for(let i=0;i<18;i++){
-      const start=W*(i/18-.5),len=W/18,gap=.212;
+      if(i>=3&&i<=5)continue;
+      const start=W*(i/18-.5);
+      const edge=(side,y,z)=>{
+        const fan=Math.max(0,1-Math.abs(y-7.122)/3.18);
+        return at(low,start+(side?len-.092-.055*fan:.092+.927*fan),y,z);
+      };
       for(let j=1;j<profile.length;j++){
-        const [y0,z0]=profile[j-1],[y1,z1]=profile[j],col=(i+j)%3===1?0x959c9c:0x9ca5a5;
-        const pt=(u,y,z)=>at(low,start+u,y,z);
-        const point=(k,y,z)=>pt(k?len-gap:gap,y,z);
-        b.metal.quad(point(0,y0,z0),point(1,y0,z0),point(1,y1,z1),point(0,y1,z1),col,undefined,null,.908);
-        for(let k of [0,1])b.metal.quad(point(k,y0,z0),pt(k*len,y0,.074),pt(k*len,y1,.074),point(k,y1,z1),0x6a6e71);
-      }
-      for(let j=0;j<3;j++){
-        const x=start+len*(j+1)/4;
-        beam(b.metal,low,x,7.211,-1.486,x,13.857,-1.198,.011,0x828580,4);
+        const [y0,z0]=profile[j-1],[y1,z1]=profile[j];
+        const a=edge(0,y0,z0),d=edge(1,y0,z0),e=edge(1,y1,z1),f=edge(0,y1,z1);
+        b.letter.quad(a,d,e,f,0xecece8,[u0,uv(y0),u1,uv(y1)],null,.966);
+        const back=(side,y)=>at(low,start+side*len,y,.074);
+        b.metal.quad(a,back(0,y0),back(0,y1),f,0x686968);
+        b.metal.quad(d,e,back(1,y1),back(1,y0),0x999b98);
       }
     }
+    wall(b,low,signX,4.493,-.362,signW,9.99,0x50585a);
+    for(const y of [4.53,9.52,14.18]){
+      wall(b,low,signX,y-.091,-.388,signW,.112,0x30383c);
+      wall(b,low,signX,y,-.418,signW,.11,0xbfc3c2);
+    }
+    for(let side of [-1,1]){
+      const edge=signX+side*(signW*.5-.071);
+      wall(b,low,edge,4.49,-.427,.142,9.991,0xc4c5bf);
+      b.metal.quad(at(low,edge,4.49,-.424),at(low,edge,4.49,.037),
+        at(low,edge,14.48,.037),at(low,edge,14.48,-.424),0x515555);
+    }
     rect(b.letter,low,-5.796,14.61,-.924,35.713,1.182,0xffffff,[u,v,mix(u,U1,4/6),V1]);
-    label(b,low,-26.25,5.638,-1.714,13.489,8.245,'mall');
+    label(b,low,signX,5.211,-.514,12.581,8.433,'mall');
     // The second centre is seen behind the hotel from Krasnykh Madyar.
     const other=plot(w,3920.46,-44.71,.015);
     const width=55.369,depth=115.027;

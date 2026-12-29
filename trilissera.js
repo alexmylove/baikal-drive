@@ -46,35 +46,62 @@ function carved(S,p,x,y,i,pale,upstairs=false){
   for(const k of [-1,1])plane(S,p,x+k*(w*.5+.042),y+.035,z-.043,.035,h+.11,0xc0b4a3)
  }
 }
-function wood(S,p,w,j,d,ice){
- S.box(p,0,-3,.106,w+.058,7.94,.228,0xafa299);
- S.box(p,0,-2,.044,w+.096,2.637,.146,0x7e756d);
- for(let k=0;k<22;k++){
-  const y=.661+k*.188;
-  plane(S,p,0,y,-.031,w+.044,.182,k>15&&k%2?0x385d77:[0xb5a697,0x9b9087,0xaca197,0xa99990][(k+j)%4]);
-  plane(S,p,0,y,-.036,w+.04,.023,0x716964)
+// Baikalskaya 56. Finished cladding and profiled navy trim, January 2026.
+// Keep the surveyed walls and the low rear cross-gable. The door and plaque
+// are flush to the wall, without a new pavement collider.
+const navy=0x232e3c,board=0x58789b,frame=0xe9e6d9;
+function shalamovWindow(S,p,x,i){
+ const y=.832,w=1.166;
+ arch(S,p,x,y,-.064,w+.27,2.08,.163,0x1f2a35);
+ arch(S,p,x,y+.092,-.085,w+.077,1.918,.16,0x414449);
+ arch(S,p,x,y+.127,-.103,w-.029,1.838,.154,frame);
+ arch(S,p,x,y+.197,-.118,w-.183,1.691,.142,[0x4b6070,0x647986,0x485963][i%3]);
+ plane(S,p,x,y+.178,-.134,.055,1.86,frame);
+ plane(S,p,x,y+1.407,-.135,w-.128,.064,frame);
+ for(const dir of [-1,1]){
+  plane(S,p,x+dir*.659,y+.015,-.122,.079,2.1,navy);
+  plane(S,p,x+dir*.669,y+.09,-.138,.025,1.91,0x70757b)
  }
- for(const y of [3.495,4.477,4.724])S.box(p,0,y,-.034,w+.167,.091,.137,0x76685c);
+ S.box(p,x,y-.072,-.099,1.562,.105,.233,navy);
+ S.box(p,x,y+2.243,-.091,1.53,.078,.201,navy)
+}
+function wood(S,p,w,j,d,ice){
+ S.box(p,0,-3,.106,w+.058,7.94,.228,board);
+ S.box(p,0,-2,.044,w+.096,2.637,.146,0x665e56);
+ // The courtyard ground floor retains its openings and no layered trim.
+ if(j!==0){
+  for(let k=0;k<22;k++){
+   const y=.661+k*.188;
+   plane(S,p,0,y,-.031,w+.044,.182,[0x5c7da1,0x56779a,0x537496,board][(k+j)%4]);
+   plane(S,p,0,y,-.036,w+.04,.016,0x324f6d)
+  }
+  for(const side of [-1,1])plane(S,p,side*(w*.5-.092),.631,-.052,.217,3.934,0x486789)
+ }
+ for(const y of [4.32,4.491,4.621])S.box(p,0,y,-.034,w+.167,.091,.137,navy);
  const n=j===2?7:3;
  for(let i=0;i<n;i++){
   const x=(i-(n-1)/2)*(w-.712)/n;
   if(j===2&&i===n-1){
-   plane(S,p,x,.264,-.064,1.471,3.07,0x746a5c);
-   plane(S,p,x,.283,-.074,1.334,2.935,0xc5bbae);
-   for(let k=0;k<18;k++)plane(S,p,x,.372+k*.155,-.081,1.322,.018,0x908679)
-  }else carved(S,p,x,.834,i,j===1||j===3)
+   plane(S,p,x,.264,-.064,1.471,3.07,navy);
+   plane(S,p,x,.283,-.074,1.334,2.935,0x475969);
+   for(let k=0;k<18;k++)plane(S,p,x,.372+k*.155,-.081,1.322,.018,0x293644)
+  }else if(j!==0)shalamovWindow(S,p,x,i);
+  else if(Math.abs(x-1.511)>3){
+   plane(S,p,x,.832,-.061,1.411,2.129,navy);
+   plane(S,p,x,.965,-.082,1.063,1.862,0x465c6f)
+  }
  }
- S.box(p,0,4.714,.016,w+.626,.238,.657,0x62574e);
+ S.box(p,0,4.714,.016,w+.626,.238,.657,navy);
  if(j!==2)return;
- const roof=ice?snow:0x878078;
+ const roof=ice?snow:0x35414f;
  const q=(x,z,y=4.948)=>at(p,x,y,z);
  const f=w/2+.411,e=f-d*.494;
  const a0=q(-f,-.408),a1=q(f,-.408),a2=q(f,d+.408),a3=q(-f,d+.408);
  const b0=q(-e,d/2,6.663),b1=q(e,d/2,6.663);
  S.quad(a0,a1,b1,b0,roof);S.tri(a1,a2,b1,roof);
  S.quad(a2,a3,b0,b1,roof);S.tri(a3,a0,b0,roof);
- for(const a of [a0,a1,a2,a3])S.rod(a,a===a0||a===a3?b0:b1,.073,ice?snow:0x68615a);
- S.rod(b0,b1,.079,ice?snow:0x514d4a);
+ for(const a of [a0,a1,a2,a3])S.rod(a,a===a0||a===a3?b0:b1,.073,ice?snow:navy);
+ S.rod(b0,b1,.079,ice?snow:navy);
  for(const x of [-5.3,5.8]){
   S.box(p,x,5.425,d*.43,.516,1.804,.594,0x916457);
   S.box(p,x,7.147,d*.43,.692,.147,.739,ice?snow:0x78544b)
@@ -82,15 +109,27 @@ function wood(S,p,w,j,d,ice){
  // The arched lights look into the yard. Keep the small cross-gable
  // within the recorded footprint, away from the bus-stop pavement.
  const [x,y,z]=q(-1.511,d,0),a=axis(x,y,z,p.h+Math.PI);
- S.box(a,0,4.421,1.873,5.98,2.689,3.779,0xb9ab93);
- for(let i=0;i<4;i++)carved(S,a,(i-1.5)*1.321,5.023,i,true,true);
+ S.box(a,0,4.421,1.873,5.98,2.689,3.779,board);
+ for(let i=0;i<4;i++){
+  const t=(i-1.5)*1.321;
+  arch(S,a,t,5.032,-.044,.944,1.5,.17,navy);
+  arch(S,a,t,5.093,-.063,.828,1.389,.149,frame);
+  arch(S,a,t,5.151,-.081,.716,1.276,.137,0x293746);
+  plane(S,a,t,5.136,-.095,.047,1.427,frame)
+ }
+ plane(S,a,0,.187,-.051,1.64,3.169,navy);
+ arch(S,a,0,2.091,-.067,.951,.842,.11,frame);
+ arch(S,a,0,2.155,-.078,.827,.711,.106,navy);
+ plane(S,a,0,.549,-.068,.954,1.408,frame);
+ plane(S,a,0,.617,-.081,.829,1.274,navy);
+ plane(S,a,-1.302,1.952,-.072,.656,1.059,0x242627);
  const k=(t,v,h=7.11)=>at(a,t,h,v);
- S.tri(k(-2.99,0),k(2.99,0),k(0,0,8.43),0xa99d89);
+ S.tri(k(-2.99,0),k(2.99,0),k(0,0,8.43),navy);
  for(const t of [-1,1]){
   S.quad(k(t*3.347,-.287),k(0,-.287,8.539),k(0,4.065,8.539),k(t*3.347,4.065),roof);
-  S.rod(k(t*3.347,-.287),k(0,-.287,8.539),.104,ice?snow:0x655d53);
+  S.rod(k(t*3.347,-.287),k(0,-.287,8.539),.104,ice?snow:navy);
  }
- S.tri(k(2.99,3.73),k(-2.99,3.73),k(0,3.73,8.446),0x928879);
+ S.tri(k(2.99,3.73),k(-2.99,3.73),k(0,3.73,8.446),navy);
 }
 function urban(S,g,p,w,H,no,front,ice){
  const office=no===75,small=no===54,shop=no===52;

@@ -11,7 +11,7 @@ export function overlook(world,b){
  const gravel=snow?0xdde2e4:0xb5a48a;
  // Two adjoining fans avoid both the hotel foundation and the stairs.
  // Per-vertex world UVs keep the grain continuous around all the corners.
- const west=[[65.4,21.6],[45.7,24.64],[43.7,32.4],[51.3,43.5],[65,44.4],[71.95,43.63],[76.46,38.74]];
+ const west=[[65.4,21.6],[42.8,25.9],[39.5,32.7],[44.5,39.6],[51.3,43.5],[65,44.4],[71.95,43.63],[76.46,38.74]];
  const east=[west[0],west.at(-1),[80.9,32.6],[84.16,24.06],[87.45,15.28],[87.46,5.4],[68,2.2]];
  const fan=(p,x,z)=>{
   const add=(a,h,t)=>G.vertex(pos(...a,h),[0,1,0],gravel,a[0]/4.56,a[1]/4.56,t);
@@ -30,24 +30,22 @@ export function overlook(world,b){
   for(let i=base+1;i<end;i++)G.idx.push(base,i,i+1<end?i+1:base+1);
  };
  fan(west,60,32.4);fan(east,74.9,19.2);
- // A low timber rail, steel shoes and reflectors. Leave a gate over
+ // Low weathered rectangular steel railing visible in the July 2024 viewpoint photo. Leave a gate over
  // the path from the hotel, and the head of the concrete stairs open.
  const rail=(a,c)=>{
   const l=Math.hypot(c[0]-a[0],c[1]-a[1]),n=Math.ceil(l/2.4),width=l/n;
   const q=axis(...pos(...a),Math.atan2(c[1]-a[1],c[0]-a[0]));
   const end=at(q,l);
-  M.contact?.edge(at(q),end,.087,.812,'overlook-rail');
+  M.contact?.edge(at(q),end,.063,.87,'overlook-rail');
   for(let i=0;i<=n;i++){
    const d=width*i;
-   M.box(q,d,-.66,0,.111,1.51,.115,0x434c4e);
-   S.box(q,d,.832,0,.142,.037,.155,snow?0xe7eced:0x6b6965);
-   M.box(q,d,.39,.067,.068,.072,.018,0xfac581);
+   M.box(q,d,-.41,0,.083,1.26,.094,0x473e38);
+   M.box(q,d,.848,0,.102,.017,.106,snow?0xe7eced:0x65544a);
    if(i===n)break;
    const u=d+width/2;
-   S.box(q,u,.632,0,width-.082,.162,.126,i%2?0x836040:0x8f704e);
-   S.box(q,u,.796,0,width-.082,.022,.131,snow?0xe3e7e9:0xab825b);
-   S.box(q,u,.281,0,width-.082,.094,.09,0x75593e);
-   for(const k of [-1,1])M.box(q,u+k*(width/2-.105),.692,.066,.033,.033,.011,0xbebcb5)
+   M.box(q,u,.784,0,width-.069,.071,.047,i%2?0x4d423a:0x59483c);
+   M.box(q,u,.405,0,width-.069,.036,.027,0x544943);
+   if(snow)S.box(q,u,.855,0,width-.069,.016,.051,0xe3e7e9)
   }
  };
  for(const [a,c] of [
@@ -55,24 +53,17 @@ export function overlook(world,b){
   [[76.46,38.74],[79.74,33.91]],[[81.81,30.56],[84.16,24.06]],
   [[91.49,15.53],[96.69,15.08]]
  ])rail(a,c);
- // Weathered concrete stops on the two outer rows. Keep 59933172 and
- // the diagonal walk from the arrival marker to the stair landing clear.
- for(const [x,z,angle,count] of [[54.6,42.19,.064,6],[70.2,5.04,.245,5]]){
-  for(let k=0;k<count;k++){
-   const p=axis(...pos(x+2.83*k*Math.cos(angle),z+2.83*k*Math.sin(angle)),angle+(z<20?Math.PI:0));
-   const tone=snow?0xd9e0e3:k%2?0x888078:0x9a9181;
-   S.box(p,0,-.102,0,1.63,.256,.212,tone);
-   S.contact?.box(...at(p,0,-.033),p.h,1.63,.212,.192,'overlook-stop');
-   for(const u of [-.57,.57])S.box(p,u,.081,0,.196,.079,.221,snow?0xececec:0xd3bc7c);
-   for(const u of [-.79,.79]){
-    // Uneven wheel marks fade into the centre of the gravel apron.
-    for(let i=0;i<3;i++){
-     const m=.28+i*1.14,t=m+1.14,d=.109+.026*Math.sin(k+i);
-     S.quad(at(p,u-d,.031,m),at(p,u+d,.031,m),at(p,u+d*.85,.031,t),at(p,u-d*.85,.031,t),snow?0xc3cbd1:0x9f8d75,undefined,[0,1,0])
-    }
-   }
+ // The old rows of concrete wheel stops had no site evidence. Leave the
+ // apron as an open turn and parking area, with subtle short worn tracks.
+ for(let k=0;k<8;k++){
+  const x=45.4+k*3.93,z=34.9+1.26*Math.sin(k*1.77),angle=.095+.068*Math.sin(k);
+  const p=axis(...pos(x,z),angle);
+  for(const d of [-.70,.70])for(let j=0;j<4;j++){
+   const y=-1.42+j*.79,l=.52+.19*Math.sin(k+j),w=.17+.06*Math.cos(j+k);
+   G.quad(at(p,d-w,.035,y),at(p,d+w,.035,y),at(p,d+w*.7,.035,y+l),at(p,d-w*.7,.035,y+l),snow?0xc7cdd0:0xa2947f,undefined,[0,1,0])
   }
  }
+
 }
 
 // Streets in lake.json, from the old parking area to the wheel. Tie
@@ -110,6 +101,28 @@ export function portApproaches(world,b,g){
    c.fillStyle='#214b69';c.fillRect(0,0,w,h);c.strokeStyle='#e6ebe9';c.lineWidth=4;c.strokeRect(7,7,w-14,h-14);
    c.fillStyle='#ffffff';c.textAlign='center';c.font='bold 55px Arial';c.fillText('←  '+label,w/2,75,470)
   }))
+ }
+ // OSM node 2906663805 sits on perimeter way 287000385, by the
+ // mapped hospital plot. No kindergarten can be placed here from these
+ // tags. Keep the entrance open. Set the posts back 3.8 m inside the lot:
+ // the game's recovery shoulder is wider than this one-lane street.
+ const gateX=22872.67,gateZ=34329.62,dx=65.41,dz=27.35,l=Math.hypot(dx,dz);
+ const ax=dx/l,az=dz/l,ix=-az,iz=ax;
+ const pair=(side,deep,along)=>{
+  const x=gateX+ax*(side*2.15+along)+ix*(3.8+deep);
+  const z=gateZ+az*(side*2.15+along)+iz*(3.8+deep);
+  return [x,world.ground(x,z),z]
+ };
+ for(const side of [-1,1]){
+  const a=pair(side,0,0),e=pair(side,2.1,side*.28);
+  const post=axis(...a,Math.atan2(az,ax)), cap=snow?0xd4dae0:0x92968d;
+  S.box(post,0,-.17,0,.135,1.66,.135,0x59645f);
+  S.box(post,0,1.49,0,.167,.047,.167,cap);
+  const A=(h,k=0)=>[a[0]+(e[0]-a[0])*k,a[1]+(e[1]-a[1])*k+h,a[2]+(e[2]-a[2])*k];
+  for(const h of [.22,1.29])M.rod(A(h),A(h,1),.027,0x56635d,5);
+  M.rod(A(.22),A(1.29,1),.026,0x69746d,5);
+  for(let j=1;j<=6;j++)M.rod(A(.23,j/6),A(1.31,j/6),.022,0x637169,5);
+  M.contact?.edge(A(.18),A(.18,1),.049,1.15,'yard-open-2906663805')
  }
  // OSM 14093518660. Convex roadside mirror with a fixed sky band.
  // No framebuffer reads and no extra reflection pass.

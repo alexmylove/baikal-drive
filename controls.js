@@ -2,6 +2,9 @@ import {clamp} from './route.js';
 const actionKeys=['Digit7','Digit0','Digit5','Digit6','KeyQ','KeyI','KeyO','KeyK','KeyY','Digit1','Digit2','Digit3','Digit4','KeyJ','KeyG','KeyX','KeyT','KeyU','KeyN','KeyC','KeyR','KeyE','KeyH','KeyZ','KeyL','KeyP','KeyM','KeyV','KeyF','Escape','Enter'];
 const driveKeys=['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','KeyB'];
 const read=(pad,i)=>pad.buttons[i]?.value||0;
+// The walking view's distance is accumulated metres travelled, not zoom.
+// Only DriverCamera exposes a boolean cockpit flag and a chase distance.
+const canZoom=view=>typeof view?.cockpit==='boolean'&&!view.cockpit&&Number.isFinite(view.distance);
 export class Controls{
  constructor(action,view){
   this.action=action;this.view=view;this.keys=new Set();this.touch=new Map();this.previous=[];this.dragId=null;
@@ -34,7 +37,7 @@ export class Controls{
    const view=this.view();
    if(!view)return;
    if(this.dragId!==null){
-    if(e.pointerType!=='touch'||view.cockpit||this.pinch||!Number.isFinite(view.distance))return;
+    if(e.pointerType!=='touch'||this.pinch||!canZoom(view))return;
     canvas.setPointerCapture(e.pointerId);
     this.pinch={id:e.pointerId,x:e.clientX,y:e.clientY};
     this.pinch.start=Math.max(16,separation());this.pinch.distance=view.distance;
@@ -50,7 +53,7 @@ export class Controls{
     if(this.pinch.id===e.pointerId){this.pinch.x=e.clientX;this.pinch.y=e.clientY}
     else if(this.dragId===e.pointerId){this.x=e.clientX;this.y=e.clientY}
     else return;
-    if(!view.cockpit&&Number.isFinite(view.distance))
+    if(canZoom(view))
      view.distance=clamp(this.pinch.distance*this.pinch.start/Math.max(16,separation()),5.25,12.4);
     return
    }
@@ -59,15 +62,24 @@ export class Controls{
    view.move(e.clientX-this.x,e.clientY-this.y);this.x=e.clientX;this.y=e.clientY
   });
   const dragEnd=e=>{
-   if(this.pinch?.id===e.pointerId){this.pinch=null;return}
+   if(this.pinch?.id===e.pointerId){
+    this.pinch=null;this.fromX=this.x;this.fromY=this.y;return
+   }
    if(e.pointerId!==this.dragId)return;
+   // Continue orbiting with the remaining finger when either side of the
+   // pinch is released. Rebase the drag at its actual position (no jump).
+   if(this.pinch&&e.type==='pointerup'){
+    this.dragId=this.pinch.id;this.x=this.fromX=this.pinch.x;this.y=this.fromY=this.pinch.y;
+    this.pinch=null;return
+   }
    this.dragId=null;this.pinch=null;
    if(this.view()){this.view().drag=false;if(this.dragBegan)this.view().delay=document.body.dataset.state==='arrived'?Infinity:2.55}this.dragBegan=false;
   };
   for(const type of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(type,dragEnd);
   canvas.addEventListener('wheel',e=>{
-   if(!this.view()||this.view().cockpit)return;
-   this.view().distance=clamp(this.view().distance+e.deltaY*.004,5.25,12.4);e.preventDefault()
+   const view=this.view();
+   if(!canZoom(view))return;
+   view.distance=clamp(view.distance+e.deltaY*.004,5.25,12.4);e.preventDefault()
   },{passive:false});
   canvas.addEventListener('contextmenu',e=>e.preventDefault())
  }

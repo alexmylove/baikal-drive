@@ -77,7 +77,7 @@ export class Walk {
   this.returned=false;this.active=true;this.mode='exit';this.clock=0;this.side=side;this.age=0;this.msgUntil=0;
   this.slot=side>0?1:0;this.door=this.p=door;this.backIn=false;this.path=null;
   this.yaw=this.body=c.heading+side*1.17;this.pitch=-.15;
-  this.y=door.h;this.distance=0;this.speed=0;this.external=false;
+  this.turnToLook=false;this.y=door.h;this.distance=0;this.speed=0;this.external=false;
   this.here=false;this.shoot=false;this.stepId=0;this.puffDue=false;
   this.mesh??=createWalker();this.trail??=smokeTrail(scene);
   scene.add(this.mesh.root);this.mesh.root.visible=false;
@@ -97,6 +97,7 @@ export class Walk {
  }
  move(dx,dy){
   if(this.mode!=='walk')return;
+  if(!this.external&&Math.abs(dx)>.01)this.turnToLook=true;
   this.yaw+=dx*.0052;this.pitch=clamp(this.pitch-dy*.0043,-1.23,.99);
   this.sitPath=false;this.path=null
  }
@@ -193,13 +194,22 @@ export class Walk {
    this.pitch=mix(this.pitch,s?-.47:-.14,1-Math.exp(-dt*5));
    mag=1
   }
-  this.speed=mix(this.speed,speed*clamp(mag,0,1),1-Math.exp(-dt*(mag?10:21)));
-  if(!mag)theta=this.body;
-  if(this.speed>.07)this.body=damp(this.body,theta,13,dt);
-  else this.body=damp(this.body,this.yaw,5,dt);
-  const delta=Math.min(gap,this.speed*dt);
+  // The head still follows the mouse immediately; the planted body brakes
+  // and steps round a corner instead of translating sideways for one frame.
+  const path=!!this.path;
+  if(mag>.04)this.turnToLook=false;
+  const target=mag>.04?theta:!this.external&&this.turnToLook&&this.speed<.18?this.yaw:this.body;
+  const error=angle(target-this.body),rate=path?7.2:mag>.04?4.7:2.9;
+  this.body+=clamp(error*(1-Math.exp(-dt*(path?13:15))),-rate*dt,rate*dt);
+  const alignment=Math.cos(angle(theta-this.body));
+  const corner=path||mag<=.04?1:.11+.89*Math.max(0,alignment)**2;
+  const want=speed*clamp(mag,0,1)*corner;
+  const accel=want>this.speed?(running?8.8:11):19;
+  this.speed=mix(this.speed,want,1-Math.exp(-dt*accel));
+  // Automatic navigation keeps exact waypoints for stairs, car and bench.
+  const heading=path?theta:this.body,delta=Math.min(gap,this.speed*dt);
   if(delta<.00012)return;
-  const dx=delta*Math.sin(theta),dz=-delta*Math.cos(theta);
+  const dx=delta*Math.sin(heading),dz=-delta*Math.cos(heading);
   const test=(x,z)=>footPoint(this.sim,p.x+x,p.z+z,p.s,p.h);
   const q=test(dx,dz)||Math.abs(dx)>.0001&&test(dx,0)||Math.abs(dz)>.0001&&test(0,dz);
   if(!q||dist(q,p)<delta*.21){

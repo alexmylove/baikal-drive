@@ -60,7 +60,11 @@ export function portShore(world,b){
      }
      m.rod(f(u,-.091,0),f(u,-.091,1.079),.054,0x343b40,5);post=u
     }
-    if(v.s===71696)for(const h of [.172,.914,1.04])m.rod(f(v,-.108,h),f(post,-.091,h),.032,0x343b40,5)
+    if(v.s===71696){
+     // The three visible bars formerly ran two metres beyond their collider.
+     c.contact?.edge(f(post,-.091,.172),f(v,-.108,.172),.035,.868,'quay-rail');
+     for(const h of [.172,.914,1.04])m.rod(f(v,-.108,h),f(post,-.091,h),.032,0x343b40,5)
+    }
    }
   }
   // Twenty narrow strips fan open from the small beach. Use metric UVs

@@ -2,7 +2,7 @@
 // The two arms northeast of the stele continue past the strip sampled
 // by otherRoad. Do not scatter background trees on either carriageway.
 import {sideLine,streetFrame,directionArrow} from './city-markings.js';
-import {at} from './mesh.js';
+import {at,axis} from './mesh.js';
 import {width} from './route.js';
 import {desktopTier} from './desktop-quality.js';
 
@@ -38,7 +38,22 @@ export function ringExits(world,b,index){
   }
  }
  const first=paint.pos.length;
- sideLine(world,paint,incoming,0,66.8,white,true,6,.046);
+ // Mark both legs of the pedestrian route on the north side of the ring.
+ // 3792455428 crosses two lanes, 3792449856 crosses three. Keep each
+ // half of a stripe short enough to follow the crown of the road.
+ for(const [centre,a,c,n] of [
+  [incoming[5],incoming[4],incoming[6],7],
+  [[-14134.52,-11559.01],[-14130.04,-11557.36],[-14140.45,-11560.92],10]
+ ]){
+  const point=streetFrame(world,centre,a,c,.043);
+  for(let j=0;j<n;j++){
+   const d=(j-(n-1)/2)*.938;
+   for(const z of [-1.61,0])
+    paint.quad(point(z,d-.234),point(z,d+.234),point(z+1.61,d+.234),point(z+1.61,d-.234),white,undefined,[0,1,0])
+  }
+ }
+ sideLine(world,paint,incoming,0,40.3,white,true,6,.046);
+ sideLine(world,paint,incoming,0,66.8,white,true,45.1,.046);
  sideLine(world,paint,outgoing,0,25.4,white,true,7,.046);
  sideLine(world,paint,outgoing,0,73.4,white,true,34,.046);
  for(const [path,i] of [[incoming,3],[outgoing,14]]){
@@ -128,7 +143,12 @@ function approachSigns(world,b){
   const sq=r=>[[-r,-r],[r,-r],[r,r],[-r,r]];
   // Above the 7 m cross-wire, including the trolleybus hangers below it.
   for(const u of [-.235,.235])M.rod(at(p,d+u,6.99),at(p,d+u,y+.284,-.055),.019,back,4);
-  plate(sq(.405),white);poly(sq(.368),blue,-.083);
+  plate(sq(.44),white);poly(sq(.408),blue,-.083);
+  // White broken lane borders on the actual overhead blue signs.
+  for(const side of [-1,1])for(let n=0;n<4;n++){
+   const x=side*.339,t=-.327+.179*n;
+   poly([[x-.014,t],[x+.014,t],[x+.014,t+.124],[x-.014,t+.124]],white,-.098)
+  }
   if(j<3){
    poly([[-.063,-.291],[.063,-.291],[.063,.09],[-.063,.09]],white,-.098);
    poly([[-.185,.071],[.185,.071],[0,.31]],white,-.098)
@@ -136,6 +156,15 @@ function approachSigns(world,b){
    poly([[-.235,-.291],[-.117,-.291],[-.117,.076],[-.235,.076]],white,-.098);
    poly([[-.235,.075],[.09,.075],[.09,.191],[-.235,.191]],white,-.098);
    poly([[.073,-.044],[.314,.13],[.073,.302]],white,-.098)
+  }
+ }
+ // Turquoise collars below the lamp arms on the existing wire supports.
+ // Short sleeves start above head height. No new ground-level columns.
+ for(const d of [w.l-.85,w.r+.92]){
+  const edge=(j,h,r)=>at(p,d+r*Math.cos(j*Math.PI/4),h,r*Math.sin(j*Math.PI/4));
+  for(let j=0;j<8;j++){
+   M.quad(edge(j,7.923,.138),edge(j+1,7.923,.138),edge(j+1,8.002,.138),edge(j,8.002,.138),0x235561);
+   M.quad(edge(j,8.002,.138),edge(j+1,8.002,.138),edge(j+1,8.799,.074),edge(j,8.799,.074),0x167386)
   }
  }
  // The priority diamond shares the existing right-hand luminaire.
@@ -166,3 +195,90 @@ function approachSigns(world,b){
  }
 }
 
+// 776679515, Baikalskaya 251B. Postal counter 664075 (7246784667).
+// The survey joins this low annex to the nine-storey block on edge 2.
+// Retain its original roof fan and the house body registered by scenery.
+export function ringPost(world,b,corners,top,apex,eave){
+ const S=b.solid,M=b.metal,ice=world.winter,pale=0xd1d5d3,trim=0xb7bdbd;
+ const metal=0x636e72,ink=0x243c5c,grey=0x848c8d;
+ const [a,v]=corners,W=Math.hypot(v[0]-a[0],v[2]-a[2]);
+ const p=axis((a[0]+v[0])/2,a[1]-.36,(a[2]+v[2])/2,Math.atan2(v[2]-a[2],v[0]-a[0]));
+ const H=top[0][1]-p.y;
+ const pt=(u,h,d)=>at(p,u,h,d);
+ const face=(x,y,z,w,h,tone)=>{
+  const u=x-w/2,r=u+w;
+  S.quad(pt(u,y,z),pt(r,y,z),pt(r,y+h,z),pt(u,y+h,z),tone)
+ };
+ for(let j=0;j<4;j++){
+  const k=(j+1)%4,t=corners[j],u=corners[k];
+  const atY=([x,y,z],d)=>[x,y+d,z];
+  const wall=(lo,hi,c)=>S.quad(atY(t,lo),atY(u,lo),atY(u,hi),atY(t,hi),c);
+  wall(-6,.216,grey);
+  if(j!==2){
+   wall(.216,3.622,trim);
+   wall(3.622,3.738,metal);
+   wall(3.738,H-.36,pale);
+  }else wall(.216,H-.36,pale);
+  S.tri(top[j],top[k],apex,eave,undefined,[.2,.96,.2])
+ }
+ // Vertical sheet-metal fascia, horizontal shop shutters and a glazed
+ // first-floor vestibule. Only the street face carries narrow seams.
+ const hi=!world.mobile&&desktopTier===0;
+ if(hi){
+  for(let i=1;i<43;i++)face(W*(i/43-.5),4.135,-.014,.021,H-4.165,trim);
+  for(let j=0;j<18;j++)face(0,.72+j*.177,-.017,W,.024,0x9ca4a4)
+ }
+ face(0,3.966,-.049,W,.124,0x727e81);
+ face(0,H-.113,-.047,W,.111,ice?0xe4edf2:0x9ba4a4);
+ for(const [x,w,open] of [[-10.162,8.638,false],[2.317,4.507,true]]){
+  face(x,.59,-.044,w+.201,3.196,metal);
+  face(x,.665,-.059,w,3.044,0x526471);
+  face(x,.661,-.077,.091,3.102,pale);
+  const start=open?2.147:.673;
+  face(x,start,-.093,w,3.714-start,0xb1b4ae);
+  if(hi)for(let y=start+.086;y<3.714;y+=.123)face(x,y,-.113,w,.014,grey);
+  face(x,.476,-.113,w+.272,.136,pale)
+ }
+ const door=-2.016;
+ S.box(p,door,-.24,-.514,3.22,3.952,1.066,pale);
+ S.contact?.box(...pt(door,-.24,-.514),p.h,3.22,1.066,3.952,'post-vestibule');
+ face(door,.019,-1.064,1.633,2.876,metal);
+ face(door,.036,-1.081,1.479,2.754,0xc1cacf);
+ for(const k of [-1,1]){
+  face(door+k*.344,1.083,-1.096,.581,1.511,0x384c58);
+  face(door+k*.129,.951,-1.122,.05,.439,metal);
+  face(door+k*1.151,1.629,-1.078,.457,.623,k<0?0x4b7359:0x425675);
+  for(let j=0;j<3;j++)face(door+k*1.151,1.736+.147*j,-1.094,.338,.032,pale);
+  const x=door+k*1.558;
+  M.rod(pt(x,-.146,-2.486),pt(x,4.357,-2.486),.048,metal,6);
+  M.rod(pt(x,3.366,-.061),pt(x,4.329,-1.796),.031,metal,5)
+ }
+ S.box(p,door,4.316,-1.271,3.47,.168,2.694,ice?0xdbe4e9:0x646e74);
+ face(door,4.299,-2.633,3.472,.153,ink);
+ // Plain lettering in the existing solid batch. No copied insignia or
+ // raster advertising, no new material or draw submission.
+ const strokes={
+  'П':[[0,0,0,1,1,1,1,0]],'О':[[.14,0,0,.14,0,.86,.14,1,.86,1,1,.86,1,.14,.86,0,.14,0]],
+  'Ч':[[0,1,0,.58,.18,.47,1,.47],[1,1,1,0]],'Т':[[0,1,1,1],[.5,1,.5,0]],
+  'А':[[0,0,.48,1,.55,1,1,0],[.19,.398,.81,.398]],'Р':[[0,0,0,1,.852,1,1,.881,1,.63,.84,.51,0,.51]],
+  'С':[[1,.93,.85,1,.13,1,0,.839,0,.13,.125,0,.871,0,1,.114]],'И':[[0,1,0,0,1,1,1,0]]
+ };
+ let x=-9.32;
+ for(const c of 'ПОЧТА РОССИИ'){
+  for(const line of strokes[c]||[])for(let i=2;i<line.length;i+=2){
+   const l=x+.62*line[i-2],r=x+.62*line[i],a=5.056+.884*line[i-1],z=5.056+.884*line[i+1];
+   const f=.057/Math.hypot(r-l,z-a),dx=(z-a)*f,dy=(l-r)*f;
+   S.quad(pt(l+dx,a+dy,-.09),pt(r+dx,z+dy,-.09),pt(r-dx,z-dy,-.09),pt(l-dx,a-dy,-.09),ink)
+  }
+  x+=c===' '?.421:.842
+ }
+ // The low sill and covered landing join mapped path 1495479663.
+ for(let j=0;j<5;j++){
+  const apron=(i,d)=>{
+   const q=pt(door-5.1+2.04*i,0,-d);
+   q[1]=d===.05?p.y+.041:world.ground(q[0],q[2])+.219;
+   return q
+  };
+  b.sidewalk.quad(apron(j,.05),apron(j,3.816),apron(j+1,3.816),apron(j+1,.05),ice?0xe4e7ea:0xc1bdb5,[0,0,.623,1.146],[0,1,0])
+ }
+}

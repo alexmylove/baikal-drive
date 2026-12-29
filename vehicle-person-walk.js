@@ -167,7 +167,8 @@ export function onFoot(root,m,rig){
     turn=mix(turn,g.turn,fade(31));
     roll=mix(roll,g.sway,fade(31));
     const seat=clamp(terrain?.seat??0);
-    const gaitLean=.054*movement+.038*draw+.031*g.stairs+.091*seat;
+    const run=g.run*(1-g.stairs)*(1-seat);
+    const gaitLean=.054*movement+.104*run+.038*draw+.031*g.stairs+.091*seat;
     const level=g.ground+.8923+g.bob+.0013*fidget-.0035*phase;
     pelvis.position.set(roll+.0039*sin(.739*age),level,.003+(1-movement)*.004*fidget);
     pelvis.rotation.set(-.036+.011*sin(2.05*age),turn-.031*(1-movement),
@@ -182,7 +183,7 @@ export function onFoot(root,m,rig){
       const height=Math.sqrt(Math.max(.26,.823*.823-x*x-z*z));
       ceiling=Math.min(ceiling,ac.y+height-hip.y);
     }
-    const yTarget=clamp(ceiling,g.ground+.77-.108*g.stairs,g.ground+.894);
+    const yTarget=clamp(ceiling,g.ground+.735-.08*g.stairs,g.ground+.894);
     pelvisY=dt===0?yTarget:mix(pelvisY,yTarget,fade(36));
     pelvis.position.y=Math.min(pelvisY,yTarget+.0037);
     if(seat){
@@ -220,9 +221,11 @@ export function onFoot(root,m,rig){
 
       const rightHand=side>0,free=rightHand?draw:0;
       const armSwing=side*swing;
-      const fore=-.048+.205*armSwing+.0094*sin(1.09*age+side*2.35);
+      // Run with flexed elbows and counter-swing, not stiff walking arms.
+      const fore=-.048-.103*run+(.205+.092*run)*armSwing+.0094*sin(1.09*age+side*2.35);
       const out=side*(.052+.0057*cos(2.41*age+side)+.013*movement+.009*free);
-      const arc=Math.sqrt(Math.max(.09,.533*.533-fore*fore-out*out));
+      const armReach=.533-.117*run;
+      const arc=Math.sqrt(Math.max(.065,armReach*armReach-fore*fore-out*out));
       wrist.set(shoulder.x+out,shoulder.y-arc+.006*sin(1.12*age+side*.628),shoulder.z+fore);
       if(seat){
         wrist.x=mix(wrist.x,side*.176,seat);

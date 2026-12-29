@@ -59,6 +59,11 @@ function layout(world,o){
    rows.push({x:mix(A.x,B.x,t),z:mix(A.z,B.z,t),nx:nx/k,nz:nz/k,y:y(u),u})
   }
  }
+ // Cache the actual vertices of the three upper ribbons. Matching the asphalt
+ // and raised kerbs separately also respects the changing normal on the approaches.
+ const half=o.width*.5,lane=half-o.edge;
+ for(const p of rows)p.floor=[point(p,-half,.125),point(p,-lane,.125),point(p,-lane,.001),
+  point(p,lane,.001),point(p,lane,.125),point(p,half,.125)];
  return {o,rows,a,b,L,deck}
 }
 function plan(world,o){
@@ -82,8 +87,10 @@ export function upperTractFloor(world,x,z,station,referenceY){
  const {rows}=plan(world,o),w=o.width*.5;
  for(let i=1;i<rows.length;i++){
   const A=rows[i-1],B=rows[i];if(x<Math.min(A.x,B.x)-w||x>Math.max(A.x,B.x)+w||z<Math.min(A.z,B.z)-w||z>Math.max(A.z,B.z)+w)continue;
-  const p=point(A,-w),q=point(A,w),c=point(B,w),d=point(B,-w);
-  const h=elevation(x,z,p,q,c)??elevation(x,z,p,c,d);
+  const band=(l,r)=>elevation(x,z,A.floor[l],A.floor[r],B.floor[r])??
+   elevation(x,z,A.floor[l],B.floor[r],B.floor[l]);
+  // At the kerb's shared edge prefer the tread. The underside is not a floor.
+  const h=band(0,1)??band(4,5)??band(2,3);
   if(h===null)continue;
   // Drivable from the approaches or when landing from above; never drag a
   // car on the motorway up onto the bridge. Unknown wheel height = lower route.
@@ -114,7 +121,11 @@ function draw(world,b,o,winter){
     face(b.solid,p,v,k*(w-.47),-o.depth,-.52,0x849191,k);
     q(b.solid,p,v,Math.min(k*(w-.47),k*w),Math.max(k*(w-.47),k*w),-.52,0x858d8c);
     // Fences read distinctly in side silhouette. Built into existing batches.
-    for(const h of [.46,1.04])face(b.metal,p,v,k*(w-.16),h,h+.085,zinc,k);
+    const rail=k*(w-.16);
+    for(const h of [.46,1.04])face(b.metal,p,v,rail,h,h+.085,zinc,k);
+    // Keep feet and car noses on the deck between stanchions. The collider
+    // starts at the lower rail, never at terrain level above the motorway.
+    b.metal.contact?.edge(point(p,rail,.46),point(v,rail,.46),.043,.665,'tract-deck-rail-'+o.id);
     for(const t of [0,.5]){
      const x=mix(p.x,v.x,t),z=mix(p.z,v.z,t),nx=mix(p.nx,v.nx,t),nz=mix(p.nz,v.nz,t);
      const post={x:x+k*(w-.16)*nx,y:mix(p.y,v.y,t),z:z+k*(w-.16)*nz,rx:nx,rz:nz,fx:nz,fz:-nx,h:Math.atan2(nz,nx)};

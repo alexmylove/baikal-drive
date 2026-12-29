@@ -111,7 +111,8 @@ export function ringPaint(world,b,index){
   const half=u=>3.58+1.49*u.third;
   // Include the narrow unsurfaced break between mapped pieces at 7526 m.
   if(s<7536||s>=7836)strip(b.road,-3.58,3.58,-3.58,3.58,.008,winter?0xfefefe:0xd0d1d8);
-  if(s%10<4&&Math.abs(a.x+14045.54)>3.2){
+  // Keep the dash out of the two crossing ribbons, including its far end.
+  if(s%10<4&&Math.abs(a.x+14045.54)>3.2&&Math.abs(a.x+14134.52)>3.2&&Math.abs(e.x+14134.52)>3.2){
    for(const k of (a.third>.42?[-1,1]:[0])){
     const d=k*half(a)/3,f=k*half(e)/3;
     strip(b.paint,d-.064,d+.064,f-.064,f+.064,.052,winter?0xaaa79b:0xe3e1da);

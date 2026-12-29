@@ -5,13 +5,19 @@ import {makeTufts,growTuft} from './lake-bottom.js';
 // Small local tile only while submerged. All objects placed in world coordinates
 // on the same triangles the suspension samples. Litter is illustrative.
 export class Dive {
- clear(){
-  this.nearTyre=false;
-  if(this.submergedView){this.submergedView.lastMirror=-10;this.submergedView=null}
+ clearTile(){
   if(!this.group)return;
   this.group.removeFromParent();
   this.group.traverse(o=>{o.geometry?.dispose();o.material?.dispose();if(o.isInstancedMesh)o.dispose()});
-  this.pass.geometry.dispose();this.pass.material.dispose();this.target.dispose();this.group=null
+  this.group=null;this.tyres=[]
+ }
+ clear(){
+  this.nearTyre=false;
+  if(this.submergedView){this.submergedView.lastMirror=-10;this.submergedView=null}
+  this.clearTile();
+  if(!this.target)return;
+  this.pass.geometry.dispose();this.pass.material.dispose();this.target.dispose();
+  this.target=this.screen=this.flat=this.pass=this.world=null
  }
  scatter(stage,x,z){
   const world=stage.world,g=this.group,rand=rng(Math.floor(x/20)*31+Math.floor(z/20));
@@ -49,11 +55,22 @@ export class Dive {
  }
  render(stage,p,time){
   const {scene,camera,renderer:r,world}=stage,{x,y,z}=camera.position;
-  if(p.s<64420||(p.s<72300?p.d<4:p.d<p.bank-25)||y>=-.035||world.winter&&p.s>=67889){this.clear();return false}
-  if(this.group&&(world!==this.world||Math.hypot(x-this.x,z-this.z)>13))this.clear();
+  // The driver can be on the bank while the orbit (or walking) camera is
+  // over the lake, and vice versa. The dry road path skips all queries.
+  if(y>=-.035){this.clear();return false}
+  const eye=world.route.past(x,z);
+  if(eye.s<64420||(world.winter&&eye.s>=67889)||
+     eye.d<(eye.s>=72300?eye.bank-25:Math.max(4,eye.bank-25))||
+     world.contacts.earth(x,z,eye)>=-.035){this.clear();return false}
+  if(this.world&&world!==this.world)this.clear();
+  if(this.group&&Math.hypot(x-this.x,z-this.z)>13)this.clearTile();
   if(!this.group){
    this.world=world;this.group=new T.Group();scene.add(this.group);
-   this.scatter(stage,x,z);
+   this.scatter(stage,x,z)
+  }
+  // Travelling between seabed tiles must not throw away the framebuffer
+  // or recompile the full-screen material. Release them when leaving water.
+  if(!this.target){
    this.target=new T.WebGLRenderTarget(1,1);
    this.screen=new T.Scene();this.flat=new T.OrthographicCamera(-1,1,1,-1,0,2);
    this.pass=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({

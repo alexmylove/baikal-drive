@@ -9,7 +9,10 @@ const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), cache=new Map()
 // Only the eight re-shaped Camry variants need a new cache key. Other fleet models stay warm.
 const xv40R15=new Set(['0','7','9','16','17','22','25','28']);
 const c5R16=new Set(['19','21','30']);
-const url=(id,k)=>new URL('assets/traffic-r4/'+files[id][k]+(c5R16.has(String(id))?'?v=r16':xv40R15.has(String(id))?'?v=r15':'?v=r14'),import.meta.url).href;
+const suvR17=new Set(['1','13','24','27']);
+const lacR17=new Set(['2','14','23']);
+const sevenR17=new Set(['4','20','29']);
+const url=(id,k)=>new URL('assets/traffic-r4/'+files[id][k]+(sevenR17.has(String(id))?'?v=r17seven':lacR17.has(String(id))?'?v=r17lac':suvR17.has(String(id))?'?v=r17suv':c5R16.has(String(id))?'?v=r16':xv40R15.has(String(id))?'?v=r15':'?v=r14'),import.meta.url).href;
 const mobile=!!globalThis.document?.documentElement?.hasAttribute?.('data-mobile');
 // A live mesh borrows geometry and maps from the GLB. Only close bitmap
 // sources on final eviction, never on a WebGL context reset.

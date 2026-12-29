@@ -455,12 +455,22 @@ function markings(b){
     b.marking(s,77.4,s,82.4,.105);
   }
   b.marking(15.887,82.398,27.418,82.398,.105);
+  // The marked footways 677267610 and 677267613 run alongside the
+  // avenue over the two skewed service drives. OSM 6341587648/51.
+  // Use the apron grade, not the nearby bank or its sidewalk elevation.
+  for(const [x,z] of [[-14483.45,-11627.44],[-14372.56,-11564.88]]){
+    const p=b.route.past(x,z,FUEL),d=p.d;
+    for(let k=-4;k<=4;k++){
+      const s=p.s-FUEL+k*.945;
+      b.marking(s,d-1.484,s,d+1.484,.469,b.winter?0xbebaa9:0xeae6da);
+    }
+  }
   const lane=fuelLane();
-  for(const u of [-52,-42,-32,-22,-13,0,16,29,44,60,74,83]){
+  for(const u of [-46,-40,-32,-22,-13,0,16,29,44,60,74,83]){
     b.arrow(u,lane(u),Math.atan((lane(u+.5)-lane(u-.5))));
   }
   // A dashed guide offset toward the road, clear of the entrance pylon.
-  for(const [lo,hi,step] of [[-49,-24,3.8],[29,73,5.48]]){
+  for(const [lo,hi,step] of [[-44,-24,3.8],[29,73,5.48]]){
     for(let x=lo;x<hi;x+=step){
       const end=x+step*.43;
       b.marking(x,lane(x)-5.25,end,lane(end)-5.25,.114);

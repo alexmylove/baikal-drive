@@ -6,7 +6,7 @@ import {lakeSteps} from './lake-steps.js';
 import {lakeFurniture} from './lake-street.js';
 
 import {overlook,portApproaches} from './port-overlook.js';
-import {centre,halfWidth,portLevel,villageRoad,along,GRAVEL} from './port-road.js';
+import {centre,halfWidth,portLevel,villageRoad,villagePoint,along,hillAt,GRAVEL,TURN,RIGHT_BEND} from './port-road.js';
 function terminal(world,b,g){
  const r=world.route,winter=world.winter,snow=0xdadfe5;
  const grey=winter?0xfefefe:0xd0d1d8,tile=winter?snow:0xbdb6a9;
@@ -51,6 +51,15 @@ function terminal(world,b,g){
  portApproaches(world,b,g);
  overlook(world,b);
  const path=villageRoad;
+ const ease=v=>{v=Math.max(0,Math.min(1,v));return v*v*(3-2*v)};
+ // Blend the mouth into the sealed main road with no 12cm asphalt step.
+ // Farther uphill, keep the same existing terrain-following surface.
+ const joinMix=m=>ease((m-TURN)/14);
+ const branchY=(p,m)=>mix(portLevel(p.s,p.y),shoreGround(p)+.155,joinMix(m));
+ const roadPaintY=(m,d)=>{
+  if(m<TURN){const p=point(m);return p.y+.025}
+  const p=villagePoint(r,...hillAt(m)),q=axis(p.x,0,p.z,p.h),a=at(q,d),v=r.past(a[0],a[2]);return branchY(v,m)+.034
+ };
  let prev=null,arc=0;
  for(let j=1;j<path.length;j++){
   const [s,d]=path[j-1],[u,v]=path[j],len=Math.hypot(u-s,v-d);
@@ -61,12 +70,13 @@ function terminal(world,b,g){
    const ripples=loose?(.019*Math.sin(a*1.5+c*2.9)+.013*Math.sin(a*3.1-c))*Math.min(1,(metres-GRAVEL)/16):0;
    let h=Math.atan2(v-d,u-s);
    if(!i&&j>1)h=.5*(h+Math.atan2(d-path[j-2][1],s-path[j-2][0]));
-   const q=axis(p.x,shoreGround(p)+.155+ripples,p.z,p.h+h);
+   const q=axis(p.x,branchY(p,metres)+ripples,p.z,p.h+h);
+   q.chain=metres;
    if(prev){
     const l=arc+Math.hypot(q.x-prev.x,q.z-prev.z);
     const roadway=(point,right,raise)=>{
      const [x,,z]=at(point,right),project=r.past(x,z);
-     const level=shoreGround(project)+.155+(point.y-shoreGround(r.past(point.x,point.z))-.155);
+     const station=point.chain;const level=branchY(project,station)+(point.y-branchY(r.past(point.x,point.z),station));
      return [x,level+raise,z]
     };
     // One continuous driveable ribbon. Tyre runs are in the gravel
@@ -74,7 +84,12 @@ function terminal(world,b,g){
     // Retain the full recovery width while distinguishing one compacted
     // lane and its sloping, loose shoulders. No change of saved indices.
     const cuts=m=>{
-     if(!loose)return [-3.612,-1.806,0,1.806,3.612];
+     if(!loose){
+      // A one-lane residential street. Keep the 7.224 m recovery width,
+      // but put asphalt only in its actual narrower visual carriageway.
+      const span=m<12?mix(3.43,2.77,ease(m/12)):2.77;
+      return [-3.612,-span,-span*.42,-.34,.34,span*.42,span,3.612]
+     }
      const centre=.168*Math.sin(m*.095)+.093*Math.cos(m*.228);
      const span=2.24+.154*Math.sin(m*.047)+Math.max(0,Math.min(1,(m-568)/37))*.81;
      return [-3.612,-span+.13*Math.sin(.23*m),centre-1.031,centre-.619,centre+.619,centre+1.031,span+.129*Math.cos(.217*m),3.612]
@@ -82,17 +97,29 @@ function terminal(world,b,g){
     const left=cuts(arc),right=cuts(l);
     for(let k=0;k<left.length-1;k++){
      const x=left[k],y=left[k+1],edge=k===0||k===6,track=k===2||k===4;
-     const color=!loose?grey:winter?(edge?0xdde2e7:track?0xbcc2c8:0xe2e8ea):
-      edge?0x89806a:track?0xa09784:k===3?0xb8ab93:0xb2a690;
+     const color=!loose?(edge?(winter?0xcbd6da:0xa8a399):grey):winter?(edge?0xdde2e7:track?0xbcc2c8:0xe2e8ea):
+      edge?0xa29a88:track?0xaa9e87:k===3?0xb6ab94:0xb2a690;
      const depth=i=>loose&&(i===0||i===7)?-.116:0;
      const tile=loose?3.89:6.4;
-     (loose?b.gravel:b.road).quad(roadway(prev,x,depth(k)),roadway(prev,y,depth(k+1)),roadway(q,right[k+1],depth(k+1)),roadway(q,right[k],depth(k)),color,[x/tile,arc/tile,y/tile,l/tile],[0,1,0])
+     (loose||edge?b.gravel:b.road).quad(roadway(prev,x,depth(k)),roadway(prev,y,depth(k+1)),roadway(q,right[k+1],depth(k+1)),roadway(q,right[k],depth(k)),color,[x/tile,arc/tile,y/tile,l/tile],[0,1,0])
     }
     arc=l
    }
-   prev=q
+   prev=q;
   }
  }
+ // The wheel's service access is not the route. Bright lime chevrons
+ // are the existing map navigator colour, rendered as game navigation
+ // guidance on the driven ribbon, not fabricated road signs.
+ const chevron=m=>{
+  const p=m<TURN?point(m):villagePoint(r,...hillAt(m)),bend=m<TURN?Math.atan2(villageRoad[2][1]-villageRoad[0][1],villageRoad[2][0]-villageRoad[0][0])*ease((m-TURN+18)/18):0,q=axis(p.x,0,p.z,p.h+bend);
+  if(m<TURN){const a=Math.max(0,Math.min(1,(m-TURN+20)/20));q.x+=q.rx*(1.15*(1-a));q.z+=q.rz*(1.15*(1-a))}
+  const shape=[[-.88,-1.09],[0,.66],[.88,-1.09],[.51,-1.09],[0,.09],[-.51,-1.09]];
+  const v=shape.map(([d,s])=>{const [x,,z]=at(q,d,0,s);return [x,roadPaintY(m+s,d),z]});
+  const color=0xbbf400,normal=[0,1,0];
+  for(const [a,c,k] of [[0,1,5],[1,4,5],[1,2,4],[2,3,4]])b.paint.tri(v[a],v[k],v[c],color,undefined,normal)
+ };
+ for(const m of [TURN-22,TURN-13,TURN-4,TURN+6,TURN+15,RIGHT_BEND-9,RIGHT_BEND+3,GRAVEL+12])chevron(m)
 }
 export function lakeRoad(world,b,g,i){
  if(i===286){terminal(world,b,g);lakeSteps(world,b);portShore(world,b)}

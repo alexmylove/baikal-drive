@@ -10,7 +10,7 @@ import {fuelStops,serviceObstacles} from './fuel-stops.js';
 import {ringLevel,steleX,steleZ,steleY} from './landmarks-ring-level.js';
 
 const CELL=12, KEY=1e5, CONTACT_PADDING=3.25;
-const TREAD=4,ROAD=3,SIDEWALK=2,GRAVEL=1;
+const TREAD=4,ROAD=3,SIDEWALK=2,GRAVEL=1,FILL=.5;
 const key=(x,z)=>Math.floor(x/CELL)*KEY+Math.floor(z/CELL);
 const q=x=>Math.round(x*5);
 
@@ -222,6 +222,8 @@ class ContactSector{
  walkQuad(batch,start=batch.idx.length-6){
   this.triangles(batch,SIDEWALK,start,start+6)
  }
+ // Road batter is ground, never a new asphalt lane or a solid vertical obstacle.
+ soilTop(batch,start){this.triangles(batch,FILL,start,start+6)}
  triangles(batch,type,start=0,end=batch?.idx.length){
   if(!batch)return;
   const p=batch.pos,ids=batch.idx;
@@ -349,12 +351,17 @@ export class TerrainContact{
   }
   return part
  }
+ prepareRoads(part,b){
+  if(part.roadsPrepared)return;
+  part.roadsPrepared=true;
+  part.triangles(b.road,ROAD);part.triangles(b.sidewalk,SIDEWALK);part.triangles(b.gravel,GRAVEL);
+ }
  commit(part,b,group){
   const index=part.index;
   if(index<=53)part.additions(b,group);
   if(index<=41)registerDetails(part);
   part.streetObjects(group,b);
-  part.triangles(b.road,ROAD);part.triangles(b.sidewalk,SIDEWALK);part.triangles(b.gravel,GRAVEL);
+  this.prepareRoads(part,b);
   part.poles.clear();part.edges.clear();
   this.unload(index);
   for(const [k,cell] of part.map)this.include(k,cell);
@@ -447,7 +454,8 @@ export class TerrainContact{
    if(t.type===SIDEWALK)nearWalk=true;else if(t.type===ROAD)nearStreet=true;
    if(t.type<kind)continue;
    const dx=x-t.x,dz=z-t.z,u=dx*t.a+dz*t.b,v=dx*t.c+dz*t.d;
-   if(u<-.0002||v<-.0002||u+v>1.0002)continue;
+   const eps=t.type===FILL?1e-8:.0002;
+   if(u< -eps||v< -eps||u+v>1+eps)continue;
    const height=t.y+u*t.y1+v*t.y2;
    if(portal&&off<2.84&&(lower?height>p.y-3:height<p.y-3))continue;
    // A mapped side street may extend under a staircase. Use the actual
@@ -464,6 +472,7 @@ export class TerrainContact{
    return base
   }
   if(!kind)y=sedova?p.y-.041:this.earth(x,z,p);
+  else if(kind===FILL)y=Math.max(y,this.earth(x,z,p));
   if(tread>y){kind=SIDEWALK;y=tread}
   if(s>7510&&s<7700)y=ringLevel(x,z,y);
   if(kind===ROAD&&d<0&&off<1.33&&(s>7410&&s<7490||s>7850&&s<7954)){

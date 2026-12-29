@@ -23,6 +23,7 @@ import {reservoirBed} from './landmarks-ring-level.js';
 import {landTone} from './land-tone.js';
 import {shoreGround,bankRidge} from './coast-level.js';
 import {ringGround} from './landmarks-ring-return.js';
+import {ringPost} from './city-ring.js';
 import {makeRing,ringIds} from './landmarks-ring.js';
 import {novaDacha,novaGround,novaKiosk} from './tract-retail.js';
 import {makeBoulevard,boulevardIds} from './landmarks-boulevard.js';
@@ -31,7 +32,7 @@ import {otherRoad,reverseCut} from './tract-world.js';
 import {lightPoints} from './night-lights.js';
 import {TerrainContact} from './terrain-contact.js';
 import {Distant} from './distant.js';
-import {divideBatch,nextStream} from './sector-view.js';
+import {divideBatch,nextStream,clipStaticRanges} from './sector-view.js';
 import {fuelStops,serviceGround,serviceClearing,serviceBuildings} from './fuel-stops.js';
 import {sovetskaya,sovietIds} from './city-sovetskaya.js';
 import {sedova,timberIds} from './city-sedova.js';
@@ -60,6 +61,7 @@ import {lakeRoad} from './listvyanka.js';
 import {branchNear} from './side-traffic.js';
 import {underSpanPlan} from './tract-spans.js';
 import {piers} from './lake-harbour.js';
+import {roadGroundSteps,roadLimits} from './road-ground.js';
 const shoreLot=(s,d)=>d>3.9&&(s>65520&&s<65625&&d<60||s>65665&&s<65752&&d<43||s>65750&&s<65842&&d<99||s>65993&&s<66057&&d<75||s>66724&&s<66895&&d<52||s>67496&&s<67543&&d<36||s>67029&&s<67162&&d<58)
  ||d< -3&&(s>67731&&s<67826&&d> -54||s>71392&&s<71494&&d> -38||s>71708&&s<71760&&d> -32);
 let plantingData;
@@ -179,6 +181,7 @@ function house(b,r,world,d,detail,g){
   return turn*winding>=-.001
  });
  const rise=!convex?0:port?2.36:low&&area<1140?(usage===1||s>64589?1.82+rnd()*1.23:1.04):0;
+ if(id===776679515&&corners.length===4)return ringPost(world,b,corners,top,[x,y+h+rise,z],eave);
  let hasDoor=false;
  for(let j=0;j<corners.length;j++){
   const k=(j+1)%corners.length;
@@ -404,12 +407,14 @@ export class Scenery{
    const contacts=this.contacts.begin(i,b);
    const bulbs=[];Object.defineProperty(b,'bulbs',{value:bulbs});
    streets(i,r,b,g,lights,this.winter);
+   const mainRoad=roadLimits(b);
    if(i<=1)g.add(makeEmbankment(r,this.winter,i,this.mats));
    if(i<=2)g.add(makeQuay(r,this.winter,i,this.mats));
    streetLife(g,r,i,this.winter,this.mats,b,this);
    const guide=chevrons(r,i,g);
    if(stream&&performance.now()-start>3&&await yieldFrame())return;
    if(extra)layOut(this,b,extra);
+   const mappedRoad=roadLimits(b);
    if(i===2)plazaMarkings(this,b);
    if(i===4)approachMarkings(this,b);
    if(i===18)piskunova(this,b);
@@ -488,6 +493,14 @@ export class Scenery{
    if(i>=44)undergrowth(b,r,this,i,roads);
    if(i>=268)piers(this,b,g,i,boats);
    if(stream&&performance.now()-start>2.5&&await yieldFrame())return;
+   // Index actual paving in the still-private contact sector. Yield during
+   // the earth-batter pass before making render and collision live together.
+   if(i<=257){
+    this.contacts.prepareRoads(contacts,b);
+    for(const slice of roadGroundSteps(this,b,contacts,mainRoad,mappedRoad)){
+     if(stream&&performance.now()-start>2.5&&await yieldFrame())return
+    }
+   }
    this.contacts.commit(contacts,b,g);
    this.contacts.extend(contacts,()=>localDetails(this,b,g,i,contacts));
    for(const [kind,v] of Object.entries(b)){
@@ -499,6 +512,9 @@ export class Scenery{
     }
    }
    const shine=lightPoints(g,bulbs,r,i);
+   // High shoreline detail and reduced desktop profiles retain the same
+   // meshes. Restrict only fully off-camera ends of large static batches.
+   if(!this.mobile&&(i>=258||desktopTier))g.traverse(clipStaticRanges);
    this.segments.set(i,{g,lights,boats,guide,bulbs,shine});this.group.add(g)
   })();
   this.loading.set(i,job);try{await job}finally{this.loading.delete(i)}

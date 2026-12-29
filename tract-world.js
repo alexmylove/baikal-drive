@@ -94,7 +94,17 @@ function carriage(b,p,q,W,U,y,side,city,winter,crossings){
   const road=winter?b.snow:outer?b.gravel:b.road;
   const col=winter?0xf1f1f3:outer?0xc2b7a3:0xa7a6a4;
   const d=x+t0*sign,e=f+t1*sign;
+  const first=road.idx.length;
   quadRoad(road,p,q,Math.min(x,d),Math.max(x,d),Math.min(f,e),Math.max(f,e),-.021,-.021,col,[0,s/6,.274,t/6]);
+  if(winter&&(t0>.001||t1>.001)){
+   // This is the same driven strip as summer, but rendered with snow.
+   // Preserve the actual visible triangles for tyre contact and road-bed
+   // edge support. Do not register decorative snowbanks or emit a new mesh.
+   let snowRoad=b.snowRoad;
+   if(!snowRoad){snowRoad={pos:road.pos,idx:[]};Object.defineProperty(b,'snowRoad',{value:snowRoad})}
+   for(let j=first;j<road.idx.length;j++)snowRoad.idx.push(road.idx[j]);
+   b.solid.contact?.triangles(road,outer?1:3,first,road.idx.length)
+  }
   if(!outer||s<10820||!east&&s>22410)continue;
   const h=sign===1?.26:.18;
   // A gravel verge and a shallow earth batter conceal the edge from below.
