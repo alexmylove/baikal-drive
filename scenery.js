@@ -31,6 +31,7 @@ import {otherRoad,reverseCut} from './tract-world.js';
 import {lightPoints} from './night-lights.js';
 import {TerrainContact} from './terrain-contact.js';
 import {Distant} from './distant.js';
+import {divideBatch,nextStream} from './sector-view.js';
 import {fuelStops,serviceGround,serviceClearing,serviceBuildings} from './fuel-stops.js';
 import {sovetskaya,sovietIds} from './city-sovetskaya.js';
 import {sedova,timberIds} from './city-sedova.js';
@@ -491,7 +492,11 @@ export class Scenery{
    this.contacts.extend(contacts,()=>localDetails(this,b,g,i,contacts));
    for(const [kind,v] of Object.entries(b)){
     const m=v.emit(g,this.mats[kind],['lime','brick','log','solid','old','modern','tree','wood','trunk','concrete','metal'].includes(kind));
-    if(m&&kind==='herb')g.userData.undergrowth=m
+    if(m&&['solid','metal','tree','trunk','herb','wood','concrete','brick'].includes(kind)){
+     // Keep full desktop batches intact on the wide HDR path.
+     const parts=this.mobile||desktopTier?divideBatch(m):m;
+     if(kind==='herb')g.userData.undergrowth=parts
+    }
    }
    const shine=lightPoints(g,bulbs,r,i);
    this.segments.set(i,{g,lights,boats,guide,bulbs,shine});this.group.add(g)
@@ -514,10 +519,13 @@ export class Scenery{
    this.drop(v.g);this.segments.delete(k);this.contacts.unload(k)
   }
   for(const k of this.parts.keys())if(k*2+1<i-keep||k*2>i+keep)this.parts.delete(k);
-  for(let k=i-radius;k<=i+radius;k++)if(k>=0&&k<=286&&!this.segments.has(k))jobs.push({d:Math.abs(k-i)*225,sector:true,f:()=>this.segment(k,stream)});
+  for(let k=i-radius;k<=i+radius;k++)if(k>=0&&k<=286&&!this.segments.has(k)){
+   const {x,z}=this.route.at(k*250+125);
+   jobs.push({d:Math.abs(k-i)*225,x,z,sector:true,f:()=>this.segment(k,stream)})
+  }
   for(let ax=x-3;ax<=x+3;ax++)for(let az=z-3;az<=z+3;az++)if(!this.cells.has(ax+':'+az)){
    const d=Math.hypot(ax*160+80-p.x,az*160+80-p.z);
-   if(d<((this.mobile||desktopTier)&&this.distant.data&&p.s<64220?365:540))jobs.push({d,f:()=>this.tile(ax,az)})
+   if(d<((this.mobile||desktopTier)&&this.distant.data&&p.s<64220?365:540))jobs.push({d,x:ax*160+80,z:az*160+80,f:()=>this.tile(ax,az)})
   }
   for(const entry of this.route.meta.landmarks)if(Math.abs(entry[5]-p.s)<720&&!this.poi.has(entry[0]))jobs.push({d:Math.abs(entry[5]-p.s),f:()=>this.newLandmark(entry)});
   for(const [id,pin] of this.poi){
@@ -550,14 +558,14 @@ export class Scenery{
   if(this.inactive||this.epoch!==epoch)return;
   this.last=p;this.pending=[]
  }
- update(p,t,minute=615){
+ update(p,t,minute=615,camera=null){
   if(!this.last||Math.hypot(this.last.x-p.x,this.last.z-p.z)>28){
    this.pending=this.list(p,true);this.last=p
   }
   if(this.pending.length){
    // Never accumulate several unfinished procedural city sectors. Keep
    // filling terrain while the previous sector fetches or yields.
-   const slot=this.loading.size?this.pending.findIndex(j=>!j.sector):0;
+   const slot=nextStream(this.pending,this.loading.size,camera);
    if(slot>=0){
     const [job]=this.pending.splice(slot,1);
     const work=job.f();

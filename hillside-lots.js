@@ -2,6 +2,7 @@
 // reconstruction. House numbers follow the OSM tags. Plate designs are illustrative. See the private ledger.
 // Left-hand lots use the number of storeys in the extract; no invented school.
 import {at,axis} from './mesh.js';
+import {band} from './city-parts.js';
 import {villagePoint,hillAt} from './port-road.js';
 import {rng} from './route.js';
 const white=0xe3ded0,iron=0x455056,slate=0x707a7e,oak=0x735038,ink=0x292b2c;
@@ -56,16 +57,35 @@ function roof(b,q,w,d,h,lift,c,winter,ends,boards){
  }
  S.box(q,0,h+lift-.05,0,w*2,.153,.14,c)
 }
-function sash(S,p,x,h,w,l,c,full,seed){
+// Only the backs shielded from the local routes. Keep the two end walls
+// on the return bend and the flank toward the path by the stairs intact.
+// The five-storey block still reads as occupied from distant viewpoints.
+const backWall={287000357:2,302910881:1};
+function sash(S,p,x,h,w,l,c,full,seed,back=false){
  const base=seed%3===1?0x4a5b63:seed%5===0?0x43525a:0x33464f;
+ if(back){
+  band(S,p,x,h,-.048,w+.165,l+.151,c);
+  band(S,p,x,h+.086,-.063,w,l-.027,base);
+  // Preserve contacts of original inset frames, including rare narrow bays.
+  S.contact?.column(p,x,h,-.056,w+.165,l+.151,.109);
+  if(full)for(const k of [-1,1])S.contact?.column(p,x+k*(w*.5+.045),h+.05,-.116,.077,l+.015,.063);
+  return
+ }
  S.box(p,x,h,-.056,w+.165,l+.151,.109,c);
- S.box(p,x,h+.086,-.121,w,l-.027,.029,base);
- S.box(p,x,h+.073,-.14,.05,l-.021,.032,c);
+ // Flush glazing and muntins have no visible back face. Leave the deep
+ // casing, the sill and lintel volumetric on oblique views.
+ band(S,p,x,h+.086,-.135,w,l-.027,base);
+ band(S,p,x,h+.073,-.156,.05,l-.021,c);
  if(!full)return;
- S.box(p,x,h+l*.711,-.144,w,.052,.029,c);
+ band(S,p,x,h+l*.711,-.159,w,.052,c);
+ band(S,p,x,h+l*.754,-.141,w-.094,l*.183,0x6e8492);
+ if(seed%3===0){
+  const a=x-w*.5+.034;
+  S.tri(at(p,a,h+.111,-.149),at(p,a+w*.299,h+.111,-.149),at(p,a,h+l*.635,-.149),0x8e9290,undefined,[-p.fx,0,-p.fz])
+ }
  S.box(p,x,h+l+.063,-.083,w+.322,.114,.194,c);
  S.box(p,x,h-.04,-.116,w+.287,.081,.217,c);
- if(seed%4===0)S.box(p,x-w*.294,h+.125,-.139,w*.31,l*.843,.008,0x98a4a7);
+ if(seed%4===0)band(S,p,x-w*.294,h+.125,-.151,w*.31,l*.843,0x98a4a7);
  for(let j of [-1,1])S.box(p,x+j*(w*.5+.045),h+.05,-.116,.077,l+.015,.063,c)
 }
 function vestibule(S,p,x,n,compact){
@@ -128,12 +148,14 @@ export function hillsideLot(b,world,id,poly){
   S.box(p,0,-4,.122,w+.06,H+4,.26,wall);
   S.box(p,0,-4,.034,w+.027,4.367,.178,flats?0x676059:clinic?0x658092:0x756762);
   S.box(p,0,H-.169,-.007,w+.253,.173,.224,trim);
+  const back=backWall[id]===i;
   if(!flats&&!shed&&(detail||clinic)){
+   // Narrow joints in the cladding are shadows on the timber, not battens.
    for(let j=1;j<Math.floor((H-.36)*5.15);j++)
-    S.box(p,0,.312+j*.193,-.021,w,.018,.018,clinic?0x47647c:0x62483b);
+    if(!back)band(S,p,0,.312+j*.193,-.03,w,.018,clinic?0x47647c:0x62483b);
    for(const a of [-1,1])S.box(p,a*(w/2-.09),.31,.012,.18,H-.31,.163,trim);
   }
-  if(flats)for(let j=1;j<5;j++)S.box(p,0,.11+3.04*j,-.012,w+.161,.127,.147,0xd9cbb9);
+  if(flats&&!back)for(let j=1;j<5;j++)S.box(p,0,.11+3.04*j,-.012,w+.161,.127,.147,0xd9cbb9);
   if(shed){
    if(face)for(const k of [-1,1]){
     S.box(p,k*1.486,.079,-.057,2.934,2.83,.072,k===1?0x5f5e52:0x616659);
@@ -161,7 +183,21 @@ export function hillsideLot(b,world,id,poly){
     const k=id+f*13+j;
     const width=Math.min(w/count-.626,clinic?.979:flats?1.636:1.113);
     if(width<.65||clinic&&i===front&&j===0)continue;
-    sash(S,p,x,(clinic?.863:.832)+3.04*f,width,clinic?1.836:flats?1.539:1.298,trim,detail&&(!flats||f<3),k);
+    sash(S,p,x,(clinic?.863:.832)+3.04*f,width,clinic?1.836:flats?1.539:1.298,trim,detail&&(!flats||f<3),k,back);
+    if(face&&!flats&&!clinic&&w/count>2.12){
+     // Simple pierced head casings on the road side. End walls retain
+     // full window reveals. Do not grow the building's collision outline.
+     const timber=id%2?0x764b36:0x526c68;
+     for(const a of [-1,1]){
+      const u=x+a*(width*.5+.097);
+      band(S,p,u,.637,-.162,.103,.267,trim);
+      band(S,p,u,2.219,-.191,.088,.144,timber)
+     }
+     band(S,p,x,2.295,-.191,width+.188,.054,trim);
+     const peak=(a,h)=>at(p,x+a,h,-.197);
+     S.tri(peak(-width*.42,2.347),peak(width*.42,2.347),peak(0,2.505),trim,undefined,[-p.fx,0,-p.fz]);
+     band(S,p,x,2.351,-.203,.093,.085,timber)
+    }
     if(clinic&&face){
      S.box(p,x,2.788,-.088,1.226,.203,.101,0xb2c3c8);
      S.box(p,x,2.96,-.092,1.375,.069,.184,white);
@@ -227,14 +263,14 @@ export function villageYards(b,world,tree){
  strip(122.6,122.6,-3.591,-11.53,2.26,0x9c9788);
  strip(236,236,-3.591,-5.08,2.12,0xafa48a);
  strip(426.7,427.9,3.591,6.87,2.8,0x968c7e);
- strip(299.6,299.5,3.591,7.94,6.41,0x9b9584);
+ strip(334.72,334.72,3.591,7.13,4.79,0x9b9584);
  for(const [a,c,d,paint,h,solid] of [
   [87,108,-6.79,0x697e72,1.52,true],[129,154,-7.31,0x826149,1.16,false],
   [156.2,170.7,-6.27,0x75523b,1.39,false],[195,211,-6.27,0x9a7250,1.54,true],
   [242.1,249.8,-5.48,0x607673,1.61,true],[271,278.4,-5.51,0x734e3d,1.19,false],
   [305.6,319,-5.61,0x607a68,1.56,true],[335.8,348,-5.76,0x7a6252,1.33,false],
   [352.2,365.67,-5.99,0x5e6353,1.37,false],[382,399,-6.15,0x805d47,1.61,true],
-  [268,288.56,6.273,0x717b78,1.412,true],[309,334,6.519,0x7e6651,1.39,true]
+  [268,288.56,6.273,0x717b78,1.412,true],[309,331.25,6.519,0x7e6651,1.39,true]
  ]){
   const n=Math.ceil((c-a)/2.618);
   for(let j=0;j<=n;j++){
@@ -255,6 +291,44 @@ export function villageYards(b,world,tree){
    S.box(q,0,h-.054,0,w,.067,.147,ice?snow:iron)
   }
  }
+ // OSM 287000392, 287000385. Short runs outside the existing gates,
+ // driveways and transformer poles. Posts follow the grade, not a chord
+ // spanning the entire climb. Leave the opening to 879815084 unblocked.
+ const runs=[
+  [[53.3,4.9],[74.1,4.48],[87.5,5],[87.8,8.7],[113,9.64]],
+  [[128,6.43],[135.1,4.6],[140.1,6],[142.9,6.7]],
+  [[197.7,5.6],[206,4.49],[246,4.56],[260.1,4.8]],
+  [[342.8,4.8],[373.2,4.56],[382.5,4.49]]
+ ];
+ for(const run of runs){
+  let a=point(...run[0]);
+  S.box(a,0,-.28,0,.126,1.617,.126,oak);
+  for(let j=1;j<run.length;j++){
+   const [m,d]=run[j-1],[u,v]=run[j],n=Math.ceil(Math.hypot(m-u,d-v)/2.53);
+   for(let k=1;k<=n;k++){
+    const t=point(m+(u-m)*k/n,d+(v-d)*k/n);
+    S.box(t,0,-.28,0,.126,1.617,.126,oak);
+    S.contact?.edge(at(a),at(t),.062,1.246,'village-fence');
+    // A pair of faces for the solid panel. Closed posts/coping on both sides.
+    const A=at(a,0,-.148),B=at(t,0,-.148),C=at(t,0,1.234),D=at(a,0,1.234);
+    const paint=j%2?0x796554:0x6e6056;
+    S.quad(A,B,C,D,paint,undefined,null,.71);
+    S.quad(B,A,D,C,paint,undefined,null,.71);
+    S.rod(D,C,.059,ice?snow:0x535755,4);
+    a=t
+   }
+  }
+ }
+ // Drinking-water point 14093518661, same station. Place the standpipe
+ // clear of the widened road surface instead of in the right wheel track.
+ const tap=point(386.711,4.59),blue=0x3b6776;
+ S.box(tap,0,-.324,0,.742,.405,.79,ice?snow:slate);
+ M.rod(at(tap,0,.074),at(tap,0,1.01),.132,blue,8,.112);
+ M.rod(at(tap,0,.94),at(tap,0,1.063),.149,iron,8);
+ M.rod(at(tap,0,.873),at(tap,-.348,.858),.046,blue,7);
+ M.rod(at(tap,-.348,.858),at(tap,-.348,.771),.044,slate,6);
+ M.rod(at(tap,0,1.048),at(tap,0,1.139,.43),.026,iron,6);
+ M.rod(at(tap,-.135,1.139,.43),at(tap,.135,1.139,.43),.036,blue,6);
  // Keep poles along one verge so cables never cross a roof or disappear
  // into the slope. Curve the conductors gently between the supports.
  let last=null;

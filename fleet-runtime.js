@@ -8,7 +8,8 @@ import {prepare,damage} from './traffic-damage.js';
 const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), cache=new Map();
 // Only the eight re-shaped Camry variants need a new cache key. Other fleet models stay warm.
 const xv40R15=new Set(['0','7','9','16','17','22','25','28']);
-const url=(id,k)=>new URL('assets/traffic-r4/'+files[id][k]+(xv40R15.has(String(id))?'?v=r15':'?v=r14'),import.meta.url).href;
+const c5R16=new Set(['19','21','30']);
+const url=(id,k)=>new URL('assets/traffic-r4/'+files[id][k]+(c5R16.has(String(id))?'?v=r16':xv40R15.has(String(id))?'?v=r15':'?v=r14'),import.meta.url).href;
 const mobile=!!globalThis.document?.documentElement?.hasAttribute?.('data-mobile');
 // A live mesh borrows geometry and maps from the GLB. Only close bitmap
 // sources on final eviction, never on a WebGL context reset.
@@ -208,12 +209,20 @@ export function attachFleet(root,id,{wire=false}={}){
  if(mobile){
   // Keep the outgoing LOD (including dents) until the replacement is posed.
   const visible=original.map(o=>o.visible);
-  let request=null,retryAt=0;
-  function discard(){
+  let request=null,retryAt=0,previousLights=null;
+  function discard(replacing=false){
+   // A new LOD acquires its shader on first draw, after the old body leaves.
+   // Bridge that gap with just the preceding slot's private lamp materials.
+   // Never retain the old body or a GLB lease. Release both sets on exit.
+   if(previousLights){
+    for(const m of previousLights)m.dispose();
+    previousLights=null
+   }
    if(!live)return;
    live.body.removeFromParent();
    for(const [mesh,src] of live.skins)if(mesh.geometry!==src)mesh.geometry.dispose();
-   for(const m of live.lights)m.dispose();
+   if(replacing)previousLights=live.lights;
+   else for(const m of live.lights)m.dispose();
    live.lease.release();versions[data.fleetLOD]=null;live=null
   }
   data.releaseFleet=()=>{
@@ -232,7 +241,7 @@ export function attachFleet(root,id,{wire=false}={}){
     if(request!==lease)return;
     const v=instantiate(model,id);
     if(wire)for(const o of v.collectors)o.visible=false;
-    discard();hooks.setDents?.(null);
+    discard(true);hooks.setDents?.(null);
     versions[k]=v;v.lease=lease;v.body.name='fleet-r4/'+id+'/LOD'+k;
     root.add(v.body);show(k);request=null;pending.clear()
    }).catch(error=>{

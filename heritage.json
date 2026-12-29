@@ -69,6 +69,16 @@
           "url": "https://commons.wikimedia.org/wiki/File:%D0%98%D1%80%D0%BA%D1%83%D1%82%D1%81%D0%BA._%D0%9D%D0%B0%D0%B1%D0%B5%D1%80%D0%B5%D0%B6%D0%BD%D0%B0%D1%8F_%D0%90%D0%BD%D0%B3%D0%B0%D1%80%D1%8B_%D0%9C%D0%BE%D1%81%D0%BA%D0%BE%D0%B2%D1%81%D0%BA%D0%B8%D0%B5_%D1%82%D1%80%D0%B8%D1%83%D0%BC%D1%84%D0%B0%D0%BB%D1%8C%D0%BD%D1%8B%D0%B5_%D0%B2%D0%BE%D1%80%D0%BE%D1%82%D0%B0.jpg",
           "modification": "Уменьшение и перевод в WebP без изменения композиции.",
           "date": "1910-е годы"
+        },
+        {
+          "author": "Admredaktor",
+          "license": "CC BY-SA 3.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+          "url": "https://commons.wikimedia.org/wiki/File:%D0%A2%D0%B0%D0%B1%D0%BB%D0%B8%D1%87%D0%BA%D0%B0_%D0%BD%D0%B0_%D0%BC%D0%BE%D1%81%D0%BA%D0%BE%D0%B2%D1%81%D0%BA%D0%B8%D1%85_%D0%B2%D0%BE%D1%80%D0%BE%D1%82%D0%B0%D1%85.jpeg",
+          "date": "2013-06-30",
+          "src": "assets/history/r16-gate-tablet.webp",
+          "caption": "Табличка на стене воссозданных ворот. Это снимок 2013 года, а не табличка, сохранившаяся от старой арки.",
+          "modification": "Уменьшение при необходимости и перевод в WebP без кадрирования."
         }
       ],
       "gameCoordinate": [
@@ -120,6 +130,10 @@
         {
           "title": "То же здание сегодня: вид духовного училища, ныне Педагогического института",
           "url": "https://sobory.ru/photo/509506"
+        },
+        {
+          "title": "Педагогический институт ИГУ: история комплекса и двух корпусов на набережной",
+          "url": "https://pi.isu.ru/ru/about/faculties/education/history-zdaniya/"
         }
       ],
       "photos": [],
@@ -1873,7 +1887,18 @@
           "url": "https://commons.wikimedia.org/wiki/File:Babr_Sculpture.jpg"
         }
       ],
-      "photos": [],
+      "photos": [
+        {
+          "author": "МВД Российской империи, гербовник 1880 года",
+          "license": "Public domain",
+          "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+          "url": "https://commons.wikimedia.org/wiki/File:%D0%98%D1%80%D0%BA%D1%83%D1%82%D1%81%D0%BA%D0%B0%D1%8F_%D0%B3%D1%83%D0%B1%D0%B5%D1%80%D0%BD%D0%B8%D1%8F_%D0%B8%D0%B7_%D0%91%D0%B5%D0%BD%D0%BA%D0%B5.jpg",
+          "date": "1880",
+          "src": "assets/history/r16-babr-heraldry.webp",
+          "caption": "Архивный документ, не фотография скульптуры: герб Иркутской губернии, утверждённый в 1878 году. Лист из гербовника МВД Российской империи, изданного в 1880 году.",
+          "modification": "Уменьшение при необходимости и перевод в WebP без кадрирования."
+        }
+      ],
       "gameCoordinate": [
         52.275982,
         104.286607
@@ -1892,7 +1917,8 @@
       "photoReference": {
         "title": "Крупный вид скульптуры Бабра",
         "url": "https://commons.wikimedia.org/wiki/File:Babr_Sculpture.jpg",
-        "status": "external-reference-only"
+        "status": "external-reference-only",
+        "label": "Рассмотреть современную скульптуру Бабра"
       }
     },
     {
@@ -3242,7 +3268,7 @@
       "title": "Обелиски у улицы Чапаева",
       "routeM": 71056,
       "bind": null,
-      "text": "На небольшом участке у набережной легко увидеть один памятник вместо двух. Но охранное описание различает братскую могилу красногвардейцев, погибших в Гражданскую войну, и обелиск в память о земляках, не вернувшихся с Великой Отечественной. Они стоят на одной огороженной территории, обращённой лицевой стороной к улице Горького.\n\nУ одного обелиска видны пятиконечная звезда и памятная табличка; рядом находится стела другого времени. На общем виде памятников по ссылке участок воспринимается как единое целое, но посвящения относятся к разным поколениям Листвянки. Поэтому возле этого места полезно остановиться и прочесть не только первую надпись.",
+      "text": "На небольшом участке у набережной легко увидеть один памятник вместо двух. Но охранное описание различает братскую могилу красногвардейцев, погибших в Гражданскую войну, и обелиск в память о земляках, не вернувшихся с Великой Отечественной. Они стоят на одной огороженной территории, обращённой лицевой стороной к улице Горького.\n\nУ одного обелиска видны пятиконечная звезда и памятная табличка; рядом находится стела другого времени. На первом снимке в галерее участок воспринимается как единое целое, но посвящения относятся к разным поколениям Листвянки. Поэтому возле этого места полезно остановиться и прочесть не только первую надпись.",
       "sources": [
         {
           "title": "Официальное описание и фото, с. 37",
@@ -3253,7 +3279,38 @@
           "url": "https://altertravel.ru/poi/6642"
         }
       ],
-      "photos": [],
+      "photos": [
+        {
+          "author": "Marcin Konsek / Wikimedia Commons",
+          "license": "CC BY-SA 4.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+          "url": "https://commons.wikimedia.org/wiki/File:Pomnik_poleg%C5%82ych_w_Listwiance_03.JPG",
+          "date": "2010-07-06",
+          "src": "assets/history/r16-chapaeva-3.webp",
+          "caption": "Два памятных сооружения за одной оградой на улице Горького: слева стела с именами земляков, справа обелиск со звездой над братской могилой красногвардейцев. Июль 2010 года.",
+          "modification": "Уменьшение при необходимости и перевод в WebP без кадрирования."
+        },
+        {
+          "author": "Marcin Konsek / Wikimedia Commons",
+          "license": "CC BY-SA 4.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+          "url": "https://commons.wikimedia.org/wiki/File:Pomnik_poleg%C5%82ych_w_Listwiance_02.JPG",
+          "date": "2010-07-06",
+          "src": "assets/history/r16-chapaeva-2.webp",
+          "caption": "Над братской могилой красногвардейцев стоит белый обелиск с красной звездой. На табличке перечислены участники событий 1918 года. Листвянка, июль 2010 года.",
+          "modification": "Уменьшение при необходимости и перевод в WebP без кадрирования."
+        },
+        {
+          "author": "Marcin Konsek / Wikimedia Commons",
+          "license": "CC BY-SA 4.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+          "url": "https://commons.wikimedia.org/wiki/File:Pomnik_poleg%C5%82ych_w_Listwiance_01.JPG",
+          "date": "2010-07-06",
+          "src": "assets/history/r16-chapaeva-1.webp",
+          "caption": "Участок со стороны улицы: видны подход к ограде и расположение сооружений на фоне склона. Июль 2010 года.",
+          "modification": "Уменьшение при необходимости и перевод в WebP без кадрирования."
+        }
+      ],
       "referenceObject": "https://www.openstreetmap.org/node/1338135943",
       "osmReference": {
         "osm": "n1338135943",

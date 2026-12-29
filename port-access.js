@@ -3,6 +3,9 @@
 // profile and railing design are estimates, not dimensions from a survey.
 import {axis,at,normal,Batch} from './mesh.js';
 import {rng} from './route.js';
+import {shoreRest,bench,pit} from './shore-rest.js';
+import {lakeInformation} from './lake-information.js';
+import {villagePoint,hillAt} from './port-road.js';
 import {portPlots} from './geo/port-plots.js';
 
 const start=[23089.73,34316.87],bottom=[23095.11,34357.39];
@@ -71,14 +74,14 @@ export function portLayer(b){
  return {
   forPlot:id=>newPlots.has(id)?near:b,
   finish(world,g){
-   portAccess(near,world);
+   portAccess(near,world,g);
    near.solid.emit(g,world.mats.solid,true);
    near.metal.emit(g,world.mats.metal,true)
   }
  }
 }
 
-function portAccess(b,world){
+function portAccess(b,world,g){
  const S=b.solid,M=b.metal,snow=world.winter;
  const q=axis(start[0],17.734,start[1],direction);
  const span=run/6,going=.36,rise=.174,landing=(span-going*15)/2;
@@ -152,7 +155,14 @@ function portAccess(b,world){
   return t+u<=1?vertex(a,d)*(1-t-u)+vertex(a+4,d)*t+vertex(a,d+4)*u:
    vertex(a+4,d+4)*(t+u-1)+vertex(a+4,d)*(1-u)+vertex(a,d+4)*(1-t)
  }
+ // OSM 14093518662 is on the edge of the mapped one-lane street.
+ // Keep its chainage and set the posts 0.59 m further onto the verge
+ // to leave the full width of the game's wider road clear.
+ const turn=villagePoint(world.route,...hillAt(72633.5654));
+ const tx=turn.x+4.3*Math.cos(turn.h),tz=turn.z+4.3*Math.sin(turn.h);
+ lakeInformation(b,tx,terrain(tx,tz),tz,turn.h,snow,14093518662);
  shingle(S,world,terrain);
+ shoreRest(b,g,terrain,snow);
  const gravel=b.gravel,color=snow?0xcbd1d7:0xb19978;
  // Tie the steps to the local rock apron. The signed waterline remains
  // unchanged. There are no additional stairs beyond the surveyed ends.
@@ -198,6 +208,7 @@ function shingle(S,world,terrain){
    const h=terrain(x,z),radius=.059+.204*rnd()**2;
    const angle=rnd()*6.28,ratio=.51+rnd()*.44,tone=tones[Math.floor(rnd()*tones.length)];
    if(h<.064||h>2.36||winter&&radius<.149)continue;
+   if(Math.hypot(x-bench.x,z-bench.z)<1.25||Math.hypot(x-pit.x,z-pit.z)<.71)continue;
    const local=stairPosition({x,z});
    if(local.along<run+2.9&&Math.abs(local.side)<2.06)continue;
    const y=h+(winter?.17:.32)*radius,cap=[x,y,z],points=[];

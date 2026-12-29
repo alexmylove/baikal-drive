@@ -2,7 +2,8 @@ import * as T from 'three';
 import {angle,mix,clamp,smooth} from './route.js';
 import {TOP,GATE,BOTTOM,STEP,N,WALL,OUT,tread} from './lake-steps.js';
 import {nearCastle,onCastleStairs} from './port-access.js';
-import {footPoint,ground,pathTo} from './foot-path.js';
+import {bench,stand,canRest} from './shore-rest.js';
+import {footPoint,ground,pathTo,via} from './foot-path.js';
 import {createWalker} from './vehicle-person.js';
 
 const $=id=>document.getElementById(id);
@@ -66,6 +67,13 @@ export class Walk {
    if(door)break
   }
   if(!door)return false;
+  this.seated=false;this.sitPath=false;this.pose=0;
+  if(!$('footRest')){
+   const action=document.createElement('button');
+   action.id='footRest';action.type='button';action.className='pill';action.hidden=true;
+   action.onclick=()=>{action.blur();this.key('KeyH')};
+   $('footBar').prepend(action)
+  }
   this.returned=false;this.active=true;this.mode='exit';this.clock=0;this.side=side;this.age=0;this.msgUntil=0;
   this.slot=side>0?1:0;this.door=this.p=door;this.backIn=false;this.path=null;
   this.yaw=this.body=c.heading+side*1.17;this.pitch=-.15;
@@ -81,6 +89,8 @@ export class Walk {
   if(!this.active)return;
   const {jet,view}=this.stage;
   this.active=false;this.mesh.root.visible=false;this.trail(null);
+  if($('footRest'))$('footRest').hidden=true;
+  this.seated=false;this.sitPath=false;this.pose=0;
   this.mode='off';this.path=null;this.drag=false;jet.driver.setSeated(true);
   jet.state.doorTargets[this.slot]=0;
   view.set(false);$('walkUi').classList.remove('filming')
@@ -88,10 +98,24 @@ export class Walk {
  move(dx,dy){
   if(this.mode!=='walk')return;
   this.yaw+=dx*.0052;this.pitch=clamp(this.pitch-dy*.0043,-1.23,.99);
-  this.path=null
+  this.sitPath=false;this.path=null
+ }
+ rest(){
+  if(this.seated){this.seated=false;this.msgUntil=0;return}
+  if(this.sitPath){this.sitPath=false;this.path=null;this.speed=0;return}
+  if(!canRest(this.p))return;
+  const r=this.sim.route,p=r.past(stand.x,stand.z,this.p.s);
+  const h=r.surface(stand.x,stand.z,undefined,p.s).height;
+  const front=footPoint(this.sim,stand.x,stand.z,p.s,h);
+  const path=front&&via(this.sim,this.p,front);
+  if(!path)return this.message('Подойди к лавочке со стороны воды');
+  this.path=[...path,front];this.sitPath=true;this.backIn=false;this.blocked=0;
+  this.puffDue=false;this.shoot=false;this.msgUntil=0
  }
  follow(home=false){
   if(this.mode!=='walk')return;
+  if(this.sitPath){this.sitPath=false;this.path=null}
+  this.seated=false;
   if(home&&dist(this.p,this.door)<.67)return this.enter();
   if(this.path&&this.backIn===home){this.path=null;this.speed=0;return}
   const path=pathTo(this.sim,this.p,this.door,home);
@@ -123,6 +147,8 @@ export class Walk {
    return
   }
   if(this.mode!=='walk')return;
+  if(code==='KeyH')return this.rest();
+  if(this.seated&&(code==='Escape'||code==='KeyP')){this.seated=false;return}
   if(code==='KeyC')this.external=!this.external;
   if(code==='KeyE'||code==='Digit5'||code==='Escape')this.follow(true);
   if(code==='KeyP')this.atWater?this.shot():this.follow(false);
@@ -132,14 +158,21 @@ export class Walk {
    if(newOne&&!pack.count)return this.message('Пачка пуста');
    const used=pack.action();
    if(used&&newOne){this.puffDue=true;this.external=false;this.message('В пачке осталось '+pack.count)}
-   if(this.atWater&&used)this.shoot=true
+   if(this.atWater&&used&&!this.seated&&!this.sitPath)this.shoot=true
   }
  }
  step(dt){
-  const {steer=0,brake=0,throttle=0,handbrake}=this.input;
+  const {steer=0,brake=0,throttle=0,handbrake,run}=this.input;
+  // Space, gamepad and the existing mobile hold action still work.
+  const running=run||handbrake;
   let fore=throttle-brake,side=steer,mag=Math.hypot(fore,side);
-  if(mag>.08)this.path=null;
-  const p=this.p,s=this.onSteps,speed=s?.86:this.path?1.87:handbrake?3.12:1.55;
+  if(mag>.08){this.path=null;this.sitPath=false;this.seated=false}
+  if(this.seated||this.pose>0){
+   this.pose=clamp(this.pose+(this.seated?1:-1)*dt*1.61,0,1);
+   this.speed=0;this.body=bench.h;
+   return
+  }
+  const p=this.p,s=this.onSteps,speed=s?(running?1.36:.86):running?3.12:this.path?1.87:1.55;
   let theta=this.yaw+Math.atan2(side,fore),gap=Infinity;
   if(this.path){
    const q=this.path[0];gap=dist(q,p);
@@ -147,7 +180,10 @@ export class Walk {
     this.path.shift();
     if(!this.path.length){
      this.path=null;this.speed=0;
-     if(this.backIn)this.enter();
+     if(this.sitPath){
+      this.sitPath=false;this.seated=true;this.yaw=this.body=bench.h;this.pitch=-.326;
+      this.seatY=this.sim.route.surface(bench.x,bench.z,undefined,p.s).height
+     }else if(this.backIn)this.enter();
      else{this.yaw=p.yaw+PI*.5;this.pitch=-.112;this.message('G  Закурить  ·  P  Панорама Байкала',3.3)}
     }
     return
@@ -167,7 +203,7 @@ export class Walk {
   const test=(x,z)=>footPoint(this.sim,p.x+x,p.z+z,p.s,p.h);
   const q=test(dx,dz)||Math.abs(dx)>.0001&&test(dx,0)||Math.abs(dz)>.0001&&test(0,dz);
   if(!q||dist(q,p)<delta*.21){
-   if(this.path&&(this.blocked+=dt)>.54){this.path=null;this.message('Обойди препятствие и продолжи путь')}
+   if(this.path&&(this.blocked+=dt)>.54){this.path=null;this.sitPath=false;this.message('Обойди препятствие и продолжи путь')}
    this.speed*=.49;return
   }
   this.blocked=0;this.distance+=dist(q,p);this.p=q;
@@ -199,10 +235,11 @@ export class Walk {
   }
  }
  camera(dt,cam){
-  const p=this.p,s=this.onSteps;
+  const seat=smooth(this.pose||0,0,1),from=this.p,s=this.onSteps;
+  const p=seat?{...from,x:mix(from.x,bench.x,seat),z:mix(from.z,bench.z,seat),h:mix(from.h,this.seatY,seat)}:from;
   this.y=mix(this.y,p.h,1-Math.exp(-dt*(s?10:17)));
   const pulse=Math.sin(this.distance*8.81)*clamp(this.speed*.71,0,1);
-  const head=new V(p.x,this.y+1.656+.024*pulse+.004*Math.sin(this.clock*2.7),p.z);
+  const head=new V(p.x,this.y+1.656-.406*seat+.024*pulse+.004*Math.sin(this.clock*2.7),p.z);
   const film=this.mode==='film',rig=this.mesh;
   if(film){
    const u=smooth(this.age,0,1.4),t=smooth(this.age,.38,10.8);
@@ -220,8 +257,8 @@ export class Walk {
    this.body=damp(this.body,this.filmYaw,2.77,dt)
   }else if(this.external){
    const angle=this.yaw,arm=3.12;
-   const aim=new V(p.x,this.y+1.235,p.z);
-   cam.position.set(p.x-arm*Math.sin(angle)*Math.cos(this.pitch),this.y+1.827-arm*Math.sin(this.pitch),p.z+arm*Math.cos(angle)*Math.cos(this.pitch));
+   const aim=new V(p.x,this.y+1.235-.34*seat,p.z);
+   cam.position.set(p.x-arm*Math.sin(angle)*Math.cos(this.pitch),this.y+1.827-.19*seat-arm*Math.sin(this.pitch),p.z+arm*Math.cos(angle)*Math.cos(this.pitch));
    const q=this.sim.route.past(cam.position.x,cam.position.z,p.s);
    cam.position.y=Math.max(cam.position.y,ground(this.sim,cam.position.x,cam.position.z,q,false,p.h)+.418);
    cam.lookAt(aim);cam.fov=54;cam.near=.077
@@ -240,7 +277,7 @@ export class Walk {
     const v=local({x:p.x,z:p.z,heading:this.body},x,-z),q=r.past(v.x,v.z,p.s);
     return clamp(ground(this.sim,v.x,v.z,q,false,p.h)-p.h,-.34,.34)
    };
-   rig.update(dt,this.speed,lit?drag?1:.265:0,{stairs,ground:earth,remaining:pack.remaining});
+   rig.update(dt,this.speed,lit?drag?1:.265:0,{stairs,ground:earth,remaining:pack.remaining,seat});
    this.trail(rig,dt,lit,pack.phase==='exhale'&&pack.elapsed<1.83||film&&this.age>1.57&&this.age<2.77)
   }else this.trail(null)
  }
@@ -262,20 +299,22 @@ export class Walk {
  ui(pack){
   const film=this.mode==='film',free=this.mode==='walk';
   const set=(id,txt)=>{
-   if(document.body.classList.contains('touch'))txt=txt.replace(/^[GPE] · /,'').replace(/^(WASD|Мышью).*/,'Веди пальцем для обзора');
+   if(document.body.classList.contains('touch'))txt=txt.replace(/^[GPEH] · /,'').replace(/^(WASD|Мышью).*/,'Веди пальцем для обзора');
    if($(id).textContent!==txt)$(id).textContent=txt};
   const text=film?'Байкал':this.mode==='enter'?'Возвращаемся в салон':!free?'Выходим из машины':
-   this.msgUntil>this.clock?this.msg:this.path?'WASD · Перейти на ручное управление':
-   this.atWater?'Листвянка  ·  На берегу Байкала':this.onSteps?'Спуск к воде':'WASD  Ходьба  ·  Мышь  Обзор  ·  C  Вид';
+   this.seated?'У костра  ·  Байкал':this.sitPath?'К лавочке':this.msgUntil>this.clock?this.msg:this.path?'WASD · Перейти на ручное управление':
+   this.atWater?'Листвянка  ·  На берегу Байкала':this.onSteps?'Спуск к воде':'WASD  Ходьба  ·  Shift  Бег  ·  C  Вид';
   set('footTitle',text);
+  $('footRest').hidden=!free||!(this.seated||this.sitPath||canRest(this.p));
+  set('footRest',this.seated?'H · Встать':this.sitPath?'H · Остановиться':'H · Сесть у костра');
   $('footBar').hidden=!free&&!film;
   set('footBack',film?'К прогулке':this.path&&this.backIn?'Остановиться':dist(this.p,this.door)<.67?'E · Сесть в машину':'E · К машине');
   set('footGo',this.atWater?'P · Панорама':this.path&&!this.backIn?'Остановиться':'P · К воде');
   set('footSmoke',pack.phase==='idle'?'G · Закурить ('+pack.count+')':'G · Затяжка');
   $('footOut').hidden=pack.phase==='idle';
-  $('footGo').hidden=film||!(this.atWater||nearCastle(this.door,this.p)||this.p.s>71606&&this.p.s<71693||this.p.s>=71812&&this.p.s<72115);
+  $('footGo').hidden=film||this.seated||!(this.atWater||nearCastle(this.door,this.p)||this.p.s>71606&&this.p.s<71693||this.p.s>=71812&&this.p.s<72115);
   $('footCamera').hidden=film;
   $('footDrive').hidden=!free;
-  $('footMove').hidden=!free
+  $('footMove').hidden=!free||this.seated
  }
 }

@@ -1,5 +1,5 @@
 // Local building coordinates are right, above grade, toward the back of a facade.
-import {axis,at,boardTexture,roadSign} from './mesh.js';
+import {axis,at,normal,boardTexture,roadSign} from './mesh.js';
 import * as T from 'three';
 export const frame=(base,d=0,h=0,v=0,turn=0)=>axis(...at(base,d,h,v),base.h+turn);
 export const half=Math.PI*.5;
@@ -7,6 +7,21 @@ export const tint=(c,strength)=>new T.Color(c).multiplyScalar(strength);
 export function band(b,p,x,y,z,w,h,color,uvw=[0,0,1,1],shade=1){
  const l=x-w*.5,r=x+w*.5;
  b.quad(at(p,l,y,z),at(p,r,y,z),at(p,r,y+h,z),at(p,l,y+h,z),color,uvw,null,shade)
+}
+// Relief fixed to a masonry wall. The wall closes the rear face. Retain the
+// exact collision primitive and the visible returns, including a sill's soffit.
+// mask bits: 1 right, 2 left, 4 top, 8 bottom. No mask omits the front.
+export function relief(b,p,x,y,z,w,h,d,c,mask=15){
+ b.contact?.column(p,x,y,z,w,h,d);
+ if(!mask)return band(b,p,x,y,z-d/2,w,h,c,undefined,.8);
+ const l=x-w*.5,r=x+w*.5,f=z-d*.5,t=z+d*.5;
+ const a=at(p,l,y,f),v=at(p,r,y,f),A=at(p,l,y+h,f),V=at(p,r,y+h,f);
+ const q=at(p,l,y,t),s=at(p,r,y,t),Q=at(p,l,y+h,t),P=at(p,r,y+h,t);
+ b.quad(a,v,V,A,c,undefined,null,.8);
+ if(mask&1)b.quad(v,s,P,V,c,undefined,null,.8);
+ if(mask&2)b.quad(q,a,A,Q,c,undefined,null,.8);
+ if(mask&4)b.quad(Q,A,V,P,c);
+ if(mask&8)b.quad(q,s,v,a,c)
 }
 export function sign(g,p,d,h,v,w,H,words,ink='#f6eddc',bg='',font='700 91px Arial',track=0){
  const W=Math.min(1536,Math.ceil(w/H*128)),tex=boardTexture(W,128,(ctx,W,Y)=>{
@@ -29,12 +44,17 @@ export function post(b,p,x,y,v,h,shade=0x323535,r=.053){
  b.metal.rod(at(p,x,y,v),at(p,x,y+h,v),r,shade,7,r*.77);
  b.metal.rod(at(p,x,y,v),at(p,x,y+h*.16,v),r*1.7,shade,7,r*1.65)
 }
-export function ball(B,p,x,y,v,r,col,segments=8){
+export function ball(B,p,x,y,v,r,col,segments=8,trimPoles=false){
  const a=(i,j)=>{let r1=r*Math.sin(i*Math.PI/6),t=j*Math.PI*2/segments;return at(p,x+r1*Math.cos(t),y+r*Math.cos(i*Math.PI/6),v+r1*Math.sin(t))};
  for(let i=0;i<6;i++)for(let j=0;j<segments;j++){
    let l=i+1,m=j+1;
    let A=a(i,j),B0=a(l,j),C=a(l,m),D=a(i,m);
-   if(i===5)B.quad(D,A,B0,C,col);else B.quad(A,B0,C,D,col)
+   // At either pole the last triangle collapses to a line. Keep the
+   // original winding, UVs and normal of the visible hemisphere.
+   if(trimPoles&&(i===0||i===5)){
+    const pts=i===5?[D,A,B0]:[A,B0,C];
+    B.tri(...pts,col,[0,0,1,0,1,1],normal(...pts))
+   }else if(i===5)B.quad(D,A,B0,C,col);else B.quad(A,B0,C,D,col)
  }
 }
 export function steps(b,p,x,y,v,w,run,rise,count,winter=false){

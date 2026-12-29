@@ -1,6 +1,7 @@
-import {at,boardTexture,roadSign,quadRoad} from './mesh.js';
+import {lakeInformation} from './lake-information.js';
+import {at,axis,boardTexture,roadSign,quadRoad} from './mesh.js';
 import {guardRails} from './guardrail.js';
-import {PIER as FINISH} from './port-road.js';
+import {PIER as FINISH,centre} from './port-road.js';
 import {width,rng} from './route.js';
 import {exitNear} from './crossings.js';
 import {parkingRows} from './vehicle-park.js';
@@ -98,6 +99,9 @@ function lights(world,b,g,index){
   const d=width(s).l-(s<71045?1.33:2);
   pole(s,d,i%3===0,s>=71557)
  }
+ // The 2025 lighting project reaches the Ferris wheel. These five
+ // interpolated supports avoid entrances and mapped street openings.
+ for(const s of [71836,71879,71904,71934,71966])pole(s,centre(s)-5.72,false,true);
 }
 function bridgeRails(b,r,s,side,length,d,paint){
  const n=Math.ceil(length/1.94);
@@ -116,6 +120,22 @@ function bridgeRails(b,r,s,side,length,d,paint){
  }
  const q=r.at(s+length*.5);
  b.solid.box(q,d,.04,0,.113,h+.166,.117,paint)
+}
+function memoryStone(world,b){
+ const x=22283.83,z=33773.19,S=b.solid;
+ const p=axis(x,world.ground(x,z),z,world.route.at(71572.2).h-Math.PI/2);
+ const ring=[[-.56,-.23],[-.26,-.417],[.42,-.384],[.604,-.119],[.48,.38],[-.348,.377],[-.631,.16]];
+ const low=ring.map(([x,z])=>at(p,x,-.182,z));
+ const high=ring.map(([x,z],i)=>at(p,.03+x*.79,[1.19,1.329,1.24,1.108,.98,1.16,1.073][i],z*.75));
+ const crown=at(p,.021,1.394,.036);
+ for(let i=0;i<ring.length;i++){
+  const j=(i+1)%ring.length;
+  S.quad(low[i],low[j],high[j],high[i],i%2?0x777875:0x696863);
+  S.tri(high[i],high[j],crown,world.winter?0xdbe1e3:i%2?0x8b8b84:0x777872)
+ }
+ S.box(p,.073,.578,-.361,.507,.427,.077,0x303436);
+ for(let j=0;j<3;j++)S.box(p,.073,.69+j*.086,-.405,j===1?.394:.28,.021,.013,0xbda783);
+ S.contact?.box(x,p.y-.161,z,p.h,1.078,.761,1.541,'memorial-13042475738')
 }
 export function lakeFurniture(world,b,g,index){
  const lo=index*250,hi=lo+250,r=world.route;
@@ -145,6 +165,40 @@ export function lakeFurniture(world,b,g,index){
   for(let i=1;i<points.length;i++)b.metal.contact?.edge(at(r.at(points[i-1]),6.387,-.1),at(r.at(points[i]),6.387,-.1),.106,2,'forester');
   const q=r.at(71202.31,13.917);
   b.solid.contact?.box(q.x,q.y-.24,q.z,q.h+Math.PI/2,8.073,6.672,3.3,'garage')
+ }
+ if(index===285){
+  // OSM 4506571024, on the station apron, between the two kiosks.
+  const q=r.at(71437.382);
+  lakeInformation(b,22166.92,q.y+.014,33695.4,q.h,world.winter,4506571024);
+  // The other information node 13042475761 belongs to visitor-info.
+  // Bench 5063311538 is already placed by local-mapped.js.
+  const p=r.at(71440.4);
+  lakeInformation(b,22171.07,p.y+.014,33695.91,p.h,world.winter,13042475762)
+ }
+ if(index===286){
+  // Memorial stone, OSM 13042475738. Keep the plaque schematic.
+  memoryStone(world,b);
+  // Viewing binoculars, OSM 13042475767. Aim along the bank normal.
+  const x=22342.08,z=33876.55,a=r.at(71688.81);
+  const p=axis(x,world.ground(x,z),z,a.h+Math.PI/2),M=b.metal,jet=0x283039;
+  M.rod(at(p,0,-.214),at(p,0,.132),.286,0x686d6e,8,.219);
+  M.rod(at(p,0,.126),at(p,0,1.269),.105,0x3b5257,8,.083);
+  M.rod(at(p,0,1.132),at(p,0,1.307),.153,0x919697,8);
+  M.box(p,0,1.294,0,.308,.27,.235,0x637478);
+  M.box(p,0,1.347,-.126,.114,.025,.022,jet);
+  for(const k of [-1,1]){
+   const lens=(u,d=0)=>at(p,k*(.079+.159*u+d),1.528-.123*u,u);
+   M.rod(lens(-.192),lens(.248),.064,0xb1b6b4,8,.115);
+   M.rod(lens(-.266),lens(-.182),.055,jet,7);
+   M.rod(lens(.218),lens(.289),.121,jet,8);
+   // Batch rods are open. Close both the objective and the eyepiece.
+   for(const [u,radius,sense] of [[.29,.114,1],[-.267,.054,-1]]){
+    const a=lens(u),rim=j=>at(p,k*(.079+.159*u)+radius*Math.cos(j*Math.PI/4),1.528-.123*u+sense*radius*Math.sin(j*Math.PI/4),u);
+    for(let j=0;j<8;j++)M.tri(a,rim(j+1),rim(j),u>0?0x446d80:0x1a2024,undefined,[p.fx*sense,0,p.fz*sense])
+   }
+   M.rod(at(p,k*.124,1.401),at(p,k*.245,1.405,-.095),.031,jet,5);
+   M.rod(at(p,k*.245,1.405,-.095),at(p,k*.245,1.28,-.156),.034,jet,5)
+  }
  }
  lights(world,b,g,index);bays(world,b,g,index);
  if(index===270)cutting(world,b);

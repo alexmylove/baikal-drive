@@ -65,7 +65,9 @@ export function approachMarkings(world,b){
  const r=world.route,color=world.winter?0xc1bbae:0xede8dc;
  // 1135725462 (four lanes) divides into 138700361 (three ahead)
  // and 30192532 (two entering Zhelyabova). Keep the shared lane.
- for(let lane=0;lane<4;lane++){
+ // turn:lanes = left | left;through | through | none. The outer lane
+ // still carries traffic but has no surveyed directional arrow.
+ for(let lane=0;lane<3;lane++){
   const sample=(s,x)=>{
    const p=r.at(1198+s,-6.6+(lane+.5)*3.3+x);
    return [p.x,p.y+.032,p.z]

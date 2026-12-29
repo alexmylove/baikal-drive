@@ -17,6 +17,12 @@ function inside(x,z,o){
 }
 export function ground(sim,x,z,p,linear=false,referenceY=sim.car.height){
  const r=sim.route,{d,s}=p;
+ // In external walking view the shoe solver and camera use this path.
+ // Use the same deck as footPoint. The road and vehicle stay independent.
+ if(s>=71301&&s<=71356&&d>p.bank-.31){
+  const deck=pierHeight(r,x,z,p,referenceY);
+  if(deck!==null)return deck
+ }
  const level=beachLevel(r,s,d,linear);
  if(level!=null)return level;
  if(s>71812&&s<72117.1&&d>7&&d<p.bank+.4)return 3.315;
@@ -46,7 +52,7 @@ export function footPoint(sim,x,z,seed,y,traffic=true){
 
 // Local walk mesh search. Sample just the near field around an obstacle,
 // preserving the actual Jetta pose, lamp posts and other parked cars.
-function via(sim,start,end){
+export function via(sim,start,end){
  const step=.46,dx=end.x-start.x,dz=end.z-start.z;
  if(Math.hypot(dx,dz)>79)return null;
  const tx=Math.round(dx/step),tz=Math.round(dz/step),open=[],seen=new Map();

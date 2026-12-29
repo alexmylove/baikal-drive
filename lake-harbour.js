@@ -3,6 +3,7 @@
 import {axis,at,raise,boardTexture,roadSign} from './mesh.js';
 import {clamp,smooth,mix,rng} from './route.js';
 import {createShip} from './landmarks-ships.js';
+import {lakeBench} from './lake-information.js';
 import {streams,shoreGround} from './coast-level.js';
 
 const steel=0x5c6363, paint=0xa7bacc, timber=0x97856e, dark=0x262b30;
@@ -21,7 +22,8 @@ export const berths=[
  [263772996,71169,55.67,71187.58,50.62,4.14,1.59,'branch'],
  [263772997,71310.05,27.56,71308,53,2.5,1.48,'wood'],
  [263772997,71308,52.64,71352.55,58.74,4.18,1.48,'branch'],
- [263772997,71308,52.64,71306.3,61.63,3.05,1.48,'branch'],
+ // Keep the neck inside way 263772997 at d=61.8 and overlap both caps.
+ [263772997,71308.38,52.64,71308.18,61.88,2.84,1.48,'branch'],
  [263772997,71307.45,61.68,71304.45,91.54,5.25,1.48,'stone'],
  [864525027,71352.6,29.89,71351.65,35.86,3.25,.84,'wood'],
  [864524493,71386.49,31.33,71386.14,44.05,3.35,.96,'wood'],
@@ -47,11 +49,11 @@ function landing(r,b,row,winter){
  const [cx,,cz]=at(p,0,0,len*.5);
  b.solid.contact?.box(cx,-1.34,cz,p.h,width,len,h+1.35,'pier-'+id);
  if(id===263772997&&mode==='branch'&&len>24){
+  // Retain the four existing benches. Place them lengthwise at the land
+  // rail facing the lake. The middle of the spur remains walkable.
   for(const z of [6,17,28,38]){
-   for(const k of [-1,1])b.metal.box(p,k*.69,h,z-.81,.09,.46,.54,steel);
-   for(let j=0;j<4;j++)b.solid.box(p,0,h+.421,z-.62-j*.133,1.82,.065,.114,0x966b44);
-   for(let j=0;j<3;j++)b.solid.box(p,0,h+.61+j*.126,z-1.071,1.82,.097,.083,0x815e3e);
-   for(const k of [-1,1])b.metal.box(p,k*.69,h+.44,z-1.071,.066,.52,.085,steel);
+   const q=axis(...at(p,-1.397,h,z),p.h+Math.PI/2);
+   lakeBench(b,q,winter,'bench-263772997')
   }
   for(const k of [-1,1])rails(b,p,k*1.98,2,len-.41,h,h)
  }
@@ -202,6 +204,12 @@ function estuary(r,b,s,w,winter){
 export function piers(world,b,g,index,boats){
  const lo=index*250,r=world.route,here=s=>s>=lo&&s<lo+250;
  for(const row of berths)if(here(row[1]))landing(r,b,row,world.winter);
+ // Two short mapped spans beyond the wheel. Only S286 is built here.
+ // Keep the offshore gap at 864525030. No invented approach or broad hull.
+ if(index===286){
+  landing(r,b,[864525030,72235.613,63.789,72235.552,66.88,1.31,.57,'blue'],world.winter);
+  landing(r,b,[864525029,72305.088,67.543,72307.619,69.893,1.28,.68,'wood'],world.winter)
+ }
  if(here(68420))barge(r,b,g,world.winter);
  for(const [s,w] of streams)if(here(s))estuary(r,b,s,w,world.winter);
  for(const [s,d,t,e,h,width] of [[67612,51,67611.7,60,1.94,3.25],[67766,28.6,67765.9,34,.82,1.62],

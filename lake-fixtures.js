@@ -42,9 +42,27 @@ export function quayPanel(b,a,c,d,e,tint,uv){
  (b.fixtures??=[]).push(['walk',pos])
 }
 
-// The normal bank margin stays closed everywhere except the ten pontoons
-// and the landing. Water, bare earth and winter ice are all off-road.
+// Foot contact at the old pier follows only its four visible oriented
+// spans. The contact hull ends one centimetre above its deck. No solid
+// ground is added below the pier, over open water or to the tyre surface.
 export function pierHeight(r,x,z,p,level){
+ if(p.s>=71301&&p.s<=71356&&p.d<=92.2){
+  let deck=null;
+  r.obstacles?.(x,z,.01,o=>{
+   if(o.source!=='pier-263772997'||o.kind!=='box')return;
+   const dx=x-o.x,dz=z-o.z,c=Math.cos(o.h),s=Math.sin(o.h);
+   if(Math.abs(dx*c+dz*s)<=o.wid/2&&Math.abs(dx*s-dz*c)<=o.len/2)deck=o.maxY-.01
+  });
+  if(deck!==null)return deck;
+  // Last half-step overlaps the normal dry-bank cutoff.
+  if(p.d<p.bank+.4&&Math.abs(p.s-71310.233)<.6){
+   const tread=r.surface(x,z,level,p.s);
+   if(!tread.offroad&&Math.abs(tread.height-1.48)<.04)return tread.height
+  }
+  return null
+ }
+ // Existing quay, ten pontoons and landing. Water, bare ground and
+ // winter ice are all off-road.
  if(p.s<71812||p.s>72117.1||p.d>p.bank+22)return null;
  const surface=r.surface(x,z,level,p.s);
  return !surface.offroad&&!surface.waterDepth&&surface.height>=.48?surface.height:null

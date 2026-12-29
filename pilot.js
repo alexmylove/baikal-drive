@@ -1,6 +1,6 @@
 // The pilot has only the same steering and pedal authority as a human driver.
 // The lane guide is a planning input. It never writes to the car or the route.
-import { PORT, TURN, approach, progress } from './port-road.js';
+import { PIER, PORT, TURN, approach, progress } from './port-road.js';
 import { FINISH, FUEL, fuelLane, gasAccess, islandInset, clamp, limit, mix, smooth, width } from './route.js';
 import { precipitation, sharedTaper, staticClear, weatherPace } from './traffic.js';
 import { serviceArea, pavedAt } from './fuel-stops.js';
@@ -321,6 +321,14 @@ export class Pilot {
       return !!this._return
     }
     if(p.d<w.c||cos<.23||car.speed<-.6)return false;
+    // The former pier saves start parked on an apron included in edge.
+    // Join the lane on the checked return curve, yielding to cars behind.
+    // A driver already moving down Gorkogo keeps the normal lane guide.
+    if(p.s>PIER-60&&p.s<=PIER+20&&p.d>w.r+2&&p.d<=w.edge-.9&&
+       car.speed<.5&&cos>.75){
+      this._return=returnPlan(this.route,car,p);
+      return !!this._return
+    }
     if(p.d<=w.edge+.12)return cos>.45;
     if(gasAccess(p.s,p.d)&&islandInset(p.s,p.d)<0)return true;
     if(!this.route.freeDrive||cos<.45||p.d>this.route.freeDrive-1)return false;

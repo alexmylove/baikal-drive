@@ -1,32 +1,206 @@
 // Painted lane guides follow the directed Sedova slip lanes from OSM.
 // Keep scene props off the 3-lane merge and the smaller exit at the fork.
 import {sideLine,directionArrow,streetFrame,crossing} from './city-markings.js';
+import {ShapeUtils,Vector2} from 'three';
+import {axis,at,quadRoad} from './mesh.js';
+import {sedovaProfile} from './sedova-profile.js';
 const alignments={"107839501":[[-16389.16,-12772.09],[-16380.94,-12766.06]],"107839502":[[-16346.5,-12770.16],[-16363.15,-12767.09],[-16365.95,-12766.83],[-16368.91,-12766.82],[-16372.17,-12767.12],[-16375.52,-12767.44],[-16378.22,-12767.92],[-16381.08,-12768.67],[-16389.16,-12772.09]],"137827351":[[-16346.5,-12770.16],[-16349.5,-12766.69],[-16350.57,-12764.96],[-16351.61,-12763.21],[-16352.58,-12760.19],[-16353.06,-12756.78],[-16352.98,-12753.54],[-16352.27,-12749.74],[-16351.48,-12747.5],[-16350.12,-12744.93],[-16344.86,-12736.59]],"137827855":[[-16344.86,-12736.59],[-16281.88,-12682.2]],"176910392":[[-16281.88,-12682.2],[-16290.48,-12672.8],[-16302.65,-12653.44],[-16303.48,-12652.4],[-16326.62,-12628.21],[-16407,-12532.11],[-16411.84,-12526.59]],"369253415":[[-16271.89,-12691.31],[-16280.77,-12697.9],[-16283.48,-12700.1],[-16286.73,-12703.08],[-16288.77,-12705.41],[-16291.03,-12708.45],[-16293.55,-12711.92],[-16295.85,-12715.59],[-16298.16,-12719.74],[-16300.97,-12725.17],[-16303.09,-12730.01],[-16304.99,-12734.52],[-16310.25,-12748.04],[-16314.41,-12759.42],[-16315.24,-12761.04],[-16316.19,-12762.28],[-16317.75,-12763.98],[-16319.42,-12765.66],[-16321.88,-12767.2],[-16330.43,-12771.87],[-16338.89,-12771.29],[-16343.08,-12770.7],[-16346.5,-12770.16]],"1155972208":[[-16414.91,-12790.78],[-16389.16,-12772.09]],"1157826997":[[-16380.94,-12766.06],[-16344.86,-12736.59]]};
 export function sedovaVerge(x,z){
+ // Keep only the pool and its mapped paved apron clear of random trunks.
+ if(x> -16402&&x< -16351&&z> -12852&&z< -12792&&inPlaza(x,z))return true;
  if(x< -16406||x> -16267||z< -12790||z> -12621)return false;
  const u=x+16344.86,v=z+12736.59,t=.757*u+.654*v;
  if(t> -52&&t<87&&Math.abs(.654*u-.757*v)<6.12)return true;
  return x< -16336&&x> -16394&&z< -12732&&z> -12775||x> -16312&&x< -16280&&z>=-12684
 }
 export function sedovaPaint(world,b){
+ junction(world,b);
+ square(world,b);
  const color=world.winter?0xb6b09e:0xeae7db;
  const paint=(path,offset,limit,dash=true)=>sideLine(world,b.paint,path,offset,limit,color,dash);
  const a=alignments;
- const main=[...a[1155972208],...a[107839501].slice(1),...a[1157826997].slice(1)];
- paint(main,0,87);
- for(const offset of [1.68,-1.68])paint(a[137827855],offset,53);
- paint(a[137827855],-4.97,42,false);
+ const [p,q]=a[137827855],road=streetFrame(world,p,p,q);
+ // Local x is along the 83.2 m outbound way. The single-lane slip
+ // enters from the LEFT of the two Sedova lanes. Carry their centre
+ // divider to the right of the new centreline instead of jumping 1.68 m.
+ const xy=(u,d)=>{
+  const [x,,z]=road(u,d);
+  return [x,z]
+ };
+ const main=[...a[1155972208],...a[107839501].slice(1),
+  xy(-22,.61),xy(-16,.69),xy(-10,1.02),xy(-5,1.45),xy(0,1.68),xy(53,1.68)];
+ paint(main,0,160);
+ const seam=[xy(-14,-3.13),xy(-11,-2.02),xy(-7,-1.64),xy(0,-1.68),xy(53,-1.68)];
+ paint(seam,0,68);
+ // Continue the solid left edge of the curved link into the straight
+ // edge of 137827855. The connecting tangents share a single vertex.
+ const border=[...a[137827351].slice(2,-3),xy(-14.2,-5.11),xy(-11.9,-4.03),
+  xy(-9.4,-2.64),xy(-6,-1.78),xy(-2,-.94),xy(0,-.87),xy(2,-1.64),xy(6,-2.92),xy(9,-3.04),xy(42,-3.04)];
+ paint(border,-1.93,90,false);
  for(const d of [-1.84,1.84]){
-  paint(a[369253415].slice(7,-4),d,69,false);
+  // The link is one painted turn lane, with asphalt on both flanks.
+  if(d<0)paint(a[369253415].slice(7,-4),d-.61,69,true);
   paint(a[107839502],d,22,false)
  }
- paint(a[137827351].slice(2),-1.93,21,false);
  // Centre the three guides on the outbound leg beyond the slip merge.
- const [p,q]=a[137827855],road=streetFrame(world,p,p,q);
  for(const d of [-3.36,0,3.36])directionArrow(b.paint,(u,w)=>road(26+u,d+w),color);
  // 13681747122 on the service exit and 13707561930 on Lopatina
  // have different bearings. The route normal is neither of these.
  const lane=a[176910392];
  crossing(world,b.paint,lane[1],lane[0],lane[2],5.54,3.1,color);
  crossing(world,b.paint,[-16306.9,-12789.1],[-16316.01,-12783.82],[-16304.02,-12790.59],5.56,2.84,color)
+}
+// Cross sections of the island inside OSM grass way 80579420. The two
+// values on the right are its Sedova boundary and a seam inside the
+// paved side road. The nose ends before the joint with 137827855.
+const island=[
+ [5078,0,0,18.5],[5080,0,0,19.4],[5082,9.4,13.6,24.74],
+ [5084,5.5,18.3,25.69],[5086,4.27,19.8,26.56],[5088,0,20.86,27.25],
+ [5090,0,21.44,28.1],[5094,0,21.65,28.34],[5098,0,20.47,27.87],
+ [5102,0,18.82,26.1],[5106,0,17.1,24.3],[5110,0,15.21,22.3],
+ [5114,0,13.4,20.06],[5118,0,11.42,17.93],[5122,0,9.56,15.88],
+ [5126,0,7.69,13.74],[5128,0,6.74,12.75],[5130,0,5.77,11.67],
+ [5132,0,4.78,10.64],[5134,0,0,9.6],[5136,0,0,8.58],
+ [5138,0,0,7.58],[5140,0,0,6.63],[5142,0,0,5.64]
+];
+function junction(world,b){
+ const r=world.route,snow=world.winter,asphalt=snow?0xfefefe:0xd0d1d8;
+ // Do not reroute the return traffic through the independent turn
+ // lane (369253415). Join all three road surfaces at road height.
+ for(let s=5072;s<5182;s+=2){
+  const p=r.at(s),q=r.at(s+2),a=sedovaProfile(s),v=sedovaProfile(s+2);
+  quadRoad(b.road,p,q,a.c-a.split,a.c,v.c-v.split,v.c,-.008,-.008,asphalt,[-a.split/6.4,s/6.4,0,(s+2)/6.4]);
+  if(s<5096||s>=5136)continue;
+  const x=a.c-.52,z=v.c-.52;
+  b.metal.contact?.edge(at(p,x),at(q,z),.31,.86,'barrier');
+  for(const side of [-1,1]){
+   const A=x+side*.293,B=z+side*.293;
+   b.metal.quad(at(p,A,.46),at(q,B,.46),at(q,B,.792),at(p,A,.792),0x9eaaa9);
+   b.metal.quad(at(p,A,.792),at(q,B,.792),at(q,B-side*.17,.805),at(p,A-side*.17,.805),0xc2c6c5)
+  }
+  if(s%4===0)b.metal.box(p,x,0,0,.132,.78,.145,0x6a6b69)
+ }
+ // Replace just the two old sidewalk ribbons in this fork. The opposite
+ // Sedova pavement, the building-side walk and the underpass stay intact.
+ const {pos,idx}=b.sidewalk;
+ let n=0;
+ for(let k=0;k<idx.length;k+=3){
+  const a=idx[k]*3,c=idx[k+1]*3,d=idx[k+2]*3;
+  const x=(pos[a]+pos[c]+pos[d])/3,z=(pos[a+2]+pos[c+2]+pos[d+2])/3;
+  if(x> -16356&&x< -16290&&z> -12780&&z< -12705){
+   const t=r.past(x,z);
+   if(t.s>5078&&t.s<5138&&t.d>2&&t.d<Math.min(28.8,26.7-(t.s-5102)*.49))continue
+  }
+  idx[n++]=idx[k];idx[n++]=idx[k+1];idx[n++]=idx[k+2]
+ }
+ idx.length=n;
+ const edges=([s,L,R,F])=>{
+  const w=sedovaProfile(s),p=r.at(s),l=R?L||w.edge:w.edge,u=R||l;
+  const rim=Math.min(1.32,(u-l)*.50);
+  return {s,p,E:w.edge,l,u,F,i:l+rim,j:u-rim}
+ };
+ for(let k=1;k<island.length;k++){
+  const a=edges(island[k-1]),v=edges(island[k]);
+  const strip=(layer,L,U,level,color)=>{
+   if(a[U]-a[L]<.001&&v[U]-v[L]<.001)return;
+   quadRoad(layer,a.p,v.p,a[L],a[U],v[L],v[U],level,level,color,[0,a.s/3.9,Math.max(.3,(a[U]-a[L]+v[U]-v[L])*.128),v.s/3.9])
+  };
+  strip(b.road,'E','l',-.008,asphalt);
+  strip(b.road,'u','F',-.008,asphalt);
+  const tile=snow?0xe0e2e5:0xdedcda;
+  strip(b.sidewalk,'l','i',.118,tile);
+  strip(b.sidewalk,'j','u',.118,tile);
+  strip(snow?b.snow:b.turf,'i','j',.117,snow?0xd8e2e8:0x9fae76);
+  for(const key of ['l','u']){
+   if(a.l===a.u&&v.l===v.u||key==='l'&&a.s>=5088&&v.s<=5126)continue;
+   const A=a[key],B=v[key];
+   b.solid.quad(at(a.p,A,-.09),at(v.p,B,-.09),at(v.p,B,.119),at(a.p,A,.119),0xa6a6a0);
+   quadRoad(b.solid,a.p,v.p,A-.089,A+.089,B-.089,B+.089,.124,.124,snow?0xe4e6ea:0xbcbab3)
+  }
+ }
+}
+
+// Ploshchad 50 let SSSR. Pool 101122954, point 7259871436, walk 1495797974.
+// Local metres, east and south. Keep the re-entrant corners by the stele.
+const basin=[[1.92,24.07],[-15.12,-16.26],[-7.82,-21.91],[25.21,7.78],
+ [18.8,12.22],[18.61,8.51],[14.02,12.48],[7.9,7.71],[10.44,15.31],
+ [5.31,18.07],[9.21,19.02]];
+const apron=[[-16.79,-27.28],[28.67,6.45],[23.07,20.19],[-3.48,31.04],
+ [-21.18,-13.31],[-18.94,-20.44]];
+function inside(points,x,z){
+ let yes=false;
+ for(let i=0,j=points.length-1;i<points.length;j=i++){
+  const [a,b]=points[i],[c,d]=points[j];
+  if((b>z)!==(d>z)&&x<a+(c-a)*(z-b)/(d-b))yes=!yes
+ }
+ return yes
+}
+function inPlaza(x,z){return inside(apron,x+16380,z+12824)}
+function square(world,b){
+ const S=b.solid,snow=world.winter,X=-16380,Z=-12824;
+ const floor=(batch,points,verts,color)=>{
+  const uv=([x,y,z])=>[(x-X)*.25,(z-Z)*.25];
+  for(const [i,j,k] of ShapeUtils.triangulateShape(points.map(([x,z])=>new Vector2(x,z)),[])){
+   const a=verts[i],c=verts[k],d=verts[j];
+   batch.tri(a,c,d,color,[...uv(a),...uv(c),...uv(d)])
+  }
+ };
+ // The paved apron blends back into the existing walk. Keep the water
+ // level horizontal even where adjacent surfaces have different grades.
+ const height=world.route.at(5028).y+.24;
+ const positions=apron.map(([x,z])=>[X+x,world.paving(X+x,Z+z)+.086,Z+z]);
+ floor(b.sidewalk,apron,positions,snow?0xe1e5eb:0xd7c2ae);
+ const point=([x,z])=>[X+x,height,Z+z];
+ floor(snow?b.snow:b.glass,basin,basin.map(point),snow?0xe5ebf0:0x5399a3);
+ const top=height+.19;
+ for(let i=0;i<basin.length;i++){
+  const [x,z]=basin[i],[u,v]=basin[(i+1)%basin.length],L=Math.hypot(u-x,v-z);
+  const p=axis(X+(x+u)/2,top,Z+(z+v)/2,Math.atan2(v-z,u-x));
+  S.box(p,0,-1.15,0,L+.085,1.1,.37,0xa38572);
+  S.box(p,0,-.05,0,L+.115,.075,.46,snow?0xdee4e8:0xdcbb97);
+  S.contact?.edge(at(p,-L*.5,-.86),at(p,L*.5,-.86),.205,.9,'fountain-rim')
+ }
+ // Monument on the dry tongue, with an unlettered bronze belt.
+ const center=axis(X+13.63,height-.46,Z+16.62,-.57);
+ S.contact?.circle(center.x,center.y-.35,center.z,1.33,16.3,'square-stele');
+ for(let k=0;k<3;k++){
+  const p=axis(center.x,center.y,center.z,center.h+k*2*Math.PI/3);
+  const h=[15.75,13.42,11.48][k],g=[0x996f61,0x866257,0xaf8274][k];
+  const pt=(x,v,z)=>at(p,x,v,z);
+  S.box(p,0,-.33,.57,1.19,h-1.93,1.34,g);
+  for(const side of [-1,1]){
+   S.quad(pt(side*.595,h-2.26,-.1),pt(side*.595,h-2.26,1.24),
+    pt(side*.197,h-.42,1.24),pt(side*.197,h,-.1),g)
+  }
+  for(const z of [-.1,1.24]){
+   const t=z>0?h-.42:h;
+   S.quad(pt(-.595,h-2.26,z),pt(.595,h-2.26,z),pt(.197,t,z),pt(-.197,t,z),g)
+  }
+  S.quad(pt(-.197,h,-.1),pt(.197,h,-.1),pt(.197,h-.42,1.24),pt(-.197,h-.42,1.24),g)
+ }
+ S.rod(at(center,0,2.16),at(center,0,3.56),2.08,0x604941,16);
+ for(let k=0;k<8;k++){
+  const p=axis(center.x,center.y,center.z,center.h+k*Math.PI/4);
+  S.box(p,0,2.26,2.026,1.385,1.18,.131,k%2?0x644a3e:0x886e60)
+ }
+ if(snow)return;
+ // Forty-eight jets, central nozzle at the mapped point. Crossed lit
+ // ribbons keep the spray out of the pole collision pass.
+ const jet=(x,z,h,r)=>{
+  const a=[X+x,height+.008,Z+z];
+  for(const [dx,dz] of [[r,0],[0,r]]){
+   const p=(k,t)=>[a[0]+dx*k,a[1]+t,a[2]+dz*k];
+   b.lit.quad(p(-.57,0),p(.57,0),p(1,h*.82),p(-1,h*.82),0xa9d5e8);
+   b.lit.quad(p(-1,h*.82),p(1,h*.82),p(.28,h),p(-.28,h),0xe2f5f8)
+  }
+ };
+ jet(.73,-.25,13.98,.184);
+ for(let i=0;i<15;i++){
+  const t=i*2*Math.PI/15;jet(.73+3.49*Math.cos(t),-.25+3.49*Math.sin(t),4.65+1.53*Math.cos(t*3),.094)
+ }
+ for(let i=0;i<16;i++){
+  const t=(i+.5)/16;
+  jet(-12.66+t*15.1,-15.48+t*35.26,2.82+1.27*Math.sin(t*Math.PI),.086);
+  jet(-7.94+t*29.42,-18.71+t*26.51,2.82+1.27*Math.sin(t*Math.PI),.086)
+ }
 }

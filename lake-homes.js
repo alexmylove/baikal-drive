@@ -250,7 +250,10 @@ function yard(b,o,cfg){
    B.box(p,x+step/2,-.247,v,step,.401,.136,stone);
    B.box(p,x+step/2,.132,v,step,.777*H,.072,col);
    B.box(p,x+step/2,H*.777+.133,v,step,.048,.114,o.snow?ivory:pine);
-   for(let j=1;j<step/.177;j++)B.box(p,x+j*.177,.125,v-.048,.014,.776*H,.018,tint(col,.56))
+   // The board backs and top are already continuous. A single joint
+   // on the road face replaces six faces per thin decorative groove.
+   const joint=tint(col,.56);
+   for(let j=1;j<step/.177;j++)band(B,p,x+j*.177,.132,v-.055,.014,.776*H,joint)
   }
   B.contact?.edge(at(p,x0,-.183,v),at(p,x1,-.183,v),.078,H+.308,'yard')
  }

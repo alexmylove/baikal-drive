@@ -16,6 +16,7 @@ import {VehicleFX} from './vehicle-fx.js';
 import {NavigatorPhone} from './driver-phone.js';
 import {createBeams} from './jetta-optics.js';
 import {Dive} from './dive.js';
+import {MirrorCadence} from './mirror-cadence.js';
 import {createJetta} from './driver-jetta.js';
 
 const phone=document.documentElement.hasAttribute("data-mobile");
@@ -188,8 +189,22 @@ class DriverCamera{
   }
   cam.updateProjectionMatrix();cam.updateMatrixWorld()
  }
- mirrors(scene,sim){
-  if(!this.cockpit||sim.time-this.lastMirror<(phone?.17:desktopEco?.14:this.compact?.095:.052))return;
+ mirrors(scene,sim,gain=0){
+  if(!this.cockpit)return;
+  const base=phone?.17:desktopEco?.14:this.compact?.095:.052;
+  if(!(this.cadence??=new MirrorCadence()).due(sim.time,base,gain||1,this.lastMirror))return;
+  // Dive owns its existing 330 ms fogged refresh; apply view culling only on land.
+  if(gain){
+   const f=this.mirrorFrustum??=new T.Frustum(),pv=this.mirrorPV??=new T.Matrix4(),cam=this.main;
+   f.setFromProjectionMatrix(pv.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
+   let visible=false;
+   for(const face of this.car.mirrors){
+    if(!face.visible||!face.parent)continue;
+    face.updateWorldMatrix(true,false);
+    if(f.intersectsObject(face)){visible=true;break}
+   }
+   if(!visible)return
+  }
   this.lastMirror=sim.time;
   const cam=this.rear,c=sim.car,jet=this.car.root,r=this.renderer;
   cam.position.copy(jet.localToWorld(temp.set(0,1.35,1.86)));
@@ -361,7 +376,17 @@ export class Stage{
    finally{clearTimeout(timer)}
   }
   if(!this.warmed){
-   await this.renderer.compileAsync(this.scene,this.camera);
+   // Program keys include output colour space and tone mapping. Warm the
+   // real main target once, including meshes initially behind the camera.
+   // Restore the target before awaiting the parallel compile.
+   const r=this.renderer,previous=r.getRenderTarget();
+   const direct=phone||this.eco||this.style==='low'||this.compact&&this.style!=='high';
+   const target=direct||!this.film?.ready?null:this.film.hdr;
+   let ready;
+   if(previous!==target)r.setRenderTarget(target);
+   try{ready=r.compileAsync(this.scene,this.camera)}
+   finally{if(previous!==target)r.setRenderTarget(previous)}
+   await ready;
    this.warmed=true
   }
   loading(.93,'Запускаем двигатель');
@@ -386,10 +411,27 @@ export class Stage{
   jet.update(c,sim,dt);
   this.projectors.tick(c);this.finishLight.update(sim);
   const renderCars=sim.traffic.renderCars??sim.traffic.cars;
+  const drawDistance=phone?(this.style==='low'?118:this.style==='high'?240:this.style==='medium'?164:184):this.eco?121:desktopTier===2?145:desktopTier===1?220:this.style==='low'?195:this.style==='high'?450:this.compact?230:385;
+  // A single approaching vehicle may borrow the existing decoder queue.
+  // Keep it hidden until the original threshold. A 30 m exit margin avoids
+  // churn when a moving queue or a curve briefly widens the gap.
+  const anticipate=render&&dt>0&&(phone||desktopTier>0)&&!walk&&Math.abs(c.speed)>1;
+  let next=null,nearest=Infinity;
   for(let i=0;i<renderCars.length;i++){
    const car=renderCars[i],obj=this.others[i];
-   obj.visible=car.active&&Math.abs(car.s-p.s)<(phone?(this.style==='low'?118:this.style==='high'?240:this.style==='medium'?164:184):this.eco?121:desktopTier===2?145:desktopTier===1?220:this.style==='low'?195:this.style==='high'?450:this.compact?230:385);
-   if(!obj.visible){obj.userData.releaseFleet?.();if(!car.active)obj.userData.setDents?.(null);continue}
+   const gap=car.s-p.s;
+   obj.visible=car.active&&Math.abs(gap)<drawDistance;
+   if(!obj.visible){
+    if(car.active&&car.dir<0&&gap>=drawDistance&&obj.userData.firstFleet&&
+       (anticipate&&gap<drawDistance+105||this.nextFleet===obj&&gap<drawDistance+135)){
+     if(this.nextFleet===obj){next=obj;nearest=0}
+     else if(gap<nearest){next=obj;nearest=gap}
+    }
+    if(this.nextFleet!==obj)obj.userData.releaseFleet?.();
+    if(!car.active)obj.userData.setDents?.(null);
+    continue
+   }
+   if(this.nextFleet===obj)this.nextFleet=null;
    sim.traffic.position(car);
    obj.position.set(car.x,car.y+.009,car.z);
    obj.rotation.set(car.slope+(car.pitch||0),-car.h,car.roll||0,'YXZ');
@@ -403,6 +445,11 @@ export class Stage{
    obj.userData.setDoor?.(car.door||0);
    obj.userData.setWire?.(sim.route,car)
   }
+  if(next!==this.nextFleet){
+   this.nextFleet?.userData.releaseFleet?.();
+   this.nextFleet=next;this.nextLinked=false;
+   next?.userData.setDistance(drawDistance)
+  }
   this.tramView.update(sim.trams.live,c);
   const here={...p,x:c.x,y:c.height,z:c.z};
   if(walk){
@@ -410,7 +457,7 @@ export class Stage{
    const v=this.walk.p;
    Object.assign(here,{x:v.x,y:v.h,z:v.z,s:v.s,d:v.d,bank:v.bank})
   }else view.update(sim,dt);
-  this.world.update(here,time,sim.clock?.minute);
+  this.world.update(here,time,sim.clock?.minute,this.camera);
   this.phone.tick(this,dt);
   this.light.update(here,dt,this.camera,sim.clock?.minute,this.world);
   this.weather.update(this,dt);
@@ -429,7 +476,10 @@ export class Stage{
    this.sea.reflect(this,dt);
    // Stagger the two oblique views at the shoreline.
    if(this.sea.shimmer.age!==0||!this.weather.puddles.ready)this.weather.puddles.draw(this);
-   if(!walk)view.mirrors(this.scene,sim)
+   if(!walk){
+    const tier=this.style==='auto'?(phone?(this.constrained||this.quality<.85?2:1):desktopTier):this.style==='low'?2:this.style==='medium'?1:0;
+    view.mirrors(this.scene,sim,tier===0?3:tier===1?1.5:1)
+   }
   }
   if(!phone)scheduleSun(this,dt);
   else if(this.renderer.shadowMap.enabled){
@@ -439,8 +489,19 @@ export class Stage{
    if(refresh){this.light.sun.shadow.needsUpdate=true;this.sunTime=time}
   }
   const direct=phone||this.eco||this.style==="low"||this.compact&&this.style!=="high";
+  if(dt>0&&Math.abs(c.speed)>1&&!walk)this.tramView.prepare(p.s,r,this.camera,this.scene,direct||!this.film.ready?null:this.film.hdr);
   if(direct)r.render(this.scene,this.camera);
   else this.film.render(r,this.scene,this.camera,this.light,c.speed,cockpit,c,jet.root,this.motion);
   this.historyGuide?.draw(r,this.camera,direct||!this.film?.ready?null:this.film.hdr.depthTexture);
+  if(next&&!this.nextLinked&&next.userData.fleetLOD===2){
+   this.nextLinked=true;
+   const body=next.children.find(o=>o.visible&&o.name.startsWith('fleet-r4/'));
+   if(body&&r.extensions.has('KHR_parallel_shader_compile')){
+    const old=r.getRenderTarget(),target=direct||!this.film.ready?null:this.film.hdr;
+    if(old!==target)r.setRenderTarget(target);
+    try{r.compile(body,this.camera,this.scene)}
+    finally{if(old!==target)r.setRenderTarget(old)}
+   }
+  }
  }
 }

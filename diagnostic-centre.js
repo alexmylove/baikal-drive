@@ -2,9 +2,11 @@
 // Local +x follows the front wall; -v points to the avenue and fountain.
 import {desktopTier} from './desktop-quality.js';
 import {at,boardTexture,roadSign} from './mesh.js';
-import {FrontSide} from 'three';
-import {band,frame,sign,steps} from './city-parts.js';
+import {FrontSide,Float32BufferAttribute} from 'three';
+import {band,frame,steps,relief} from './city-parts.js';
 import {edgeFrame} from './chkalova.js';
+import {birch} from './verge.js';
+import {rng} from './route.js';
 const chalk=0xf4f3e9,ice=0xd5e0e0,al=0x8c9799,teal=0x20bac7,deep=0x057880,edge=0x36d4dc;
 const panes=[0x466771,0x365761,0x67848b,0x596f78,0x284755];
 export function clinicPlaza(x,z){
@@ -18,33 +20,44 @@ function glass(S,p,x,y,z,w,h,n,i){
  for(let k=0;k<n;k++){
   const d=x+delta*(k+.5-n/2);
   band(S,p,d,y+.063,z-.018,delta-.068,h-.13,panes[(i+k)%5]);
-  if(h>1.6)band(S,p,d,y+h*.74,z-.033,delta,.063,ice)
  }
+ // A continuous transom has the same endpoints as the individual panes.
+ if(h>1.6)band(S,p,x,y+h*.74,z-.033,w-.09,.063,ice)
 }
 function wing(S,p,L,count,main,snow,start=0){
  const bay=L/count;
  band(S,p,0,-5,0,L,5.53,0x71706d);
  band(S,p,0,.53,0,L,7.78,0xf1f2ed);
  band(S,p,0,.61,-.017,L,3.57,0x8bafb4);
- S.box(p,0,4.52,-.12,L,.44,.68,edge);
- S.box(p,0,4.94,-.035,L,1.91,.24,teal);
- S.box(p,0,6.85,-.19,L,1.5,.52,teal);
+ relief(S,p,0,4.52,-.12,L,.44,.68,edge);
+ relief(S,p,0,4.94,-.035,L,1.91,.24,teal);
+ relief(S,p,0,6.85,-.19,L,1.5,.52,teal);
  S.box(p,0,8.29,-.22,L+.25,.18,.69,snow?0xfaffff:edge);
  for(let k=0;k<count;k++){
   const x=bay*(k+.5-count/2);
-  if(k>=start){
-   glass(S,p,x,.68,-.045,bay-.38,3.54,main?5:3,k);
-   S.box(p,x,4.17,-.18,bay,.32,.72,ice);
-   S.box(p,x-bay/2,-.23,-.27,.53,5.09,.73,chalk);
-   S.box(p,x-bay/2,4.41,-.32,.72,.43,.85,ice)
+  // The service elevation is screened from Baikalskaya by the clinic.
+  // Keep the bay rhythm, roof edge and projecting piers at both corners.
+  if(!main){
+   band(S,p,x,.68,-.063,bay-.49,3.54,panes[(k+1)%5]);
+   band(S,p,x,5.12,-.203,bay-.67,1.59,panes[(k+2)%5]);
+   relief(S,p,x,4.17,-.18,bay,.32,.72,ice,12|(k===0?2:k===count-1?1:0));
+   relief(S,p,x-bay/2,-.23,-.27,.53,5.09,.73,chalk,3);
+   relief(S,p,x-bay/2,4.41,-.32,.72,.43,.85,ice,15);
+   continue
   }
-  glass(S,p,x,5.12,-.18,bay-.67,1.59,main?5:3,k+6);
+  if(k>=start){
+   glass(S,p,x,.68,-.045,bay-.38,3.54,5,k);
+   relief(S,p,x,4.17,-.18,bay,.32,.72,ice,12|(k===start?2:k===count-1?1:0));
+   relief(S,p,x-bay/2,-.23,-.27,.53,5.09,.73,chalk,7);
+   relief(S,p,x-bay/2,4.41,-.32,.72,.43,.85,ice)
+  }
+  glass(S,p,x,5.12,-.18,bay-.67,1.59,5,k+6);
   band(S,p,x-bay/2,4.9,-.181,.082,2,deep);
   for(const t of [-.25,.25]){
    band(S,p,x+t*bay,6.86,-.47,.041,1.48,deep);
-   if(main)S.box(p,x+t*bay,7.66,-.5,.225,.143,.27,deep)
+   relief(S,p,x+t*bay,7.66,-.5,.225,.143,.27,deep)
   }
-  if(main)for(const v of [.31,.75,1.19])band(S,p,x,6.83+v,-.462,bay,.029,0x1fa9b9)
+  for(const v of [.31,.75,1.19])band(S,p,x,6.83+v,-.462,bay,.029,0x1fa9b9)
  }
 }
 // Separate the white door leaves from the fixed side panes. The small
@@ -150,13 +163,65 @@ function clinicName(g,q){
   c.textAlign='center';c.textBaseline='middle';c.lineJoin='round';
   for(const [text,y,size,max] of [['ИРКУТСКИЙ',36,60,355],['ДИАГНОСТИЧЕСКИЙ ЦЕНТР',99,57,782],['им. И.В. Ушакова',158,58,516]]){
    c.font='bold '+size+'px Arial';
-   c.fillStyle='#41494c';c.fillText(text,w/2+3,y+4,max);
+   c.fillStyle='#374249';c.fillText(text,w/2+6,y+7,max);
+   c.fillStyle='#42625f';c.fillText(text,w/2+3,y+4,max);
    c.lineWidth=3.6;c.strokeStyle='#e3ece5';c.strokeText(text,w/2,y,max);
-   c.fillStyle='#00695e';c.fillText(text,w/2,y,max)
+   c.fillStyle='#00766b';c.fillText(text,w/2,y,max)
   }
  });
  const o=roadSign(g,q,0,4.501,-2.476,6.99,1.494,map);
  o.material.side=FrontSide;o.name='Иркутский диагностический центр им. И. В. Ушакова'
+}
+// Both shop fronts use a single 128 px sign strip, preserving the original
+// lettering scale and the separate depths of the two panels.
+function sideSigns(g,q){
+ const left=640,right=Math.ceil(5.5/.57*128),W=left+right;
+ const map=boardTexture(W,128,(c,w,h)=>{
+  c.textAlign='center';c.textBaseline='middle';c.font='bold 95px Arial';
+  c.letterSpacing='6px';c.lineJoin='round';
+  for(const [dx,dy,color] of [[8,10,'#253535'],[4,5,'#31655c'],[2,2,'#458c7d'],[0,0,'#bde7d5']]){
+   c.fillStyle=color;c.fillText('АПТЕКА',left*.5+dx,h*.5+dy,left*.94)
+  }
+  c.font='700 91px Arial';c.letterSpacing='0px';c.fillStyle='#006566';
+  c.shadowColor='rgba(12,18,24,0.68)';c.shadowOffsetX=3;c.shadowOffsetY=3;c.shadowBlur=3;
+  c.fillText('ФИЛОСОФИЯ ЗДОРОВЬЯ',left+right*.5,h*.55,right*.96)
+ });
+ const o=roadSign(g,q,0,4.17,-.603,1,1,map);o.material.side=FrontSide;
+ o.name='Байкальская, 109 · Боковые вывески';
+ const pos=[],normals=[],uv=[],idx=[];
+ function panel(x,z,w,h,u,v){
+  const i=pos.length/3;
+  for(const k of [1,-1])for(const j of [-1,1]){
+   pos.push(x+j*w/2,k*h/2,z);normals.push(0,0,1);uv.push(j<0?u:v,k>0?1:0)
+  }
+  idx.push(i,i+2,i+1,i+2,i+3,i+1)
+ }
+ panel(-7.48,.007,3.42,.68,0,left/W);
+ panel(7.49,0,5.5,.57,left/W,1);
+ for(const [name,a,n] of [['position',pos,3],['normal',normals,3],['uv',uv,2]])
+  o.geometry.setAttribute(name,new Float32BufferAttribute(a,n));
+ o.geometry.setIndex(idx);o.geometry.computeBoundingSphere()
+}
+// Narrow grey soffit slats and recessed downlights visible from the steps.
+// The underside occupies the original canopy footprint without extra meshes.
+function soffit(S,q,detail){
+ const tile=(x,z,w,d,h,c)=>{
+  const corner=(i,j)=>at(q,x+i*w/2,h,z+j*d/2);
+  S.quad(corner(-1,-1),corner(-1,1),corner(1,1),corner(1,-1),c)
+ };
+ tile(0,-1.28,7.245,2.211,3.731,0x363a39);
+ tile(0,-1.21,6.63,2.05,3.719,0xb1b3aa);
+ for(let i=-9;i<=9;i++)tile(i*.331,-1.21,.012,2.04,3.706,0x666860);
+ for(const x of [-2.14,-.78,.78,2.14]){
+  tile(x,-1.58,.177,.18,3.695,0x8b8980);
+  tile(x,-1.58,.135,.135,3.687,0xe7e0c9)
+ }
+ if(!detail)return;
+ // Compact bracket under the left return, not the temporary event hardware.
+ const l=frame(q,-3.41,3.724,-1.36,Math.PI*.24);
+ band(S,l,0,-.148,-.013,.055,.149,0x454947);
+ band(S,l,0,-.218,-.019,.211,.101,0xb0aea3);
+ band(S,l,-.076,-.203,-.028,.045,.07,0x252929)
 }
 function portal(b,g,p,world){
  const snow=world.winter,detail=!world.mobile&&desktopTier===0;
@@ -170,24 +235,38 @@ function portal(b,g,p,world){
   const width=main?5.32:3.17;
   entranceDoors(S,q,x,width,main?.62:.403,main,detail);
   if(!main){
-   S.box(q,x,3.66,-.273,6.83,1.02,.58,0x989fa1);
-   for(let j=-3;j<=3;j++)band(S,q,x+j*.918,3.68,-.58,.025,.97,0x888d8e);
-   band(S,q,x,4.18,-.583,6.79,.019,0x8c9393);
+   S.box(q,x,3.66,-.273,6.83,1.02,.58,0x838d90);
+   for(let j=-3;j<=3;j++)band(S,q,x+j*.918,3.68,-.58,.021,.97,0x4d5858);
+   for(const h of [3.86,4.36])band(S,q,x,h,-.583,6.79,.019,0x515b5e);
+   band(S,q,x,3.664,-.584,6.82,.057,0x3e4645);
+   band(S,q,x,3.39,-.221,width+.27,.175,0xe7e9e4);
+   band(S,q,x,3.354,-.224,width+.27,.046,0x747a77);
    steps(b,q,x,x<0?-.098:.095,-1.62,3.46,1.47,x<0?.501:.308,3,snow);
    continue
   }
   for(let j=-1;j<=1;j+=2)S.box(q,x+j*w/2,.57,-.169,.16,3.18,.26,chalk);
-  S.box(q,x,3.59,-.173,w+.53,.22,.4,al)
+  S.box(q,x,3.59,-.173,w+.53,.22,.4,al);
+  for(let i=-2;i<=2;i++){
+   const u=i*1.051;
+   band(S,q,u,2.935,-.217,.99,.646,0x26383e);
+   band(S,q,u,2.942,-.229,.987,.159,0x46616b)
+  }
+  for(const i of [-1,1])band(S,q,i*2.65,.621,-.213,.076,3.051,0xe6e5dd)
  }
  for(const k of [-1,1]){
   S.box(q,k*2.86,.56,-1.64,.46,3.32,.49,chalk);
   S.box(q,k*2.86,.5,-1.64,.54,.45,.58,al);
+  const reveal=frame(q,k*2.628,.94,-1.64,k*Math.PI/2);
+  band(S,reveal,0,.01,-.012,.472,2.79,0x8c908a);
+  band(S,q,k*2.86,.961,-1.899,.45,2.76,0xe7e7db);
   S.box(q,k*6.98,4.94,2.71,7.6,.26,6.12,deep);
   S.box(q,k*6.98,5.2,2.71,7.56,.08,6.12,snow?0xe4e8eb:teal)
  }
- S.box(q,0,3.745,-1.12,7.25,1.511,2.56,0x939b9e);
+ S.box(q,0,3.745,-1.12,7.25,1.511,2.56,0x838c8e);
+ soffit(S,q,detail);
+ band(S,q,0,3.748,-2.418,7.25,.076,0x343a3b);
  for(const a of [-2.69,-1.77,-.893,0,.893,1.77,2.69])band(S,q,a,3.779,-2.412,.019,1.473,0x747c7e);
- band(S,q,0,4.714,-2.413,7.25,.038,0x505b5f);
+ band(S,q,0,4.714,-2.413,7.25,.067,0x424c51);
  // Granite plaque on the left pier between pharmacy and main entrance.
  // Abstract bronze inset only. The portrait and event banner are omitted.
  const plaque=-4.212;
@@ -202,8 +281,7 @@ function portal(b,g,p,world){
  S.box(q,0,5.256,-1.12,7.34,.086,2.64,snow?chalk:al);
  S.box(q,0,4.52,.28,10.84,1.24,1.21,chalk);
  clinicName(g,q);
- sign(g,q,-7.48,4.17,-.603,3.42,.68,'АПТЕКА','#006566');
- sign(g,q,7.49,4.17,-.603,5.5,.57,'ФИЛОСОФИЯ ЗДОРОВЬЯ','#006566');
+ sideSigns(g,q);
  steps(b,q,0,-.235,-4.34,4.36,2,.855,5,snow);
  for(const j of [0,4])band(S,q,0,-.132+j*.171,-4.369+j*.4,3.95,.049,snow?ice:0xe9c954);
  const idx=S.idx.length;
@@ -293,13 +371,17 @@ function garden(b,p,world){
   for(let j=0;j<4;j++)S.box(q,0,.414,j*.13-.22,2.18,.073,.111,snow?ice:0x9b4d29);
   for(let j=0;j<3;j++)S.box(q,0,.53+j*.127,.252,2.18,.106,.058,0xa6572d)
  }
+ const random=rng(80579447);
  for(let i=0;i<7;i++){
   const q=site(-3.69+i*4.94,-4.31),H=6.47+Math.sin(i*13)*.93;
   b.metal.rod(at(q,0,-.23),at(q,0,H*.76),.134,0x675446,6,.089);
-  for(let j=0;j<5;j++){
+  // Use the same seasonal spruce atlas and batch as the street. The prior
+  // five crown envelopes still feed exactly the same physical contacts.
+  birch(b,at(q,0,0),H*1.002,4,random,false,snow,true);
+  if(S.contact)for(let j=0;j<5;j++){
    const h=H*(.11+j*.145),r=1.56-j*.21;
-   S.rod(at(q,0,h),at(q,0,h+H*(.38-.017*j)),r,[0x294637,0x2e5344,0x2f594a,0x386650,0x477259][j],8,.04);
-   if(snow)S.rod(at(q,0,h+.52),at(q,0,h+H*(.38-.017*j)+.16),r*.88,0xdfebee,8,.05)
+   S.contact.rod(at(q,0,h),at(q,0,h+H*(.38-.017*j)),r,.04);
+   if(snow)S.contact.rod(at(q,0,h+.52),at(q,0,h+H*(.38-.017*j)+.16),r*.88,.05)
   }
   const h=site(-3.69+i*4.94,-8.35);
   S.box(h,0,-.25,0,4.91,1.33,1.04,0x4b673b);S.contact?.box(h.x,h.y,h.z,h.h,4.91,1.04,1.07,'hedge');

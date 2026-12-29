@@ -42,7 +42,10 @@ for(let i=1;i<villageRoad.length;i++){
  const [a,b]=villageRoad[i-1],[x,y]=villageRoad[i];
  chain.push(chain[i-1]+Math.hypot(x-a,y-b))
 }
-export const HOTEL=chain.at(-1)-6, GRAVEL=chain[9];
+// The asphalt way ends by the wheel. The dirt transition on the
+// one-lane branch is approximate, after the right bend. Navigation
+// and the rendered contact strip use the same distance.
+export const HOTEL=chain.at(-1)-6, GRAVEL=chain[5]+(chain[6]-chain[5])*.25;
 export function along(hill){return chain[hill[0]]+(chain[hill[0]+1]-chain[hill[0]])*hill[1]}
 export function hillAt(m){
  let i=0;
@@ -64,6 +67,13 @@ export function approach(r,m){
  return villagePoint(r,...hillAt(m))
 }
 export function inBay(p){
+ // Allow a manual stop on the flat apron, inside the perimeter.
+ // past() returns the axis point, so recover the car's actual location.
+ if(p.s>72488&&p.s<72518&&p.d< -234&&p.d> -273){
+  const x=p.x+p.rx*p.d-23000,z=p.z+p.rz*p.d-34300;
+  if(x>=55.6&&x<80.5&&z>24.9&&z<40.25&&x+.64*(z-30)<78.7||
+     x>67&&x<81.1&&z>12&&z<=24.9)return true
+ }
  if(p.s<72498||p.d> -248)return false;
  const [i,t]=hillAt(HOTEL),[s,d]=villageRoad[i],[u,v]=villageRoad[i+1],l=chain[i+1]-chain[i];
  const x=p.s-s-t*(u-s),y=p.d-d-t*(v-d);

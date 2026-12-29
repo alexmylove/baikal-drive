@@ -85,7 +85,34 @@ function altan(b,g,poly,p,y,winter){
 
 // OSM 907753043 (node 8296713717), 263772989, 326525344.
 // Positions follow the imported walls. Materials and trims are illustrative.
+// OSM 263772992 and arts_centre node 1338135905. The municipal list
+// and Culture.ru give Gorkogo 89. No dated facade photo. Keep the shell,
+// both end walls, roof, foundation and original collider in Scenery.house.
+// Fit the street sign and display cases around its existing centre door.
+function clubEntry(b,g,poly,y,winter){
+ const [x,z]=poly[0],[u,v]=poly[3],w=Math.hypot(x-u,z-v);
+ const q=axis((x+u)/2,y,(z+v)/2,Math.atan2(v-z,u-x)),S=b.solid;
+ const green=0x304e4c,light=0xe8dec8;
+ S.box(q,0,2.817,-.157,5.917,.862,.162,green);
+ S.box(q,0,2.686,-.365,6.286,.126,.987,winter?0xe9edf1:0x576c68);
+ sign(g,q,0,3.24,-.249,5.579,.665,'ДОМ КУЛЬТУРЫ','#ffebc1');
+ addressPlate(b,g,q,w/2-.933,2.33,-.192,'89');
+ for(const k of [-1,1]){
+  const a=k*2.215;
+  S.box(q,a,.787,-.149,1.576,1.688,.181,green);
+  band(S,q,a,.893,-.249,1.398,1.487,light);
+  for(let i=0;i<3;i++){
+   const d=a+(i-1)*.435;
+   band(S,q,d,1.276,-.268,.399,.967,[0x884239,0x31636e,0x996a35][k<0?i:2-i]);
+   band(S,q,d,1.439,-.277,.296,.077,light);
+   band(S,q,d,1.914,-.277,.276,.161,light)
+  }
+  band(S,q,a,1.006,-.266,1.242,.103,green);
+  S.box(q,a,.709,-.163,1.691,.084,.291,winter?0xe5eaed:0x928378)
+ }
+}
 export function shorePlace(b,g,id,poly,p,y,winter){
+ if(id===263772992){clubEntry(b,g,poly,y,winter);return false}
  if(id===907753043)return altan(b,g,poly,p,y,winter);
  if(id!==263772989&&id!==326525344)return false;
  const admin=id===263772989;
@@ -99,8 +126,20 @@ export function shorePlace(b,g,id,poly,p,y,winter){
  for(let side of [-1,1])for(let f=0;f<2;f++)for(let j=0,n=Math.round(w/2.5);j<n;j++){
   const a=w*((j+.5)/n-.5),h=1+f*3.23;
   if(!f&&Math.abs(a)<1.72)continue;
-  B.box(q,a,h,side*d/2,1.5,1.81,.16,0xe7dcd0);
-  for(const k of [-1,1])B.box(q,a+k*.334,h+.086,side*d/2,.591,1.61,.19,0x39464b)
+  // Gorkogo 87. Only the downhill face and the two ends are exposed
+  // toward the street and service driveway. Preserve the original boxes
+  // in the contact map when simplifying the uphill glazing.
+  if(side===1){
+   const rear=axis(q.x,q.y,q.z,q.h+Math.PI);
+   band(B,rear,-a,h,-d/2-.037,1.5,1.81,0xe7dcd0);
+   band(B,rear,-a,h+.086,-d/2-.049,1.259,1.61,0x39464b);
+   for(const k of [-1,1])B.contact?.column(q,a+k*.334,h+.086,d/2,.591,1.61,.19);
+   continue
+  }
+  B.box(q,a,h,-d/2,1.5,1.81,.16,0xe7dcd0);
+  for(const k of [-1,1])B.box(q,a+k*.334,h+.086,-d/2,.591,1.61,.19,0x39464b);
+  band(B,q,a,h+1.31,-d/2-.103,1.28,.053,0xe7dcd0);
+  B.box(q,a,h-.072,-d/2-.046,1.72,.087,.294,winter?0xeaeef1:0x8e897d)
  }
  B.box(q,0,0,-d/2,1.71,2.41,.2,0x3c3934);
  B.box(q,0,2.47,-d/2-.65,3,.18,1.7,0x405453);
@@ -115,7 +154,18 @@ export function shorePlace(b,g,id,poly,p,y,winter){
   B.contact?.stepTop(B)
  }
  footpath(b,q,-d/2-.815,13.185,1.17,1.41,winter?0xe4e9ef:0xaf9e83);
- for(const side of [-1,1])for(let i=0;i<3;i++)B.box(q,side*w*.5,1.02,-d*.29+i*d*.29,.14,1.68,1.39,0x39464b);
+ for(const side of [-1,1]){
+  const p=axis(q.x,q.y,q.z,q.h+side*Math.PI/2),z=-w*.5;
+  for(let i=-1;i<=1;i++)for(let f=0;f<2;f++){
+   const x=i*d*.29,h=1.02+3.23*f;
+   band(B,p,x,h-.07,z-.038,1.57,1.84,0xe7dcd0);
+   B.box(p,x,h,z,1.39,1.68,.14,0x39464b);
+   band(B,p,x,h,z-.079,.083,1.68,0xe7dcd0);
+   band(B,p,x,h+1.27,z-.08,1.39,.055,0xe7dcd0);
+   B.box(p,x,h-.119,z-.048,1.727,.089,.275,winter?0xeaebec:0x8d8981)
+  }
+  B.box(p,0,3.238,z-.023,d+.13,.17,.222,0xbba284)
+ }
  roofHip(b,q,0,H,0,w+.62,d+.62,2.14,winter?0xebf0f3:0x576464);
  return true
 }
@@ -123,7 +173,7 @@ export function shorePlace(b,g,id,poly,p,y,winter){
 // Partizanskaya 1. Four principal tiers over a stone base, steep brick
 // gables and open lake-facing galleries. Keep the original site polygon.
 function hotel(b,g,q,w,d,winter){
- const B=b.solid,brick=0xb17351,tan=0xd49769,beam=0x553632,steel=0x333637;
+ const B=b.solid,brick=0xb37251,tan=0xd08d61,beam=0x59312b,steel=0x332f30;
  const roof=winter?0xe0e3e7:0x864a38,y=12.64;
  const wing=(x,h,z,W,H,D,c)=>{
   B.box(q,x,h,z,W,H,D,c);
@@ -135,11 +185,15 @@ function hotel(b,g,q,w,d,winter){
  B.box(q,0,y-.3,0,w+.37,.32,d+.37,beam);
  roofHip(b,q,0,y,0,w+.83,d+.92,3.25,roof,.55);
  function pane(p,x,h,z,W=1.42,H=1.94){
+  // Dark brick stepped heads and paired lights visible from the climb.
   band(B,p,x,h-.105,z-.025,W+.26,H+.23,beam);
-  band(B,p,x,h,z-.044,W,H,0x262b30);
-  for(const k of [-1,1])band(B,p,x+k*W*.24,h+.1,z-.069,W*.43,H-.18,0x506273);
-  band(B,p,x,h+H-.42,z-.086,W,.088,steel);
-  B.box(p,x,h-.13,z-.076,W+.41,.126,.27,tan)
+  band(B,p,x,h,z-.044,W,H,0x292328);
+  for(const k of [-1,1])band(B,p,x+k*W*.24,h+.1,z-.069,W*.419,H-.18,k<0?0x415364:0x4e6170);
+  band(B,p,x,h+H-.411,z-.082,W,.081,steel);
+  band(B,p,x,h+H-.045,z-.09,W+.47,.162,0x693527);
+  band(B,p,x,h+H+.113,z-.081,W+.234,.126,0x82422f);
+  band(B,p,x,h+H+.194,z-.096,.238,.138,beam);
+  B.box(p,x,h-.13,z-.076,W+.41,.126,.27,winter?0xe1e5e7:tan)
  }
  function gable(p,x,z,W){
   const a=at(p,x-W/2,y-.25,z),c=at(p,x+W/2,y-.25,z),v=at(p,x,y+2.72,z);
@@ -155,14 +209,34 @@ function hotel(b,g,q,w,d,winter){
  }
  for(let side=0;side<4;side++){
   const p=axis(q.x,q.y,q.z,q.h+side*Math.PI/2),W=side%2?d:w,z=-(side%2?w:d)/2;
-  const n=side%2?5:8;
+  // The west return has a pair of upper lights beneath a broad gable
+  // and a narrower return by the galleries. The eastern wall and the
+  // far elevation are also visible from the road beyond the castle.
+  const n=side===1?4:side===3?5:8;
   for(let j=0;j<n;j++)for(let f=0;f<4;f++){
-   if(!side&&!f&&(j===3||j===4))continue;
    const x=W*((j+.5)/n-.5);
+   if(!side&&!f){
+    if(j===3||j===4)continue;
+    // Glazed stone base on the lake side. Stay inside the mapped plinth.
+    const span=W/n;
+    band(B,p,x,.66,z-.041,span-.043,2.869,0x665658);
+    band(B,p,x,.75,z-.068,span-.273,2.625,0x332b2a);
+    band(B,p,x,.837,z-.085,span-.425,2.438,0x366478);
+    band(B,p,x,2.718,z-.096,span-.425,.549,0x65909d);
+    band(B,p,x,.846,z-.108,.091,2.42,steel);
+    continue
+   }
+   const inset=!side&&f>0&&(j===1||j===6);
+   if(inset)band(B,p,x,.946+2.95*f,z-.014,5.13,2.646,0xe1d5b8);
    pane(p,x,.99+2.95*f,z,f===3?1.55:1.29,1.84);
   }
-  for(const k of [-1,1])for(let i=0;i<21;i++)band(B,p,k*(W/2-.22),.7+i*.55,z-.039,i%2?.36:.58,.51,tan);
-  if(side%2)gable(p,0,z-.014,7.24);
+  for(const k of [-1,1])for(let i=0;i<21;i++)band(B,p,k*(W/2-.22),.7+i*.55,z-.045,i%2?.36:.58,.51,i%2?0xa75d3e:tan);
+  if(side===1){
+   gable(p,0,z-.014,7.63);
+   gable(p,W*.37,z-.014,3.59);
+   for(const k of [-1,1])band(B,p,k*W*.244,.76,z-.055,.235,11.785,0x904c36)
+  }
+  if(side===3)gable(p,0,z-.014,7.24);
   if(side===0||side===2)for(const k of [-1,1])gable(p,k*W*.31,z-.014,6.34)
  }
  const z=-d/2;
@@ -171,17 +245,23 @@ function hotel(b,g,q,w,d,winter){
   for(let j=1;j<=3;j++){
    const h=.74+j*2.95;
    B.box(q,x,h,z-.78,5.36,.23,1.7,tan);
-   // Solid brick faces with pale quoins. Keep the two sides open.
+   // Brick apron, light soffit and dark return rails. Keep sightlines
+   // through the sides of the gallery instead of closing them with boxes.
    B.box(q,x,h+.22,z-1.52,5.21,.812,.189,0xa65839);
    B.box(q,x,h+1.032,z-1.52,5.36,.102,.286,winter?0xe7edf1:beam);
    for(const u of [-1,1]){
     B.box(q,x+u*2.445,h+.18,z-1.53,.302,.881,.302,0xead8b4);
     B.box(q,x+u*.937,h+.401,z-1.626,1.719,.461,.045,0x974930)
    }
-   for(const u of [-1,1])B.box(q,x+u*2.53,h+.2,z-.765,.078,.88,1.49,steel);
+   for(const u of [-1,1]){
+    B.box(q,x+u*2.53,h+1.041,z-.765,.082,.091,1.49,steel);
+    for(let v=1;v<=4;v++)B.box(q,x+u*2.53,h+.21,z-.313*v,.039,.846,.039,steel)
+   }
   }
   for(const u of [-1,1])B.box(q,x+u*2.45,3.76,z-1.48,.23,8.85,.24,0xefe0bc);
-  B.box(q,x,12.46,z-.88,5.71,.17,2.04,roof)
+  B.box(q,x,12.46,z-.88,5.71,.17,2.04,roof);
+  // Return handrails replace the former flat panels. Their original
+  // length (>0.88 m) means they never registered as contact columns.
  }
  wing(0,-.23,z-.11,3.65,2.89,.27,beam);
  for(const k of [-1,1]){

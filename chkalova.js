@@ -3,7 +3,7 @@
 import {axis,at} from './mesh.js';
 import {desktopTier} from './desktop-quality.js';
 import {pane} from './city-windows.js';
-import {band,sign} from './city-parts.js';
+import {band,sign,relief} from './city-parts.js';
 import {rng} from './route.js';
 
 const ash=0x474847,cream=0xe7dcc6,rail=0x414c50;
@@ -23,35 +23,45 @@ function opening(S,p,x,y,w,H,i,near){
 }
 // Chkalova frontage. The glazed stair bay is set back between masonry
 // returns. This elevation is distinct from the pilasters of No. 8A.
-function classroom(b,p,x,h,w,key,near,snow){
+function classroom(b,p,x,h,w,key,near,snow,shared){
+ // Keep the same column sequence in the 25.8 m joint with the low wing.
+ // Nothing inside that opaque wall can be seen from either street.
  const S=b.solid,H=2.14;
- band(S,p,x,h-.1,-.027,w+.29,H+.25,0x584b3e);
+ if(!shared){
+ band(S,p,x,h-.1,-.027,w+.32,H+.25,0x564632);
  band(S,p,x,h-.02,-.05,w+.12,H+.1,0xe2ded3);
  pane(b,p,x,h,-.072,w,H,'flat',key%9,[.74,1.15,.85,1.03,.96][key%5]);
  band(S,p,x,h+1.54,-.093,w+.052,.078,0xf6f2e7);
- band(S,p,x,h,-.108,.081,H,0xece9de);
+ band(S,p,x,h,-.108,.09,H,0xf5f3e9);
+ // Recess shadows below the head and just inside each white sash.
+ band(S,p,x,h+H-.094,-.112,w+.04,.094,0x716966);
+ band(S,p,x,h+.012,-.114,w+.05,.091,0xfff8e9);
+ }
+ const trim=(u,y,z,W,a,d,c,mask)=>shared?S.contact?.column(p,u,y,z,W,a,d):relief(S,p,u,y,z,W,a,d,c,mask);
  // These jambs also emit physical columns. Keep the same wall contour
  // in every profile, especially when switching beside the ground floor.
  for(const d of [-1,1]){
   const X=x+d*(w/2+.088);
-  S.box(p,X,h-.074,-.105,.113,H+.22,.187,d<0?0xb5a490:0xd9cbb9);
+  trim(X,h-.074,-.105,.113,H+.22,.187,d<0?0xa18b71:0xc8b094,near?3:15);
  }
  if(!near)return;
- S.box(p,x,h+H+.046,-.091,w+.37,.158,.225,0xb5a897);
- S.box(p,x,h-.119,-.16,w+.31,.114,.34,snow?0xf0f0ef:0xd4c9b9);
+ trim(x,h+H+.046,-.091,w+.37,.158,.225,0xa8957f,15);
+ trim(x,h-.119,-.16,w+.31,.114,.34,snow?0xf0f0ef:0xd4c9b9,15);
 }
 function schoolElevation(b,p,w,H,front,world){
  const S=b.solid,snow=world.winter;
  const count=front?12:10,step=(w-1.74)/count;
  // On the main view eight bays precede the recess and three follow it.
  const bay=i=>step*(i+.5-count/2);
- band(b.concrete,p,0,H-1.22,-.021,w,.91,0xcebba5,[0,0,w/4,.34]);
+ band(b.concrete,p,0,H-1.22,-.021,w,.91,0xc1af91,[0,0,w/4,.34]);
+ for(let i=0;i<=count;i++)band(S,p,bay(i)-step/2,H-1.22,-.042,.029,.92,0x907e69);
+ band(S,p,0,H-1.263,-.054,w,.071,0x8e7b63);
  for(let f=0;f<4;f++){
   const h=1.13+3.77*f;
   band(S,p,0,h-.3,-.011,w,.113,0x867869);
   for(let i=0;i<count;i++){
    if(front&&i===8)continue;
-   classroom(b,p,bay(i),h,front?1.83:2.08,(i*7+f*10+3)%43, !world.mobile&&desktopTier===0,snow)
+   classroom(b,p,bay(i),h,front?1.83:2.08,(i*7+f*10+3)%43, !world.mobile&&desktopTier===0,snow,!front&&f===0&&bay(i)>-5.3)
   }
  }
  for(const d of [-1,1]){
@@ -62,17 +72,28 @@ function schoolElevation(b,p,w,H,front,world){
  if(!front)return;
  const x=bay(8),W=step+.3;
  band(S,p,x,.14,-.045,W+.16,H-.14,0x4a4036);
- band(S,p,x,.54,-.078,W-.09,H-1.65,0x26373e);
+ band(S,p,x,.54,-.078,W-.09,H-1.65,0x192427);
+ // Deep, weathered masonry on both returns with a continuous white grid.
+ const light=W-.49;
+ band(b.brick,p,x,H-1.22,-.092,W+.45,.91,0xab9072,[0,0,1.55,.38]);
  for(const d of [-1,1]){
   S.box(p,x+d*(W/2+.003),.13,-.32,.41,H-.38,.69,0x6a5241);
-  band(b.brick,p,x+d*W/2,.27,-.675,.43,H-.45,0x8e725d,[0,0,.135,H/3])
+  band(b.brick,p,x+d*W/2,.27,-.675,.43,H-.45,0x785943,[0,0,.18,H/2.39]);
+  const jamb=axis(...at(p,x+d*(W/2-.205),0,-.357),p.h+d*Math.PI/2);
+  band(b.brick,jamb,0,.28,-.016,.622,H-.55,0x6d4937,[0,0,.26,H/2.39]);
+  band(S,p,x+d*light/2,.55,-.162,.114,H-1.75,0xeaece7)
  }
  for(let j=0;j<8;j++){
   const y=.61+j*1.86;
-  for(let i=-1;i<=1;i++)band(S,p,x+i*.937,y,-.119,.878,1.76,glass[(13+j*3+i)%5]);
+  for(let i=-1;i<=1;i++){
+   const u=x+i*light/3;
+   band(S,p,u,y,-.119,light/3-.05,1.76,[0x424f56,0x313a40,0x627077,0x293238,0x4f5c63][(13+j*3+i)%5]);
+   band(S,p,u,y+1.22,-.124,light/3-.084,.51,j%2?0x586569:0x73848a)
+  }
+  band(S,p,x,y+1.177,-.135,light,.052,0xd3d7d3);
   band(S,p,x,y-.057,-.139,W-.29,.096,0xf3f1e7)
  }
- for(let j=-1;j<=1;j+=2)band(S,p,x+.47*j,.46,-.151,.097,H-1.55,0xf0f0e9);
+ for(let j=-1;j<=1;j+=2)band(S,p,x+light/6*j,.46,-.151,.088,H-1.55,0xf0f0e9);
  S.box(p,x,3.2,-.77,W+.61,.197,1.71,0x5e615c);
  S.box(p,x,3.38,-.79,W+.66,.073,1.74,snow?0xe1e8e9:0xb8b6a5)
 }
@@ -119,7 +140,8 @@ function faculty(b,g,world,id,poly,y){
     const h=.99+3.82*f;
     for(let i=0;i<n;i++){
      const x=-w*.5+1.3+step*(i+.5);
-     opening(S,p,x,h,step*.692,2.2,7*i+f,false)
+     if(j===2)pane(b,p,x,h,-.052,step*.692,2.2,'flat',(7*i+f)%9,.84);
+     else opening(S,p,x,h,step*.692,2.2,7*i+f,false)
     }
    }
   }else if(link&&j===1){
@@ -132,7 +154,11 @@ function faculty(b,g,world,id,poly,y){
    for(let i=0;i<n;i++){
     const x=step*(i+.5-n/2),door=link&&(i===7||i===8);
     opening(S,p,x,door?.14:.9,step-.44,door?2.98:2.24,i+1,true);
-    if(door)band(S,p,x,.15,-.101,.083,2.95,rail)
+    if(door)band(S,p,x,.15,-.101,.083,2.95,rail);
+    else{
+     pane(b,p,x,.98,-.074,step-.65,1.37,'flat',(i+2)%9,.64);
+     band(S,p,x,2.43,-.116,step-.52,.078,0xf0ece1)
+    }
    }
    S.box(p,0,3.43,-.18,w+.18,.23,.52,ash);
    if(link){
@@ -148,6 +174,35 @@ function faculty(b,g,world,id,poly,y){
    }
   }
  }
+}
+// Wood-lined cases at the ends of the canopies. Draw the products and
+// reflections in the existing batch, keeping the original shop/bench hitboxes.
+function display(b,f,side){
+ const S=b.solid;
+ band(S,f,0,.036,-.028,3.12,2.91,0x885938);
+ for(let i=-6;i<=6;i++)band(S,f,.227*i,.046,-.041,.202,2.88,[0xa9784b,0x946239,0xa16a42][(i+6)%3]);
+ band(S,f,0,.61,-.053,2.66,1.88,0x3a3126);
+ band(S,f,0,.684,-.069,2.51,1.735,0xe0d8c3);
+ for(let i=-1;i<=1;i++){
+  const x=.817*i;
+  band(S,f,x,.73,-.078,.752,1.64,[0x465462,0x36434d,0x53636c][i+1]);
+  band(S,f,x,1.93,-.094,.72,.42,[0x86a0aa,0x728996,0x92a3ab][i+1]);
+  for(let j=0;j<2;j++)for(let k=-1;k<=1;k++){
+   const u=x+k*.211,y=.86+.48*j;
+   if(side<0){
+    band(S,f,u,y,-.095,.132,.176,[0xe6d5b6,0xdba067,0xf4e4ca][k+1]);
+    band(S,f,u,y+.176,-.097,.16,.036,0x483528)
+   }else{
+    band(S,f,u,y,-.095,.17,.1,0xbc7442);
+    band(S,f,u,y+.087,-.1,.122,.057,0xe1b36b)
+   }
+  }
+ }
+ for(let j=0;j<3;j++)band(S,f,0,.794+j*.48,-.107,2.54,.056,0xd0b58e);
+ band(S,f,0,1.88,-.113,2.54,.057,cream);
+ band(S,f,0,.558,-.117,2.82,.137,0x4d392b);
+ band(S,f,0,2.54,-.12,2.82,.075,0x60412c);
+ band(S,f,0,.033,-.126,3.19,.19,0x403a33)
 }
 function stop(b,g,world,poly,y){
  const S=b.solid;
@@ -170,14 +225,19 @@ function stop(b,g,world,poly,y){
   const fascia=k>0?0x925736:0x53634a;
   S.box(f,x,2.44,-.082,W+.06,.52,.19,fascia);
   sign(g,f,x,2.71,-.19,3.74,.435,k>0?'ПЕКАРНЯ':'КОФЕ','#fff5de','', '700 90px Arial',5);
-  for(let j=0;j<3;j++)band(S,f,x,.38+j*.67,d+.012,W-.22,.04,0x697274);
+  band(S,f,x,.061,-.09,W-.16,.164,0x403a33);
+  band(S,f,x,2.389,-.192,W-.02,.062,0x3b3730);
+  for(let j=0;j<3;j++)band(S,f,x+(j-1)*1.28,.19,-.096,.081,2.22,cream);
+  const end=axis(...at(f,k*L/2,0,d/2),f.h-k*Math.PI/2);
+  display(b,end,k);
+  // Inner returns facing the covered walkway.
+  const face=axis(...at(f,k*(L/2-W),0,d/2),f.h+k*Math.PI/2);
+  band(S,face,0,.04,-.027,d-.08,2.85,0x996440);
+  for(let j=0;j<12;j++)band(S,face,(j-5.5)*.25,.054,-.043,.027,2.82,0x68432c);
+  band(S,face,0,.08,-.055,d-.04,.14,0x403a33);
+  band(S,face,0,2.45,-.055,d-.04,.41,fascia);
   for(const dx of [-1,1])S.box(f,x+dx*(W*.5-.08),-.39,-.09,.145,3.38,.16,0x434d50);
  }
- // Display case in the short return facing the pedestrian crossing.
- const end=axis(...at(f,-L/2,0,d/2),f.h+Math.PI/2);
- band(S,end,0,.35,-.038,2.75,2.12,0xd2c2a0);
- for(let i=-1;i<=1;i++)band(S,end,i*.87,.43,-.055,.79,1.94,glass[i+2]);
- for(let j=0;j<3;j++)band(S,end,0,.72+j*.53,-.069,2.5,.065,0xbcab8c);
  const gap=L-10.68;
  // The sidewalk and stop masks used to leave a strip of bare terrain
  // between their edges. Stitch only the sheltered boarding area.

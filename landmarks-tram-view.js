@@ -397,7 +397,7 @@ function lanterns(winter){
   return lamps;
 }
 
-export function tramModel(v,winter=false){
+export function tramModel(v,winter=false,firstDoor=null){
   const b=new Builder(winter);
   cab(b,true);cab(b,false);
   for(const side of sides)sidesAndDoors(b,side);
@@ -409,7 +409,7 @@ export function tramModel(v,winter=false){
   front.g.position.z=-base/2;
   rear.g.position.z=base/2;
   const pan=pantograph(winter);
-  const doors=sides.map(s=>slidingDoors(winter,s));
+  const doors=sides.map((s,i)=>i===0&&firstDoor?firstDoor:slidingDoors(winter,s));
   const signals=lanterns(winter);
   root.add(pan,front.g,rear.g,...doors,...signals);
   const rolling=[...front.wheels,...rear.wheels];
@@ -481,11 +481,25 @@ export class TramView {
     this.models=[];
     group.add(this.root);
   }
+  prepare(s,renderer,camera,scene,target){
+    // One real door on the approach from either direction. No offscreen draw,
+    // forced program query or alternate material. The model adopts it below.
+    if(this.models.length||this.firstDoor||!(s>=1030&&s<1260||s>3150&&s<=3380))return;
+    if(!renderer.extensions.has('KHR_parallel_shader_compile'))return;
+    const door=this.firstDoor=slidingDoors(this.winter,sides[0]);
+    const pane=door.children.find(m=>m.name.endsWith('glass'));
+    if(!pane)return;
+    const previous=renderer.getRenderTarget();
+    if(target!==previous)renderer.setRenderTarget(target);
+    try{renderer.compile(pane,camera,scene)}
+    finally{if(target!==previous)renderer.setRenderTarget(previous)}
+  }
   update(live,driver){
     if(!live?.length)return;
     if(!this.models.length){
       if(!live.some(v=>v.active))return;
-      this.models=live.map((v,i)=>{const a=tramModel(v,this.winter);a.old=a.root.children.slice();attachFleet(a.root,'tram'+i);return a});
+      this.models=live.map((v,i)=>{const a=tramModel(v,this.winter,i===0?this.firstDoor:null);a.old=a.root.children.slice();attachFleet(a.root,'tram'+i);return a});
+      this.firstDoor=null;
       for(const {root} of this.models)this.root.add(root);
       this.root.add(contactLine(live));
     }
@@ -494,6 +508,7 @@ export class TramView {
   }
   dispose(){
     for(const {root} of this.models)root.userData.releaseFleet?.();
+    if(this.firstDoor){clearGeometry(this.firstDoor);this.firstDoor=null}
     clearGeometry(this.root);
     this.models.length=0;
   }

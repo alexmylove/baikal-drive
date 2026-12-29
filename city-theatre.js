@@ -2,12 +2,12 @@ import {portico} from './city-heritage.js';
 import {mark} from './history-tags.js';
 // Загурского. Both public walkways were measured separately, OSM ways
 // 1546532181 and 165373704. Coordinates in the street frame at Sedova, 26.
-import {MeshStandardMaterial} from 'three';
-import {at,Batch,boardTexture} from './mesh.js';
+import {MeshStandardMaterial,ShapeUtils,Vector2} from 'three';
+import {at,axis,Batch,boardTexture} from './mesh.js';
 import {band,frame,half,post,ball,ribbon,sign,steps,pin} from './city-parts.js';
 import {rng} from './route.js';
 import {birch} from './verge.js';
-export const theatreIds=[1495929070,1495929071,727086191,232983999,232983995,727086189,125726886];
+export const theatreIds=[129822169,1495929070,1495929071,727086191,232983999,232983995,727086189,125726886];
 const concrete=0xd4cbb8,trim=0xefe9de,stone=0x9f9e98,steel=0x536779,black=0x364048,glass=0x384950;
 const deck=9.76;
 function rails(b,p,width,z,winter){
@@ -24,7 +24,7 @@ function rails(b,p,width,z,winter){
 function globe(b,p,x,y,z,height=2.3){
  post(b,p,x,y,z,height,black,.058);
  b.metal.rod(at(p,x,y+height-.19,z),at(p,x,y+height,z),.055,0x353c3d,8,.139);
- ball(b.solid,p,x,y+height+.171,z,.196,0xf8f2e7)
+ ball(b.solid,p,x,y+height+.171,z,.196,0xf8f2e7,8,true)
 }
 function crossing(b,p,x,z,u,v,w,winter){
  // Extend just the floor into the existing abutment at either end.
@@ -302,9 +302,68 @@ export function theatre(world,b,g){
  mark(b,'zagursky',()=>hall(world,b,g,p),g);
  plaza(world,b,g,p);
  sideCourt(world,b,p);
+ mark(b,129822169,()=>sideHall(world,b),g);
  crossing(b,p,-17.1,26,14.23,38.2,4.04,world.winter);
  crossing(b,p,-22.61,42.81,13.51,48,4.07,world.winter);
  mall(world,b,g,p)
+}
+
+// Sedova 29A, behind low wing 1495929070. Keep exactly the four corners,
+// centre ground sample, eaves and hipped roof of the published sector.
+// The generic house already registers its obstacle before testing theatreIds.
+function sideHall(world,b){
+ const plan=[[-17485.7,-13808.3],[-17463.2,-13836.2],[-17482.2,-13851.4],[-17504.6,-13823.5]];
+ const x=plan.reduce((s,p)=>s+p[0]*.25,0),z=plan.reduce((s,p)=>s+p[1]*.25,0);
+ const y=world.ground(x,z,world.route.past(x,z)),H=2*4.05+.52;
+ const S=b.solid,eave=world.winter?0xc6cdd6:0x545e68;
+ const top=plan.map(([a,c])=>[a,y+H,c]);
+ for(const [a,i,j] of ShapeUtils.triangulateShape(plan.map(p=>new Vector2(...p)),[]))
+  S.tri(top[a],top[j],top[i],eave);
+ for(let i=0;i<4;i++){
+  const k=(i+1)%4,[a,c]=plan[i],[u,v]=plan[k],L=Math.hypot(u-a,v-c);
+  const p=axis((a+u)/2,y,(c+v)/2,Math.atan2(v-c,u-a));
+  S.tri(top[i],top[k],[x,y+H+1.04,z],eave,undefined,[.2,.96,.2]);
+  S.box(p,0,H-.19,0,L+.19,.27,.39,world.winter?0xf0f0ef:eave);
+  S.box(p,0,.37,0,L,.16,.17,0xb7af9f);
+  // Scenery has already registered the full footprint. Lay the cladding
+  // in horizontal courses below the height of a second physical wall.
+  for(let j=0;j<5;j++)band(b.concrete,p,0,-6+j*6.43/5,0,L,6.43/5,0x8c827e,[0,j*.36,L/3,(j+1)*.36]);
+  for(let j=0;j<6;j++)band(b.concrete,p,0,.43+j*(H-.43)/6,0,L,(H-.43)/6,0xe1dacb,[0,j*.2,L/6.9,(j+1)*.2]);
+  if(i===1)continue;
+  const n=Math.round(L/1.79);
+  for(let j=1;j<n;j++)band(S,p,L*(j/n-.5),.51,-.024,.023,H-.74,0xb3ada3);
+  for(let j=1;j<=4;j++)band(S,p,0,.53+1.59*j,-.029,L,.024,0xb8b1a3);
+  if(i!==3)continue;
+  // Narrow vertical openings between the first and second frames.
+  for(const X of [-5.51,-4.41]){
+   band(S,p,X,3.439,-.045,.76,4.24,0x958f84);
+   band(S,p,X,3.47,-.057,.63,4.07,0x45494d);
+   band(S,p,X,6.68,-.07,.74,.094,0xe6e1d7)
+  }
+  // Three framed hoardings. Original graphic shapes only, no copied art,
+  // portraits, advertisements, invented performances, names or dates.
+  for(const [j,X,w,c,accent] of [[0,-8.91,4.73,0x873d37,0xe4b771],[1,-.28,6.55,0x364765,0x54aea9],[2,7.44,8.02,0x323652,0xb9a3c9]]){
+   band(S,p,X,4.09,-.065,w+.24,4.19,0x544e48);
+   band(S,p,X,4.19,-.082,w+.14,4.117,0x27292d);
+   band(S,p,X,4.27,-.101,w,3.932,c);
+   const X0=X+w*(j===1?-.247:.244),X1=X+w*(j===1?.184:-.18);
+   for(let i=0;i<9;i++){
+    const h=.45+2.44*(.5+.5*Math.cos(i*.65+j*1.8));
+    band(S,p,X0+w*(i-4)*.039,5.71-h*.38,-.118,w*.032,h,accent)
+   }
+   for(let i=0;i<5;i++)band(S,p,X1,7.42-i*.39,-.129,w*[.432,.316,.376,.225,.305][i],i===0?.162:.089,i<2?trim:accent);
+   band(S,p,X1,4.674,-.129,w*.319,.22,stone)
+  }
+ }
+}
+
+// The newly planted row has narrow crowns. Scale only the existing foliage
+// cards around each trunk. The physical trunk and seasonal RNG stay intact.
+function sapling(b,point,h,random,snow){
+ const [x,,z]=point;
+ const narrow=([u,y,v])=>[x+(u-x)*.417,y,z+(v-z)*.417];
+ const tree={quad:(a,c,d,e,...args)=>b.tree.quad(narrow(a),narrow(c),narrow(d),narrow(e),...args)};
+ birch({tree,trunk:b.trunk,metal:b.metal,solid:b.solid,snow:b.snow,physical:b.physical},point,h,2,random,true,snow)
 }
 
 // Renovated side court, October 2026. Former OSM fountain 78391061
@@ -379,8 +438,7 @@ function sideCourt(world,b,p){
   for(const v of [a,c])strip(S,-91.58,-83.5,v-.086,v+.086,.191,trim);
   for(let v=a+2;v<c-1;v+=4.68){
    const h=2.74+.37*Math.sin(v);
-   birch(b,pt(-88.2,v,.153),h,2,random,true,snow)
+   sapling(b,pt(-88.2,v,.153),h,random,snow)
   }
  }
 }
-

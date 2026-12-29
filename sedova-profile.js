@@ -1,14 +1,18 @@
 // Baikalskaya and Sedova. Sections from the two independent outbound and
 // return axes. Columns: route metre, left edge of outbound, paved widths
-// (out, back), separation. Widths include edge strips, not shoulders.
+// (out, back), separation including the paved Sedova slip. Widths
+// include edge strips, not shoulders. The 2+2 approach is based on the
+// driver correction (29 Dec 2026). Preserve the original outside westbound
+// line. Outbound left edge follows the mapped central rail 369253530.
 const sections=[
  [5000,0,6.9,6.9,0],[5018,-.28,6.88,6.94,0],[5034,-1.72,6.88,6.94,0],
  [5044,-2.86,6.9,6.94,0],[5050,-3.23,6.9,6.94,1.03],
  [5058,-3.4,6.91,6.94,4.65],[5068,-3.43,6.92,6.94,8.65],
- [5076,-3.35,6.8,6.93,10.02],[5086,-2.56,5.14,6.94,10.77],
- [5100,-1.99,4.04,6.94,10.35],[5122,-2,4.13,6.96,10.07],
- [5134,-2.33,4.69,7.41,9.39],[5144,-3.22,6.69,8.05,7.46],
- [5154,-4.36,8.64,8.89,5.15],[5164,-5.26,10.06,9.79,3.02],
+ [5076,-3.43,6.92,6.93,9.94],[5086,-3.58,7.16,6.94,9.75],
+ [5096,-3.94,7.57,6.94,8.60],[5100,-3.86,7.49,6.94,8.48],
+ [5122,-3.63,7.26,6.96,8.44],[5134,-3.71,7.54,7.41,8.01],
+ [5144,-4.01,7.98,8.05,6.67],[5154,-4.48,8.83,8.89,5.03],
+ [5164,-5.26,10.06,9.79,3.02],
  [5174,-5.65,10.39,10.32,1.38],[5182,-5.7,10.4,10.4,1.05]
 ];
 function tangent(i,j){

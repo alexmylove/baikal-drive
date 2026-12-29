@@ -9,6 +9,11 @@ export class Controls{
    if(e.altKey||e.ctrlKey||e.metaKey)return;
    if(e.code!=='Escape'&&(e.target instanceof HTMLSelectElement||e.target.matches('input,summary,[role=tab]')))return;
    if((e.code==='Enter'||e.code==='Space')&&e.target.matches('button:focus-visible, input:focus-visible,a:focus-visible'))return;
+   // Shift is a walking modifier only. Leave the vehicle bindings intact.
+   if(e.code==='ShiftLeft'||e.code==='ShiftRight'){
+    if(document.body.dataset.state==='walk')this.keys.add(e.code);
+    return
+   }
    if(driveKeys.includes(e.code)){
     if(this.active()){this.keys.add(e.code);e.preventDefault()}
    }else if(actionKeys.includes(e.code)){
@@ -111,6 +116,7 @@ export class Controls{
    handbrake ||= read(pad,2)>.4;
    if(this.view()&&Math.abs(pad.axes[2])>.12)this.view().move(pad.axes[2]*6,0)
   }
-  return {steer,throttle,brake,handbrake,analog}
+  const run=document.body.dataset.state==='walk'&&held('ShiftLeft','ShiftRight');
+  return {steer,throttle,brake,handbrake,analog,run}
  }
 }

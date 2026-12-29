@@ -166,7 +166,8 @@ export function onFoot(root,m,rig){
     swing=mix(swing,g.travel,fade(34));
     turn=mix(turn,g.turn,fade(31));
     roll=mix(roll,g.sway,fade(31));
-    const gaitLean=.054*movement+.038*draw+.031*g.stairs;
+    const seat=clamp(terrain?.seat??0);
+    const gaitLean=.054*movement+.038*draw+.031*g.stairs+.091*seat;
     const level=g.ground+.8923+g.bob+.0013*fidget-.0035*phase;
     pelvis.position.set(roll+.0039*sin(.739*age),level,.003+(1-movement)*.004*fidget);
     pelvis.rotation.set(-.036+.011*sin(2.05*age),turn-.031*(1-movement),
@@ -184,6 +185,19 @@ export function onFoot(root,m,rig){
     const yTarget=clamp(ceiling,g.ground+.77-.108*g.stairs,g.ground+.894);
     pelvisY=dt===0?yTarget:mix(pelvisY,yTarget,fade(36));
     pelvis.position.y=Math.min(pelvisY,yTarget+.0037);
+    if(seat){
+      // Place the hips on the slats and reach the shingle with both heels.
+      // The usual leg solver still controls the knee and preserves lengths.
+      pelvis.position.y=mix(pelvis.position.y,.536,seat);
+      for(const f of g.feet){
+        const {ankle,shoe,contact}=f.leg;
+        const x=.148*f.side,z=-.436+.024*f.side;
+        const h=terrain.ground(x,z);
+        ankle.set(mix(ankle.x,x,seat),mix(ankle.y,h+.075,seat),mix(ankle.z,z,seat));
+        shoe.position.copy(ankle);
+        contact.position.set(ankle.x,ankle.y-.071,ankle.z-.044)
+      }
+    }
     chest.position.copy(pelvis.position);
     chest.position.y+=breath+.0114*phase;
     chest.position.x-=roll*.164;
@@ -210,6 +224,11 @@ export function onFoot(root,m,rig){
       const out=side*(.052+.0057*cos(2.41*age+side)+.013*movement+.009*free);
       const arc=Math.sqrt(Math.max(.09,.533*.533-fore*fore-out*out));
       wrist.set(shoulder.x+out,shoulder.y-arc+.006*sin(1.12*age+side*.628),shoulder.z+fore);
+      if(seat){
+        wrist.x=mix(wrist.x,side*.176,seat);
+        wrist.y=mix(wrist.y,.651+.007*fidget,seat);
+        wrist.z=mix(wrist.z,-.292,seat)
+      }
       if(rightHand){
         raised.copy(chest.quaternion).multiply(head.g.quaternion).multiply(drawing);
         shaft.copy(raised).multiply(relative);

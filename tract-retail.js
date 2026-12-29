@@ -2,13 +2,20 @@
 // Heights, facade divisions, planting and parking markings are estimates.
 import {axis,at,boardTexture,roadSign} from './mesh.js';
 import {rng,fuelDepth,mix,smooth,limit} from './route.js';
+import {band} from './city-parts.js';
 import {birch,bush} from './verge.js';
 const frame=0x46525b,trim=0xb6b8af,glass=0x436a83;
 function nameplate(g,p,name,y,s,w,h,color,back){
  const tex=boardTexture(1024,176,(c,W,H)=>{
   if(back){c.fillStyle=back;c.fillRect(0,0,W,H)}
   c.fillStyle=color;c.textAlign='center';c.textBaseline='middle';
-  c.font='900 151px Arial';c.fillText(name,W*.5,H*.55,W-10)
+  if(name==='Новая Дача'&&!back){
+   // Stacked roof lettering visible in the mall's public photograph.
+   c.font='italic bold 53px Georgia';c.fillText('Новая',W*.643,28,415);
+   c.font='bold 136px Georgia';c.fillText('Дача',W*.5,98,W-19)
+  }else{
+   c.font='900 151px Arial';c.fillText(name,W*.5,H*.55,W-10)
+  }
  });
  roadSign(g,p,0,y,s,w,h,tex)
 }
@@ -59,7 +66,9 @@ function novaParking(world,b){
  const paint=(s,d)=>atGrade(s,d,.058);
  for(const [s,n] of [[13883,6],[13916,6],[13936,7],[13958,4]])stalls(b,paint,s,n,18.5,23.64)
 }
-// Side shop 838952470. Its tenancy may change, retain the street address.
+// Side shop 838952470. The mall's outdoor kiosk photo shows a shallow
+// barrel roof, dark plinth, white frames and two-tone fascia. The
+// photographed tenant is not securely tied to this footprint. Keep 12A/2.
 export function novaKiosk(world,b,g,poly){
  const [x,z]=poly[3],[u,v]=poly[0],w=Math.hypot(u-x,v-z);
  const p=axis((x+u)*.5,world.paving(x,z),(z+v)*.5,Math.atan2(v-z,u-x));
@@ -67,22 +76,49 @@ export function novaKiosk(world,b,g,poly){
  panel(0,-.6,3.69,w,4.09,7.36,0xe0d6bf);
  b.solid.contact?.box(...at(p,0,-.6,3.69),p.h,w,7.36,4.09,'nova-kiosk');
  panel(0,-.3,.04,w,.71,.16,0x493530);
- panel(0,3.05,3.66,w+.13,.49,7.54,0x553731);
- panel(0,3.08,-.152,w-.1,.55,.191,0xaf3b31);
- for(let i=0;i<6;i++){
-  const a=w*((i+.5)/6-.5),door=i===2;
-  panel(a,door?.03:.38,-.04,w/6-.075,door?2.97:2.62,.12,0xf2eedd);
-  panel(a,door?.14:.5,-.116,w/6-.218,door?2.76:2.4,.06,i%2?0x4e656f:0x425964);
-  panel(a,2.44,-.167,w/6-.1,.062,.047,0xf2eedd);
+ const S=b.solid,edge=0x46302d,light=0xf3f0e7;
+ panel(0,3.05,3.66,w+.13,.49,7.54,edge);
+ panel(0,3.08,-.152,w-.1,.55,.191,0xbc2534);
+ band(S,p,0,3.08,-.25,w-.1,.234,0xdd642f);
+ panel(0,.019,0,w,.3,.2,edge);
+ // Two lights on either side of the entrance. Preserve the doorstep and
+ // its physical coordinates exactly, including the offset from centre.
+ const entry=w*(2.5/6-.5);
+ const splits=[-w/2,-w/3,entry-w/12,entry+w/12,(entry+w/12+w/2)*.5,w/2];
+ for(let i=0;i<5;i++){
+  const a=(splits[i]+splits[i+1])*.5,L=splits[i+1]-splits[i],door=i===2;
+  panel(a,door?.03:.31,-.04,L-.074,door?2.97:2.68,.12,light);
+  band(S,p,a,door?.18:.439,-.131,L-.255,door?2.705:2.443,i%2?0x435459:0x39494d);
+  band(S,p,a,2.499,-.14,L-.25,.38,0x637580);
+  band(S,p,a,2.421,-.165,L-.111,.08,light);
+  band(S,p,a,.955,-.166,L-.112,.062,light);
   if(door){
-   panel(a+.56,.94,-.214,.045,.63,.059,0xdfd7c5);
+   panel(a+.52,.94,-.214,.045,.63,.059,light);
    panel(a,.017,-.394,1.67,.136,.51,0x827874);
-   b.solid.contact?.box(...at(p,a,.017,-.394),p.h,1.67,.51,.136,'kiosk-step')
-  }else panel(a,1.01,-.156,w/6-.1,.053,.042,0xf2eedd)
+   S.contact?.box(...at(p,a,.017,-.394),p.h,1.67,.51,.136,'kiosk-step');
+   band(S,p,a+.476,.131,-.17,.062,2.291,light)
+  }
+ }
+ // Eight roof strips and two end profiles. The back stays a plain wall.
+ const crown=(x,i)=>at(p,x,3.535+.504*Math.sin(Math.PI*i/8),-.086+i*7.53/8);
+ for(let j=0;j<8;j++){
+  const a=w*.5+.087;
+  S.quad(crown(-a,j),crown(a,j),crown(a,j+1),crown(-a,j+1),world.winter?0xe8eced:j%2?0x7d807e:0x868983);
+  for(const k of [-1,1]){
+   const v=(i)=>crown(k*a,i),u=at(p,k*a,3.535,3.679);
+   const start=k<0?j:j+1,end=k<0?j+1:j;
+   S.tri(v(start),v(end),u,0xe4daca,undefined,[p.rx*k,0,p.rz*k])
+  }
  }
  for(const a of [-1,1]){
-  panel(a*w*.5,1.14,2.27,.10,1.42,2.87,0x516570);
-  panel(a*w*.5,1.14,5.39,.10,1.42,2.87,0x516570)
+  const side=axis(p.x,p.y,p.z,p.h-a*Math.PI/2),z=-w*.5;
+  // The flanks are seen on the approach, on the return and from the car park.
+  for(const [s,L] of [[2.27,2.87],[5.39,2.87]]){
+   band(S,side,a*s,1.063,z-.04,L+.139,1.586,light);
+   band(S,side,a*s,1.14,z-.065,L,1.42,0x516570);
+   band(S,side,a*s,1.14,z-.086,.075,1.42,light);
+   band(S,side,a*s,2.182,z-.085,L,.065,light)
+  }
  }
  nameplate(g,p,'12А/2',3.369,-.262,2.71,.46,'#ffedcd')
 }
@@ -116,16 +152,23 @@ export function novaDacha(world,b,g,poly){
   for(let j=0;j<n;j++){
    const a=pitch*(j+.5-n*.5);
    if(front){
-    box(a,.19,-.107,pitch-.095,3.59,.164,j%3?0x385569:0x416779);
+    // Flush panes, shadows and mullions only need the outward face.
+    band(b.solid,p,a,.19,-.189,pitch-.095,3.59,j%3?0x385569:0x416779);
+    band(b.solid,p,a,2.79,-.196,pitch-.095,.811,j%3?0x476879:0x567681);
+    band(b.solid,p,a,2.74,-.207,pitch,.063,navy);
     if((i===4||i===6)&&j>0&&j<n-1){
      box(a,5.36,-.154,pitch-.06,3.17,.21,sand);
      box(a,8.14,-.27,pitch-.08,.32,.054,0xa78d69)
     }
-    if(i===3||i===7||i===8)box(a,4.68,-.097,pitch-.084,8.31,.187,0x4a727f);
-    for(const h of [6.18,7.89,10.94,12.67])box(a,h,-.219,pitch,.046,.046,navy);
-    box(a-pitch*.5,4.48,-.213,.043,9.24,.047,navy)
+    if(i===3||i===7||i===8){
+     band(b.solid,p,a,4.68,-.191,pitch-.084,8.31,0x4a727f);
+     band(b.solid,p,a,10.95,-.196,pitch-.09,1.72,0x698799)
+    }
+    for(const h of [6.18,7.89,10.94,12.67])band(b.solid,p,a,h,-.242,pitch,.046,navy);
+    band(b.solid,p,a-pitch*.5,4.48,-.236,.043,9.24,navy)
    }else{
-    box(a,5.39,-.082,pitch-.063,3.61,.14,glass);
+    band(b.solid,p,a,5.39,-.152,pitch-.063,3.61,glass);
+    band(b.solid,p,a,7.651,-.166,pitch-.046,.081,frame);
     if(j%4===0)box(a,0,-.191,.97,H,.42,0xbcaa8d)
    }
   }

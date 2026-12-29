@@ -55,6 +55,28 @@ export function piskunova(world,b){
   };
   layer.quad(P(l,u),P(l,v),P(h,v),P(h,u),color,[u/6,l/6,v/6,h/6],[0,1,0])
  }
+ // Upper level, on the actual lane centres. OSM 252706725 (to the
+ // bridge), 162588295 (both directions) and 412376589 (from the cinema).
+ // Positive travel is opposite to the mapped direction on the latter two.
+ // Paint stays outside the stop and pedestrian bands at 4566 and 4644.
+ function arrows(station,dir,turns){
+  for(let lane=0;lane<turns.length;lane++){
+   const point=(s,x)=>{
+    const t=station+dir*s,w=width(t);
+    const span=dir>0?w.fw:w.back;
+    const d=w.c+dir*(span*(lane+.5)/turns.length+x);
+    const a=r.at(t,d);
+    return [a.x,a.y+.033,a.z]
+   };
+   const turn=turns[lane];
+   directionArrow(b.paint,point,white,Math.sign(turn),turn!==2)
+  }
+ }
+ // 0 straight, +1 straight/right, -1 left/straight, +2 right only.
+ arrows(4545,1,[0,1]);
+ arrows(4616,1,[-1,0]);
+ arrows(4605,-1,[-1,0]);
+ arrows(4666,-1,[0,0,2]);
  // Each lower carriageway is 3 x 3.48 m. Keep arrows and edge
  // paint on the cutting, never on a deck selected by map proximity.
  for(const k of [-1,1])for(const d of [4.52,8,11.48]){
@@ -108,7 +130,9 @@ export function piskunova(world,b){
  for(let i=4590;i<4630;i+=2){
   const a=r.at(i),q=r.at(i+2),A=width(i),B=width(i+2);
   const k1=at(a,A.l-2.8,-.92),k2=at(q,B.l-2.8,-.92),k3=at(q,B.r+2.8,-.92),k4=at(a,A.r+2.8,-.92);
-  S.quad(k4,k3,k2,k1,0x5b6062);S.quad(k1,k2,k3,k4,0x5b6062);
+  // The underside uses the two-sided solid material. A second reversed
+  // copy was exactly coincident with it under the road.
+  S.quad(k1,k2,k3,k4,0x5b6062);
   for(const k of [-1,1]){
    const d=k<0?A.l:A.r,e=k<0?B.l:B.r;
    const left=at(a,d+.03*k,.119),right=at(q,e+.03*k,.119);

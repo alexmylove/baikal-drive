@@ -1,5 +1,5 @@
 import {axis,at} from './mesh.js';
-import {band,tint,pin,frame,ball,steps,sign} from './city-parts.js';
+import {band,tint,pin,frame,ball,steps,sign,relief} from './city-parts.js';
 import {districts,footprint,drain,storey,roofHip} from './city-parcels.js';
 import {windowBay,ogee,pediment,balcony,shop,pane} from './city-windows.js';
 import {artMuseum} from './art-museum.js';
@@ -49,23 +49,25 @@ const addresses={
  129207317:['rusbank','Русско-Азиатский банк'],849564001:['youth','ТЮЗ им. А. Вампилова']
 };
 function lines(b,p,l,z,h,first,details,trim,base,grand){
+ // The masonry closes the mouldings. The fascia above also hides the
+ // upper faces of the dentils. Leave cornice lines and corners intact.
  const S=b.solid,W=l+.075,k=details.double?2:1,step=first*k;
- S.box(p,0,-.16,-.024,W,z+.201,.26,base);
- S.box(p,0,z-.036,-.1,W,.108,.27,tint(trim,.89));
+ relief(S,p,0,-.16,-.024,W,z+.201,.26,base);
+ relief(S,p,0,z-.036,-.1,W,.108,.27,tint(trim,.89));
  if(h>step+.45){
-  S.box(p,0,step-.17,-.061,W,.241,.287,trim);
-  if(grand)S.box(p,0,step+.048,-.116,W,.088,.368,tint(trim,.87));
+  relief(S,p,0,step-.17,-.061,W,.241,.287,trim);
+  if(grand)relief(S,p,0,step+.048,-.116,W,.088,.368,tint(trim,.87));
  }
- S.box(p,0,h-.58,-.124,W,.312,.33,trim);
- S.box(p,0,h-.327,-.167,W+.146,.149,.639,tint(trim,.93));
+ relief(S,p,0,h-.58,-.124,W,.312,.33,trim);
+ relief(S,p,0,h-.327,-.167,W+.146,.149,.639,tint(trim,.93));
  if(!grand)return;
  band(S,p,0,h-.84,-.034,l,.265,tint(trim,.72),undefined,.77);
- if(!details.tile&&!details.triples)for(let k=-l*.5+.34;k<l*.5;k+=.704)S.box(p,k,h-.79,-.116,.201,.244,.25,trim)
+ if(!details.tile&&!details.triples)for(let k=-l*.5+.34;k<l*.5;k+=.704)relief(S,p,k,h-.79,-.116,.201,.244,.25,trim,11)
 }
 function pilaster(b,p,x,l,h,trim,style=0){
- b.solid.box(p,x,.183,-.085,l,h-.88,.228,trim);
+ relief(b.solid,p,x,.183,-.085,l,h-.88,.228,trim);
  for(const [dy,w,H,depth] of [[.18,.18,.45,.32],[.56,.116,.14,.319],[h-.99,.13,.224,.4],[h-1.11,.042,.111,.31]]){
-  b.solid.box(p,x,dy,-.124,l+w,H,depth,tint(trim,.965))
+  relief(b.solid,p,x,dy,-.124,l+w,H,depth,tint(trim,.965))
  }
  if(style)for(let y=1.28;y<h-1;y+=.64)band(b.solid,p,x,y,-.211,l,.04,tint(trim,.52))
 }
