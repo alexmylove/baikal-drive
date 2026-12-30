@@ -120,6 +120,41 @@ function lights(world,b,g,index){
  // six-metre shift places its same interpolated pole on the open verge.
  for(const s of [71836,71885,71904,71934,71966])pole(s,centre(s)-5.72,false,true);
 }
+// House side of the Cheremshanka crossing. Fig. 5, Khomut et al.
+// (2021) shows two pink beams and alternating pale/dark curb blocks.
+// Leave 0.15 m beyond the opposite station for the window trim.
+// The post at 71781.42 was 0.49 m inside Gorkogo 103.
+function cheremshankaWalk(b,point,offset,end){
+ const start=71782.15,panels=5,paint=0xc48b95,cap=0xd6a6af;
+ const node=t=>{
+  const p=point(t),d=offset(p);
+  return {p,d,at:(x,h)=>at(p,d+x,h)}
+ };
+ const S=b.solid;
+ function beam(B,l,r,y,h,color,first,last){
+  const w=.055,top=y+h;
+  const a=l.at(-w,y),c=l.at(w,y),e=r.at(w,y),f=r.at(-w,y);
+  const A=l.at(-w,top),C=l.at(w,top),E=r.at(w,top),F=r.at(-w,top);
+  B.quad(c,e,E,C,color);
+  B.quad(f,a,A,F,color);
+  B.quad(A,C,E,F,color);
+  B.quad(f,e,c,a,color);
+  if(first)B.quad(a,c,C,A,color);
+  if(last)B.quad(e,f,F,E,color)
+ }
+ const step=(end-start)/panels;
+ let l=node(start);
+ for(let i=0;i<panels;i++){
+  const r=node(start+step*(i+1)),first=i===0,last=i===panels-1;
+  b.metal.contact?.edge(l.at(0,.035),r.at(0,.035),.055,1.05,'bridge-rail');
+  S.box(l.p,l.d,.04,0,.113,1.117,.117,paint);
+  beam(S,l,r,-.72,1.068,i%2?0x43454a:0xd6d4c9,first,last);
+  beam(b.metal,l,r,.348,.105,paint,first,last);
+  beam(b.metal,l,r,1.038,.074,cap,first,last);
+  l=r
+ }
+ S.box(l.p,l.d,.04,0,.113,1.117,.117,paint)
+}
 function bridgeRails(b,r,s,side,length,d,paint){
  const terminal=s===71786;
  // Cheremshanka stream ways 384003045/384003046 run under this deck.
@@ -132,6 +167,7 @@ function bridgeRails(b,r,s,side,length,d,paint){
   return p
  };
  const offset=p=>terminal?(side>0?width(p.s).r+2.01:width(p.s).l-4.58):d;
+ if(terminal&&side<0)return cheremshankaWalk(b,point,offset,s+length*.5);
  const n=Math.ceil(length/1.94);
  const h=.951;
  for(let i=0;i<n;i++){

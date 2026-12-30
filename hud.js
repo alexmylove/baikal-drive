@@ -15,7 +15,7 @@ export class Hud{
   this.until=-1;this.cooldown=0;this.last=-1;this.pilot=$('#pilot');this.irkPilot=$('#irkPilot');this.currentNote='';
  }
  reset(sim){
-  this.last=-1;this.until=-1;this.note.hidden=true;this.cooldown=0;
+  this.last=-1;this.until=-1;this.note.hidden=true;this.cooldown=0;this.wasFlooded=false;
   this.start=sim.time;this.guide.reset(sim.p.s)
  }
  notify(msg,sim,duration=2.3){
@@ -100,13 +100,17 @@ export class Hud{
   const camera=!!stage.view.cockpit;read('camera',camera?'Вид снаружи':'Вид из салона',camera);
   read('carSeat',stage.view.passenger?'На место водителя':'На место пассажира',!!stage.view.passenger);
   read('carWindows','Все стёкла',stage.jet.state.windowTargets.every(Boolean));
+  // A fresh water stall supersedes an unrelated driving tip, once.
+  // Later explicit notices (e.g. failed recovery) may use their normal duration.
+  if(sim.flooded&&!this.wasFlooded)this.until=-1;
+  this.wasFlooded=!!sim.flooded;
   if(t>this.until||sim.car.overturned){
    let message='';
    if(sim.car.overturned)message='Машина перевернулась';
    else if(sim.totaled)message=sim.damageState.bodyDamage>=1?'Тотал · Сильно смят кузов':'Тотал · Потеряно несколько колёс';
+   else if(sim.flooded)message=stage.dive?.nearTyre?'Мотор заглох в воде · На дне Байкала старые шины. Не оставляй мусор на берегу.':'Мотор заглох в воде · Вернуть на дорогу';
    else if(stage.dive?.nearTyre)message='На дне Байкала находят старые шины. Не оставляй мусор на берегу.';
    else if(!sim.completed&&s>TURN+7&&sim.p.d> -12)message='Вернись к повороту у колеса';
-   else if(sim.flooded)message='Мотор заглох в воде';
    else if(sim.automatic)message=sim.irkutsk?'Иркутский автопилот':'Автопилот';
    else if(!sim.completed&&m>FINISH-95)message='Остановись на метке у замка';
    else if(!sim.completed&&m>TURN+52)message='Улица Горького · к «Хранителю Байкала»';

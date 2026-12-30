@@ -70,7 +70,11 @@ function contactPose(f,terrain,dt,k,shared){
     toePoint.set(0,-.065,-.19).applyQuaternion(shoe.quaternion).add(ankle);
     const rear=(Number(at(heelPoint.x,heelPoint.z))||0)-heelPoint.y;
     const front=(Number(at(toePoint.x,toePoint.z))||0)-toePoint.y;
-    ankle.y+=clamp(Math.max(rear,front)+lift+.0006,-.018,.034);
+    // A pivot on physical steps can fade the dedicated stair frame to
+    // zero, but the higher tread still exists. Unlike a continuous slope,
+    // it may require more than 34 mm of upward heel/toe clearance.
+    const correction=Math.max(rear,front)+lift+.0006;
+    ankle.y+=terrain?.steppedGround?Math.max(-.018,correction):clamp(correction,-.018,.034);
   }
   // The actual tread may meet the shoe across a blended landing. Prevent
   // the sole from disappearing into the step while ascending.

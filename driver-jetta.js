@@ -101,7 +101,7 @@ function rig(gltf){
   if(phase===wipePhase)return;wipePhase=phase;
   for(let evaluate of sweeps)evaluate(phase*wipers.duration)
  }
- function update(c,sim,dt,state){
+ function poseControls(c,state){
   const steer=c.steer||0;
   wheel.quaternion.setFromAxisAngle(rotAxis,-14.8*steer);
   for(let i=0;i<4;i++){
@@ -114,11 +114,13 @@ function rig(gltf){
    a.arms[0]=Math.max(0,flex);a.arms[1]=Math.max(0,-flex);
    glass[i].morphTargetInfluences[0]=smooth(state.windows[i],0,1)
   }
+ }
+ function update(c,sim,dt,state){
   for(let i=0;i<2;i++)doors[i].pose(state.doors[i]);
   panel(c,sim,dt);
   optics.tick(c,sim)
  }
- return {get,model,doors,axles,suspension,headrest,optics,setInside,update,wipe,allGlass,animations:gltf.animations}
+ return {get,model,doors,axles,suspension,headrest,optics,setInside,poseControls,update,wipe,allGlass,animations:gltf.animations}
 }
 
 export function createJetta(){
@@ -185,11 +187,14 @@ export function createJetta(){
   // Both mesh and independent steering/spin rigs now inherit the same
   // sprung-body transform in Stage.tick; no double pitch/heave on the mesh.
   projectContact(c);
+  // Loose wheels sample their strut, knuckle and spin when spawned.
+  // Pose those from this tick, before advancing detached parts and latches.
+  for(let i=0;i<4;i++)state.windows[i]=ramp(state.windows[i],state.windowTargets[i],dt*(i<2?.57:.76));
+  active.poseControls(c,state);
   crumple.update(dt,sim,root);
   if(Math.abs(c.speed)>.37||c.throttle>.01||sim.automatic)state.doorTargets.fill(0);
   for(let i=0;i<2;i++)state.doors[i]=Math.max(active.doors[i].phase(openings.angles[i]),
     ramp(state.doors[i],state.doorTargets[i],dt*1.35));
-  for(let i=0;i<4;i++)state.windows[i]=ramp(state.windows[i],state.windowTargets[i],dt*(i<2?.57:.76));
   active.update(c,sim,dt,state);
   driver.update(c,dt,inside);
   car.air=Math.max(...state.doors,...state.windows.map((v,i)=>v*[1,.68,.5,.38][i]))

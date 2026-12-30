@@ -328,7 +328,7 @@ export class Walk {
    const dx=bench.x-from.x,dz=bench.z-from.z,co=Math.cos(this.body),si=Math.sin(this.body);
    // Destination-lateral displacement relative to the standing feet.
    const seatSpan=seat?{x:co*dx+si*dz,z:-si*dx+co*dz}:null;
-   rig.update(dt,this.speed,lit?drag?1:.265:0,{stairs,ground:earth,remaining:pack.remaining,seat,seatSpan,rebase:!wasVisible});
+   rig.update(dt,this.speed,lit?drag?1:.265:0,{stairs,steppedGround:s,ground:earth,remaining:pack.remaining,seat,seatSpan,rebase:!wasVisible});
    this.trail(rig,dt,lit,pack.phase==='exhale'&&pack.elapsed<1.83||film&&this.age>1.57&&this.age<2.77)
   }else this.trail(null)
  }

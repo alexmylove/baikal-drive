@@ -255,24 +255,21 @@ function cover(layer,b,t){
 // Every coarse tile has a 20 m interior and a 4 m perimeter. The latter
 // matches all 41 vertices on the edge of a detailed tile. A triangle fan
 // joins the two spacings without skirts or coincident terrain layers.
-function landTile(layer,b,t){
- const refs=new Map(),land=b.land;
- const start=land.idx.length;
+// All tiles use the same triangulation. Keep only local offsets and the
+// single-tile index pattern, never live positions or mutable draw indices.
+function landPattern(){
+ const refs=new Map(),offsets=[],indices=[];
  function v(i,j){
   const k=j*100+i;
   if(refs.has(k))return refs.get(k);
-  const x=t.x+i*4,z=t.z+j*4;
-  const y=layer.height(x,z);
-  const c=landTone(x,z,layer.world.winter);
-  const n=land.pos.length/3;
-  land.pos.push(x,y,z);land.nor.push(0,1,0);land.uv.push(x/9,z/9);
-  land.color.push(c.r,c.g,c.b);
+  const n=offsets.length/2;
+  offsets.push(i*4,j*4);
   refs.set(k,n);
   return n
  }
  for(let i=0;i<40;i+=5)for(let j=0;j<40;j+=5){
   const a=v(i,j),c=v(i,j+5),d=v(i+5,j+5),e=v(i+5,j);
-  if(i&&j&&i<35&&j<35){land.idx.push(a,c,d,a,d,e);continue}
+  if(i&&j&&i<35&&j<35){indices.push(a,c,d,a,d,e);continue}
   const cycle=[a];
   if(i===0)for(let k=1;k<5;k++)cycle.push(v(i,j+k));
   cycle.push(c);
@@ -282,9 +279,32 @@ function landTile(layer,b,t){
   cycle.push(e);
   if(j===0)for(let k=4;k>0;k--)cycle.push(v(i+k,j));
   const mid=v(i+2.5,j+2.5);
-  for(let n=0;n<cycle.length;n++)land.idx.push(mid,cycle[n],cycle[(n+1)%cycle.length])
+  for(let n=0;n<cycle.length;n++)indices.push(mid,cycle[n],cycle[(n+1)%cycle.length])
  }
- b.spans.set(key(t.ix,t.iz),[start,land.idx.length])
+ return {offsets:new Uint8Array(offsets),indices:new Uint16Array(indices)}
+}
+const pattern=landPattern();
+function landGeometry(count){
+ const vertices=count*pattern.offsets.length/2,g=new T.BufferGeometry();
+ for(const name of ['position','normal','uv','color']){
+  const size=name==='uv'?2:3;
+  g.setAttribute(name,new T.Float32BufferAttribute(vertices*size,size))
+ }
+ // A region has at most nine tiles. Normals are computed after all fills.
+ const Index=vertices>65535?T.Uint32BufferAttribute:T.Uint16BufferAttribute;
+ g.setIndex(new Index(count*pattern.indices.length,1));
+ return g
+}
+function landTile(layer,b,t,tile){
+ const {offsets,indices}=pattern,base=tile*offsets.length/2,start=tile*indices.length;
+ const {position,uv,color}=b.land.attributes,idx=b.land.index.array;
+ for(let k=0,n=base;k<offsets.length;k+=2,n++){
+  const x=t.x+offsets[k],z=t.z+offsets[k+1],y=layer.height(x,z);
+  const c=landTone(x,z,layer.world.winter);
+  position.setXYZ(n,x,y,z);uv.setXY(n,x/9,z/9);color.setXYZ(n,c.r,c.g,c.b)
+ }
+ for(let i=0;i<indices.length;i++)idx[start+i]=base+indices[i];
+ b.spans.set(key(t.ix,t.iz),[start,start+indices.length])
 }
 
 export class Distant{
@@ -377,18 +397,21 @@ export class Distant{
   g.name='Irkutsk / background';
   const physical=this.world.contacts?.background();
   const b={ids:[],stands:0,spans:new Map(),physical};
-  for(const name in this.mats)b[name]=new Batch();
-  for(const t of tiles){
-   landTile(this,b,t);
+  for(const name in this.mats)b[name]=name==='land'?landGeometry(tiles.length):new Batch();
+  for(let i=0;i<tiles.length;i++){
+   const t=tiles[i];
+   landTile(this,b,t,i);
    cover(this,b,t);
    let pos=t.start;
    for(let j=0;j<t.count;j++)pos=building(this,b,t,pos)
   }
-  let ground;
+  b.land.computeBoundingSphere();
+  const ground=new T.Mesh(b.land,this.mats.land);
+  ground.name='background-land';g.add(ground);
   for(const name in this.mats){
+   if(name==='land')continue;
    const mesh=b[name].emit(g,this.mats[name],false,false);
    if(mesh)mesh.name='background-'+name;
-   if(name==='land')ground=mesh
   }
   ground.geometry.computeVertexNormals();
   const index=ground.geometry.index;

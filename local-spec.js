@@ -25,6 +25,6 @@ export function localSpec(id){
  const [model,color,extra]=row;
  const dimensions=row[3]??models[model];
  const [length,width,mass,base,height,radius,clearance]=dimensions;
- return {id,model,color,extra,dimensions,length,width,mass,base,height,radius,clearance}
+ return {id,model,color,extra,dimensions,length,width,mass,base,height,radius,clearance,...(String(id)==='2'?{renderedModel:'Daewoo Nexia 2004 — такси 500–700'}:{})}
 }
 

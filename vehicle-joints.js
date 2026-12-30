@@ -296,7 +296,8 @@ function sample(record){
   }
   record.hull=hull;record.points=null;
 }
-function spawn(record,scene,body,sim){
+function spawn(record,scene,rig,sim){
+  const body=rig.model.parent;
   const {g,pivot,h,spin,v,mirror}=record;
   body.updateWorldMatrix(true,false);
   g.position.copy(pivot).applyMatrix4(body.matrixWorld);
@@ -307,6 +308,18 @@ function spawn(record,scene,body,sim){
   v.x+=clamp(car?.vx||0,-18,18)*.623;
   v.z+=clamp(car?.vz||0,-18,18)*.623;
   spin.set(mirror?9.277:f*1.065,mirror?5.647*h.sign:h.sign*.672,mirror?8.21*h.sign:h.sign*.79).applyQuaternion(g.quaternion);
+  // The fracture mesh uses the closed-door frame. Carry the whole mirror
+  // through the live hinge once, leaving the impact impulse in chassis axes.
+  if(mirror){
+    const door=rig.get(h.id===LEFT?'Door_L':'Door_R');
+    if(door&&Math.abs(door.quaternion.w)<1){
+      const hinge=door.getWorldPosition(new T.Vector3());
+      const frame=door.parent.getWorldQuaternion(new T.Quaternion());
+      const turn=frame.clone().multiply(door.quaternion).multiply(frame.invert()).normalize();
+      g.position.sub(hinge).applyQuaternion(turn).add(hinge);
+      g.quaternion.premultiply(turn).normalize();
+    }
+  }
   record.floor=body.matrixWorld.elements[13];record.spawned=true;
   sample(record);scene.add(g);
 }
@@ -437,7 +450,7 @@ export function breakaway(){
     if(!flashes.lines.parent)scene.add(flashes.lines);
     const time=clamp(dt||0,0,.137),n=Math.ceil(time*120);
     for(let p of loose.values()){
-      if(!p.spawned)spawn(p,scene,active.rig.model.parent,sim);
+      if(!p.spawned)spawn(p,scene,active.rig,sim);
       if(p.asleep)p.age+=time;
       if(p.age>7.5){releaseShape(p.g);loose.delete(p.h.id);continue}
       if(p.asleep)continue;

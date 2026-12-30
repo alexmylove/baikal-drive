@@ -62,7 +62,10 @@ export class Controls{
     return
    }
    if(this.dragId!==e.pointerId)return;
-   if(!this.dragBegan){if(Math.hypot(e.clientX-this.fromX,e.clientY-this.fromY)<5)return;this.dragBegan=true;view.drag=true}
+   if(!this.dragBegan){if(Math.hypot(e.clientX-this.fromX,e.clientY-this.fromY)<5)return;this.dragBegan=true}
+   // A seat/camera switch resets the view, not the pointer capture. Resume
+   // the active drag on its next movement so held gaze does not auto-centre.
+   view.drag=true;
    view.move(e.clientX-this.x,e.clientY-this.y);this.x=e.clientX;this.y=e.clientY
   });
   const dragEnd=e=>{

@@ -96,7 +96,7 @@ export function monumentLight(poi,k){
 // same road patch keeps the same samples in both directions of travel.
 const side=384,step=1.5,span=side*step;
 // Exact sub-texel profiles, at most two per mounted bulb and 160 bulbs
-// per field (696,960 bytes of samples). Prune untouched keys every rebuild;
+// per field (696,960 bytes including row bounds). Prune untouched keys every rebuild;
 // evict the field on dispose. No quantized phase or visual approximation.
 const diameter=33,half=(diameter-1)/2,profileLimit=160;
 function profileFor(cache,lamp,cx,cz,h2,power,epoch){
@@ -135,12 +135,19 @@ function profileFor(cache,lamp,cx,cz,h2,power,epoch){
  pixels.fill(0);
  for(let j=az-half;j<=az+half;j++){
   const dz=(j-cz)*step,row=(j-az+half)*diameter;
-  for(let i=ax-half;i<=ax+half;i++){
+  // Column 0 is at floor(cx)-16, always at least 24 m from the
+  // centre. Its energy is zero by the same d2 >= 576 cutoff below.
+  for(let i=ax-half+1;i<=ax+half;i++){
    const dx=(i-cx)*step,d2=h2+dx*dx+dz*dz;
    if(d2>=576)continue;
    const fall=1-d2*d2/(576*576);
    pixels[row+i-ax+half]=Math.round(255*power*fall*fall/Math.pow(d2,1.36))
   }
+  // Trim only zeros after rounding. Encode an empty row as start > end.
+  let left=1,right=diameter-1;
+  while(left<diameter&&!pixels[row+left])left++;
+  while(right>left&&!pixels[row+right])right--;
+  pixels[row]=left|(right<<8)
  }
  entry.fx=fx;entry.fz=fz;entry.h2=h2;entry.power=power;
  if(prev.length)prev[1]=prev[0];
@@ -183,10 +190,10 @@ function stamp(data,lamp,ox,oy,oz,cache,epoch){
   // Keep iteration and accumulation order; the byte that describes the
   // strongest source uses the original un-clamped integer, too.
   for(let j=a;j<=b;j++){
-   const row=j*side,k=(j-az)*diameter-ax;
-   for(let i=l;i<=r;i++){
+   const row=j*side,start=(j-az)*diameter,k=start-ax,bounds=profile[start];
+   const first=Math.max(l,ax+(bounds&255)),last=Math.min(r,ax+(bounds>>8));
+   for(let i=first;i<=last;i++){
     const e=profile[k+i];
-    if(!e)continue;
     const t=(row+i)*4;
     if(e>data[t+3]){data[t+2]=ground;data[t+3]=e}
     const channel=t+(old?1:0);

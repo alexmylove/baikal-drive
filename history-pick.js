@@ -4,8 +4,8 @@ import {hKey} from './history-tags.js';
 // Spheres are only the broad phase. Exact triangles decide final hit position.
 const ray=new T.Raycaster(),ndc=new T.Vector2(),sphere=new T.Sphere(),v=new T.Vector3(),hits=[];
 const surface=new T.MeshBasicMaterial({side:T.DoubleSide}),depthMat=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,blending:T.NoBlending,side:T.DoubleSide});
-function crop(owner,start,count){
- const g=owner.geometry,ids=g.index.array.subarray(start,start+count),pos=g.attributes.position;
+function crop(owner,start,count,faces=null){
+ const g=owner.geometry,ids=faces||g.index.array.subarray(start,start+count),pos=g.attributes.position;
  // Both CPU builders issue vertices in face order. Compact copies keep GPU
  // residency, bounds and triangle raycasts proportional to this landmark.
  let min=Infinity,max=-Infinity;for(let i=0;i<ids.length;i++){min=Math.min(min,ids[i]);max=Math.max(max,ids[i])}
@@ -17,15 +17,17 @@ function crop(owner,start,count){
 function structure(node,items){
  const guide=items.get('quarter130')?.bind;
  const rows=[],owned=[];let gone=false,indices=0;
- function add(obj,id,span,panel=false){
+ function add(obj,id,span,panel=false,faces=null){
   if(!id||!obj.geometry?.attributes.position)return;
-  rows.push({owner:obj,id,span,panel,proxy:null});if(span)indices+=span[1]
+  rows.push({owner:obj,id,span,panel,faces,proxy:null});if(span)indices+=span[1];else if(faces)indices+=faces.length
  }
  function visit(obj,inherited){
   const k=obj.userData.historyId||inherited;
   if(obj.isMesh&&!obj.isInstancedMesh){
    if(k)add(obj,k,null);else{
     for(const [id,a,n] of obj.geometry?.userData.hRanges||[])add(obj,id,[a,n]);
+    // Partition-independent triangles captured only for the mapped planetarium.
+    if(items.get('planetarium')?.bind)for(const faces of obj.geometry?.userData.planetariumFaces||[])add(obj,'planetarium',null,false,faces);
     // quarterGuide shares one atlas and mesh between a veranda sign and the
     // district map. Only the two front triangles at the map post belong here.
     if(guide?.mesh&&guide.anchor?.length===2&&obj.name===guide.mesh){
@@ -142,9 +144,9 @@ export class HistoryPicker{
    if(id!==e.id||!isVisible(e.owner)||e.owner.material?.visible===false)continue;
    if(!e.proxy){
     if(pickOnly&&e.span&&cropMiss(e))continue;
-    const g=e.span?crop(e.owner,...e.span):e.owner.geometry;
+    const g=e.faces?crop(e.owner,0,0,e.faces):e.span?crop(e.owner,...e.span):e.owner.geometry;
     e.bounds=null;
-    if(e.span)group.owned.push(g);
+    if(e.span||e.faces)group.owned.push(g);
     if(!g.boundingSphere)g.computeBoundingSphere();
     e.proxy=new T.Mesh(g,e.panel?e.owner.material:surface);e.proxy.matrixAutoUpdate=false;e.proxy.matrixWorldAutoUpdate=false;
    }

@@ -7,7 +7,7 @@ import {at,axis,Batch,boardTexture} from './mesh.js';
 import {band,frame,half,post,ball,ribbon,sign,steps,pin} from './city-parts.js';
 import {rng} from './route.js';
 import {birch} from './verge.js';
-export const theatreIds=[129822169,1495929070,1495929071,727086191,232983999,232983995,727086189,125726886];
+export const theatreIds=[129822169,1495929070,1495929071,727086191,232983999,232983995,727086189,125726886,533712904];
 const concrete=0xd4cbb8,trim=0xefe9de,stone=0x9f9e98,steel=0x536779,black=0x364048,glass=0x384950;
 const deck=9.76;
 function rails(b,p,width,z,winter){
@@ -297,7 +297,83 @@ function mall(world,b,g,p){
  wing(frame(p,48.3,0,79.7,half-.283),51,19.58,false);
  wing(frame(p,44.08,0,122.87,half-.283),44.81,20.76,false)
 }
+// Dom muzyki, Kommunarov 10A, way 533712904. Keep the six sector-005
+// contact edges in scenery.house. The street elevation and glazed east
+// return follow the BaikalGo and Ronson views. Heights are visual estimates.
+function musicHouse(world,b,g){
+ const plan=[[-17684.6,-13890],[-17665.3,-13882.8],[-17660.5,-13892.8],[-17669.4,-13896.4],[-17664.6,-13907.2],[-17679,-13902.7]];
+ const x=plan.reduce((s,v)=>s+v[0]/6,0),z=plan.reduce((s,v)=>s+v[1]/6,0);
+ const y=world.ground(x,z,world.route.past(x,z));
+ const S=b.solid,M=b.metal,G=b.glass,brick=0x914a36,face=0xdacfb9,frame=0x443b36;
+ const snow=world.winter,cap=snow?0xe5e9ee:0x575755,H=11.42,ledge=4.65;
+ const edge=([a,c],[u,v])=>[axis(a,y,c,Math.atan2(v-c,u-a)),Math.hypot(u-a,v-c)];
+ const [p,L]=edge(plan[0],plan[1]),[sx,,sz]=at(p,3.84);
+ const upper=[[sx,sz],...plan.slice(1)];
+ function slab(poly,h){
+  const points=poly.map(([a,c])=>[a,y+h,c]);
+  for(const [i,j,k] of ShapeUtils.triangulateShape(poly.map(v=>new Vector2(...v)),[]))
+   S.tri(points[i],points[k],points[j],cap)
+ }
+ slab(plan,ledge);slab(upper,H);
+ for(let k=0;k<6;k++){
+  const [q,l]=edge(plan[k],plan[(k+1)%6]);
+  // Low brick courses share the registered house perimeter; no extra wall.
+  for(let i=0;i<5;i++)band(b.brick,q,l/2,-1.35+i*1.2,0,l,1.2,brick,[0,i*.45,l/3.2,(i+1)*.45]);
+  const [u,w]=edge(upper[k],upper[(k+1)%6]);
+  band(b.concrete,u,w/2,ledge,0,w,H-ledge,face,[0,0,w/6,1]);
+  M.box(u,w/2,H-.08,0,w+.035,.105,.133,cap);
+  if(k>1)continue;
+  // The stone panels turn the corner. Use shallow seams only on public faces.
+  const count=Math.round(w/.74);
+  for(let j=1;j<count;j++)band(S,u,w*j/count,ledge,-.012,.019,H-ledge,0xb6ac9e);
+  for(let j=1;j<9;j++)band(S,u,w/2,ledge+j*(H-ledge)/9,-.014,w,.02,0xb6ac9e)
+ }
+ function glazing(q,left,right,h,t,bars){
+  const w=right-left,c=(left+right)/2;
+  band(S,q,c,h,-.035,w,t,frame);
+  band(G,q,c,h+.095,-.055,w-.19,t-.19,0x49606a,undefined,.67);
+  for(const u of bars)band(M,q,left+w*u,h,-.079,.088,t,frame)
+ }
+ glazing(p,7.83,L-.57,3.21,1.43,[.14,.2,.43,.49,.67,.72,.94]);
+ glazing(p,5.19,10.35,6.42,.99,[.13,.22,.71,.81,.92]);
+ const [side,W]=edge(plan[1],plan[2]);
+ glazing(side,.32,2.54,3.21,1.43,[.74]);
+ glazing(side,1.84,W-.79,4.69,5.69,[.24,.5,.76]);
+ for(const h of [6.64,9.29])band(M,side,(W+1.05)/2,h,-.087,W-2.63,.08,frame);
+ // Low porch on the left. Steps rise towards the door, in front of the
+ // ribbon window, with shallow relief. Keep the public footway clear.
+ const wall=(a,h,c,t,d)=>band(b.brick,p,(a+c)/2,h,d,c-a,t,brick,[0,0,(c-a)/3.2,t/2.66]);
+ wall(0,4.62,6.37,1.33,-.097);wall(0,5.95,6.37,.73,-.097);
+ S.box(p,3.185,4.62,.454,6.37,2.06,1.04,brick);
+ M.box(p,3.185,6.68,.35,6.37,.082,1.019,cap);
+ band(G,p,3.47,3.76,-.106,5.42,.85,0x483e36);
+ for(const a of [1.21,2.27,5.91])band(M,p,a,3.76,-.128,.072,.85,frame);
+ wall(0,2.24,9.96,1.37,-.15);
+ wall(0,.38,4.96,1.07,-.148);wall(0,1.45,4.96,.79,-.148);
+ band(G,p,7.44,1.19,-.07,4.94,1.02,0x3a4345);
+ for(let j=0;j<10;j++){
+  const h=1.23+j*.183;
+  const a=13.832-j*.404,c=a-.404;
+  band(S,p,a-.202,1.14,-.184,.404,h-1.14,0x594b41);
+  S.quad(at(p,c,h,-.184),at(p,a,h,-.184),at(p,a,h,0),at(p,c,h,0),snow?0xe2e6ec:0xb1a79b);
+  S.quad(at(p,a,h-.183,-.184),at(p,a,h-.183,0),at(p,a,h,0),at(p,a,h,-.184),0x78675d);
+  band(S,p,a-.202,h-.037,-.19,.404,.037,snow?0xe2e6ec:0xb1a79b)
+ }
+ wall(0,.08,16.53,1.06,-.202);
+ M.box(p,8.265,1.14,-.121,16.53,.05,.221,cap);
+ M.box(p,4.98,3.61,-.092,9.96,.067,.182,cap);
+ const ink=boardTexture(512,104,(ctx,w,h)=>{
+  ctx.font='bold 40px Arial';ctx.textAlign='center';ctx.fillStyle='#f9e7c8';
+  ctx.fillText('ДОМ МУЗЫКИ',w/2,42,w*.95);ctx.fillText('ДЕНИСА МАЦУЕВА',w/2,90,w*.95)
+ });
+ const letters=new Batch();
+ band(letters,p,3.095,5.14,-.142,4.44,.903,0xffffff);
+ const material=new MeshStandardMaterial({map:ink,alphaTest:.39,vertexColors:true,roughness:.55});
+ material.userData.local=true;
+ letters.emit(g,material,false,true).name='Дом музыки · Коммунаров 10А'
+}
 export function theatre(world,b,g){
+ mark(b,533712904,()=>musicHouse(world,b,g),g);
  const p=world.route.at(2850);
  mark(b,'zagursky',()=>hall(world,b,g,p),g);
  plaza(world,b,g,p);

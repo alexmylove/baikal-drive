@@ -183,6 +183,12 @@ function distantRouteIndices(route,b,X,Z){
  }
  return indices
 }
+// A single terrain tile projects 41 × 41 vertices. Keep the winning sample
+// in local scalars instead of capturing mutable state for every projection.
+function sampleDistanceSq(data,i,x,z){
+ const dx=data[i*4]-x,dz=data[i*4+1]-z;
+ return dx*dx+dz*dz
+}
 export class Route{
  static async load(){
   const [meta,bin,dem]=await Promise.all(['road.json','road.bin','dem.bin'].map((f,i)=>fetch(new URL('geo/'+f,import.meta.url)).then(r=>{if(!r.ok)throw Error(f);return i?r.arrayBuffer():r.json()})));
@@ -211,13 +217,21 @@ export class Route{
  atLane(s,dir=1,index=0){return onLane(this,s,dir,index,width)}
  past(x,z,seed){
   let j=0,best=Infinity,b=this.data;
-  const consider=i=>{const a=b[i*4]-x,c=b[i*4+1]-z,r=a*a+c*c;if(r<best){best=r;j=i}};
+  // Strict comparisons retain the first candidate in the original order.
   if(seed!==undefined){
-    let centre=clamp(Math.round(seed*.5),0,this.count-1);
-    for(let i=Math.max(0,centre-12);i<=Math.min(this.count-1,centre+12);i+=3)consider(i)
+    const centre=clamp(Math.round(seed*.5),0,this.count-1),end=Math.min(this.count-1,centre+12);
+    for(let i=Math.max(0,centre-12);i<=end;i+=3){
+     const r=sampleDistanceSq(b,i,x,z);if(r<best){best=r;j=i}
+    }
   }else{
     const k=Math.floor(x/80)*10000+Math.floor(z/80);
-    for(const a of nearGridLists(this,k))for(const i of a)consider(i);
+    const lists=nearGridLists(this,k);
+    for(let n=0;n<lists.length;n++){
+     const a=lists[n];
+     for(let t=0;t<a.length;t++){
+      const i=a[t],r=sampleDistanceSq(b,i,x,z);if(r<best){best=r;j=i}
+     }
+    }
     if(best>6000){
      let indices=this.far.get(k);
      if(!indices){
@@ -236,11 +250,15 @@ export class Route{
       }
       this.far.set(k,indices);
      }
-     for(const i of indices)consider(i);
+     for(let t=0;t<indices.length;t++){
+      const i=indices[t],r=sampleDistanceSq(b,i,x,z);if(r<best){best=r;j=i}
+     }
     }
   }
   const span=seed===undefined?24:6,lo=Math.max(0,j-span),hi=Math.min(this.count-1,j+span);
-  for(let i=lo;i<=hi;i++)consider(i);
+  for(let i=lo;i<=hi;i++){
+   const r=sampleDistanceSq(b,i,x,z);if(r<best){best=r;j=i}
+  }
   let s;
   if(this.at===builtinAt&&this.raw===builtinRaw){
    // at(j*2) is used only for its four horizontal basis values here.

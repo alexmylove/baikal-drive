@@ -273,7 +273,97 @@ function dreamHotel(b,g,poly,y,winter){
  for(let i=0;i<6;i++)tread(-1.16+.32*i,.32,.85-i*.16);
  return true
 }
+// Gorkogo 103 and the counter beside the service lane. The POI
+// 13042475774 lies inside way 287000340, not its neighbour 287000341.
+// Keep the lowHouse rectangles. The asphalt edge is already close here,
+// so all ground-floor relief is built inward from the first polygon edge.
+function bridgeFront(b,g,id,poly,y,winter){
+ const [[x,z],[u,v],[a,c],[e,f]]=poly,B=b.solid;
+ const q=axis((x+u+a+e)/4,y,(z+v+c+f)/4,Math.atan2(v-z,u-x));
+ const W=((u-x+a-e)*q.rx+(v-z+c-f)*q.rz)/2,R=W/2;
+ const F=-((e-x+a-u)*q.fx+(f-z+c-v)*q.fz)/4;
+ const P=(x,h,s=F)=>at(q,x,h,s);
+ const plate=(x,h,w,H,col,d=.045)=>band(B,q,x,h,F+d,w,H,col);
+ const tri=(a,b,c,col)=>B.tri(a,b,c,col,undefined,normal(a,b,c));
+ const base=0x52483d,ice=0xe3e9eb;
+ B.box(q,0,-18,0,W,18.31,-2*F,base);
+ if(id===287000340){
+  // Single-storey, broad dark glazing, recessed-looking door on the
+  // right and a brown timber return. One plain text panel, no logo.
+  const cocoa=0x4a332b,post=0x322b29,warm=0xb89877;
+  B.box(q,0,.31,.07,W,2.55,-2*F-.14,warm);
+  for(let i=0;i<14;i++)plate(0,.39+.167*i,W,.022,0x84644e,.12);
+  plate(-1.06,.39,3.79,2.15,post,.094);
+  for(let i=0;i<3;i++){
+   const cx=-2.3+i*1.24;
+   plate(cx,.5,1.14,1.92,[0x495659,0x36454c,0x3e505a][i],.077);
+   plate(cx,1.27,1.14,1.14,[0x627078,0x52616b,0x52626c][i],.055);
+   plate(cx,1.22,1.14,.069,post,.034);
+   plate(cx,1.41,1.14,.058,0x738993,.031);
+   plate(cx,.72,1.14,.13,0x414b50,.031)
+  }
+  plate(2.51,.31,1.28,2.24,post,.08);
+  plate(2.51,.32,1.06,2.12,0x292e31);
+  plate(2.51,1.18,.99,1.2,0x425156,.028);
+  plate(2.9,.98,.054,.44,0xc3b9a1,.006);
+  for(const x of [-R+.084,1.83,3.18])plate(x,.31,.15,2.53,cocoa,.02);
+  for(let i=0;i<5;i++)plate(3.28+.082*i,.31,.045,2.52,cocoa,.02);
+  B.box(q,0,2.79,0,W,.19,-2*F,post);
+  B.box(q,0,2.56,F+.04,W,.39,.31,cocoa);
+  B.box(q,0,2.98,0,W,.065,-2*F,winter?ice:0x483a33);
+  B.box(q,-.3,2.95,F+.012,5.99,.48,.214,post);
+  sign(g,q,-.3,3.15,F-.122,5.74,.55,'BOX BURGER','#ecd1a8','','700 104px Arial',3);
+  return true
+ }
+ // Long weathered wooden house by the Cheremshanka crossing.
+ const blue=0x4e8696,teal=0x345c6a,frame=0xe3decc;
+ const wall=0x7b7767,tin=winter?ice:0xb7b7ad,hip=R-4.49;
+ B.box(q,0,.31,.066,W,3.12,-2*F-.132,wall);
+ for(let i=0;i<19;i++){
+  const h=.32+.162*i;
+  plate(0,h,W,.162,[0x756f5f,0x777365,0x817d6f,0x6b726c,0x5b716f,0x4c727b][Math.floor(i/3.2)],.11);
+  plate(0,h,W,.023,0x504f46,.095)
+ }
+ function windowAt(p,x,s,w,i){
+  const pane=(h,W,H,color,d)=>band(B,p,x,h,s+d,W,H,color);
+  pane(.82,w+.16,1.95,frame,.068);
+  pane(.94,w,1.71,0x414442,.049);
+  pane(1.01,w-.11,1.57,[0x586565,0x878c84,0x485758,0x656058][i%4],.033);
+  pane(2.12,w,.054,frame,.018);
+  if(i!==4&&i!==6)pane(.95,.057,1.67,frame,.011);
+  pane(2.72,w+.32,.107,0xf3ede0,.008);
+  pane(.775,w+.24,.082,frame,.007)
+ }
+ const bays=[-14.53,-10.56,-8.24,-5.04,-.23,3.05,6.11,9.37,12.61];
+ bays.forEach((x,i)=>windowAt(q,x,F,i===2?.94:1.29,i));
+ for(const k of [-1,1]){
+  const side=axis(...P(k*R,0,0),q.h-k*Math.PI/2);
+  band(B,side,0,.32,-.006,-2*F-.3,3.1,blue);
+  for(let i=0;i<4;i++)windowAt(side,-4.62+3.1*i,-.084,1.14,i)
+ }
+ const eave=3.46,ridge=6.28,L=R+.26,A=F-.29;
+ B.box(q,0,3.28,0,W+.25,.19,-2*F+.28,teal);
+ B.quad(P(-L,eave,A),P(L,eave,A),P(hip,ridge,0),P(-hip,ridge,0),tin);
+ B.quad(P(-hip,ridge,0),P(hip,ridge,0),P(L,eave,-A),P(-L,eave,-A),tin);
+ for(const k of [-1,1])tri(P(k*L,eave,k*A),P(k*L,eave,-k*A),P(k*hip,ridge,0),tin);
+ const mid=-2.29,half=4.22,peak=6.84,s=F-.17;
+ tri(P(mid-half,eave,s),P(mid+half,eave,s),P(mid,peak,s),blue);
+ tri(P(mid+half,eave,0),P(mid-half,eave,0),P(mid,peak,0),blue);
+ for(let i=-18;i<=18;i++)plate(mid+.22*i,eave,.056,(peak-eave)*(1-(.22*Math.abs(i)+.03)/half),teal,-.19);
+ for(const k of [-1,1]){
+  const side=mid+k*half,l=k<0?side:mid,r=k<0?mid:side,h=k<0?eave:peak,H=k<0?peak:eave;
+  B.quad(P(l,h,A),P(r,H,A),P(r,H,0),P(l,h,0),tin);
+  B.quad(P(l,h-.125,A),P(r,H-.125,A),P(r,H,A),P(l,h,A),teal)
+ }
+ // Round receiving dishes on the gable and over the right-hand bay.
+ for(const [x,h,r,d] of [[mid-1.35,4.13,.33,-.29],[mid,5.35,.335,-.29],[mid+.73,5.15,.28,-.29],[14.68,2.74,.39,.004]]){
+  const pt=i=>P(x+r*Math.sin(i*Math.PI/6),h+r*Math.cos(i*Math.PI/6),F+d);
+  for(let i=0;i<12;i++)tri(P(x,h,F+d-.061),pt(i+1),pt(i),i<6?0xc4c4bb:0xdfdfd6)
+ }
+ return true
+}
 export function shorePlace(b,g,id,poly,p,y,winter){
+ if(id===287000339||id===287000340)return bridgeFront(b,g,id,poly,y,winter);
  if(id===287000338)return dreamHotel(b,g,poly,y,winter);
  if(id===263772992){clubEntry(b,g,poly,y,winter);return false}
  if(id===907753043)return altan(b,g,poly,p,y,winter);
