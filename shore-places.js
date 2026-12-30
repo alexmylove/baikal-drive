@@ -173,7 +173,108 @@ function clubEntry(b,g,poly,y,winter){
   S.box(q,a,.709,-.163,1.691,.084,.291,winter?0xe5eaed:0x928378)
  }
 }
+// Gorkogo 105. The first edge faces the lake. Use the same fitted
+// rectangle as the existing lowHouse contact, with no second body.
+function dreamHotel(b,g,poly,y,winter){
+ const [[x,z],[u,v],[a,c],[e,f]]=poly,B=b.solid;
+ const q=axis((x+u+a+e)/4,y,(z+v+c+f)/4,Math.atan2(v-z,u-x));
+ const W=((u-x+a-e)*q.rx+(v-z+c-f)*q.rz)/2;
+ const F=-((e-x+a-u)*q.fx+(f-z+c-v)*q.fz)/4;
+ const wood=0xca884e,shade=0xa0643c,beam=0x744129,trim=0x492a24,glass=0x35454e;
+ const tile=winter?0xd3dce2:0x672e28,cap=winter?0xe4eaef:0xa66535;
+ const plate=(x,h,s,w,H,col)=>band(B,q,x,h,s,w,H,col);
+ const tri=(a,b,c,col)=>B.tri(a,b,c,col,undefined,normal(a,b,c));
+ const slope=(l,h,r,k,s,t,col)=>B.quad(at(q,l,h,s),at(q,r,k,s),at(q,r,k,t),at(q,l,h,t),col);
+ const edge=(l,h,r,k,s)=>B.quad(at(q,l,h-.19,s),at(q,r,k-.19,s),at(q,r,k,s),at(q,l,h,s),trim);
+ B.box(q,0,-18,0,W,19,-2*F,trim);
+ B.box(q,0,1,0,W,6.51,-2*F,wood);
+ for(let i=1;i<30;i++)plate(0,1+i*.215,F-.014,W,.025,shade);
+ // The long ridge runs across the road-facing pair of unequal gables.
+ const E=W/2+.49,H=10.98;
+ for(const [s,h,t,k] of [[F-.42,7.36,0,H],[0,H,-F+.42,7.36]]){
+  B.quad(at(q,-E,h,s),at(q,E,h,s),at(q,E,k,t),at(q,-E,k,t),tile)
+ }
+ for(const k of [-1,1]){
+  const A=at(q,k*W/2,7.51,F),C=at(q,k*W/2,7.51,-F),top=at(q,k*W/2,H,0);
+  tri(k>0?A:C,k>0?C:A,top,shade);
+  const side=axis(...at(q,k*W/2,0,0),q.h-k*Math.PI/2);
+  for(const h of [1.94,4.9])for(const j of [-6,-2,2,6]){
+   band(B,side,j,h,-.027,1.82,1.49,beam);
+   band(B,side,j,h+.09,-.045,1.65,1.31,glass);
+   band(B,side,j,h+.08,-.068,.095,1.33,wood)
+  }
+ }
+ function glazing(x,h,w,H,n,s=F){
+  plate(x,h,s-.041,w,H,beam);
+  for(let i=0;i<n;i++){
+   const m=x-w/2+(i+.5)*w/n;
+   plate(m,h+.095,s-.062,w/n-.133,H-.19,i%2?0x465965:glass);
+   plate(m,h+.12,s-.078,w/n-.16,.11,0x68818a)
+  }
+ }
+ function gable(x,R,peak,lip,end){
+  const face=F-.22,l=x-R,r=x+R;
+  const left=at(q,l,7.51,face),right=at(q,r,7.51,face),top=at(q,x,peak,face);
+  tri(left,right,top,wood);
+  plate(x,7.36,face,2*R,.15,wood);
+  tri(at(q,r,7.51,end),at(q,l,7.51,end),at(q,x,peak,end),shade);
+  for(let i=1;i*.215<peak-7.6;i++)plate(x,7.51+i*.215,face-.016,2*R*(1-(i*.215+.03)/(peak-7.51)),.027,shade);
+  const L=l-.21,U=r+.21,Y=7.51-.21*(peak-7.51)/R;
+  slope(L,Y,x,peak,lip,end,tile);slope(x,peak,U,Y,lip,end,tile);
+  edge(L,Y,x,peak,lip);edge(x,peak,U,Y,lip);
+  // Solid soffits only on the projecting section, clear of the cross roof.
+  slope(x,peak-.19,L,Y-.19,lip,face,shade);slope(U,Y-.19,x,peak-.19,lip,face,shade)
+ }
+ gable(-3.93,2.81,12.14,F-.79,0);
+ gable(3.61,4.36,15.39,F-1.94,-F);
+ glazing(-6,2.02,2.29,1.29,3);
+ glazing(-2.36,1.02,2.05,2.29,3);
+ for(const x of [1.36,5.16])glazing(x,2.02,2.63,1.29,3);
+ for(const x of [-3.94,3.66]){
+  glazing(x,4.81,1,1.76,1);
+  for(const k of [-1,1])glazing(x+k*1.54,4.88,1.79,1.71,2)
+ }
+ glazing(3.61,7.51,.98,1.97,1,F-.22);
+ for(const k of [-1,1]){
+  glazing(3.61+k*1.49,7.96,1.35,1.52,2,F-.22);
+  glazing(-3.93+k*.82,7.67,1.35,1.48,2,F-.22);
+  glazing(3.61+k*.77,11.64,.94,1.14,1,F-1.885)
+ }
+ sign(g,q,3.61,11.19,F-1.931,3.86,.58,'Dream of Baikal','#48241b','','700 94px Georgia');
+ for(const x of [-7.91,-4.07,.82,3.61,7.59])B.box(q,x,-.56,F-1.46,.21,4.33,.22,beam);
+ for(const x of [-.45,3.61,7.69])B.box(q,x,4.06,F-1.46,.17,3.1,.18,wood);
+ B.box(q,3.61,10.41,F-1.06,5.34,.16,1.65,shade);
+ const topLeft=at(q,.94,10.57,F-1.885),topRight=at(q,6.28,10.57,F-1.885);
+ tri(topLeft,topRight,at(q,3.61,15.39,F-1.885),wood);
+ B.box(q,3.61,7.45,F-1.46,.23,2.96,.24,wood);
+ function balcony(l,r,h){
+  const w=r-l,x=(l+r)/2;
+  B.box(q,x,h-.29,F-.82,w,.29,1.68,shade);
+  B.box(q,x,h+.86,F-1.52,w,.11,.17,cap);
+  B.box(q,x,h+.11,F-1.52,w,.09,.12,beam);
+  const n=Math.ceil(w/.238);
+  for(let i=0;i<n;i++)plate(l+(i+.5)*w/n,h+.17,F-1.57,.079,.69,wood);
+  for(const a of [l+.1,r-.1]){
+   if(h>7||a< -1)B.box(q,a,h,F-1.53,.16,1,.17,wood);
+   B.box(q,a,h+.86,F-.77,.14,.11,1.49,cap);
+   B.box(q,a,h+.11,F-.77,.09,.085,1.49,beam)
+  }
+ }
+ balcony(-W/2,7.81,4.06);balcony(-.57,7.81,7.45);
+ plate(4,3.55,F-1.71,4.48,.52,0xe7d6bc);
+ sign(g,q,4,3.81,F-1.75,4.29,.52,'Мечта Байкала','#5b2d22','','700 94px Georgia');
+ // Raised entry with the stairs descending to the right, under the gallery.
+ function tread(x,w,h){
+  B.box(q,x,-.44,F-.75,w,h+.44,1.48,winter?0xbac5cd:beam);
+  B.contact?.stepTop(B);
+  B.contact?.box(...at(q,x,-.44,F-.75),q.h,w,1.48,h+.44,'dream-entry')
+ }
+ tread(-2.5,2.36,1.02);
+ for(let i=0;i<6;i++)tread(-1.16+.32*i,.32,.85-i*.16);
+ return true
+}
 export function shorePlace(b,g,id,poly,p,y,winter){
+ if(id===287000338)return dreamHotel(b,g,poly,y,winter);
  if(id===263772992){clubEntry(b,g,poly,y,winter);return false}
  if(id===907753043)return altan(b,g,poly,p,y,winter);
  if(id!==263772989&&id!==326525344)return false;

@@ -25,7 +25,7 @@ const park0R19=new Set(['park0']);
 const park1R19=new Set(['park1']);
 const park2R19=new Set(['park2']);
 const r22Traffic=new Set(["19","21","27","30"]);
-const url=(id,k)=>new URL('assets/traffic-r4/'+files[id][k]+(r22Traffic.has(String(id))?'?v=r22-rc1':park2R19.has(String(id))?'?v=r19park2':park1R19.has(String(id))?'?v=r19park1':park0R19.has(String(id))?'?v=r19park0':sevenR19.has(String(id))?'?v=r19seven':parkedR18.has(String(id))?'?v=r18park':vanR18.has(String(id))?'?v=r19x250':genericBusR18.has(String(id))?'?v=r19bs106route':tramR18.has(String(id))?'?v=r18tram':vmzR18.has(String(id))?'?v=r18vmz':vectorR18.has(String(id))?'?v=r20vector':pazR18.has(String(id))?'?v=r20paz':kopekR18.has(String(id))?'?v=r18kopek':sevenR17.has(String(id))?'?v=r17seven':lacR17.has(String(id))?'?v=r17lac':suvR17.has(String(id))?'?v=r17suv':c5R16.has(String(id))?'?v=r16':xv40R15.has(String(id))?'?v=r15':'?v=r14'),import.meta.url).href;
+const url=(id,k)=>new URL('assets/traffic-r4/'+files[id][k]+(String(id)==='4'?'?v=r54-seven':String(id)==='10'?'?v=r54-panel':r22Traffic.has(String(id))?'?v=r22-rc1':park2R19.has(String(id))?'?v=r19park2':park1R19.has(String(id))?'?v=r19park1':park0R19.has(String(id))?'?v=r19park0':sevenR19.has(String(id))?'?v=r19seven':parkedR18.has(String(id))?'?v=r18park':vanR18.has(String(id))?'?v=r19x250':genericBusR18.has(String(id))?'?v=r19bs106route':tramR18.has(String(id))?'?v=r18tram':vmzR18.has(String(id))?'?v=r18vmz':vectorR18.has(String(id))?'?v=r20vector':pazR18.has(String(id))?'?v=r20paz':kopekR18.has(String(id))?'?v=r18kopek':sevenR17.has(String(id))?'?v=r17seven':lacR17.has(String(id))?'?v=r17lac':suvR17.has(String(id))?'?v=r17suv':c5R16.has(String(id))?'?v=r16':xv40R15.has(String(id))?'?v=r15':'?v=r14'),import.meta.url).href;
 const mobile=!!globalThis.document?.documentElement?.hasAttribute?.('data-mobile');
 // A live mesh borrows geometry and maps from the GLB. Only close bitmap
 // sources on final eviction, never on a WebGL context reset.
@@ -81,7 +81,7 @@ function borrow(id,k){
  return {promise:e.promise,release(){if(!--e.refs)trimFleet()}}
 }
 // Strong desktop only: use a decoded real middle mesh before admission.
-const licensedDetail=new Set(['14','21','22','23','24','25','26','27','28','29','30']);
+const licensedDetail=new Set(['4','10','14','21','22','23','24','25','26','27','28','29','30']);
 const decodedDetail=new Map(),detailRetryAt=new Map(),detailPriming=new Map(),detailAdmissionSince=new Map();
 const unavailableDetail=Promise.resolve(null);
 const detailedBoost=id=>licensedDetail.has(String(id))&&!mobile&&desktopTier===0&&

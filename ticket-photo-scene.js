@@ -53,7 +53,8 @@ function rootsNear(world,s,pos,range){
  const roots=[];
  for(const q of world?.cells?.values()??[])if(Math.hypot(q.ix*160+80-pos.x,q.iz*160+80-pos.z)<range+119)roots.push({root:q.obj,terrain:true});
  for(const [i,q] of world?.segments??[])if(Math.abs(i*250+125-s)<range+255)roots.push({root:q.g,road:true});
- for(const q of world?.poi?.values()??[])if(Math.abs(q.s-s)<range+65)roots.push({root:q.g});
+ // A map label from city-parts.pin has no mesh tree to warm or photograph.
+ for(const q of world?.poi?.values()??[])if(q.g?.isObject3D&&Math.abs(q.s-s)<range+65)roots.push({root:q.g});
  return roots
 }
 function enqueueChildren(stack,n,tag){const cap=Math.min(n.children.length,160,MAX_SCAN-stack.length);for(let i=cap-1;i>=0;i--)stack.push({n:n.children[i],tag})}

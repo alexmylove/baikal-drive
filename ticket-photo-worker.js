@@ -10,10 +10,24 @@ function free(id){
  const g=geometry.get(id);if(g){bytes-=g.bytes;g.mesh?.dispose();geometry.delete(id)}
  const t=textures.get(id);if(t){texBytes-=t.bytes;t.texture.dispose();t.bitmap.close?.();textures.delete(id)}
 }
-function define(id,spec){
+function define(id,spec,source){
  if(geometry.has(id))free(id);
  const n=spec.parts.reduce((sum,p)=>sum+p.count*(TYPES[p.type]?.BYTES_PER_ELEMENT??Infinity),0);
  if(!Number.isFinite(n)||n<=0||n>18*1024*1024||bytes+n>MAX_BYTES)throw Error('photo geometry budget');
+ // The client proves attribute identity for static siblings in one job.
+ // Each view keeps its own draw range and the full logical budget charge.
+ if(source){
+  const record=geometry.get(source),base=record?.mesh;
+  const {start,count}=spec.drawRange;
+  if(!base?.index||!base.attributes.normal||record.bytes!==n||spec.groups.length||
+     !Number.isInteger(start)||!Number.isInteger(count)||start<0||count<0||start+count>base.index.count||
+     base.groups.length||Object.keys(base.morphAttributes).length)throw Error('invalid photo partition');
+  const g=new T.BufferGeometry();
+  for(const key of Object.keys(base.attributes))g.setAttribute(key,base.attributes[key]);
+  g.setIndex(base.index);g.setDrawRange(start,count);
+  g.morphTargetsRelative=spec.relative;
+  geometry.set(id,{spec,bytes:n,mesh:g});bytes+=n;return
+ }
  const p=new Map();
  for(const x of spec.parts)p.set(x.key,{...x,data:new TYPES[x.type](x.count),written:0});
  geometry.set(id,{spec,p,bytes:n,mesh:null});bytes+=n
@@ -25,6 +39,7 @@ function chunk(id,key,offset,data){
 }
 function conclude(id){
  const q=geometry.get(id);if(!q)throw Error('missing photo geometry');
+ if(q.mesh)return;
  const g=new T.BufferGeometry();
  for(const [key,p] of q.p){
   if(p.written!==p.count)throw Error('incomplete photo geometry');
@@ -114,7 +129,7 @@ async function render(j){
 self.onmessage=e=>{
  const m=e.data;
  try{
-  if(m.kind==='geometry')define(m.id,m.spec);
+  if(m.kind==='geometry')define(m.id,m.spec,m.source);
   else if(m.kind==='chunk')chunk(m.id,m.key,m.offset,m.data);
   else if(m.kind==='geometry-done'){conclude(m.id);send('ack',{id:m.id})}
   else if(m.kind==='texture'){texture(m.id,m.bitmap,m.meta);send('ack',{id:m.id})}

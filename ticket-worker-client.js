@@ -55,7 +55,8 @@ function rootsNear(world,s,pos,range){
  const roots=[];
  for(const q of world?.cells?.values()??[]){const distance=Math.hypot(q.ix*160+80-pos.x,q.iz*160+80-pos.z);if(distance<range+119)roots.push({root:q.obj,terrain:true,distance})}
  for(const [i,q] of world?.segments??[]){const distance=Math.abs(i*250+125-s);if(distance<range+255)roots.push({root:q.g,road:true,distance})}
- for(const q of world?.poi?.values()??[]){const distance=Math.abs(q.s-s);if(distance<range+65)roots.push({root:q.g,distance})}
+ // city-parts.pin also registers labels without a scene graph.
+ for(const q of world?.poi?.values()??[]){if(!q.g?.isObject3D)continue;const distance=Math.abs(q.s-s);if(distance<range+65)roots.push({root:q.g,distance})}
  return roots.sort((a,b)=>a.distance-b.distance)
 }
 function frusta(shot){
@@ -125,6 +126,23 @@ function shotOf(stage,event){
 }
 const meta=t=>({colorSpace:t.colorSpace,wrapS:t.wrapS,wrapT:t.wrapT,repeat:t.repeat.toArray(),offset:t.offset.toArray(),center:t.center.toArray(),rotation:t.rotation});
 function dimensions(image){return [image?.videoWidth||image?.naturalWidth||image?.width||0,image?.videoHeight||image?.naturalHeight||image?.height||0]}
+// divideBatch gives each sector partition its own geometry and draw range,
+// but the same immutable attributes. Reuse only completed sibling uploads
+// within this attempt. Never alias persistent vehicle or morph buffers.
+function partitionSource(spec,job,failed){
+ if(!spec.g.index||!Number.isFinite(spec.drawRange.count)||spec.groups.length||
+    !spec.g.attributes.normal||spec.parts.some(p=>p.packed||p.a.usage!==T.StaticDrawUsage||p.key.startsWith('morph:')))return null;
+ for(const {id,spec:s} of job.geos.values()){
+  if(s.g===spec.g||s.g.index!==spec.g.index||!Number.isFinite(s.drawRange.count)||s.groups.length||s.relative!==spec.relative||
+     s.bytes!==spec.bytes||s.parts.length!==spec.parts.length||failed.has(id))continue;
+  if(s.parts.every((p,i)=>{
+   const q=spec.parts[i];
+   return p.key===q.key&&p.a===q.a&&p.raw===q.raw&&p.version===q.version&&
+    p.type===q.type&&p.count===q.count&&p.itemSize===q.itemSize&&p.normalized===q.normalized
+  }))return id
+ }
+ return null
+}
 export class TicketWorkerClient{
  constructor(stage){this.stage=stage;this.epoch=0;this.next=0;this.worker=null;this.ready=false;this.reason='not prepared';this.jobs=new Map();this.chain=Promise.resolve();this.geos=new Map();this.tex=new Map();this.carBytes=0;this.carTexBytes=0;this.recordMaxMs=0;this.acks=0;this.prepReason=null;this.captureReason=null;this.failedAssets=new Map();this.restarts=0}
  available(){return !!this.worker&&this.reason===null}
@@ -143,7 +161,7 @@ export class TicketWorkerClient{
   if(!supported()){this.reason='OffscreenCanvas worker unsupported';return false}
   if(this.epoch!==epoch)return false;
   try{
-   this.worker=new Worker(new URL('./ticket-photo-worker.js?v=r33-rc2',import.meta.url),{type:'module',name:'baikal-photo'});this.reason=null;
+   this.worker=new Worker(new URL('./ticket-photo-worker.js?v=r54-perf',import.meta.url),{type:'module',name:'baikal-photo'});this.reason=null;
    const instance=this.worker,init=new Promise(ok=>{
     instance.onmessage=e=>{if(this.epoch!==epoch||this.worker!==instance){e.data.bitmap?.close?.();return}const m=e.data;
      if(m.kind==='ready'){this.ready=true;ok(true)}
@@ -205,8 +223,10 @@ export class TicketWorkerClient{
   const id='g'+(++this.next);
   if(!persist)j.tempIds.add(id);
   try{
-   this.send({kind:'geometry',id,spec:descriptor(spec)});
-   for(const p of spec.parts)for(let offset=0;offset<p.count;){
+   const source=persist?null:partitionSource(spec,j,this.failedAssets);
+   this.send({kind:'geometry',id,spec:descriptor(spec),source});
+   if(source)await this.checkpoint(clock,0,epoch,j);
+   else for(const p of spec.parts)for(let offset=0;offset<p.count;){
     this.guard(epoch,j);if(!stillGeometry(spec))throw Error('violation mesh changed during transfer');
     const data=copyChunk(p,offset),count=data.length,bytes=data.byteLength;this.send({kind:'chunk',id,key:p.key,offset,data},[data.buffer]);offset+=count;
     // data.buffer was a fresh copy. The game's live attribute is untouched.

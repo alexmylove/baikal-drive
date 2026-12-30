@@ -961,7 +961,18 @@ function impulse(p, jx, jz) {
 }
 function remember(o, x, z, nx, nz, speed) {
   if (speed <= 1.65) return;
-  if (speed > (o.lastImpact?.speed ?? 0)) o.lastImpact = { x, z, nx, nz, speed };
+  if (speed > (o.lastImpact?.speed ?? 0)) {
+    o.lastImpact = { x, z, nx, nz, speed };
+    if (o instanceof CarPhysics) {
+      // The contact box follows yaw only. Its right edge maps to the
+      // left side of the body when inverted (YXZ roll past 90 degrees).
+      // Freeze the panel and outward normal before the next physics step.
+      const dx=x-o.x,dz=z-o.z,sn=Math.sin(o.heading),cs=Math.cos(o.heading);
+      const side=Math.cos(o.bodyRoll)<0?-1:1;
+      o.lastImpact.body={x:side*(cs*dx+sn*dz),y:.58,z:-sn*dx+cs*dz,
+        impact:speed,nx:side*(-cs*nx-sn*nz),nz:sn*nx-cs*nz};
+    }
+  }
   if (o.dents !== undefined && !o.rail && Number.isFinite(o.h)) {
     // Positions and normals stay in the local frame as the car spins,
     // even if the body is drawn several frames after a second impact.

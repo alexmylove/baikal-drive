@@ -40,7 +40,7 @@ import {sedova,timberIds} from './city-sedova.js';
 import {dressLenina} from './city-street.js';
 import {leninaIds,makeLenina,lenina13a} from './city-lenina.js';
 import {outerIds,outerStreet,forecourtNoise} from './outskirts.js';
-import {bayApartments,panelRowTone,panelRowEnd} from './city-bay-fronts.js';
+import {bayApartments,hospitalElevation,panelRowTone,panelRowEnd} from './city-bay-fronts.js';
 import {bayIds,bayStreet} from './vehicle-bay.js';
 import {birch as drawTree,courtyard,undergrowth,bush,clearing} from './verge.js';
 import {makeQuay,quayIds} from './landmarks-quay.js';
@@ -227,7 +227,10 @@ function house(b,r,world,d,detail,g){
  const near=dist<100,old=s<3150||usage===1||s>64789;
  const area=Math.abs(T.ShapeUtils.area(poly.map(v=>new T.Vector2(...v))));
  if(area<14)return;
- const floors=levels||((usage===1||usage===4||area<78)?1:usage===2?5:old?2:(s>6489&&s<65989?2:3));
+ // The 1952 houses on Baikalskaya 166, 168 and 170 have two
+ // storeys each. Their OSM outlines omit building:levels.
+ const lisikha1952=id===128489325||id===128489326||id===859716259;
+ const floors=levels||(lisikha1952?2:(usage===1||usage===4||area<78)?1:usage===2?5:old?2:(s>6489&&s<65989?2:3));
  const low=usage===1||floors<=2;
  let style=s>66989?(low?5:[5,9,10,7][Math.floor(rnd()*4)]):old?(usage===1||s>2580&&low&&rnd()>.22?5:Math.floor(rnd()*5)):6+(usage===3?5:Math.floor(rnd()*5));
  if(s<210&&near&&point.d<0)style=0;
@@ -290,7 +293,7 @@ function house(b,r,world,d,detail,g){
   const turn=(u-x)*(b-v)-(v-z)*(a-u);
   return turn*winding>=-.001
  });
- const rise=!convex?0:port?2.36:low&&area<1140?(usage===1||s>64589?1.82+rnd()*1.23:1.04):0;
+ const rise=!convex||lisikha1952?0:port?2.36:low&&area<1140?(usage===1||s>64589?1.82+rnd()*1.23:1.04):0;
  if(id===776679515&&corners.length===4)return ringPost(world,b,corners,top,[x,y+h+rise,z],eave);
  let hasDoor=false;
  for(let j=0;j<corners.length;j++){
@@ -301,6 +304,10 @@ function house(b,r,world,d,detail,g){
   b.concrete.quad(raise(a,-(s>64989?18:6)),raise(v,-(s>64989?18:6)),baseV,baseA,0x8c827e,[0,0,len/3,1.8]);
   if(style===5||low){
    if(rise)b.solid.tri(top[j],top[k],[x,y+h+rise,z],eave,undefined,[.2,.96,.2])
+  }
+  if(id===1155710126&&corners.length===12&&j>=7&&j<=9){
+   hospitalElevation(world,b,a,v,h,j===8);
+   continue
   }
   // Keep the original plinth, closed roof, lot and collision hull.
   if((id===129741541&&j===3||id===100803386&&(j===0||j===3))&&corners.length===4){

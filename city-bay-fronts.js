@@ -8,6 +8,56 @@ function panel(b,p,x,y,z,w,h,col){
  b.quad(v(-.5,0),v(.5,0),v(.5,1),v(-.5,1),col)
 }
 
+// City hospital no. 1, Baikalskaya 118 k2, Sedova elevation.
+// OSM 1155710126, IrCity street view published 3 May 2025.
+// The two end returns repeat the cladding. Keep the courtyard simple.
+export function hospitalElevation(world,b,a,v,H,front){
+ const dx=v[0]-a[0],dz=v[2]-a[2],L=Math.hypot(dx,dz);
+ const p=axis(...a,Math.atan2(dz,dx)),S=b.solid;
+ const pale=0xded8cf,stone=0x84908f,edge=0xaaa9a1,frame=0xd7dcd6;
+ const tile=(x,y,w,h,c,out=.022)=>panel(S,p,x,y,-out,w,h,c);
+ // The street grade is below the centroid used for this plot's roof.
+ const plinth=-1.85;
+ tile(L/2,.43,L,H-.43,pale,0);
+ tile(L/2,plinth,L,.45-plinth,stone,.025);
+ for(const y of [2.56,5.86,9.16,H-.74])tile(L/2,y,L,.048,edge);
+ tile(L/2,H-.69,L,.061,0x716e66,.033);
+ S.box(p,L/2,H-.116,-.068,L,.116,.215,world.winter?0xe6edf1:0xa7a79f);
+ const count=front?13:2,pitch=L/count;
+ for(let i=0;i<count;i++){
+  const x=(i+.5)*pitch,W=pitch*.52;
+  tile(x,.44,W,H-2.33,i%3?0x819091:0x879696,.041);
+  tile(x,H-1.92,W+.18,.105,edge,.059);
+  if(i)tile(x-pitch/2,.49,.034,H-1.27,0xc7c3b9,.045);
+  for(let k=0;k<3;k++){
+   const y=.79+3.3*k;
+   if(front&&k===0&&(i===1||i===2))continue;
+   for(const side of [-1,1]){
+    const u=x+side*W*.255,w=W*.335;
+    tile(u,y,w,1.69,frame,.065);
+    tile(u,y+.076,w-.142,1.54,(k+i+(side>0))%3?0x47565b:0x617076,.083);
+    tile(u+side*w*.117,y+.08,.055,1.54,frame,.097);
+    tile(u,y-.052,w+.085,.081,0xb4bcb8,.11)
+   }
+  }
+ }
+ if(!front)return;
+ // The unsimplified footprint has a vertex on this wall 14.6 m
+ // from the SE corner. Match the low shelter to this end of the block.
+ const x=2*pitch;
+ tile(x,-1.57,2*pitch,3.84,0x546060,.075);
+ tile(x,-1.40,5.28,3.44,0xb5b8ad,.108);
+ for(let j=-2;j<=2;j++){
+  tile(x+j*1.027,-1.32,.943,3.14,0x3b4849,.122);
+  tile(x+j*1.027,1.19,.956,.072,frame,.139)
+ }
+ const canopy=2.36,width=2*pitch+.38;
+ S.box(p,x,canopy,-1.09,width,.258,2.22,0x484f4d);
+ S.box(p,x,canopy+.258,-1.09,width+.15,.076,2.32,world.winter?0xedf2f4:0x808783);
+ const [X,Y,Z]=at(p,x,canopy,-1.09);
+ S.contact?.box(X,Y,Z,p.h,width+.15,2.32,.334,'hospital-118k2-canopy',0)
+}
+
 // The three eaves and two paired windows are visible in the August
 // 2025 reference. Keep the address, with no claim about the tenant.
 export function natureHouse(world,b,g,id,poly,y,letters){

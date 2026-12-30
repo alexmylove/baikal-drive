@@ -479,9 +479,13 @@ export class Stage{
    jet.damage(c.roofImpact);c.roofImpact=null
   }
   if(c.lastImpact){
-   const {x,z,nx,nz,speed}=c.lastImpact,dx=x-c.x,dz=z-c.z,sn=Math.sin(c.heading),cs=Math.cos(c.heading);
-   jet.damage?.({x:cs*dx+sn*dz,y:.58,z:-sn*dx+cs*dz,impact:speed,nx:-cs*nx-sn*nz,nz:sn*nx-cs*nz});
-   this.dropped=this.smoke.impact?.(speed,Math.sign(cs*dx+sn*dz))||false;
+   let hit=c.lastImpact.body;
+   if(!hit){
+    const {x,z,nx,nz,speed}=c.lastImpact,dx=x-c.x,dz=z-c.z,sn=Math.sin(c.heading),cs=Math.cos(c.heading);
+    hit={x:cs*dx+sn*dz,y:.58,z:-sn*dx+cs*dz,impact:speed,nx:-cs*nx-sn*nz,nz:sn*nx-cs*nz};
+   }
+   jet.damage?.(hit);
+   this.dropped=this.smoke.impact?.(hit.impact,Math.sign(hit.x))||false;
    c.lastImpact=null
   }
   jet.update(c,sim,dt);

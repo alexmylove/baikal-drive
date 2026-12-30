@@ -165,3 +165,24 @@ Public copy via Allen Institute for AI Objaverse 1.0, https://huggingface.co/dat
 Changes by Baikal Drive: slate blue textureless PBR; original measured CAD-inspired shell/tires/rims, three decimated traffic LODs, four independent wheel pivots, CAD seam correction, original ray-fitted glazing and separate head/taillight/turn materials, mirrors/handles/neutral plates, simplified original grille insert and lower trim. Small axis normalization to Japanese specifications and measured source proportions; no manufacturer endorsement or association. Model license does not grant trademarks or manufacturer vehicle-design rights. All three derived GLBs CC BY 4.0. No external image/audio copied. Reference technical specs: https://global.nissannews.com/en/releases/170906-01-e , https://www3.nissan.co.jp/content/dam/Nissan/jp/vehicles/leaf/1803/pdf/leaf_specsheet.pdf , https://www.nissan-cdn.net/content/dam/Nissan/gb/brochures/Vehicles/Nissan_LEAF-2018_UK.pdf .
 
 Final R33 adaptation: compact mid/far geometry and bounded EXT_meshopt_compression (positions <1 micrometre, normal component error <3.1e-5, all indices byte-identical), existing decoder, no new runtime dependency; official Meshoptimizer v0.22 MIT used as build-only tool.
+
+R54 additions
+
+ID 4, бордовый ВАЗ-2107. «LADA 2107 Low Poly» — Name's_Been_Classified (в метаданных опубликованного оригинала также указан k_mironov).
+Автор: https://sketchfab.com/namesbeenclassified
+Модель: https://sketchfab.com/3d-models/lada-2107-low-poly-5959908e4e304234b22f3436291cb588
+Лицензия исходной модели: Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
+Адаптация для Baikal Drive: размеры и цвет под существующий слот, оконные и световые материалы, четыре независимых облегчённых колеса, шевеление по штатным осям, рельеф светотехники и дворники, условный номер, три уровня детализации и сжатие meshopt. Изображения и декали оригинала не включены. Изменённая модель распространяется по CC BY 4.0. Указание авторства не означает одобрения игры автором.
+Копия исходного GLB получена из базы Objaverse, Deitke et al. База данных: ODC-By 1.0, https://opendatacommons.org/licenses/by/1-0/ ; карточка базы: https://huggingface.co/datasets/allenai/objaverse . Индивидуальный GLB лицензирован автором по CC BY 4.0, см. выше.
+
+Panel Van (traffic slot 10), adapted from “Panel Van” by vinish.dev (https://vinish.dev/free-3d-models/vans; source asset: https://vinish-models.pages.dev/vans/panel-van.glb). Original and adapted model: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/. Adaptation for Baikal Drive: rescaled/redressed exterior, three closed retopologies, original generated surface-colour/roughness/normal atlases and steel wheels, light zones and functional pivots. No source texture photographs included. No manufacturer affiliation.
+
+Изображения гида R54
+
+Городская дума на открытке 1913 года. Перед двухэтажным фасадом видны деревянные столбики ограды; название здания и год напечатаны вверху.
+
+Автор неизвестен; 1913; Public domain: https://creativecommons.org/publicdomain/mark/1.0/. Источник: https://commons.wikimedia.org/wiki/File:%D0%98%D1%80%D0%BA%D1%83%D1%82%D1%81%D0%BA%D0%B0%D1%8F_%D0%93%D0%BE%D1%80%D0%BE%D0%B4%D1%81%D0%BA%D0%B0%D1%8F_%D0%94%D1%83%D0%BC%D0%B0_1913.jpg. Открытка целиком, без ретуши; переведена в WebP.
+
+Деталь углового фасада. Верхнее окно обрамляют белые стрельчатые арки, а над дверью видна ажурная фрамуга.
+
+Fanzuga; 2012-06-27; CC BY 3.0: https://creativecommons.org/licenses/by/3.0/. Источник: https://commons.wikimedia.org/wiki/File:%D0%98%D1%80%D0%BA%D1%83%D1%82%D1%81%D0%BA._%D0%9B%D0%B5%D0%BD%D0%B8%D0%BD%D0%B0_20-2.JPG. Кадрирован угловой ризалит; уменьшено разрешение; переведено в WebP.

@@ -1,4 +1,6 @@
 
+import {build} from './config.js';
+import {installBugContext} from './bug-context.js';
 import {Achievements} from './achievements.js';
 import {phoneView} from './mobile-view.js';
 import {mobileControls} from './mobile-controls.js';
@@ -33,6 +35,7 @@ if(!['auto','low','medium','high'].includes(prefs.quality))prefs.quality='auto';
 prefs.response=Number.isFinite(prefs.response)?clamp(prefs.response,60,140):100;
 prefs.volume=Number.isFinite(prefs.volume)?clamp(prefs.volume,0,1):.58;
 prefs.carQuality=['standard','detail'].includes(prefs.carQuality)?'detail':'web';
+let pauseContext;
 let state='home',returnTo='home',sim,stage,maps,hud,road,loadingJob;
 let last=0,carry=0,saveAt=0,refills=0,autopause=false,endLook=false;
 let frameCount=0,frameSpan=0,fps=0;
@@ -147,6 +150,7 @@ function setMode(mode){
  $('#returnEnd').hidden=mode!=='arrived'||!endLook;
  $('#modal').hidden=!['menu','help','map'].includes(mode);
  $('#mapPage').hidden=mode!=='map';$('#settings').hidden=mode==='map';
+ pauseContext?.mode(mode);
  $('#pause-row').hidden=mode!=='menu';
  $('#initialFuel').parentElement.hidden=mode==='menu';
  $('#toHome').hidden=mode==='help';mountCarPanel(mode);
@@ -824,6 +828,9 @@ if(mobile){
 }
 if(mobile)phoneUI=phoneView({pause,clear:()=>keys.clear(),refresh:refreshSize});
 if(mobile)mobileControls({action,keys,getState:()=>state,getStage:()=>stage,getSim:()=>sim,stereo,prefs});
+pauseContext=installBugContext($('#settings footer'),()=>state==='menu'&&sim?{
+ build,metres:sim.progress,chapters:CHAPTERS,automatic:sim.automatic,irkutsk:sim.irkutsk,winter:sim.winter,quality:profile()
+}:null);
 snow(prefs.snow);applySettings();setMode('home');requestAnimationFrame(frame);
 
 

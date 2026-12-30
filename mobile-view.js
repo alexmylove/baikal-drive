@@ -5,13 +5,14 @@ export function phoneView({pause,clear,refresh}){
  const hint=by('turnHint'),defaultHint=hint.textContent;
  const api=screen.orientation;
  // Use the permitted implementation. A denied attempt is not a lasting user preference.
- const request=html.requestFullscreen&&document.fullscreenEnabled!==false?
-  ()=>html.requestFullscreen({navigationUI:'hide'}):
-  html.webkitRequestFullscreen&&document.webkitFullscreenEnabled!==false?()=>html.webkitRequestFullscreen():null;
+ const standard=typeof html.requestFullscreen==='function'&&document.fullscreenEnabled!==false;
+ const prefixed=!standard&&typeof html.webkitRequestFullscreen==='function'&&document.webkitFullscreenEnabled!==false;
+ const request=standard?()=>html.requestFullscreen({navigationUI:'hide'}):
+  prefixed?()=>html.webkitRequestFullscreen():null;
  const isFull=()=>!!(document.fullscreenElement||document.webkitFullscreenElement);
  let pending=false,scheduled=0,preferWindow=false,manualTurn=false,wasFull=isFull(),returningToSite=false;
  // The orientation lock can outlive a rejected or unavailable fullscreen request.
- let wantLandscape=false,locked=false,waitingForFull=false;
+ let wantLandscape=false,locked=false,waitingForFull=false,lockJob=null;
  const releaseOrientation=(force=false)=>{
   wantLandscape=false;
   if(!locked&&!force)return;
@@ -31,6 +32,27 @@ export function phoneView({pause,clear,refresh}){
   by('full').querySelector('use').setAttribute('href',active?'#i-exit':'#i-full');
   cancelAnimationFrame(scheduled);scheduled=requestAnimationFrame(refresh)
  };
+ async function lockLandscape(){
+  if(!wantLandscape||!api?.lock||locked)return;
+  if(lockJob)return lockJob;
+  // Never issue two orientation requests in parallel. Older WebKit can
+  // signal fullscreen entry later than the void-valued request() return.
+  lockJob=(async()=>{
+   try{
+    await api.lock('landscape');locked=true;
+    if(!wantLandscape)releaseOrientation()
+   }catch{if(wantLandscape)manualTurn=true}
+  })();
+  try{await lockJob}finally{lockJob=null}
+ }
+ async function afterWebKitEntry(){
+  if(lockJob)await lockJob;
+  // Some implementations require actual fullscreen before orientation.lock.
+  // Retry once on the confirmed entry, never on an unrelated resize or error.
+  if(wantLandscape&&isFull()&&!locked)await lockLandscape();
+  if(wantLandscape&&isFull()&&locked)manualTurn=false;
+  sync()
+ }
  async function enter(){
   wantLandscape=true;
   if(pending)return;
@@ -42,12 +64,7 @@ export function phoneView({pause,clear,refresh}){
     try{await request()}catch{waitingForFull=false;manualTurn=true}
    }
    // Some installed browsers can lock orientation independently of Element Fullscreen.
-   if(wantLandscape&&api?.lock){
-    try{
-     await api.lock('landscape');locked=true;
-     if(!wantLandscape)releaseOrientation()
-    }catch{if(wantLandscape)manualTurn=true}
-   }
+   await lockLandscape();
   }finally{pending=false;sync()}
  }
  async function toggle(){
@@ -91,11 +108,19 @@ export function phoneView({pause,clear,refresh}){
   // WebKit can finish the launch request after the player has already left.
   if(entered&&waitingForFull){
    waitingForFull=false;
-   if(!returningToSite&&!wantLandscape&&parent!==window&&(document.fullscreenElement||document.webkitFullscreenElement)===html)returnToSite()
+   if(!returningToSite&&!wantLandscape&&parent!==window&&(document.fullscreenElement||document.webkitFullscreenElement)===html)returnToSite();
+   else if(prefixed&&wantLandscape&&(document.fullscreenElement||document.webkitFullscreenElement)===html)void afterWebKitEntry()
   }
   sync()
  });
- document.addEventListener('webkitfullscreenerror',()=>{waitingForFull=false});
+ function failedFullscreen(){
+  // A prefixed void API may reject asynchronously via an event, not a Promise.
+  if(!waitingForFull)return;
+  waitingForFull=false;
+  if(wantLandscape&&!isFull()){manualTurn=true;sync()}
+ }
+ document.addEventListener('fullscreenerror',failedFullscreen);
+ document.addEventListener('webkitfullscreenerror',failedFullscreen);
  window.addEventListener('resize',sync);
  window.visualViewport?.addEventListener('resize',sync);
  if(orient.addEventListener)orient.addEventListener('change',sync);else orient.addListener(sync);
