@@ -1,5 +1,8 @@
 import * as T from 'three';
 
+// Only our own immutable partitions may opt into finite range clipping.
+const partitions=new WeakMap();
+
 // Only immutable, untagged, opaque sector batches. Each draw range shares
 // every GPU buffer with its siblings. Each camera tests its own frustum,
 // including the mirrors, the sun and the water. Nothing is evicted on yaw.
@@ -42,7 +45,9 @@ export function divideBatch(mesh){
    part.castShadow=mesh.castShadow;part.receiveShadow=mesh.receiveShadow
   }
   part.geometry.boundingSphere=sphere;part.geometry.boundingBox=box;
-  part.geometry.setDrawRange(start,size);group.add(part)
+  part.geometry.setDrawRange(start,size);
+  partitions.set(part.geometry,{start,count:size});
+  group.add(part)
  }
  return group
 }
@@ -82,36 +87,39 @@ export function clipStaticRanges(mesh){
     mesh.onBeforeRender!==ordinary.onBeforeRender||mesh.onAfterRender!==ordinary.onAfterRender||
     mesh.onBeforeShadow!==ordinary.onBeforeShadow||mesh.onAfterShadow!==ordinary.onAfterShadow)return;
  const g=mesh.geometry,m=mesh.material,p=g.attributes.position,ix=g.index;
- if(!ix||ix.count<12288||g.drawRange.start||g.drawRange.count!==Infinity||
+ const {start:base,count}=g.drawRange,part=partitions.get(g);
+ const limit=part?base+count:ix?.count;
+ if(!ix||(part?base!==part.start||count!==part.count:base!==0||count!==Infinity)||
+    limit>ix.count||limit-base<12288||
     g.groups.length||g.userData.hRanges||g.morphAttributes.position||
     !p||p.itemSize!==3||p.normalized||!(p.array instanceof Float32Array)||
     p.isInterleavedBufferAttribute||p.usage!==T.StaticDrawUsage||
     (!m.isMeshStandardMaterial&&!m.isMeshBasicMaterial)||m.transparent||m.displacementMap)return;
  if(!g.boundingSphere)g.computeBoundingSphere();
  if(g.boundingSphere.radius<35)return;
- const boxes=[],point=new T.Vector3(),size=Math.max(1536,3*Math.ceil(ix.count/288));
+ const boxes=[],point=new T.Vector3(),size=Math.max(1536,3*Math.ceil((limit-base)/288));
  const vertices=p.array,indices=ix.array;
- for(let start=0;start<ix.count;start+=size){
-  const box=new T.Box3(),end=Math.min(ix.count,start+size);
+ for(let start=base;start<limit;start+=size){
+  const box=new T.Box3(),end=Math.min(limit,start+size);
   for(let j=start;j<end;j++)box.expandByPoint(point.fromArray(vertices,3*indices[j]));
   boxes.push(box.expandByScalar(1))
  }
  const pv=p.version,iv=ix.version;
  let changed=false;
  function clip(camera){
-  if(mesh.geometry!==g||g.drawRange.start||g.drawRange.count!==Infinity||
+  if(mesh.geometry!==g||g.drawRange.start!==base||g.drawRange.count!==count||
      g.index!==ix||g.attributes.position!==p||p.version!==pv||ix.version!==iv)return;
   localClip.setFromProjectionMatrix(mvp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(mesh.matrixWorld));
   let first=0,last=boxes.length-1;
   while(first<=last&&!localClip.intersectsBox(boxes[first]))first++;
   while(last>=first&&!localClip.intersectsBox(boxes[last]))last--;
   if(first===0&&last===boxes.length-1)return;
-  const start=Math.min(first*size,ix.count);
-  g.setDrawRange(start,Math.min((last+1)*size,ix.count)-start);
+  const start=Math.min(base+first*size,limit);
+  g.setDrawRange(start,Math.min(base+(last+1)*size,limit)-start);
   changed=true
  }
  function restore(){
-  if(changed){g.setDrawRange(0,Infinity);changed=false}
+  if(changed){g.setDrawRange(base,count);changed=false}
  }
  mesh.onBeforeRender=(renderer,scene,camera)=>clip(camera);
  mesh.onBeforeShadow=(renderer,object,camera,shadowCamera)=>clip(shadowCamera);

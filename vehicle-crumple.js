@@ -4,11 +4,12 @@
 import * as T from 'three';
 import {clamp,smooth} from './vehicle-mesh.js';
 import {identify,hinges,bend,breakaway,LEFT} from './vehicle-joints.js';
-import {scratches} from './roof-scuffs.js';
+import {intact,condition,brokenWheels} from './jetta-damage.js';
+import {scratches,paintUV} from './roof-scuffs.js';
 import {bootHinge,createOpenings} from './vehicle-latches.js';
 
 const sq=x=>x*x;
-const deformable=/^(?:Frame_(?:CandyWhite|Seal|BlackPiano|Steel|Deep|BlackTrim|Alloy|BrightChrome|Letters|Retroreflective|Reflector|Bezel|Amber|Garnet|Ruby|Chalk|BlackMetal)|Door_[LR]_(?:CandyWhite|Grain|SoftTouch|Alloy|BlackPiano|BrightChrome|Steel|BlackTrim|Indicator)|OwnerPlate_[FR]|OwnerLight_.+|Crystal_(?:Front|Rear)_.+)$/;
+const deformable=/^(?:Frame_(?:LightGrey|CandyWhite|Seal|BlackPiano|Steel|Deep|BlackTrim|Alloy|BrightChrome|Letters|Retroreflective|Reflector|Bezel|Amber|Garnet|Ruby|Chalk|BlackMetal)|Door_[LR]_(?:CandyWhite|Grain|SoftTouch|Alloy|BlackPiano|BrightChrome|Steel|BlackTrim|Indicator)|OwnerPlate_[FR]|OwnerLight_.+|Crystal_(?:Front|Rear)_.+)$/;
 const paint=/_CandyWhite$/;
 const threshold=2.1,capacity=18;
 
@@ -45,7 +46,7 @@ function scan(rig){
 function refine(layer){
   const {source,frame,o}=layer;
   const attr=source.attributes,geo=new T.BufferGeometry();
-  const threshold=layer.paint?.103:o.name==='Frame_Retroreflective'?.047:
+  const threshold=o.name==='Frame_LightGrey'?.068:layer.paint?.103:o.name==='Frame_Retroreflective'?.047:
     o.name==='Frame_Letters'?.058:/_(?:BlackTrim|Seal)$/.test(o.name)?.147:0;
   let index=source.index?.array||Uint32Array.from({length:attr.position.count},(_,i)=>i),split=null;
   if(threshold){
@@ -99,6 +100,7 @@ function refine(layer){
   layer.inverseNormal=layer.normalFrame.clone().invert();
   layer.inverseOffset=new T.Matrix3().setFromMatrix4(frame.clone().invert());
   identify(layer);
+  if(layer.paint)paintUV(layer);
   return geo;
 }
 
@@ -107,22 +109,33 @@ function sheet(x,y,z,list,out){
   put(out,0,0,0);
   const ax=Math.abs(x),az=Math.abs(z);
   if(y>1.22){
-    // Roof skin only, bounded even after a succession of rolls.
+    // Shared in-plane coordinates keep the roof and fabric together.
+    // Fade before the bonded glass, door rails and rear screen.
+    const edge=smooth(.596,.435,ax)*smooth(-.32,-.15,z)*smooth(1.055,.775,z);
+    if(!edge)return 0;
     let dent=0,scuff=0;
     for(const h of list)if(h.roof){
-      const u=(x-h.x)/.61,v=(z-h.z)/.87,q=1-u*u-v*v;
+      const u=(x-.77*h.x)/.62,v=(z-clamp(h.z,-.124,.688))/.78,q=1-u*u-v*v;
       if(q<=0)continue;
-      const weight=q*q*smooth(1.24,1.42,y)*smooth(3,14,h.impact);
-      dent+=weight*(.051+.008*Math.cos(u*14+v*6));
+      const weight=q*q*edge*smooth(1,8.5,h.impact);
+      dent+=weight*(.202+.047*Math.cos(u*13+v*6));
       const scratch=Math.abs(Math.sin(u*19-v*5+.42*Math.sin(4*v)));
       scuff=Math.max(scuff,weight*(.18+.68*smooth(.42,.07,scratch)))
     }
-    out.y=-Math.min(.014,dent*.235);return scuff*.39
+    if(!dent)return 0;
+    // Reserve room for hair throughout the driver's recoil, then for
+    // both headrests. Low trim approaches the safety envelope smoothly.
+    const seat=smooth(.245,.128,Math.abs(ax-.36));
+    const head=smooth(.274,.132,Math.abs(z+.07));
+    const floor=1.242+(list.skin?.029:0)+seat*(.052*smooth(.324,.191,Math.abs(z-.06))+.043*head);
+    const travel=.158*Math.tanh(dent/.158);
+    out.y=-Math.min(Math.max(0,y-floor),travel);
+    return scuff*.8
   }
-  if(y<.115||y>1.095||ax<.587&&az<1.267)return 0;
+  if(y<.115||y>1.14||ax<.587&&az<1.267)return 0;
   const apron=smooth(1.267,1.938,az);
   const side=smooth(.587,.843,ax);
-  const belt=.87+apron*(z<0?.045:.211);
+  const belt=.942+apron*(z<0?.018:.198);
   if(y>belt)return 0;
   const well=Math.sqrt(sq(az-1.3255)+sq(Math.max(0,y-.3305)));
   const guard=1-smooth(.532,.319,well)*smooth(.51,.705,ax);
@@ -140,16 +153,34 @@ function sheet(x,y,z,list,out){
     const seam=v+.19*u+.041*Math.sin(6*u+.271);
     const crease=Math.exp(-sq(seam/.196));
     const fold=Math.exp(-sq((v-.387*u-.19)/.178));
-    const ridge=.116*Math.exp(-sq((r-.61)/.172))*smooth(1,.714,r);
+    const ridge=.197*Math.exp(-sq((r-.61)/.155))*smooth(1,.714,r);
     const pressure=h.depth*scale;
     const inward=pressure*(shape*(.814+.173*crease+.086*fold+.034*Math.sin(14*u+4*v))-ridge);
     dx-=h.nx*inward;dz-=h.nz*inward;
-    dy+=pressure*shape*(.059+.089*v+.045*Math.sin(7.5*u));
-    dark+=shape*scale*(.128+.187*crease+.074*fold)*clamp(h.depth/.139);
+    // Buckle the shoulders of the dent instead of driving the door card
+    // through the seats. Two opposing folds leave a raised diagonal seam.
+    const load=pressure*shape;
+    dy+=load*(.074+.107*v+.063*Math.sin(7.5*u)+(.147+.098*h.fold)*(crease-fold));
+    // A direct, severe side strike drags the arch lip into the tyre.
+    if(h.arch&&well<.537&&ax>.682){
+      const curl=h.arch*smooth(.537,.365,well)*smooth(.682,.805,ax)*shape;
+      dy-=curl*(y-.3305)*.51;
+      dz-=curl*(z-Math.sign(z)*1.3255)*.51
+    }
+    if(az<1.6){
+      dx+=h.nx*load*((.37+.18*h.fold)*fold+.13*crease);
+      dz+=load*.17*(fold-crease);
+    }else if(z>1.7&&h.nz>.45){
+      dy+=load*(.53+.48*h.fold)*smooth(.63,.91,y)*Math.cos(11*u+3*v);
+    }
+    dark+=shape*scale*(.16+.225*crease+.093*fold)*clamp(h.depth/.139);
   }
   if(!dark)return 0;
-  const limitX=.103+.051*apron,limitZ=z<0?.26:.219;
-  put(out,limitX*Math.tanh(dx/limitX),.042*Math.tanh(dy/.042),limitZ*Math.tanh(dz/limitZ));
+  // Keep the side skin outside the authored inner door card. The deeper
+  // end zones have room to fold against the under-bumper structure.
+  const limitX=.091+.128*apron,limitZ=z<0?.508:.431;
+  const limitY=.083+.107*apron+.033*smooth(.65,.39,well);
+  put(out,limitX*Math.tanh(dx/limitX),limitY*Math.tanh(dy/limitY),limitZ*Math.tanh(dz/limitZ));
   return Math.min(.497,dark);
 }
 
@@ -195,7 +226,7 @@ function displace(layer,list,focus,states){
     if(bounds&&(x<min.x||y<min.y||z<min.z||x>max.x||y>max.y||z>max.z))continue;
     const part=layer.tags[i/3];
     if(part>=LEFT||layer.door&&!layer.paint&&Math.abs(x)<.763)continue;
-    if(focus){
+    if(focus&&!focus.roof){
       const forced=states[part]?.hit===focus;
       const plate=Math.abs(z)>2.091&&Math.abs(x)<.49&&Math.abs(y-(z<0?.476:.7988))<.168;
       if(!forced&&!plate){
@@ -207,6 +238,17 @@ function displace(layer,list,focus,states){
     const dark=field(x,y,z,list,D)+bend(x,y,z,part,states,D);
     if(!dark)continue;
     changed=true;
+    // Require painted metal to move from outside the nominal tyre to
+    // at least 60 mm inside it. Exclude bumper fragments and hood.
+    if(states.strike&&layer.paint&&part<3&&part!==1&&y<.83&&Math.abs(x)>.657){
+      const p=states.strike,rz=z-Math.sign(z)*1.3255,ry=y-.3305;
+      const lateral=Math.abs(x+D.x)-(z<0?.7725:.771);
+      if(Math.abs(lateral)<.103&&sq(ry)+sq(rz)>sq(.334)&&
+         sq(ry+D.y)+sq(rz+D.z)<sq(.2705)&&sq(D.x)+sq(D.y)+sq(D.z)>sq(.112)&&
+         sq(x-p.x)+sq(z-p.z)<sq(.733)){
+        states.intrusion|=1<<((z>0?2:0)+(x>0?1:0))
+      }
+    }
     offset.copy(D).applyMatrix3(layer.inverseOffset);
     position.array[i]=rest[i]+offset.x;position.array[i+1]=rest[i+1]+offset.y;position.array[i+2]=rest[i+2]+offset.z;
     if(rgb){
@@ -241,18 +283,20 @@ function undo(layer){
   if(layer.mask){layer.geo.setIndex(layer.originalIndex);layer.mask=0}
   if(layer.dirty){layer.o.geometry=layer.source;layer.dirty=false}
 }
-function draw(current,hits,parts,focus=null,restoring=false){
+function draw(current,hits,parts,focus=null,restoring=false,strike=null){
   if(!current)return;
   const states=hinges(hits);
+  states.strike=strike;states.intrusion=0;
   const front=plateField(hits,.4757,-2.211),rear=plateField(hits,.7988,2.291);
   for(const layer of current.layers){
+    if(layer.o.name==='Frame_LightGrey'&&!hits.some(h=>h.roof))continue;
     if(layer.mirrorOnly){
       if(states.detach&(1<<layer.mirrorOnly)&&!layer.geo)refine(layer);
       continue;
     }
     if(focus&&!layer.box.intersectsBox(focus.bounds))continue;
     const local=hits.filter(h=>layer.box.intersectsBox(h.bounds)&&(!focus||h.bounds.intersectsBox(focus.bounds)));
-    local.front=front;local.rear=rear;
+    local.front=front;local.rear=rear;local.skin=layer.paint;
     if(local.length)displace(layer,local,focus,states);
     else undo(layer);
   }
@@ -264,8 +308,9 @@ function draw(current,hits,parts,focus=null,restoring=false){
       return light.box.distanceToPoint(new T.Vector3(h.x,h.y,h.z))<spread;
     });
   }
-  if(!focus)scratches(current,hits);
+  scratches(current,hits);
   parts.apply(current,states,restoring);
+  return states;
 }
 function snap(current,p){
   const q=new T.Vector3(),result=p.clone();
@@ -285,7 +330,16 @@ function snap(current,p){
 
 export function createCrumple(){
   const hits=[],cache=new Map(),parts=breakaway(),openings=createOpenings();
-  let current=null;
+  const wheels=brokenWheels();
+  let current=null,state=intact;
+  function refresh(focus,restoring=false,saved=null,strike=null){
+    const result=draw(current,hits,parts,focus,restoring,strike);
+    if(!current)return;
+    const before=state;
+    state=condition(hits,result.detach,saved||before,result.intrusion);
+    wheels.apply(current,state,restoring?0:state.wheelMask&~before.wheelMask);
+    syncBoot();
+  }
   // Bake the largest connected shell in a browser idle slice. Collision
   // handlers can still prepare a mesh synchronously on the very first frame.
   function prime(entry){
@@ -309,22 +363,44 @@ export function createCrumple(){
   function attach(rig){
     if(!rig){current=null;return}
     if(!cache.has(rig))cache.set(rig,scan(rig));
-    current=cache.get(rig);draw(current,hits,parts);syncBoot();prime(current);
+    current=cache.get(rig);refresh(null,true);prime(current);
   }
   function syncBoot(){
     if(!current||!openings.latches[2])return;
     current.boot.sync(current.layers,refine);
     current.boot.pose(openings.angles[2]);
   }
+  function record(h,same){
+    // Evaluate the actual velocity before merging nearby cosmetic contacts.
+    const hard=!h.roof&&h.impact>=27;
+    const old=hits[same];
+    let full=false;
+    if(old){
+      // Keep the original contact patch and sum plastic work. Tiny repeat
+      // taps on a saturated fold must not trigger a full mesh rebuild.
+      const speed=2+Math.hypot(old.impact-2,h.impact-2);
+      if(old.impact>=42||speed-old.impact<.065)return false;
+      h=makeHit(new T.Vector3(old.x,old.y,old.z),old.nx,old.nz,Math.min(42,speed));
+      hits[same]=h
+    }else if(hits.length<capacity)hits.push(h);
+    else{
+      // Do not discard the contacts that hold a broken joint or the roof.
+      const keep=new Set(hinges(hits).filter(Boolean).map(s=>s.hit));
+      let index=-1;
+      for(let i=0;i<hits.length;i++)if(!keep.has(hits[i])&&!hits[i].roof&&
+        (index<0||hits[i].impact<hits[index].impact))index=i;
+      if(index<0||hits[index].impact>=h.impact)return false;
+      hits[index]=h;full=true
+    }
+    openings.hit(h);refresh(full?null:h,false,null,hard?h:null);return true
+  }
   function damage({x,y=.522,z,impact,nx=0,nz=0,roof=false}={}){
     if(!current||![x,y,z,impact,nx,nz].every(Number.isFinite)||impact<threshold)return false;
+    impact=Math.min(impact,42);
     if(roof){
-      const p=new T.Vector3(Math.sign(x)*.405,1.44,clamp(z*.67,-.59,.66));
-      const h=makeHit(p,Math.sign(x),0,impact);
-      const i=hits.findIndex(k=>k.roof&&k.x===h.x&&k.z===h.z);
-      if(i<0&&hits.length>=capacity||i>=0&&hits[i].impact>=impact)return false;
-      if(i<0)hits.push(h);else hits[i]=h;
-      openings.hit(h);draw(current,hits,parts,null);syncBoot();return true
+      const p=new T.Vector3((Math.sign(x)||1)*.405,1.44,clamp(z*.67,-.59,.66));
+      const h=makeHit(p,Math.sign(p.x),0,impact);
+      return record(h,hits.findIndex(k=>k.roof&&k.x===h.x&&Math.abs(k.z-h.z)<.26))
     }
     const body=current.rig.model.parent;
     if(body)body.updateMatrix();
@@ -337,22 +413,16 @@ export function createCrumple(){
     axis.y=0;axis.normalize();
     const h=makeHit(p,axis.x,axis.z,impact);
     const same=hits.findIndex(k=>sq(k.x-h.x)+sq(k.y-h.y)+sq(k.z-h.z)<.043&&k.nx*h.nx+k.nz*h.nz>.706);
-    if(same>=0){
-      if(hits[same].impact>=h.impact)return false;
-      hits[same]=h;
-    }else{
-      if(hits.length>=capacity)return false;
-      hits.push(h);
-    }
-    openings.hit(h);
-    draw(current,hits,parts,same<0?h:null);syncBoot();return true;
+    return record(h,same);
   }
   function makeHit(p,nx,nz,impact){
     const power=clamp((impact-threshold)/15.4);
     const h={x:p.x,y:p.y,z:p.z,nx,nz,impact,
-      depth:.011+.274*power**1.16,width:.373+.446*power,height:.257+.314*power,
+      fold:smooth(8,26,impact),
+      arch:smooth(22,29,impact)*smooth(.55,.9,Math.abs(nx))*smooth(.55,.25,Math.abs(Math.abs(p.z)-1.3255)),
+      depth:.011+.351*power**1.16+.247*smooth(10,30,impact),width:.373+.51*power,height:.257+.317*power,
       bounds:new T.Box3().setFromCenterAndSize(p,new T.Vector3(1.785,1.156,1.785))};
-    if(h.y>1.22){h.roof=true;h.bounds.min.y=1.22;return h}
+    if(h.y>1.22){h.roof=true;h.bounds.min.set(-.61,1.22,-.33);h.bounds.max.set(.61,1.61,1.06);return h}
     if(Math.abs(h.z)>1.385){
       h.bounds.min.x=-1.071;h.bounds.max.x=1.071;
       h.bounds.min.y=.09;h.bounds.max.y=1.126;
@@ -365,7 +435,7 @@ export function createCrumple(){
   function snapshot(){
     return hits.map(h=>[h.x,h.y,h.z,h.impact,h.nx,h.nz]);
   }
-  function restore(saved,latches){
+  function restore(saved,latches,wear){
     if(!Array.isArray(saved))return false;
     // Replay the already snapped body-space contacts in one pass. Snapping
     // again to the other Web mesh would move the impact on every reload.
@@ -378,17 +448,21 @@ export function createCrumple(){
     }
     if(!hits.length)return false;
     openings.restore(latches);
-    draw(current,hits,parts,null,true);syncBoot();return true;
+    const wheelMask=Number.isInteger(wear?.wheelMask)&&wear.wheelMask>=0&&wear.wheelMask<=15?wear.wheelMask:0;
+    const bodyDamage=Number.isFinite(wear?.bodyDamage)?clamp(wear.bodyDamage):0;
+    refresh(null,true,{wheelMask,bodyDamage});return true;
   }
   function update(dt,sim,root){
     openings.update(dt,sim.car.speed);
     if(openings.latches[2])current?.boot.pose(openings.angles[2]);
+    if(state.wheelMask)wheels.update(dt,sim,root);
     parts.update(dt,sim,root);
   }
   function resetDamage(){
-    hits.length=0;parts.reset();openings.reset();
+    hits.length=0;parts.reset();openings.reset();wheels.reset();
+    state=intact;
     for(const entry of cache.values()){
-      scratches(entry,[]);entry.boot.reset();
+      entry.boot.reset();scratches(entry,[]);wheels.apply(entry,intact);
       for(const layer of entry.layers)undo(layer);
       for(const light of entry.lights)light.o.userData.broken=false;
     }
@@ -398,5 +472,5 @@ export function createCrumple(){
     for(const entry of cache.values())for(const layer of entry.layers)layer.geo?.dispose();
     current=null;cache.clear();
   }
-  return {attach,damage,resetDamage,dispose,update,openings,snapshot,restore};
+  return {get state(){return state},attach,damage,resetDamage,dispose,update,openings,snapshot,restore};
 }

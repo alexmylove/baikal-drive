@@ -155,9 +155,11 @@ const fragment=`
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
  }`;
-const panes=new WeakMap();
+// Attaching hidden shader meshes for compilation must not advance runoff
+// on a dry rig, even after switching models. Only first wet use activates it.
+const panes=new WeakMap(),fitted=new WeakMap();
 function fit(rig,uniforms){
- if(panes.has(rig))return panes.get(rig);
+ if(fitted.has(rig))return fitted.get(rig);
  const list=rig.allGlass.map((mesh,i)=>{
   const offset=mesh.position.clone();
   if(i===3||i===4)offset.add(mesh.parent.position);
@@ -169,7 +171,7 @@ function fit(rig,uniforms){
   drops.name='Rain / '+mesh.name;drops.renderOrder=10;drops.frustumCulled=false;
   mesh.add(drops);return drops
  });
- panes.set(rig,list);return list
+ fitted.set(rig,list);return list
 }
 export class Windshield{
  constructor(jet){
@@ -183,6 +185,10 @@ export class Windshield{
   this.u.advection.value.set(0,0);this.u.runoff.value.set(0,0);
   if(this.list)for(const card of this.list)card.visible=false;
   this.jet.wipe?.(0)
+ }
+ preparePanes(){
+  if(!this.rig||this.list)return;
+  for(const card of fit(this.rig,this.u))card.visible=false
  }
  update({dt,time,rain,snow,storm,speed,cockpit,engine}){
   const intensity=Math.max(rain,snow*.62);
@@ -203,6 +209,7 @@ export class Windshield{
   const u=this.u;
   if(visible&&!this.list){
    u.swept.value=bladeAtlas(rig);this.list=fit(rig,u)
+   panes.set(rig,this.list)
   }
   if(!this.list)return;
   for(let i=0;i<this.list.length;i++){

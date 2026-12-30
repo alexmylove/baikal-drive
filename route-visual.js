@@ -100,22 +100,48 @@ function service(r,b,winter){
  }
  const local=(s,d)=>{const p=r.at(s,d);return axis(p.x,courtY(r,s),p.z,p.h)};
  function hall(s,d,length,gates){
-  const p=local(s,d),h=gates?4.7:3.47;
-  b.solid.box(p,0,-1.1,0,9,h+1.1,length,0xb7b9b6);
+  const p=local(s,d),h=gates?4.7:3.47, yard=s===16046;
+  // 2026 roadside field notes: pale service wall with a brown roof, distinct from the blue pump canopy.
+  const ochre=0x6d483b, clay=0x806253,wall=yard?0xd4cabc:gates?0xc2bdb2:0xb7b9b6;
+  b.solid.box(p,0,-1.1,0,9,h+1.1,length,wall);
   // A simplified hall is visible and has a rectangular footprint; only
   // that footprint is solid. An open canopy is NOT a solid box.
   b.physical?.box(p.x,p.y-1.1,p.z,p.h,9,length,h+1.1,'visual-service-wall');
-  b.solid.box(p,0,h,0,9.76,.29,length+.74,roof);
+  b.solid.box(p,0,h,0,9.76,.29,length+.74,yard?(winter?0xdae2e8:ochre):roof);
   // The underside of an overhead slab is exact, unlike a sunk foundation.
    b.physical?.box(...at(p,0,h,0),p.h,9.76,length+.74,.29,'hall-eaves',0);
   b.physical?.box(...at(p,-4.87,h-.22,0),p.h,.1,length+.73,.43,'hall-fascia',0);
-  b.metal.box(p,-4.87,h-.22,0,.1,.43,length+.73,gates?iron:blue);
+  b.metal.box(p,-4.87,h-.22,0,.1,.43,length+.73,gates?iron:yard?ochre:blue);
+  if(yard){
+   // Solid road-facing wall, recessed service windows and a single personnel door.
+   // Details stay within the existing wall/eaves envelope; plain back. No texture download.
+   const face=(z,y,w,v,c,layer=0)=>{const d=-4.504-layer*.007;
+    b.solid.quad(at(p,d,y,z+w/2),at(p,d,y,z-w/2),at(p,d,y+v,z-w/2),at(p,d,y+v,z+w/2),c)
+   };
+   face(0,.01,length,.26,0x948b7d);
+   for(const z of [-5.55,-3.65,2.60,4.50]){
+    face(z,1.21,1.45,.99,0x9c9487,1);face(z,1.28,1.31,.86,0x516369,2);
+    face(z,1.27,.048,.88,0xb6b7b0,3);face(z,1.17,1.55,.055,0x918a7f,3)
+   }
+   face(.08,.15,1.16,2.16,0x756d62,1);face(.08,.20,1.04,2.04,0xa99f8c,2);
+   face(-.31,1.13,.14,.05,0x525651,3);
+   for(const z of [-8.45,8.45])face(z,.20,.10,3.04,0x8e8477,3);
+   const e=length/2+.37;
+   for(let z=-e+.38;z<e;z+=.83){
+    const y=h+.293; b.solid.quad(at(p,-4.88,y,z),at(p,4.88,y,z),at(p,4.88,y,z+.035),at(p,-4.88,y,z+.035),winter?0xc9d2d8:clay)
+   }
+   return
+  }
   const n=Math.floor(length/(gates?5.4:3.22)),step=length/n;
   for(let i=0;i<n;i++){
    const z=step*(i+.5-n/2);
    b.solid.box(p,-4.51,.045,z,.086,gates?3.9:2.6,step-.41,iron);
    if(gates){
-    for(let k=0;k<8;k++)b.metal.box(p,-4.585,.1+k*.466,z,.094,.434,step-.7,k===5?0x3e505b:0x868f96)
+    for(let k=0;k<8;k++)b.metal.box(p,-4.585,.1+k*.466,z,.094,.434,step-.7,k===5?0x798486:0x929896);
+    // Inspection glazing occurs within an opaque panel, not one glass band across the whole shutter.
+    for(const delta of [-.26,0,.26]){const a=z+delta*(step-.7),w=(step-.7)*.10,d=-4.634;
+     b.solid.quad(at(p,d,2.59,a+w),at(p,d,2.59,a-w),at(p,d,2.79,a-w),at(p,d,2.79,a+w),0x394951);
+    }
    }else{
     b.glass.box(p,-4.592,.32,z,.059,2.2,step-.56,0x455b67);
     b.metal.box(p,-4.64,.31,z,.052,2.31,.064,grey)

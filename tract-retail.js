@@ -186,7 +186,7 @@ export function novaDacha(world,b,g,poly){
   if(i===5){
    novaDoor(b,p,0,5.91);
    // Two-tone raised bay clad in stone and glass, two vertical shop directories.
-   box(0,4.37,-1.42,5.37,6.99,2.69,0xbbccc4);
+   box(0,4.37,-1.42,5.37,6.99,2.69,0x93b0b3);
    box(0,4.44,-2.81,4.96,4.62,.19,0x375970);
    for(const a of [-1,1]){
     box(a*2.68,4.38,-1.54,.195,4.71,2.24,0x34576a);
@@ -198,7 +198,20 @@ export function novaDacha(world,b,g,poly){
     box(a*3.06,H,.09,.11,1.79,.11,frame)
    }
    for(let i=-2;i<=2;i++)box(i*.82,4.43,-2.94,.058,4.69,.066,navy);
-   for(const h of [6.12,7.78,9.04,9.94,11.24])box(0,h,-2.933,5.24,.065,.059,navy);
+   for(const h of [6.12,7.78,9.04])box(0,h,-2.933,5.24,.065,.059,navy);
+   // The operator's facade views show a cream course wrapping both
+   // returns above the glazing. Keep the existing bay envelope.
+   const course=(y,h,c)=>{
+    band(b.solid,p,0,y,-2.78,5.4,h,c);
+    for(const a of [-1,1]){
+     const edge=axis(p.x,p.y,p.z,p.h-a*Math.PI/2);
+     band(b.solid,edge,-a*1.43,y,-2.7,2.7,h,c)
+    }
+   };
+   course(9.96,.45,0xe3ded1);
+   course(10.41,.03,0xbab9af);
+   course(10.44,.45,0xeee9dc);
+   course(9.25,.04,0x496a72);
    nameplate(g,p,'Новая Дача',15.19,-.31,10.9,2.58,'#2db458');
    nameplate(g,p,'FOOD MARKET',4.048,-3.28,6.49,.526,'#164b83','#edd3a5')
   }

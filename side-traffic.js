@@ -172,7 +172,7 @@ export class SideTraffic{
   for(const v of this.cars){v.active=false;v.street=null}
   this.random=rng(391189+Math.floor(s/5));
   this.next=new Float64Array(this.paths.length);
-  this.first=true;this.time=0
+  this.first=true;this.time=0;this.nextActor=0
  }
  densityChanged(before,after){
   for(let i=0;i<this.next.length;i++)if(this.next[i]>this.time)
@@ -193,7 +193,11 @@ export class SideTraffic{
     this.next[id]=time+interval*(.28+this.random());continue
    }
    if(count.length>=2||count.some(v=>v.street.u<45))continue;
-   const slot=this.cars.find(v=>!v.active);
+   let slot;
+   for(let j=0;j<this.cars.length;j++){
+    const v=this.cars[(this.nextActor+j)%this.cars.length];
+    if(!v.active){slot=v;break}
+   }
    if(!slot)break;
    const start=this.first&&Math.abs(distance)<305?
      Math.max(0,route.hold-22-this.random()*Math.min(104,route.hold*.6)):0;
@@ -204,6 +208,7 @@ export class SideTraffic{
    const street={path:route,u:start,go:false,clear:false,style:.83+this.random()*.17};
    this.host.spawn(slot,pose.s,slot.dir<0,street);
    if(!slot.active)continue;
+   this.nextActor=(this.cars.indexOf(slot)+1)%this.cars.length;
    slot.speed=Math.min(pose.pace*street.style*(this.r.winter?.79:.94),
     Math.sqrt(3.9*Math.max(0,route.hold-start)));
    this.position(slot);

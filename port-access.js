@@ -4,7 +4,7 @@
 import {axis,at,normal,Batch} from './mesh.js';
 import {rng} from './route.js';
 import {uphill,villageRoad} from './port-road.js';
-import {birch as drawTree} from './verge.js';
+import {birch as drawTree,bush} from './verge.js';
 import {insideBuilding} from './geo/occupied.js';
 import {portSetback} from './port-cliff.js';
 import {shoreRest,bench,pit} from './shore-rest.js';
@@ -123,10 +123,14 @@ export function portLayer(b){
  return {
   forPlot:id=>newPlots.has(id)?near:b,
   finish(world,g){
+   // The main S286 undergrowth fades by distance to the old pier.
+   // Keep the 16 bushes at the stairs in their own frustum bounds.
+   if(!world.winter)near.herb=new Batch();
    portAccess(near,world,g);
    terminalWood(b,world);
    near.solid.emit(g,world.mats.solid,true);
-   near.metal.emit(g,world.mats.metal,true)
+   near.metal.emit(g,world.mats.metal,true);
+   if(!world.winter)near.herb.emit(g,world.mats.herb,true)
   }
  }
 }
@@ -135,7 +139,7 @@ function portAccess(b,world,g){
  const S=b.solid,M=b.metal,snow=world.winter;
  const q=axis(start[0],17.734,start[1],direction);
  const span=run/6,going=.36,rise=.174,landing=(span-going*15)/2;
- const rail=0x465159,side=1.145;
+ const rail=0x465159,iron=0x262b2c,side=1.145;
  function slab(z,length,h,coat){
   S.box(q,0,h-1.42,z,2.38,1.42,length+.002,coat);
   S.contact?.walkQuad(S,S.idx.length-36);
@@ -157,8 +161,12 @@ function portAccess(b,world,g){
  function railSegment(x,z,h,u,v){
   const a=at(q,x,h,z),c=at(q,x,v,u);
   M.contact?.edge(a,c,.052,1.005,'port-stair-rail');
-  for(const k of [.48,1])M.rod(at(q,x,h+k,z),at(q,x,v+k,u),k===1?.044:.025,rail,5);
-  M.rod(at(q,x,h-.066,z),at(q,x,h+1.02,z),.046,rail,6)
+  // The May 2025 repair views show a single bright tube on dark
+  // uprights down the house side. Keep the existing landing guards.
+  const house=x<0;
+  if(!house||h===v)M.rod(at(q,x,h+.48,z),at(q,x,v+.48,u),.025,house?iron:rail,5);
+  M.rod(at(q,x,h+1,z),at(q,x,v+1,u),.044,house?0xacb5b6:rail,house?7:5);
+  M.rod(at(q,x,h-.066,z),at(q,x,h+1.02,z),.046,house?iron:rail,6)
  }
  for(let f=0;f<6;f++){
   const z=f*span,h=-f*15*rise,t=z+landing;
@@ -186,10 +194,17 @@ function portAccess(b,world,g){
   S.quad(p(-10.31,z,top),p(edgeX,z,top),p(edgeX,u,top),p(-10.31,u,top),snow?0xd9dfe4:0x88816c);
   S.contact?.walkQuad(S);
   for(const a of [z,u])if(a===z||i===8){
-   M.rod(p(edgeX,a,top),p(edgeX,a,1.08),.049,rail,5);
+   M.rod(p(edgeX,a,top),p(edgeX,a,1.08),.049,iron,5);
+   M.rod(p(edgeX,a,1.08),p(edgeX,a,1.184),.069,0x939b9b,4,.006);
    S.box(q,edgeX+.033,h,a,.24,top-h,.124,0x8e897e)
   }
-  for(const y of [.44,1.04])M.rod(p(edgeX,z,y),p(edgeX,u,y),.043,rail,5);
+  // Separate picket fence beside Partizanskaya 2. Infill stays inside
+  // the existing guard edge. Spacing is illustrative.
+  for(const y of [.44,1.04])M.rod(p(edgeX,z,y),p(edgeX,u,y),.043,iron,5);
+  for(let j=1;j<10;j++){
+   const a=z+(u-z)*j/10;
+   M.rod(p(edgeX,a,.11),p(edgeX,a,1.04),.019,iron,3)
+  }
   M.contact?.edge(p(edgeX,z,top),p(edgeX,u,top),.051,1.04,'port-guard');
   S.box(q,edgeX,.017,z+1.01,.36,.11,2.02,0xc0baac)
  }
@@ -202,7 +217,7 @@ function portAccess(b,world,g){
  slab(run-landing*.5,landing,low,snow?0xcbd1d7:0x9a968f);
  for(const x of [-side,side]){
   railSegment(x,run-landing,low,run,low);
-  M.rod(at(q,x,low-.066,run),at(q,x,low+1.02,run),.046,rail,6)
+  M.rod(at(q,x,low-.066,run),at(q,x,low+1.02,run),.046,x<0?iron:rail,6)
  }
  // Compacted footpaths end at the two landings. Sample the 4 m terrain
  // grid used by Scenery. The same heights are used even before tile load.
@@ -216,6 +231,16 @@ function portAccess(b,world,g){
   }
   return t+u<=1?vertex(a,d)*(1-t-u)+vertex(a+4,d)*t+vertex(a,d+4)*u:
    vertex(a+4,d+4)*(t+u-1)+vertex(a+4,d)*(1-u)+vertex(a,d+4)*(1-t)
+ }
+ // The upper bank opposite the house has brush in the May repair
+ // photo. Keep even the outermost leaf cards off the clear stair width.
+ if(!snow){
+  const rnd=rng(302910882);
+  for(let i=0;i<16;i++){
+   const h=.83+1.32*rnd(),side=1.53+.91*h+.63*rnd();
+   const [x,,z]=at(q,side,0,3.8+.79*i+.31*rnd());
+   bush(b,[x,terrain(x,z)-.13,z],h,i%5,rnd,true)
+  }
  }
  // OSM 14093518662 is on the edge of the mapped one-lane street.
  // Keep its chainage and set the posts 0.59 m further onto the verge

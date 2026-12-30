@@ -7,6 +7,7 @@ import {TramLine} from './landmarks-tram.js';
 import {uphill,villageRoad,villagePoint,WHEEL_BAY,PIER,progress,inBay,hillAt} from './port-road.js';
 import {Pilot} from './pilot.js';
 
+const intact=Object.freeze({severity:0,totaled:false,wheelMask:0,partMask:0});
 export const STEP=1/120;
 export const TANK=55;
 export class Drive{
@@ -14,8 +15,25 @@ export class Drive{
   this.clock=new TripClock();
   this.route=route;this.car=new CarPhysics();this.traffic=new Traffic(route);this.pilot=new Pilot(route);
   this.trams=new TramLine(route);this.traffic.setTrams(this.trams.live);
-  this.assist=false;
+  this.assist=false;this.damageState=intact;
   this.start(0)
+ }
+ get totaled(){return this.damageState.totaled}
+ setDamage(after,type){
+  const before=this.damageState;
+  this.damageState=after;
+  this.car.wheelMask=after.wheelMask;
+  this.car.crush=after.bodyDamage||0;
+  if(type==='impact'&&(after.totaled||after.wheelMask))this.automatic=false;
+  if(!type||!globalThis.window||(!before.severity&&!after.severity))return;
+  const lostWheels=after.wheelMask&~before.wheelMask;
+  window.dispatchEvent(new CustomEvent('baikal:damage',{detail:{type,before,after,lostWheels}}));
+  const award=kind=>window.dispatchEvent(new CustomEvent('baikal:damage-achievement',{detail:{kind}}));
+  if(type==='impact'){
+   if(lostWheels)award('wheel-detached');
+   if(!before.totaled&&after.totaled)award('total')
+  }
+  if(type==='repair'&&before.totaled&&!after.severity)award('repaired-total')
  }
  get trafficDensity(){return this.traffic.density}
  setTrafficDensity(value){
@@ -35,7 +53,8 @@ export class Drive{
  setSport(value){
   this.sport=!!value;this.car.engineSpec=this.sport?JETTA_ENGINES.sport:JETTA_ENGINES.tsi125
  }
- start(s=0,winter=false,resume=null){
+ start(s=0,winter=false,resume=null,keepDamage=false){
+  if(!keepDamage)this.setDamage(intact,null);
   this.setSport(resume?.sport);this.clock.reset(resume?.minute,resume?.rate,resume?.clockFade);
   this.route.winter=winter;
   this.completed=!!(resume?.hotelRoute&&resume.completed);
@@ -50,6 +69,7 @@ export class Drive{
   if(s>=71990&&Array.isArray(spot)&&Number.isInteger(spot[0])&&spot[0]>=0&&spot[0]<villageRoad.length-1&&Number.isFinite(spot[1]))
    this.placeHill(spot);
   if(resume?.bay&&this.completed&&this.parking)this.engine=false
+  if(resume?.damage&&resume.engine===false)this.engine=false
  }
  place(s=0,d,keepTraffic=false){
   const r=this.route;
@@ -70,8 +90,13 @@ export class Drive{
  }
  recover(search=66){
   if(this.arrived||this.refueling)return false;
+  const running=this.engine||this.flooded;
+  const placed=()=>{
+   this.engine=running&&this.fuel>0;
+   this.setDamage(this.damageState,'recover');return true
+  };
   const hill=uphill(this.route,this.p);
-  if(hill&&!this.refueling){this.placeHill(hill);return true}
+  if(hill&&!this.refueling){this.placeHill(hill);return placed()}
   const r=this.route,maximum=this.p.s>=PIER-12?WHEEL_BAY:PIER-24,s0=clamp(this.p.s,0,maximum);
   // Manual reset or reaching the edge of the height grid. Search for
   // a clear spot, without respawning traffic or skipping a red light.
@@ -95,8 +120,7 @@ export class Drive{
    }
    if(blocked)continue;
    this.place(s,w.drive,true);
-   this.engine=this.fuel>0;
-   return true
+   return placed()
   }
   return false
  }
@@ -116,7 +140,8 @@ export class Drive{
  }
  get progress(){return progress(this.p)}
  get parking(){return inBay(this.p)}
- get canExit(){return !this.car.overturned&&!this.flooded&&!this.refueling&&!this.automatic&&Math.abs(this.car.speed)<.35&&(this.completed||this.p.s>PIER-32)}
+ get canExit(){return !this.car.overturned&&!this.flooded&&!this.refueling&&!this.automatic&&Math.abs(this.car.speed)<.35&&
+  (this.totaled?!this.car._flight&&Math.abs(this.car.lateralSpeed)<.35:this.completed||this.p.s>PIER-32)}
  get atPort(){return this.p.s>PIER-32||this.completed}
  park(){
   this.engine=false;this.automatic=false;this.idle=true;this.arrived=true;

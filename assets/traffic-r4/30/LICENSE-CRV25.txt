@@ -1,0 +1,10 @@
+2025 Honda CR-V 1.5 VTEC Turbo CVT by Palma123 JAAT, licensed under Creative Commons Attribution 4.0 International (CC BY 4.0).
+Author: https://sketchfab.com/palma123.jaat
+Original: https://sketchfab.com/3d-models/2025-honda-cr-v-15-vtec-turbo-cvt-91c6673859444597bf006a0ef8570005
+Versioned direct, authorised redistribution in OSDS: https://github.com/OSDSOnline/osds/tree/c08b3e84203c1a5d94100c3b3d37318ffbfd1566/data/art/traffic/crv25-91c66738
+Per-model licence: https://github.com/OSDSOnline/osds/blob/c08b3e84203c1a5d94100c3b3d37318ffbfd1566/data/art/traffic/crv25-91c66738/license.txt
+OSDS adaptation credit: https://github.com/OSDSOnline/osds/blob/c08b3e84203c1a5d94100c3b3d37318ffbfd1566/licenses/Traffic%20models.txt
+geometry file SHA-256: 1a0da2f685f4a194c1c906327a5d6b8202a369ab04d22a2de88200f74b4d4d8d (scene.bin); e05eabdd07ba6f51e32ff219b95157639dce1f307422aabff66860f142236d8e (scene.gltf).
+License: https://creativecommons.org/licenses/by/4.0/
+Changes by Baikal Drive: geometry-only import, external source textures not acquired, exterior selected and rotated into metre coordinates; badges, model-name lettering and logo geometries omitted; separately animated four original rim/tire meshes, custom opaque interior glazing and uniform pearl white PBR paint, blank original plate meshes; head/brake/turn light material separation and staged shell/part simplification into three compressed GLB LOD assets.
+The artist's license concerns the authored geometry, not Honda's trademarks or manufacturer vehicle-design rights. Independent fan representation, no endorsement or affiliation.

@@ -1,4 +1,5 @@
 
+import {Achievements} from './achievements.js';
 import {phoneView} from './mobile-view.js';
 import {mobileControls} from './mobile-controls.js';
 const mobile=document.documentElement.hasAttribute('data-mobile');
@@ -38,13 +39,14 @@ let frameCount=0,frameSpan=0,fps=0;
 const keys=new Controls(action,()=>stage?.walk.active?stage.walk:stage?.view);
 const stereo=new Stereo(()=>state,prefs,a=>put('prefs',a),msg=>hud?.notify(msg,sim,1.9),cigarette,audio);
 const mixer=new SoundMenu(prefs,()=>put('prefs',prefs),guide,audio,stereo);
+const achievements=new Achievements(()=>({sim,stage,state,prefs,stereo}));
 const click=(selector,fn)=>$(selector).addEventListener('click',e=>{e.currentTarget.blur();fn(e)});
 const nextFrame=()=>new Promise(ok=>requestAnimationFrame(ok));
 const saved=()=>{
  const a=getKey('save');
  return a&&a.s>20&&a.s<=WHEEL_BAY&&Number.isFinite(a.s)&&a.winter===prefs.snow?a:null
 };
-function snapshot(){return {...sim.saved(),revision:3,damage:stage.jet.snapshotDamage?.()??null,smoke:stage.smoke.snapshot(),weather:prefs.weather}}
+function snapshot(){return {...sim.saved(),revision:3,engine:sim.engine,damage:stage.jet.snapshotDamage?.()??null,smoke:stage.smoke.snapshot(),weather:prefs.weather}}
 const weatherCycle=[['sun',false],['rain',false],['storm',false],['snow',true],['sun',true]];
 const cycleIndex=()=>weatherCycle.findIndex(([sky,winter])=>sky===(prefs.weather||'sun')&&winter===prefs.snow);
 const forecastNext=()=>weatherCycle[(cycleIndex()+1)%weatherCycle.length];
@@ -66,7 +68,7 @@ function weatherReadout(){
 }
 async function setWeather(kind,winter=kind==='snow'||kind==='sun'&&prefs.snow){
  if(!Object.hasOwn(skies,kind)||!['play','menu','home','help'].includes(state))return;
- const prev=state;
+ const prev=state,previousWeather=prefs.weather||'sun';
  prefs.weather=kind;snow(winter);weatherReadout();
  if(!stage||prev==='home'||prev==='help')return;
  const reload=sim.winter!==winter;
@@ -81,6 +83,7 @@ async function setWeather(kind,winter=kind==='snow'||kind==='sun'&&prefs.snow){
    if(document.hidden&&prev==='play')pause()
   }catch(e){failed(e);return}
  }
+ achievements.weather(previousWeather,kind,sim);
  hud.notify(weatherLabel(kind,winter),sim,2.24);write()
 }
 function cigarette(putOut){
@@ -106,7 +109,9 @@ function write(){
 function setMode(mode){
  if(contextLost&&mode!=='loading')return;
  if(mode==='home')activity(false);
+ achievements.mode(mode,state);
  stage?.historyGuide?.modeChanged(mode);
+ stage?.speedCameras?.discontinuity();
  state=mode;document.body.dataset.state=mode;
  if(['home','help','menu'].includes(mode))setup.sync();
  if(mode!=='play')stereo.show(false);
@@ -250,7 +255,7 @@ async function start(s=0,opt={}){
   progress(.18,winter?'Готовим зимнюю дорогу':'Готовим летнюю дорогу');
   if(!sim)sim=new Drive(road);
   stage?.walk?.leave();
-  sim.start(clamp(s,0,FINISH),winter,resume&&opt.keep?{...resume,completed:false,bay:false,hill:null}:resume);
+  sim.start(clamp(s,0,FINISH),winter,resume&&opt.keep?{...resume,completed:false,bay:false,hill:null}:resume,!!opt.keep);
   if(!resume)sim.fuel=prefs.initialFuel;
   if(!resume||resume.minute==null){
    sim.clock.reset(setup.time(),prefs.timeRate);sim.setSport(prefs.sport)
@@ -258,7 +263,18 @@ async function start(s=0,opt={}){
   if(!stage){
    const compact=mobile||matchMedia('(pointer:coarse)').matches||navigator.hardwareConcurrency<=4;
    stage=new mod.Stage($('#view'),sim,compact);
+   stage.jet.onDamage=(after,type)=>{
+    const wasTotal=sim.totaled;
+    sim.setDamage(after,type);
+    $('#damageTools').hidden=!after.severity;
+    if(type==='impact'&&!wasTotal&&after.totaled){
+     hud.notify('Тотал · '+(after.bodyDamage>=1?'Сильно смят кузов':'Потеряно несколько колёс'),sim,4);write()
+    }
+   };
+   document.body.dataset.damageAchievements='true';
+   window.dispatchEvent(new CustomEvent('baikal:damage-achievement',{detail:{kind:'available'}}));
    stage.maps=maps;
+   stage.speedCameras=new (await import('./speed-cameras.js')).SpeedCameras(stage);
    stage.historyGuide=new hist.HistoricalGuide(stage,{mode:()=>state,modeTo:setMode,available:()=>!stereo.shown&&!contextLost,reset:()=>{last=carry=nextFrameAt=0}});
 
    stage.smoke.setAudio?.(audio);
@@ -283,8 +299,9 @@ async function start(s=0,opt={}){
   if(!opt.keep&&!opt.resume)put('save',null);
   progress(1,'В путь');saveAt=sim.time+6;refills=sim.refills;
   await nextFrame();stage.tick(0);hud.draw(sim,stage);
+  achievements.begin(sim,stage,!resume&&s===0);
   setMode('play');
-  if(sim.fuel<sim.requiredFuel&&s<71400)hud.notify('Бензина может не хватить · С запасом нужно '+litres(sim.requiredFuel)+(mobile?' · АЗС на карте':' · M  АЗС'),sim,6.6);
+  if(!sim.totaled&&sim.fuel<sim.requiredFuel&&s<71400)hud.notify('Бензина может не хватить · С запасом нужно '+litres(sim.requiredFuel)+(mobile?' · АЗС на карте':' · M  АЗС'),sim,6.6);
   if(document.hidden||phoneUI?.portrait())pause();
  }catch(e){failed(e)}
 }
@@ -378,6 +395,7 @@ function mapLimit(){
  return true
 }
 async function returnFromEdge(walking){
+ achievements.discontinuity();
  // Preload the landing area before looking for a traffic-free lane.
  // Do not restart the trip or replace the active vehicle/damage model.
  const car=sim.car,near=road.past(car.x,car.z);
@@ -402,17 +420,21 @@ async function returnFromEdge(walking){
 }
 function reset(){
  if(!sim)return;
+ const achievementDamageBefore=stage?.jet?.snapshotDamage?.()??null;
  if(!sim.recover()){setMode('play');return hud.notify(sim.refueling?'Идёт заправка':'Дорога занята. Попробуй ещё раз',sim)}
+ achievements.recovered(achievementDamageBefore,stage);
  stage.view.reset();stage.fx?.reset();
  hud.reset(sim);setMode('play');hud.notify('Снова на дороге',sim);write()
 }
 function repair(){
  if(!stage||!sim||!['play','menu'].includes(state))return;
- sim.car.lastImpact=null;
- stage.jet.resetDamage();stage.fx?.reset();
+ achievements.repaired();
+ sim.car.lastImpact=sim.car.roofImpact=null;
+ stage.jet.resetDamage(true);stage.fx?.reset();
  setMode('play');hud.notify('Машина отремонтирована',sim);write()
 }
 function finish(){
+ achievements.finish(sim,stage);
  const mins=Math.floor(sim.time/60),sec=Math.floor(sim.time%60);
  $('#arrivalText p').textContent='«Хранитель Байкала» (бывший Gold)  ·  '+km(sim.travel)+'  ·  '+(mins?mins+' мин ':'')+sec+' с  ·  '+sim.usedFuel.toFixed(1).replace('.',',')+' л';
  guide.play(46,sim);stage.view.delay=0;stage.view.drag=false;keys.clear();
@@ -424,6 +446,7 @@ function driveOn(ignite=true,cockpit=stage.view.cockpit){
  sim.resumeDrive(ignite);
  stage.view.set(cockpit);keys.clear();returnTo='play';endLook=false;
  setMode('play');write();
+ if(sim.totaled)return hud.notify(sim.engine?'Тотал · Мотор работает':'Тотал · Можно завести мотор',sim,4);
  hud.notify(sim.engine?(sim.completed?'Свободная поездка · M  Карта':sim.progress>71997?'По улице Горького к «Хранителю Байкала»':'К повороту у колеса обозрения'):'1  Окно  ·  G  Закурить  ·  E  Завести мотор',sim,4)
 }
 function stepOutside(){
@@ -438,10 +461,11 @@ function stepOutside(){
 function interact(engineOnly=false){
  if(sim.flooded||sim.car.overturned){reset();return}
  if(!sim.engine&&sim.fuel<=0&&!sim.refueling){
+  achievements.discontinuity();
   const station=sim.nearestFuel;sim.fuel=3;sim.place(station.s,station.d);sim.auto(false);sim.idle=true;hud.reset(sim);stage.view.reset();
   stage.world.prepare(sim.p).then(()=>hud.notify(mobile?'У колонки. Нажми «Заправить до полного»':'У колонки. Нажми E для заправки',sim)).catch(failed);return
  }
- if(!engineOnly&&!(sim.gas&&sim.fuel<54.9)&&sim.p.s>11489&&sim.p.s<43389&&!sim.automatic&&Math.abs(sim.car.speed)<.3&&sim.engine){
+ if(!engineOnly&&!sim.totaled&&!sim.damageState.wheelMask&&!(sim.gas&&sim.fuel<54.9)&&sim.p.s>11489&&sim.p.s<43389&&!sim.automatic&&Math.abs(sim.car.speed)<.3&&sim.engine){
   start(47189,{keep:true});return
  }
  if(sim.refueling)return;
@@ -554,6 +578,7 @@ click('#footDrive',()=>driveOn(false,true));
 for(const [id,fn] of Object.entries({summer:()=>snow(false),winter:()=>snow(true),start:()=>start(),continue:()=>{const v=saved();if(v)start(v.s,{resume:v})},retry:()=>location.reload(),
  homeHelp:help,homeSound:()=>help(true),menu:pause,homeMap:toggleMap,map:toggleMap,distance:toggleMap,routeBtn:toggleMap,close,resume:close,reset,repair,toHome:menuFromPlay,
  driveOn:()=>driveOn(),stayInside:()=>driveOn(false,true),walkOut:stepOutside,stepOutside,again:menuFromPlay,look:()=>{endLook=true;setMode('arrived')},returnEnd:()=>{endLook=false;setMode('arrived')}}))if($('#'+id))click('#'+id,fn);
+click('#roadReturn',reset);click('#autoRepair',repair);
 $('#modal').addEventListener('click',e=>{if(e.target===$('#modal'))close()});
 $('#quality input[value=low]').addEventListener('click',()=>{
  if(reducedMode){clearReducedMode();prefs.quality='low';applySettings(true)}
@@ -696,13 +721,15 @@ function tick(now){
  else if(wasAuto&&!sim.automatic&&!sim.arrived)hud.notify('Ты за рулём',sim,1.2);
  if(sim.refills!==refills){refills=sim.refills;guide.announce(38,sim);hud.notify('Полный бак · 55 л',sim)}
  if(sim.time>=saveAt){saveAt=sim.time+6;write()}
- if(sim.hit>1.3){audio.impact(sim.hit);if(sim.hit>4.7&&!sim.car.overturned)hud.notify(mobile?'Вернуться на дорогу · Пауза':'R · Вернуться на дорогу',sim)}
+ if(sim.hit>1.3){audio.impact(sim.hit);if(sim.hit>4.7&&!sim.car.overturned&&!mobile)hud.notify('R · Вернуть на дорогу',sim)}
  if(!stage.manualBeam&&!sim.arrived&&stage.light.dayFactor!=null){
   const next=stage.light.dayFactor<.72?2:stage.light.dayFactor>.89?0:stage.beam;
   if(stage.beam!==next){stage.beam=next;lampReadout()}
  }
  const submitStart=mobile?performance.now():0;
- stage.tick(dt);sim.hit=0;
+ const achievementImpact=!!(sim.car.lastImpact||sim.car.roofImpact);
+ stage.tick(dt);achievements.tick(dt,achievementImpact);sim.hit=0;
+ stage.speedCameras?.tick(state==='play');
  if(mobile)submitMs+=Math.min(50,performance.now()-submitStart);
  if(state==='walk'&&stage.walk.returned){driveOn(false,true);return}
  if(stage.dropped){hud.notify(mobile?'Сигарета выпала':'Сигарета выпала · R вернёт на дорогу',sim);stage.dropped=false}

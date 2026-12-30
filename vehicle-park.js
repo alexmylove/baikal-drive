@@ -814,7 +814,10 @@ export function parkingRows(group,route,rows,winter,b,world=null,stops=[],mapped
     const o=batch.emit(group,types[name],name==='paint'||name==='autoGlass',name!=='shade');
     if(o){
       o.name='Street · '+name;
-      if(name==='shade')o.renderOrder=-2;
+      if(name==='shade'){
+        o.renderOrder=-2;
+        if(cars.parked.some(v=>v.roofY!==undefined))o.userData.parkedRoofY=cars.parked.map(v=>v.roofY)
+      }
     }
   }
 }

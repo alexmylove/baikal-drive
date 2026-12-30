@@ -1,0 +1,338 @@
+// R21 BD-056. Local achievements; no player data is sent anywhere.
+// Progress is deliberately session-local; completed achievements persist.
+import {width,FINISH} from './route.js';
+import {TURN,GRAVEL,uphill,villagePoint} from './port-road.js';
+import {signalState,stopOffset} from './traffic.js';
+
+const key='baikal:achievements:v1';
+export const badges=[
+ ['photoalbum','Фотогеничный','Три камеры. И ни одной фотографии на паспорт.','Получи штрафы за скорость на трёх разных камерах.'],
+ ['smoke','Куряга','Дым из салона. Двигатель ни при чём.','Докури три сигареты подряд на одной остановке.'],
+ ['ring','Байкальский летун','С кольца съехал. Вопрос только в какой плоскости.','Вылети за внешний край Байкальского кольца и проведи в воздухе хотя бы 0,7 с.'],
+ ['red','Красная волна','Иркутск заметил, что ты торопишься.','На трёх светофорах подряд остановись на красный и дождись зелёного.'],
+ ['babr','Бабр в естественной среде','Зверь не убежал. Удачный кадр.','Остановись у Бабра и держи его в центре своего взгляда 3 с.'],
+ ['cinema','Режиссёрская версия','Три плана. Оскара ждём.','На одной остановке посмотри на машину снаружи, с места водителя и пассажира.'],
+ ['doctor','Нефтяной магнат','Пятьдесят пять литров счастья.','Дождись завершения заправки до полного бака на настоящей АЗС.'],
+ ['history','Краевед на ручнике','Пока все ехали, ты прочитал экскурсию.','Остановись и открой три разные справки прямо из игрового мира за поездку.'],
+ ['local','Местный','У колеса обозрения навигатор уже не нужен.','Сверни у колеса и доедь по гравийке до конечной парковки без перемещений по карте.'],
+ ['reverse','Без «выйди, посмотри»','И даже один раз хватило.','Заедь на конечную парковку задним ходом: не меньше 3 м, первая остановка внутри, без ударов и движения вперёд.'],
+ ['walk','Пять минут пешком','Так ты сказал, когда оставлял машину.','Отойди от припаркованной машины на 500 м по прямой.'],
+ ['snow','Снег идёт. Я тоже','Полное согласие с прогнозом.','Пройди пешком 200 м во время снегопада за одну прогулку.'],
+ ['bench','Первая береговая','Номер без стен. Зато с видом.','Спустись по лестнице и просиди 15 с на лавочке у костра лицом к Байкалу.'],
+ ['ambient','Эмбиент с натуры','Радио выключил, а альбом продолжается.','Выключи музыку у самого берега и 20 с не двигайся, оставив звук окружения.'],
+ ['flood','Уровень масла: Байкал','Щуп показывает озеро.','Затопи салон автомобиля.'],
+ ['recover','Эвакуатор, не волшебник','На дорогу вернул. Вмятина твоя.','Верни повреждённую машину на дорогу, сохранив урон.'],
+ ['wheel','Развал без схождения','Колесо ушло своим маршрутом.','Потеряй колесо при ударе.','BD-057'],
+ ['totalwalk','Шаговый двигатель','Расход: две подошвы на сотню.','После тотала выйди и пройди 100 м без починки.','BD-057'],
+ ['totalrepair','Жестянщик вышел на смену','Было «только на запчасти». Стало «поехали».','Почини машину после тотала и проедь на ней 50 м.','BD-057'],
+ ['forecast','Прогноз по заявкам','Не нравится погода? Секундочку.','На одной остановке переключи погоду: ясно → дождь → снег → ясно.'],
+ ['pristine','Как забрал, так и вернул','От Московских ворот до Байкала. Даже царапины не добавил.','Проедь весь маршрут от старта без новых повреждений, починки и телепорта.']
+];
+const ids=new Set(badges.map(b=>b[0])),byId=new Map(badges.map(b=>[b[0],b]));
+function load(){
+ try{const x=JSON.parse(localStorage.getItem(key)||'{}');
+  return new Map(Object.entries(x).filter(([id,time])=>ids.has(id)&&typeof time==='number'&&Number.isFinite(time)&&time>0))
+ }catch{return new Map()}
+}
+const element=(tag,cls,text)=>{const a=document.createElement(tag);if(cls)a.className=cls;if(text)a.textContent=text;return a};
+const stationary=sim=>Math.abs(sim.car.speed)<.35&&Math.hypot(sim.car.vx,sim.car.vz)<.4&&!sim.automatic;
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+const damage=stage=>stage?.jet?.snapshotDamage?.()??null;
+const damageKey=stage=>JSON.stringify(damage(stage));
+const nearWater=(sim,walk)=>walk?.active?(walk.mode==='walk'&&(walk.atWater||walk.seated)):sim.p.s>=64420&&sim.p.d>=sim.p.bank-3.78;
+function headingMatches(camera,x,y,z){
+ const p=camera.position,m=camera.matrixWorld.elements,dx=x-p.x,dy=y-p.y,dz=z-p.z;
+ const distance=Math.hypot(dx,dy,dz);
+ return distance>1&&distance<65&&(-m[8]*dx-m[9]*dy-m[10]*dz)/distance>Math.cos(8*Math.PI/180);
+}
+export class Achievements{
+ constructor(context){
+  this.context=context;this.unlocked=load();this.pending=[];this.timer=0;this.toastSuppressed=false;this.damageReady=document.body.dataset.damageAchievements==='true';
+  this.resetTrip(false);this.mount();
+  const albumKey='baikal:photoalbum:sites:v1';
+  const sitesRead=()=>{try{const a=JSON.parse(localStorage.getItem(albumKey)||'[]');
+   return Array.isArray(a)?a.filter(id=>typeof id==='string'&&id.length>0&&id.length<=80).slice(0,3):[]}catch{return []}};
+  const album=new Set(sitesRead());
+  if(album.size>=3)this.unlock('photoalbum');
+  window.addEventListener('baikal:speed-fine',e=>{
+   const id=e.detail?.site;if(this.unlocked.has('photoalbum')||this.context().state!=='play'||typeof id!=='string'||!id||id.length>80)return;
+   for(const prior of sitesRead())album.add(prior);
+   if(!album.has(id)&&album.size<3)album.add(id);else if(album.size<3)return;
+   try{localStorage.setItem(albumKey,JSON.stringify([...album].slice(0,3)))}catch{}
+   if(album.size>=3)this.unlock('photoalbum')
+  });
+  window.addEventListener('baikal:damage-achievement',e=>this.onDamage(e.detail?.kind));
+  window.addEventListener('storage',e=>{
+   if(e.key!==key)return;
+   for(const [id,t] of load())if(!this.unlocked.has(id))this.unlocked.set(id,t);
+   this.refresh();
+  });
+ }
+ mount(){
+  const link=element('link');link.rel='stylesheet';link.href=new URL('./achievements.css?v=r21-rc2',import.meta.url).href;document.head.append(link);
+  const home=element('button','quiet ach-button','Достижения'),pause=element('button','pill ach-button','Достижения');
+  home.id='homeAchievements';pause.id='pauseAchievements';home.type=pause.type='button';
+  document.querySelector('#home .home-bottom')?.append(home);
+  // Same controls are accessible in home settings and during a paused trip.
+  const row=element('div','ach-settings-row');row.append(pause);
+  document.querySelector('#settings .panel-tabs')?.after(row);
+  this.buttons=[home,pause];
+  for(const button of this.buttons){button.setAttribute('aria-haspopup','dialog');button.onclick=()=>this.open()}
+  const dialog=element('dialog','ach-dialog');dialog.id='achievements';dialog.setAttribute('aria-labelledby','ach-title');
+  const head=element('header','ach-header'),title=element('h2',null,'Достижения'),count=element('p','ach-count');
+  title.id='ach-title';const label=element('div');label.append(title,count);
+  const close=element('button','round ach-close','×');close.type='button';close.setAttribute('aria-label','Закрыть достижения');
+  head.append(label,close);const list=element('ul','ach-list');dialog.append(head,list);document.body.append(dialog);
+  dialog.addEventListener('keydown',e=>{e.stopPropagation();if(e.code==='Escape'){e.preventDefault();dialog.close()}});
+  close.onclick=()=>dialog.close();dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close()});
+  dialog.addEventListener('close',()=>{this.opener?.focus({preventScroll:true});this.opener=null});
+  close.autofocus=true;this.dialog=dialog;this.closeButton=close;this.count=count;this.list=list;
+  this.toast=element('aside','ach-toast');this.toast.hidden=true;this.toast.setAttribute('role','status');this.toast.setAttribute('aria-live','polite');this.toast.setAttribute('aria-atomic','true');
+  this.toast.append(element('small',null,'Достижение получено'),element('strong'),element('span'));document.body.append(this.toast);
+  this.refresh();
+ }
+ refresh(){
+  for(const b of this.buttons)b.textContent='Достижения · '+this.unlocked.size+'/'+badges.length;
+  this.count.textContent='Открыто '+this.unlocked.size+' из '+badges.length;
+  if(!this.dialog.open)return;
+  this.list.replaceChildren(...badges.map(([id,name,joke,rule,hold])=>{
+   const done=this.unlocked.has(id),blocked=hold==='BD-057'?!this.damageReady:!!hold;
+   const li=element('li','ach-item');li.dataset.achievement=id;li.dataset.status=done?'unlocked':blocked?'pending':'locked';
+   const mark=element('span','ach-mark',done?'✓':'○');mark.setAttribute('aria-hidden','true');
+   const body=element('div');body.append(element('h3',null,name),element('p',null,done?joke:rule));
+   if(done)body.append(element('small',null,'Получено'));
+   else if(blocked)body.append(element('small',null,hold==='BD-057'?'После обновления повреждений':hold));
+   li.append(mark,body);return li
+  }));
+ }
+ open(){
+  if(!['home','menu','help'].includes(this.context().state)||this.dialog.open)return;
+  this.opener=document.activeElement;this.dialog.showModal();this.refresh();this.closeButton.focus({preventScroll:true});
+ }
+ unlock(id){
+  if(!ids.has(id)||this.unlocked.has(id))return false;
+  this.unlocked.set(id,Date.now());
+  try{for(const [k,t] of load())if(!this.unlocked.has(k))this.unlocked.set(k,t);
+   localStorage.setItem(key,JSON.stringify(Object.fromEntries(this.unlocked)))
+  }catch{}
+  this.pending.push(id);this.refresh();this.present();return true
+ }
+ present(){
+  if(this.toastSuppressed||this.timer||!this.pending.length||!['play','walk','arrived'].includes(this.context().state)||document.hidden)return;
+  const [id,name,joke]=byId.get(this.pending.shift());
+  this.toast.dataset.achievement=id;this.toast.children[1].textContent=name;this.toast.children[2].textContent=joke;this.toast.hidden=false;
+  this.timer=setTimeout(()=>{this.toast.hidden=true;this.timer=0;this.present()},3600)
+ }
+ mode(next,previous){
+  this.toastSuppressed=!['play','walk','arrived'].includes(next);
+  if(next==='history'&&['play','walk'].includes(previous)){
+   const {stage,sim}=this.context(),entry=stage?.historyGuide?.entry;
+   if(entry?.bind&&sim&&stationary(sim)&&Math.abs(entry.routeM-sim.p.s)<100){
+    this.history.add(entry.id);if(this.history.size>=3)this.unlock('history')
+   }
+  }
+  if(!['play','walk','arrived'].includes(next)){
+   this.toast.hidden=true;if(this.timer){clearTimeout(this.timer);this.timer=0}
+  }
+  if(next==='home')this.resetTrip(false);
+  if(previous==='walk'&&next!=='walk'&&next!=='history')this.snowWalk=this.benchTime=0;
+  if(next!=='history'&&previous!=='history'&&next!=='walk')this.stairsSeen=false;
+  // Pauses and dialogs cannot stand in for time spent holding a view.
+  this.babrTime=this.ringTime=this.ambientTime=0;
+ }
+ resetTrip(pristine){
+  this.isPristine=pristine;this.history=new Set();this.smoked=0;this.smokeStart=null;this.smokePhase=null;
+  this.redIndex=-2;this.redCount=0;this.redWait=-1;this.babrTime=0;this.ringTime=0;this.ringArmed=false;
+  this.branch=null;this.snowWalk=0;this.walkPrevious=null;this.stairsSeen=false;this.benchTime=0;
+  this.ambientTime=0;this.ambientArmed=false;this.radioPrevious=null;this.weatherStep=0;this.weatherTravel=null;
+  this.total=false;this.totalWalk=0;this.repairTravel=null;
+  this.acc=0;this.prevPos=null;this.floodSeen=false;
+  this.cameraStop=null;this.cameraMask=0;this.refillsSeen=null;
+  this.reverseAttempt=null;this.reverseBlocked=false;this.prevBay=null;this.reverseLast=null;
+ }
+ begin(sim,stage,fromStart){
+  this.resetTrip(fromStart&&damage(stage)===null);
+  this.total=!!sim.totaled;
+  this.prevPos={x:sim.car.x,z:sim.car.z,travel:sim.travel};
+  this.smokePhase=stage.smoke.phase;this.refillsSeen=sim.refills;this.prevBay=sim.parking;
+ }
+ discontinuity(){
+  this.isPristine=false;this.branch=null;this.redWait=-1;this.redIndex=-2;this.redCount=0;
+  this.smoked=0;this.smokeStart=null;this.ringTime=0;this.ringArmed=false;
+  this.repairTravel=null;this.totalWalk=0;this.walkPrevious=null;this.stairsSeen=false;this.snowWalk=0;
+  this.weatherStep=0;this.ambientArmed=false;this.ambientTime=0;this.babrTime=0;this.benchTime=0;this.prevPos=null;
+  this.cameraStop=null;this.cameraMask=0;this.reverseAttempt=null;this.reverseBlocked=false;this.prevBay=null;this.reverseLast=null;
+ }
+ recovered(before,stage){
+  this.discontinuity();
+  if(before!==null&&JSON.stringify(before)===damageKey(stage))this.unlock('recover')
+ }
+ repaired(){this.isPristine=false}
+ finish(sim,stage){
+  if(this.isPristine&&sim.completed&&sim.parking&&sim.travel>=FINISH-120&&damage(stage)===null&&!sim.car.lastImpact&&!sim.car.roofImpact)
+   this.unlock('pristine')
+ }
+ weather(previous,next,sim){
+  if(!stationary(sim)||previous===next||this.weatherTravel!==null&&Math.abs(sim.travel-this.weatherTravel)>.5){this.weatherStep=0;this.weatherTravel=null}
+  if(!stationary(sim)||previous===next)return;
+  if(previous==='sun'&&next==='rain'){this.weatherStep=1;this.weatherTravel=sim.travel}
+  else if(this.weatherStep===1&&next==='storm'){}
+  else if(this.weatherStep===1&&next==='snow'){this.weatherStep=2}
+  else if(this.weatherStep===2&&next==='sun'){this.unlock('forecast');this.weatherStep=0;this.weatherTravel=null}
+  else{this.weatherStep=0;this.weatherTravel=null}
+ }
+ onDamage(kind){
+  if(!['available','wheel-detached','total','repaired-total'].includes(kind))return;
+  this.damageReady=true;this.refresh();
+  const {sim,state}=this.context();
+  if(!['play','walk','arrived','menu'].includes(state)||!sim||kind==='available')return;
+  if(kind==='wheel-detached'){this.isPristine=false;this.unlock('wheel')}
+  if(kind==='total'){this.isPristine=false;this.total=true;this.totalWalk=0;this.repairTravel=null}
+  if(kind==='repaired-total'){this.total=false;this.totalWalk=0;this.repairTravel=sim.travel;this.repaired()}
+ }
+ // Cheap exact edge checks once per rendered gameplay frame. No DOM, raycasts,
+ // route search, allocation-heavy geometry or storage work in this path.
+ tick(dt,hadImpact){
+  const {sim,stage,state,prefs,stereo}=this.context();
+  if(!sim||!stage||!['play','walk','arrived'].includes(state))return;
+  const c=sim.car,p=sim.p,parked=stationary(sim),walk=stage.walk,walking=state==='walk'&&walk?.active;
+  if(this.isPristine&&(hadImpact||sim.hit>0)&&damage(stage)!==null)this.isPristine=false;
+  if(this.isPristine&&(sim.flooded||c.overturned))this.isPristine=false;
+  if(sim.flooded&&!this.floodSeen&&p.s>=64420)this.unlock('flood');
+  this.floodSeen=sim.flooded;
+  // A refuel edge must occur in this trip: a restored count/full tank is not proof.
+  if(!this.unlocked.has('doctor')&&this.refillsSeen!==null&&sim.refills>this.refillsSeen&&!sim.refueling&&sim.fuel>=54.8&&sim.gas)this.unlock('doctor');
+  this.refillsSeen=sim.refills;
+  if(!this.unlocked.has('reverse')&&p.s>=72429&&p.s<=72558&&state==='play')this.checkReverse(sim,hadImpact||sim.hit>0,dt);
+  else{this.reverseAttempt=null;this.reverseBlocked=false;this.prevBay=null;this.reverseLast=null}
+  // Natural burn only (putOut enters finish with remaining tobacco).
+  if(!this.unlocked.has('smoke')){
+   const pack=stage.smoke;
+   if(!parked||walking||this.smokeStart!==null&&Math.abs(sim.travel-this.smokeStart)>.5){this.smokeStart=null;this.smoked=0}
+   const phase=pack.phase,old=this.smokePhase;
+   if(phase==='pack'&&old!=='pack'&&parked&&!walking&&this.smokeStart===null)this.smokeStart=sim.travel;
+   if(phase==='finish'&&old!=='finish'&&this.smokeStart!==null&&parked&&!walking){
+    if(pack.remaining<=1e-8){if(++this.smoked>=3)this.unlock('smoke')}
+    else{this.smoked=0;this.smokeStart=null}
+   }
+   if(phase==='drop'){this.smoked=0;this.smokeStart=null}
+   this.smokePhase=phase
+  }
+  if(!this.unlocked.has('ring')&&state==='play'&&p.s>=7536&&p.s<=7830){
+   const w=width(p.s),air=!!c._flight&&c.normalLoads.every(n=>n<1)&&!c.overturned;
+   if(!air&&p.d>=w.c&&p.d<=w.r+.2){this.ringArmed=true;this.ringTime=0}
+   if(this.ringArmed&&air&&p.d>w.r+.2){
+    this.ringTime+=dt;if(this.ringTime>=.7)this.unlock('ring')
+   }else this.ringTime=0;
+   if(!air&&(p.d>w.r+.2||p.d<w.c))this.ringArmed=false
+  }else{this.ringArmed=false;this.ringTime=0}
+  this.acc+=dt;if(this.acc<.10){this.present();return}
+  const elapsed=this.acc;this.acc=0;
+  // Bounded 10Hz stage checks; dt is simulation time, not wall-clock.
+  if(this.prevPos&&(dist(c,this.prevPos)>Math.max(14,Math.abs(sim.travel-this.prevPos.travel)+5)||sim.travel<this.prevPos.travel-.01))this.discontinuity();
+  this.prevPos={x:c.x,z:c.z,travel:sim.travel};
+  if(!this.unlocked.has('cinema')){
+   if(state!=='play'||!parked||this.cameraStop!==null&&Math.abs(sim.travel-this.cameraStop)>.5){this.cameraStop=null;this.cameraMask=0}
+   if(state==='play'&&parked){
+    if(this.cameraStop===null)this.cameraStop=sim.travel;
+    this.cameraMask|=stage.view.cockpit?(stage.view.passenger?4:2):1;
+    if(this.cameraMask===7)this.unlock('cinema')
+   }
+  }
+  if(state==='play'&&p.s<9789&&!this.unlocked.has('red'))this.checkSignal(sim,parked);
+  if(!this.unlocked.has('babr')&&parked&&state==='play'&&Math.abs(p.s-2510)<65){
+   const k=sim.route.meta.landmarks.find(v=>v[0]==='babr');
+   const aimed=k&&headingMatches(stage.camera,k[1],sim.route.at(k[5]).y+2.2,k[2]);
+   this.babrTime=aimed?this.babrTime+elapsed:0;
+   if(this.babrTime>=3)this.unlock('babr')
+  }else this.babrTime=0;
+  if(!this.unlocked.has('local')&&p.s>=TURN-75&&state==='play')this.checkBranch(sim);
+  if(walking){
+   const active=walk.mode==='walk',delta=active&&this.walkPrevious!==null?Math.max(0,walk.distance-this.walkPrevious):0;
+   this.walkPrevious=walk.distance;
+   if(active&&!this.unlocked.has('walk')&&dist(walk.p,c)>=500)this.unlock('walk');
+   if(active&&delta<=elapsed*4.5+.25){
+    if(prefs.weather==='snow'&&stage.weather.snow>.1){this.snowWalk+=delta;if(this.snowWalk>=200)this.unlock('snow')}
+    else this.snowWalk=0;
+    if(this.total){this.totalWalk+=delta;if(this.totalWalk>=100)this.unlock('totalwalk')}
+   }
+   if(active&&walk.onSteps)this.stairsSeen=true;
+   const seated=active&&walk.seated&&walk.pose>=.99&&walk.first&&Math.cos(walk.body-walk.yaw)>.86;
+   this.benchTime=seated&&this.stairsSeen?this.benchTime+elapsed:0;
+   if(this.benchTime>=15)this.unlock('bench')
+  }else{this.walkPrevious=null;this.benchTime=0}
+  if(!this.unlocked.has('ambient')){
+   const near=nearWater(sim,walk),still=walking?walk.mode==='walk'&&walk.speed<.04:parked;
+   const sound=prefs.soundSetting&&prefs.ambience>.01;
+   if(this.radioPrevious===true&&!stereo.running&&near&&still&&sound)this.ambientArmed=true;
+   if(!near||!still||!sound||stereo.running)this.ambientArmed=false;
+   this.ambientTime=this.ambientArmed?this.ambientTime+elapsed:0;
+   if(this.ambientTime>=20)this.unlock('ambient')
+  }
+  this.radioPrevious=stereo.running;
+  if(this.weatherTravel!==null&&Math.abs(sim.travel-this.weatherTravel)>.5){this.weatherStep=0;this.weatherTravel=null}
+  if(this.repairTravel!==null&&state==='play'&&sim.travel-this.repairTravel>=50){
+   this.unlock('totalrepair');this.repairTravel=null
+  }
+  this.present()
+ }
+ // Drive.parking delegates to port-road.inBay(), i.e. the mapped final gravel
+ // apron. This tracks a true outside→inside crossing, not a fictional stall.
+ checkReverse(sim,hit,dt){
+  const inside=sim.parking,c=sim.car,backing=sim.reverse&&c.speed<-.18;
+  const parked=Math.abs(c.speed)<.10&&Math.hypot(c.vx,c.vz)<.12;
+  const jump=this.reverseLast&&(sim.travel<this.reverseLast.travel-.01||dist(c,this.reverseLast)>Math.max(.7,sim.travel-this.reverseLast.travel+.4));
+  const unsafe=hit||jump||sim.automatic||sim.flooded||c.overturned;
+  this.reverseLast={x:c.x,z:c.z,travel:sim.travel};
+  if(unsafe){this.reverseAttempt=null;this.reverseBlocked=true}
+  if(!inside&&parked&&!unsafe){this.reverseBlocked=false;this.reverseAttempt=null}
+  if(this.reverseAttempt){
+   if(c.speed>.15||!inside&&this.reverseAttempt.entered){this.reverseAttempt=null;this.reverseBlocked=true}
+   else if(inside&&this.prevBay===false){
+    if(backing)this.reverseAttempt.entered=true;
+    else{this.reverseAttempt=null;this.reverseBlocked=true}
+   }
+   if(this.reverseAttempt){
+    this.reverseAttempt.still=parked?this.reverseAttempt.still+dt:0;
+    if(this.reverseAttempt.still>=.3){
+     if(inside&&this.reverseAttempt.entered&&sim.travel-this.reverseAttempt.start>=3)this.unlock('reverse');
+     this.reverseAttempt=null;this.reverseBlocked=inside
+    }
+   }
+  }
+  if(!inside&&!unsafe&&!this.reverseBlocked&&!this.reverseAttempt&&backing)this.reverseAttempt={start:sim.travel,entered:false,still:0};
+  this.prevBay=inside
+ }
+ checkSignal(sim,parked){
+  const p=sim.p,c=sim.car,w=width(p.s),forward=Math.cos(c.heading-p.h)>.8;
+  if(!forward||p.d<w.c||p.d>w.r){this.redWait=-1;this.redCount=0;this.redIndex=-2;return}
+  const signals=sim.route.signals;
+  // The actual front bumper and exported per-junction offset.
+  const i=signals.findIndex(s=>s-p.s-stopOffset(s)-2.36>=-.55);
+  const gap=i<0?Infinity:signals[i]-p.s-stopOffset(signals[i])-2.36;
+  if(this.redWait>=0){
+   if(i!==this.redWait||!parked||gap>12){this.redWait=-1;this.redCount=0;this.redIndex=-2}
+   else if(signalState(signals[i],sim.time)==='green'){
+    this.redCount=this.redIndex===i-1?this.redCount+1:1;
+    this.redIndex=i;this.redWait=-1;
+    if(this.redCount>=3)this.unlock('red')
+   }
+  }
+  if(i>=0&&i!==this.redIndex&&gap<=12&&parked&&signalState(signals[i],sim.time)==='red')this.redWait=i
+ }
+ checkBranch(sim){
+  const p=sim.p,q=sim.progress;
+  if(q<TURN&&q>=TURN-75&&p.d>=width(p.s).l&&p.d<=width(p.s).r&&!this.branch)
+   this.branch={next:TURN,travel:sim.travel};
+  if(!this.branch)return;
+  const h=uphill(sim.route,p);
+  if(q>=TURN+8){
+   if(!h||dist(villagePoint(sim.route,...h),sim.car)>5.2){this.branch=null;return}
+  }
+  if(q>=this.branch.next){
+   if(q>this.branch.next+16||sim.travel-this.branch.travel<q-TURN-20){this.branch=null;return}
+   this.branch.next=Math.min(FINISH-4,this.branch.next+25);
+  }
+  if(this.branch.next>=FINISH-4&&sim.parking&&q>=GRAVEL&&q>=FINISH-7)this.unlock('local')
+ }
+}

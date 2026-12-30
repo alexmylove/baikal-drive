@@ -361,13 +361,28 @@ function roofFittings(S,p,D,snow,compact){
    top(left,a+.056,-.405),al)
  }
 }
+// The clinic aerial shows rectangular perimeter eaves surrounding a circular
+// clerestory, not a shallow cone standing on a large flat rectangle.
+// Four trapezoidal planes are lofted between the surveyed eaves and drum.
 function atrium(S,p,W,D,snow){
  const c=frame(p,0,8.31,D/2),n=32;
  const v=(j,r,h)=>at(c,r*Math.cos(2*Math.PI*j/n),h,r*Math.sin(2*Math.PI*j/n));
+ const corner=(j)=>{
+  const t=(j%n)/8,side=Math.floor(t),u=t-side;
+  const A=[[1,1],[-1,1],[-1,-1],[1,-1]],a=A[side],b=A[(side+1)%4];
+  return at(c,(a[0]+u*(b[0]-a[0]))*(W/2-.16),.055,(a[1]+u*(b[1]-a[1]))*(D/2-.16))
+ };
+ const ring=(j,r,y)=>v(j+4,r,y);
  for(let j=0;j<n;j++){
   const k=j+1;
   const strip=(a,h,b,y,col)=>S.quad(v(j,a,h),v(k,a,h),v(k,b,y),v(j,b,y),col);
-  strip(Math.min(W,D)*.49,0,10.8,2.32,snow?0xd0dce0:0x46c7cd);
+  const A=corner(j),B=corner(k),U=ring(j,10.81,2.32),V=ring(k,10.81,2.32);
+  S.quad(A,B,V,U,(snow?[0xe1e7eb,0xdbe3e7,0xd5dfe6,0xe3e9ec]:[0x4abfc4,0x52c8ca,0x48b4bb,0x56cace])[Math.floor(j/8)]);
+  // Flush standing seams; no collision primitive, new material or rear draw.
+  if((j%8===0||(!snow&&desktopTier===0&&j%2===0))){
+   const slide=(a,b)=>a.map((v,i)=>v+(b[i]-v)*.023+(i===1?.018:0));
+   S.quad(A,slide(A,B),slide(U,V),U,snow?0xb7c9cd:0x399a9e)
+  }
   strip(11.1,2.26,11.1,3.64,panes[(j+2)%5]);
   strip(11.24,2.19,11.24,2.57,teal);strip(11.35,3.59,11.35,3.97,teal);
   strip(11.38,3.96,5.31,4.76,snow?0xeff6f8:0x62d0d2);
@@ -433,8 +448,18 @@ function garden(b,p,world){
   b.metal.rod(at(t,0,-.2),at(t,0,4.36),.085,0x343c40,6,.046);
   for(const d of [-1,1]){
    b.metal.rod(at(t,0,3.86),at(t,d*.64,4.39),.043,0x3e434a,5);
-   S.rod(at(t,d*.64,4.32),at(t,d*.64,4.69),.109,0xe9e6d8,6,.226);
-   S.rod(at(t,d*.64,4.69),at(t,d*.64,4.77),.33,0x383f41,7,.04)
+   const center=d*.64,compact=world.mobile||desktopTier>0;
+   // Faceted lanterns flare upward under a flat dark cap (plaza view).
+   const point=(i,r,h)=>at(t,center+Math.cos(i*Math.PI/2+.7854)*r,h,Math.sin(i*Math.PI/2+.7854)*r);
+   for(let j=0;j<4;j++){
+    const a=point(j,.084,4.31),b=point(j+1,.084,4.31),u=point(j,.303,4.76),v=point(j+1,.303,4.76);
+    S.quad(a,b,v,u,j%2?0xa2ada7:0xc2c5b7);
+    if(!compact){
+     const x=a.map((c,i)=>c+(b[i]-c)*.093),y=u.map((c,i)=>c+(v[i]-c)*.093);
+     S.quad(a,x,y,u,0x384343)
+    }
+   }
+   S.rod(at(t,center,4.756),at(t,center,4.797),.382,0x343b3c,8,.343)
   }
  }
  for(const x of [-27,-9,1.4,16.6,28.1]){

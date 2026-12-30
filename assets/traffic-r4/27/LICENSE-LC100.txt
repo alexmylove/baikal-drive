@@ -1,0 +1,8 @@
+Land Cruiser 100 model by Guthrie Alexander (2026), released at v1.0.0, Creative Commons Attribution 4.0 International (CC BY 4.0).
+Author project: https://github.com/guthriealexander/land-cruiser-100
+Author's model-specific license: https://github.com/guthriealexander/land-cruiser-100/blob/main/LICENSE-CONTENT.md
+Original editable model: https://github.com/guthriealexander/land-cruiser-100/releases/download/v1.0.0/land_cruiser_100_2006_us.blend
+Source SHA-256: 465136a78810ec4ed8fed35aa13b29897eda8a6937a084d91a1f5eb065f7d8f4
+License: https://creativecommons.org/licenses/by/4.0/
+Changes by Baikal Drive: selected and simplified exterior, reduced material count, repainted charcoal, subsequently repainted in silver gray (R22), hidden cabin/mechanisms omitted, brand emblems/logos omitted, animated four separate wheels with correct centres, three visual LODs, far shell simplified based on original dimensions, dedicated brake/head/turn lamps, compression.
+The artist's license applies to the model and project work, not Toyota trademarks, names, manuals or vehicle designs. This is an independent fan representation; no endorsement or affiliation. Raw source and manual content are not distributed with this game.

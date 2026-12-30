@@ -89,6 +89,11 @@ export function portShore(world,b){
  }
  // Return face of the ferry landing at the end of the beach.
  const stop=u.bank+.371;
+ // The exposed vertical return previously had a drawable face but no collision.
+ // Order from street to lake makes the outward normal point to the beach. Reuse the
+ // established one-sided quay rule: catch returning cars but do not eject falling cars.
+ // End below the cap so traffic on the upper landing remains unimpeded.
+ c.contact?.edge(u.xyz(3,-1.167),u.xyz(stop,-1.167),.034,3.315+1.167-.10,'quay-face');
  b.concrete.quad(u.xyz(stop,-1.167),u.xyz(3,-1.167),u.xyz(3,3.315),u.xyz(stop,3.315),0xa69d91,[0,0,4.11,1.32]);
  c.quad(u.xyz(stop,3.315),u.xyz(4.62,3.315),u.xyz(4.62,3.19),u.xyz(stop,3.19),0xd3cabc)
 }

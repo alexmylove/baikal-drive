@@ -75,7 +75,7 @@ export class Walk {
    $('footBar').prepend(action)
   }
   this.returned=false;this.active=true;this.mode='exit';this.clock=0;this.side=side;this.age=0;this.msgUntil=0;
-  this.slot=side>0?1:0;this.door=this.p=door;this.backIn=false;this.path=null;
+  this.slot=side>0?1:0;this.door=this.p=door;this.trailHome=[door];this.backIn=false;this.path=null;
   this.yaw=this.body=c.heading+side*1.17;this.pitch=-.15;
   this.turnToLook=false;this.y=door.h;this.distance=0;this.speed=0;this.external=false;
   this.here=false;this.shoot=false;this.stepId=0;this.puffDue=false;
@@ -91,7 +91,7 @@ export class Walk {
   this.active=false;this.mesh.root.visible=false;this.trail(null);
   if($('footRest'))$('footRest').hidden=true;
   this.seated=false;this.sitPath=false;this.pose=0;
-  this.mode='off';this.path=null;this.drag=false;jet.driver.setSeated(true);
+  this.mode='off';this.path=null;this.trailHome=null;this.drag=false;jet.driver.setSeated(true);
   jet.state.doorTargets[this.slot]=0;
   view.set(false);$('walkUi').classList.remove('filming')
  }
@@ -119,7 +119,13 @@ export class Walk {
   this.seated=false;
   if(home&&dist(this.p,this.door)<.67)return this.enter();
   if(this.path&&this.backIn===home){this.path=null;this.speed=0;return}
-  const path=pathTo(this.sim,this.p,this.door,home);
+  let path=pathTo(this.sim,this.p,this.door,home);
+  // Local navigation stops at 79 m by design. For longer excursions, follow
+  // the actual outbound walk backwards rather than cutting across the terrain.
+  const trail=this.trailHome;
+  if(home&&!path?.length&&trail?.length&&dist(this.p,trail.at(-1))<1.6){
+   path=trail.slice().reverse()
+  }
   this.path=path?.length?path:null;this.backIn=home;this.blocked=0;
   if(!this.path)this.message(home?'Подойди ближе к машине':'Пройди к воде вдоль берега')
  }
@@ -227,6 +233,14 @@ export class Walk {
    this.speed*=.49;return
   }
   this.blocked=0;this.distance+=dist(q,p);this.p=q;
+  const trail=this.trailHome;
+  if(trail){
+   const n=trail.length,last=trail[n-1];
+   // Pop a retraced segment (also when the player manually changes their
+   // mind during an automatic return). Retain the door and bound memory.
+   if(n>1&&dist(q,trail[n-2])<.52)trail.pop();
+   else if(dist(q,last)>=.80&&dist(q,last)<1.6&&n<8192)trail.push(q)
+  }
   const step=Math.floor(this.distance/(s?.34:.741));
   if(step!==this.stepId){this.stepId=step;this.sound?.(s?'stone':this.atWater?'gravel':'pave')}
  }

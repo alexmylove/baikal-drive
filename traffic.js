@@ -22,6 +22,11 @@ const dims={
  bus:[9.84,2.428,11800,5.344],paz:[7,2.5,6500,3.6],pazVector:[7.64,2.445,7390,3.8],
  trolley:[11.9,2.5,13900,6.025]
 };
+// Slots govern service, lanes and collisions; model IDs describe the exterior AND its
+// dimensions. A permutation keeps the existing 32 ordinary road/side actors, fleet
+// assets and render/LOD slots. New civilian bodies aren't confined to side streets.
+const civilSwap={0:19,19:0,4:21,21:4,12:27,27:12,14:30,30:14};
+const civilSUV=new Set([1,13,21,24,27,30]);
 const passenger=v=>v.type==='bus'||v.type==='paz'||v.type==='pazVector'||v.type==='trolley';
 const eligible=(v,s)=>v.type==='paz'?s<10789:v.type==='pazVector'?s>5185:true;
 const fleet=[
@@ -345,10 +350,12 @@ export class Traffic{
   this.density=1;
   const query=routeQuery(route);
   const create=(type,color,id)=>{
-   const spec=localSpec(id),[len,wid,mass,base,roof]=spec?.dimensions??dims[type];
+   const variantId=civilSwap[id]??id;
+   if(variantId!==id)type=civilSUV.has(variantId)?'suv':'sedan';
+   const spec=localSpec(variantId),[len,wid,mass,base,roof]=spec?.dimensions??dims[type];
    // Taxi signs and the carpet on the roof extend above the nominal shell.
    const collisionRoof=roof===undefined?undefined:roof+(spec.extra==='carpet'?.47:(spec.extra==='500'||spec.extra==='700')?.23:0);
-   const car={id,variantId:id,type,color,len,wid,mass,base,collisionRoof,inertia:mass*(len*len+wid*wid)*.082,dir:id%2?1:-1,active:false};
+   const car={id,variantId,type,color:spec?.color??color,len,wid,mass,base,collisionRoof,inertia:mass*(len*len+wid*wid)*.082,dir:id%2?1:-1,active:false};
    car.laneAt=query?(s,index)=>query(s,car.dir,index):null;
    return car
   };
@@ -446,7 +453,7 @@ export class Traffic{
   this.position(v)
  }
  reset(s){
-  this.rnd=rng(731+Math.floor(s/3));this.next=0;this.nextSpawn=0;
+  this.rnd=rng(731+Math.floor(s/3));this.rosterCursor=[0,0];this.next=0;this.nextSpawn=0;
   this.courtesy=null;
   this.streams=null;this.spawnS=s;this.elapsed=0;this.delay=[0,0];
   this.pass=0;this.passPan=0;
@@ -782,10 +789,20 @@ export class Traffic{
    // from behind while returning to Listvyanka. Respect the same cap and
    // density spacing; never seed cars on the branch without NPC navigation.
    const farLegal=s+far<=LENGTH+98,nearLegal=s+near<=LENGTH+98;
-   const slot=this.cars.find(v=>v.dir===dir&&!v.active&&eligible(v,farLegal?s+far:s+near));
+   const station=farLegal?s+far:s+near,legal=v=>v.dir===dir&&!v.active&&eligible(v,station);
+   // Preserve the established passenger-service priority and RNG/spacing. Among free
+   // civilian actors rotate after a SUCCESSFUL spawn instead of starving the last ID.
+   let slot=this.cars.find(legal);
+   if(slot&&!passenger(slot)){
+    for(let n=0;n<this.cars.length;n++){
+     const v=this.cars[(this.rosterCursor[k]+n)%this.cars.length];
+     if(!passenger(v)&&legal(v)){slot=v;break}
+    }
+   }
    if(!slot)continue;
    if(farLegal&&max<far-spacing(ahead)*.74)this.spawn(slot,s+far,dual&&width(s+far).tract?slot.id%3:slot.id%3===0);
    else if(dir>0&&nearLegal&&min>near+spacing(behind)*.91)this.spawn(slot,s+near,dual&&width(s+near).tract?slot.id%3:slot.id%4===1);
+   if(slot.active&&!passenger(slot))this.rosterCursor[k]=(slot.id+1)%this.cars.length;
    if(demand<.25&&slot.active)this.delay[k]=pitch*.76/demand
   }
  }

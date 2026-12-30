@@ -1,0 +1,9 @@
+Subaru Impreza WRX STI by lubomircenovsky; original model published on BlendSwap, adapted by Tapio and CryHam for Stunt Rally. Creative Commons Attribution-ShareAlike 3.0 Unported (CC BY-SA 3.0).
+Author's source: https://blendswap.com/blend/5738 (legacy link recorded upstream: http://www.blendswap.com/blends/view/47523).
+Exact credited source: https://github.com/stuntrally/blendfiles/blob/1dd08ac184f48ee4824c82d5770a9d4d7bfdcded/vehicles/S8/about.txt
+Versioned editable source: https://raw.githubusercontent.com/stuntrally/blendfiles/1dd08ac184f48ee4824c82d5770a9d4d7bfdcded/vehicles/S8/s8.blend
+Source SHA-256: c2889c719d9ccdeeb9fae7bc4d80aedb8d4ff1013a98103540d91c0b5c14a988
+Upstream changes: Tapio simplified the source meshes; CryHam repaired faces and adapted the mesh grouping for Stunt Rally.
+License: https://creativecommons.org/licenses/by-sa/3.0/ ; legal text: https://creativecommons.org/licenses/by-sa/3.0/legalcode
+Baikal Drive adaptation: exterior selected, rotated and positioned in metres, cabin details omitted, custom plain PBR palette, no original texture or blueprint/reference images, no brand emblems/textures copied, wheel meshes simplified into four independent pivots, head/brake/turn light materials, three compressed LODs including global shell simplification for far LOD. All three derived GLB files in this directory (19_impreza08-LOD0.glb, 19_impreza08-LOD1.glb, 19_impreza08-LOD2.glb) are distributed under the same CC BY-SA 3.0 license, as separately downloadable/adaptable model assets with no additional restriction.
+The artist's license concerns the authored 3D geometry, not Subaru trademarks or manufacturer vehicle-design permissions. The independent game code and unrelated game assets are not relicensed here. No endorsement or affiliation.

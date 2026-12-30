@@ -107,6 +107,63 @@ export function stopInsets(b,p,key,depth,half){
  }
 }
 
+// Байкальская 99: rendered onto the existing house, not an extra shop
+// in the pavement. Current notary registry confirms the address; the dated
+// April 2024 corner photo shows regular residential openings, a wrapped
+// maroon fascia, white enclosed balconies and rooftop vent-heads.
+function notaryFront(world,b,p,w,h){
+ const S=b.solid,hi=!world.mobile&&desktopTier===0,cream=0xe0d4c0,base=0xa79d89,white=0xe9e8dd,trim=0xbeb9a8;
+ const flat=(q,x,y,d,W,H,col)=>panel(S,q,x,y,-d,W,H,col);
+ function window(q,x,y,W,H,seed){
+  const tone=[0x697774,0x889390,0x516166,0x819398,0x63767b][seed%5];
+  flat(q,x,y,.078,W+.14,H+.12,trim);flat(q,x,y+.05,.09,W,H,white);
+  flat(q,x,y+.115,.102,W-.12,H-.14,tone);
+  flat(q,x+.10,y+.1,.112,.046,H-.10,white);
+  if(hi){flat(q,x,y+H*.7,.113,W-.11,.048,white);flat(q,x,y-.016,.117,W+.15,.055,0xaea99a)}
+ }
+ const front=axis(...at(p,-w/2,0,6.12),p.h+Math.PI/2),D=12.24;
+ for(const [q,W,n,short] of [[p,w,10,false],[front,D,3,true]]){
+  flat(q,0,.395,.035,W,h-.395,cream);
+  flat(q,0,.395,.053,W,.43,base);
+  flat(q,0,h-.42,.077,W,.39,0xd1c8b4);
+  flat(q,0,h-.47,.093,W,.074,0x8e8d80);
+  const bay=W/n;
+  for(let j=0;j<n;j++){
+   const x=(j+.5-n/2)*bay;
+   for(let f=0;f<4;f++){
+    const y=.86+f*2.85,bal=!short&&(j===2||j===7)&&f>0;
+    if(f===0&&!short&&j===1){
+     flat(q,x,.46,.086,1.28,2.2,0x766f64);flat(q,x,.52,.11,1.09,2.06,0x493f3c);flat(q,x,.98,.12,.66,1.07,0x647177);
+     continue
+    }
+    window(q,x,y,short?1.12:1.55,1.51,j+f);
+    if(!bal)continue;
+    const d=.77,Wb=2.31,col=f===3&&j===7?0xc1bba8:0xe1e3d8;
+    const A=(u,dy,z)=>at(q,x+u,y+dy,z);
+    S.quad(A(-Wb/2,-.25,-d),A(Wb/2,-.25,-d),A(Wb/2,.61,-d),A(-Wb/2,.61,-d),col);
+    for(const k of [-1,1])S.quad(A(k*Wb/2,-.25,0),A(k*Wb/2,-.25,-d),A(k*Wb/2,.61,-d),A(k*Wb/2,.61,0),trim);
+    S.quad(A(-Wb/2,-.25,0),A(Wb/2,-.25,0),A(Wb/2,-.25,-d),A(-Wb/2,-.25,-d),0xbebcae);
+    if(f%2===0){
+     flat(q,x,y+.61,d+.01,Wb,1.30,white);for(const k of [-1,0,1])flat(q,x+k*.727,y+.665,d+.023,.664,1.164,0x889793)
+    }
+   }
+  }
+  // Letterforms drawn from simple original line strokes, no sign image.
+  const glyph={Н:[[[0,0],[0,1]],[[1,0],[1,1]],[[0,.5],[1,.5]]],О:[[[.12,0],[.88,0],[1,.18],[1,.82],[.88,1],[.12,1],[0,.82],[0,.18],[.12,0]]],Т:[[[0,1],[1,1]],[[.5,1],[.5,0]]],А:[[[0,0],[.46,1],[.55,1],[1,0]],[[.25,.4],[.75,.4]]],Р:[[[0,0],[0,1],[.78,1],[1,.82],[1,.65],[.78,.5],[0,.5]]],И:[[[0,1],[0,0],[1,1],[1,0]]],У:[[[0,1],[.54,.48],[1,1]],[[.54,.48],[.2,0]]],С:[[[1,.84],[.81,1],[.21,1],[0,.79],[0,.19],[.21,0],[.82,0],[1,.16]]]};
+  const Wsign=short?4.6:6.34,m=short?W/2-Wsign/2:-W/2+Wsign/2;
+  flat(q,m,2.58,.14,Wsign,.69,0x703430);
+  const step=Math.min(.59,(Wsign-.2)/8);
+  let u=m-step*3.5;
+  for(const ch of 'НОТАРИУС'){
+   for(const line of glyph[ch])for(let i=1;i<line.length;i++){
+    const [x0,y0]=line[i-1],[x1,y1]=line[i],a=u+(x0-.5)*step*.74,c=u+(x1-.5)*step*.74,
+     v=2.68+y0*.46,y=2.68+y1*.46,scale=.026/Math.hypot(c-a,y-v),dx=(y-v)*scale,dy=(a-c)*scale;
+    S.quad(at(q,a+dx,v+dy,-.166),at(q,c+dx,y+dy,-.166),at(q,c-dx,y-dy,-.166),at(q,a-dx,v-dy,-.166),white,undefined,[-q.fx,0,-q.fz])
+   }
+   u+=step
+  }
+ }
+}
 // The two four-storey houses are separate from the cinema and school.
 // Use the original sector vertices, including their street-facing end.
 // +Z goes into the building. All panels share the existing solid batch.
@@ -114,6 +171,7 @@ export function bayApartments(world,b,id,a,c,h,end){
  const S=b.solid,green=id===100803386,detail=!world.mobile&&desktopTier===0;
  const dx=c[0]-a[0],dz=c[2]-a[2],w=Math.hypot(dx,dz);
  const p=axis((a[0]+c[0])/2,a[1],(a[2]+c[2])/2,Math.atan2(dz,dx)+(end?Math.PI:0));
+ if(id===129741541)return notaryFront(world,b,p,w,h);
  const wall=(x,y,d,width,height,tint)=>panel(S,p,x,y,-d,width,height,tint);
  const ivory=0xe6e1d3,sill=0xb6b8af,frame=0x465059;
  const colour=green?(end?0x929e88:0xced3bc):0xd8bdab;

@@ -389,6 +389,9 @@ export class Stage{
    const r=this.renderer,previous=r.getRenderTarget();
    const direct=phone||this.eco||this.style==='low'||this.compact&&this.style!=='high';
    const target=direct||!this.film?.ready?null:this.film.hdr;
+   // Compile the hidden pane programs with the High scene, before the
+   // first rain. Leave lower budgets and automatic selection untouched.
+   if(!phone&&this.style==='high'&&r.extensions.has('KHR_parallel_shader_compile'))this.weather.glass.preparePanes();
    // Direct output uses ACES and sRGB. A mirror is a different program
    // family. Queue the actual visible exterior leaves before the normal
    // compileAsync barrier, while the loading screen is still in place.
@@ -496,7 +499,7 @@ export class Stage{
    // their fallback body, so a collision never gains an invisible target.
    if(obj.userData.fleetLoading&&Math.abs(car.s-p.s)>150)obj.visible=false;
    obj.userData.setDents?.(car.dents);
-   obj.userData.setTravel?.(car.distance??car.dir*car.s);
+   obj.userData.setTravel?.(car.distance??car.dir*car.s,car);
    obj.userData.setDoor?.(car.door||0);
    obj.userData.setWire?.(sim.route,car)
   }

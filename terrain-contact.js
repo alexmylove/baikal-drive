@@ -204,14 +204,18 @@ class ContactSector{
     delete o.userData.fixtures
    }
    if(o.name!=='Street · shade')return;
-   const p=o.geometry.attributes.position.array;
+   const p=o.geometry.attributes.position.array,roofs=o.userData.parkedRoofY;
    for(let i=0;i+11<p.length;i+=12){
     const dx=p[i+6]-p[i+3],dz=p[i+8]-p[i+5];
     const len=Math.hypot(dx,dz)/1.216;
     const wid=Math.hypot(p[i+3]-p[i],p[i+5]-p[i+2])/1.49;
     const x=(p[i]+p[i+6])*.5,y=(p[i+1]+p[i+7])*.5,z=(p[i+2]+p[i+8])*.5;
-    this.box(x,y,z,Math.atan2(dx,-dz),wid,len,len>4.8?2.12:1.55,'parked')
+    // The projected shade supplies the unchanged plan. Its length is not
+    // a roof height: use this parked variant's authored, tilted centre.
+    const roof=roofs?.[i/12];
+    this.box(x,y,z,Math.atan2(dx,-dz),wid,len,Number.isFinite(roof)?roof-y:len>4.8?2.12:1.55,'parked')
    }
+   delete o.userData.parkedRoofY
   })
  }
  // A solid cap can also support tyres or feet. Reuse just that quad of
@@ -342,7 +346,34 @@ export class TerrainContact{
  begin(index,b){
   const part=new ContactSector(this.world,index);
   for(const layer of [b.metal,b.concrete,b.solid])if(layer)layer.contact=part;
-  if(index===30)part.circle(steleX,steleY-5,steleZ,5.2,45,'stele');
+  if(index===30){
+    // Labour stele: the moulded bronze skirt overhangs a narrow stone foot.
+    // The old single 5.2 m post blocked the open air below it. Shapes are
+    // created once for this sector only, in the same frame as skirt()/tower().
+    const axis=-.415,facets=9,half=Math.PI/facets;
+    const rect=(y,h,w,d)=>part.box(steleX,steleY+y,steleZ,-axis,w,d,h,'stele',0);
+    rect(-.18,1.673,2.978,2.709);
+    const skirt=(lo,hi,r)=>{
+     const halfWidth=r*Math.sin(half)+.045,depth=r*Math.cos(half)+.065;
+     // Each rectangle spans one facet back to the middle. Their union is a
+     // solid nonagon, not nine blocking spikes or an empty shell.
+     for(let j=0;j<facets;j++){const a=axis+j*2*half;
+      part.box(steleX+Math.sin(a)*depth*.5,steleY+lo,steleZ+Math.cos(a)*depth*.5,
+       -a,halfWidth*2,depth,hi-lo,'stele',0)
+     }
+    };
+    // Two bands bound the shallow taper with no per-frame mesh intersection.
+    for(let i=0;i<2;i++)skirt(i?3.4175:1.36,1.397+(i+1)*2.0205,5.017-i*.377);
+    // Airborne shoulder contacts use short enclosing discs. Keep separate
+    // height ranges; the pole-merging path is only for continuous uprights.
+    for(let i=0;i<4;i++){const r=4.264-i*.57425+.035,y=steleY+5.438+i*.1025;
+     part.add({kind:'circle',source:'stele',x:steleX,z:steleZ,r,minY:y,maxY:y+.1025},
+      steleX-r,steleZ-r,steleX+r,steleZ+r)
+    }
+    part.circle(steleX,steleY+5.319,steleZ,1.968,.581,'stele');
+    for(let i=0;i<6;i++){const f=i/6;rect(5.847+i*4.191,4.191,
+     2*(1.413-1.287*f+(i<2?.20:.07)),2*(1.042-.433*f+.07))}
+  }
   for(const stop of fuelStops)if(stop.side<0&&Math.floor(stop.s/250)===index){
    for(const o of serviceObstacles(this.world.route,stop)){
     if(o.source===stop.shop)part.houseIds.add(stop.shop);

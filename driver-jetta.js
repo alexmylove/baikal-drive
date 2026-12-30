@@ -194,26 +194,31 @@ export function createJetta(){
   driver.update(c,dt,inside);
   car.air=Math.max(...state.doors,...state.windows.map((v,i)=>v*[1,.68,.5,.38][i]))
  }
- function resetDamage(){
+ function resetDamage(repair=false){
   crumple.resetDamage();fracture.reset();
   state.doors.fill(0);state.doorTargets.fill(0);poseDoors();
-  setCockpit(inside)
+  setCockpit(inside);car.onDamage?.(crumple.state,repair?'repair':null)
  }
  function snapshotDamage(){
   const hits=crumple.snapshot();
-  return hits.length?{v:1,hits,glass:fracture.snapshot(),latches:openings.latches.slice(),strain:openings.strain.slice()}:null
+  return hits.length?{v:1,hits,wear:crumple.state,glass:fracture.snapshot(),latches:openings.latches.slice(),strain:openings.strain.slice()}:null
  }
  function restoreDamage(snapshot){
   resetDamage();
-  if(snapshot?.v!==1||!crumple.restore(snapshot.hits,snapshot.latches))return false;
+  if(snapshot?.v!==1||!crumple.restore(snapshot.hits,snapshot.latches,snapshot.wear))return false;
   for(let i=0;i<3;i++){
    const k=snapshot.strain?.[i];openings.strain[i]=Number.isFinite(k)?Math.max(0,Math.min(90,k)):0
   }
-  fracture.restore(snapshot.glass);poseDoors();
+  fracture.restore(snapshot.glass);poseDoors();car.onDamage?.(crumple.state,null);
   return true
  }
  const car={root,body,maskGeometry,eye,wheels,mirrors,shade,driver,kind:null,load,update,setCockpit,resetOpenings,toggleWindow,toggleDoor,state,
-  fracture,damage(hit){const changed=crumple.damage(hit);if(changed&&!hit.roof)fracture.impact(hit);return changed},
+  get damageState(){return crumple.state},
+  fracture,damage(hit){
+   if(!crumple.damage(hit))return false;
+   if(!hit.roof)fracture.impact(hit);
+   car.onDamage?.(crumple.state,'impact');return true
+  },
   openings,snapshotDamage,restoreDamage,resetDamage,get rig(){return active},setHands:driver.setHands,air:0,wipe:phase=>active?.wipe(phase)};
  return car
 }

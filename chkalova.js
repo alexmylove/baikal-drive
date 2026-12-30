@@ -119,10 +119,58 @@ function stopRoof(b,f,L,d,snow){
  for(const k of [-1,1])arch(k*(L-5.34)/2,2.77,3.03,.51);
  arch(0,(L-10.68)/2+.24,3.15,.94)
 }
+// Lenina 8, the tall hall above the low entrance, seen from Chkalova.
+// January 2024 and the opposite stop view agree on the roof direction.
+// Visual heights only. Retain the mapped footprint and ground-level contacts.
+function hallRoof(b,poly,y,winter){
+ const S=b.solid,H=10.72,peak=12.78,wall=0x8e877e,cap=0x484742;
+ const corners=poly.map(([x,z])=>[x,y+H,z]);
+ const ridge=i=>[(poly[i][0]+poly[i+1][0])*.5,y+peak,(poly[i][1]+poly[i+1][1])*.5];
+ const a=ridge(0),c=ridge(2),roof=winter?0xe4e9ec:0x747c82;
+ S.quad(corners[0],corners[3],c,a,roof);
+ S.quad(corners[1],a,c,corners[2],roof);
+ for(let i=0;i<4;i++){
+  const [p,w]=edgeFrame(poly[(i+1)%4],poly[i],y),end=i===0||i===2;
+  const bottom=i===0?3.67:5.2;
+  band(b.concrete,p,0,bottom,-.006,w,H-bottom,wall,[0,0,w/4.2,(H-bottom)/4.2]);
+  band(S,p,0,H-.132,-.04,w,.14,cap);
+  if(end){
+   S.tri(at(p,-w/2,H,0),at(p,w/2,H,0),at(p,0,peak,0),0x7d8791,undefined,[-p.fx,0,-p.fz]);
+   if(i===0)for(let k=-35;k<=35;k++){
+    const f=k/36;
+    band(S,p,f*w*.5,H+.014,-.028,.051,(peak-H)*(1-Math.abs(f))-.018,0x69727b)
+   }
+  }
+  if(i>=2)continue;
+  const count=i?13:18;
+  for(let j=1;j<count;j++)band(S,p,w*(j/count-.5),bottom,-.018,.032,H-bottom-.15,0x736e68);
+  for(const v of [5.24,8.52])band(S,p,0,v,-.033,w,.049,0x655f59);
+  for(const d of [-1,1])band(S,p,d*(w/2-.229),bottom,-.054,.129,H-bottom-.111,cap);
+  if(!i){
+   const x=-w*.442;
+   band(S,p,x,4.846,-.066,1.67,2.52,0xb7af9f);
+   band(S,p,x,4.948,-.078,1.48,2.31,0x6a6865);
+   band(S,p,x,5.403,-.086,1.54,.088,0xd3cfc6);
+   continue
+  }
+  // Light transoms on the long classroom side. Keep the corner mostly blind.
+  for(let j=0;j<7;j++){
+   const x=-w*.338+j*2.39;
+   for(const v of [1.01,5.53]){
+    band(S,p,x,v,-.073,1.97,1.942,0x524e4b);
+    band(S,p,x,v+.055,-.084,1.79,1.817,0xcec8bb);
+    for(const d of [-1,1])band(S,p,x+d*.425,v+.13,-.101,.766,1.657,glass[(j+(d+1))%5]);
+    band(S,p,x,v+1.317,-.114,1.766,.073,0xdedbcf)
+   }
+  }
+  band(S,p,w*.329,8.486,-.058,1.35,.616,0x53504b)
+ }
+}
 function faculty(b,g,world,id,poly,y){
  const S=b.solid,link=id===122211165,high=id===122211172;
  const H=high?16.86:link?5.21:4.2;
  S.contact?.house(id,poly,y-6,H+6);
+ if(link)hallRoof(b,poly,y,world.winter);
  const top=poly.map(([x,z])=>[x,y+H,z]);
  for(let j=1;j<3;j++)S.tri(top[0],top[j+1],top[j],world.winter?0xe3e8e8:0x6a7070);
  for(let j=0;j<4;j++){
@@ -175,9 +223,43 @@ function faculty(b,g,world,id,poly,y){
   }
  }
 }
-// Wood-lined cases at the ends of the canopies. Draw the products and
-// reflections in the existing batch, keeping the original shop/bench hitboxes.
-function display(b,f,side){
+// Chkalova, east end of the shelter, seen from Lenina. The kiosk
+// has a dark roller shutter above light siding and a round blade sign.
+function coffeeEnd(S,f){
+ band(S,f,0,.03,-.028,3.12,2.95,0x514433);
+ band(S,f,0,.105,-.043,3.06,.53,0xab9e7d);
+ for(let i=-9;i<=9;i++)band(S,f,i*.155,.113,-.053,.014,.512,0x75684f);
+ band(S,f,0,.644,-.044,3.04,2.281,0x392824);
+ for(let i=0;i<24;i++)band(S,f,0,.686+i*.092,-.055,3.03,.017,0x261d1b);
+ for(const d of [-1,1])band(S,f,d*1.485,.082,-.071,.096,2.91,0xbaa97e);
+ band(S,f,0,.594,-.072,2.92,.058,0x5a4a39)
+}
+function coffeeSign(S,p,x){
+ const dark=0x392920,light=0xffecd0;
+ // Project from the fascia, above the pedestrian clearance.
+ S.box(p,x,2.884,-.478,.073,.064,.709,rail);
+ const point=(i,r,u)=>at(p,x+u,2.92+r*Math.sin(i*Math.PI/9),-.996+r*Math.cos(i*Math.PI/9));
+ for(let i=0;i<18;i++){
+  S.quad(point(i,.406,-.05),point(i+1,.406,-.05),point(i+1,.406,.05),point(i,.406,.05),dark);
+  for(const d of [-1,1]){
+   const u=d*.05,a=d>0?i:i+1,c=d>0?i+1:i;
+   S.quad(point(a,.406,u),point(c,.406,u),point(c,.379,u),point(a,.379,u),light);
+   S.tri(point(0,0,u),point(a,.379,u),point(c,.379,u),dark,undefined,[p.rx*d,0,p.rz*d])
+  }
+ }
+ // Generic cup, no advertiser artwork.
+ for(const d of [-1,1]){
+  const face=axis(...at(p,x+d*.058,2.92,-.996),p.h-d*Math.PI/2);
+  const pt=(a,b)=>at(face,a,b,0);
+  S.quad(pt(-.127,-.133),pt(.127,-.133),pt(.176,.096),pt(-.176,.096),light);
+  band(S,face,0,-.191,0,.405,.029,light);
+  for(let i=-1;i<=1;i++)band(S,face,.078*i,.143,0,.024,.094,light);
+  for(const h of [-.045,.064])band(S,face,.2,h,0,.105,.032,light);
+  band(S,face,.238,-.045,0,.029,.125,light)
+ }
+}
+// The west display keeps its existing footprint.
+function display(b,f){
  const S=b.solid;
  band(S,f,0,.036,-.028,3.12,2.91,0x885938);
  for(let i=-6;i<=6;i++)band(S,f,.227*i,.046,-.041,.202,2.88,[0xa9784b,0x946239,0xa16a42][(i+6)%3]);
@@ -189,13 +271,8 @@ function display(b,f,side){
   band(S,f,x,1.93,-.094,.72,.42,[0x86a0aa,0x728996,0x92a3ab][i+1]);
   for(let j=0;j<2;j++)for(let k=-1;k<=1;k++){
    const u=x+k*.211,y=.86+.48*j;
-   if(side<0){
-    band(S,f,u,y,-.095,.132,.176,[0xe6d5b6,0xdba067,0xf4e4ca][k+1]);
-    band(S,f,u,y+.176,-.097,.16,.036,0x483528)
-   }else{
-    band(S,f,u,y,-.095,.17,.1,0xbc7442);
-    band(S,f,u,y+.087,-.1,.122,.057,0xe1b36b)
-   }
+   band(S,f,u,y,-.095,.17,.1,0xbc7442);
+   band(S,f,u,y+.087,-.1,.122,.057,0xe1b36b)
   }
  }
  for(let j=0;j<3;j++)band(S,f,0,.794+j*.48,-.107,2.54,.056,0xd0b58e);
@@ -229,7 +306,8 @@ function stop(b,g,world,poly,y){
   band(S,f,x,2.389,-.192,W-.02,.062,0x3b3730);
   for(let j=0;j<3;j++)band(S,f,x+(j-1)*1.28,.19,-.096,.081,2.22,cream);
   const end=axis(...at(f,k*L/2,0,d/2),f.h-k*Math.PI/2);
-  display(b,end,k);
+  if(k<0){coffeeEnd(S,end);coffeeSign(S,f,x)}
+  else display(b,end);
   // Inner returns facing the covered walkway.
   const face=axis(...at(f,k*(L/2-W),0,d/2),f.h+k*Math.PI/2);
   band(S,face,0,.04,-.027,d-.08,2.85,0x996440);

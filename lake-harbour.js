@@ -139,6 +139,9 @@ function landing(r,b,row,winter){
    if(!floating&&(i%2===0||i===j)){
     b.metal.rod(at(p,x,h,z),at(p,x,h+.271,z),.081,dark,7);
     b.metal.rod(at(p,x,h+.241,z),at(p,x,h+.291,z),.133,steel,7);
+    // These 29 cm mooring heads sit below the generic rod-height threshold.
+    // Index their visible cap only; keep the narrow deck and walking line free.
+    if(solid)b.metal.contact?.circle(...at(p,x,h,z),.133,.291,'mooring-'+id)
     if(h>1.17&&i>0)tyre(b,p,side*(half+.169),h-.589,z-.26,.417)
    }
   }
@@ -250,6 +253,14 @@ function estuary(r,b,s,w,winter){
   const a=side*w*.764,c=side*(w+1.946);
   b.concrete.quad(atD(k,-.7,a),atD(k+3.204,-.7,c),atD(k+3.204,.556,c),atD(k,top,a),0xb3b4ac,[0,0,1.7,1]);
   b.solid.rod(atD(k,top,a),atD(k+3.204,.556,c),.113,0x8a8680,5)
+  // At this high culvert, a confirmed hole in collision spans the upper
+  // half of each flared wing. Keep the contact below its lowest drawn cap.
+  // One edge, not stacked short colliders: a single car cannot receive
+  // repeated overlap corrections along this sloping wall.
+  if(s===67833&&b.concrete.contact){
+   const u=.55,low=mix(top,.556,u);
+   b.concrete.contact.edge(atD(k,-.7,a),atD(k+3.204*u,-.7,mix(a,c,u)),.025,low+.7-.075,'culvert-wing')
+  }
  }
  const n=Math.max(2,Math.ceil(p.bank-k+.91));
  for(let step=0;step<n;step++){

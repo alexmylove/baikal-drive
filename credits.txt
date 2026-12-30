@@ -54,3 +54,37 @@ https://github.com/zeux/meshoptimizer
 Шрифты
 Manrope, SIL OFL 1.1 — assets/fonts/manrope-LICENSE.txt
 Inter Tight, SIL OFL 1.1 — assets/fonts/inter-tight-LICENSE.txt
+
+Land Cruiser 100 model by Guthrie Alexander (2026), released at v1.0.0, Creative Commons Attribution 4.0 International (CC BY 4.0).
+Author project: https://github.com/guthriealexander/land-cruiser-100
+Author's model-specific license: https://github.com/guthriealexander/land-cruiser-100/blob/main/LICENSE-CONTENT.md
+Original editable model: https://github.com/guthriealexander/land-cruiser-100/releases/download/v1.0.0/land_cruiser_100_2006_us.blend
+Source SHA-256: 465136a78810ec4ed8fed35aa13b29897eda8a6937a084d91a1f5eb065f7d8f4
+License: https://creativecommons.org/licenses/by/4.0/
+Changes by Baikal Drive: selected and simplified exterior, reduced material count, repainted charcoal, hidden cabin/mechanisms omitted, brand emblems/logos omitted, animated four separate wheels with correct centres, three visual LODs, far shell simplified based on original dimensions, dedicated brake/head/turn lamps, compression.
+The artist's license applies to the model and project work, not Toyota trademarks, names, manuals or vehicle designs. This is an independent fan representation; no endorsement or affiliation. Raw source and manual content are not distributed with this game.
+
+R22 update to Guthrie Alexander's Land Cruiser 100 adaptation: exterior repainted silver gray (CC BY 4.0, unchanged attribution). The existing low-poly distant shell is still used; experimental replacements were rejected because they introduced visible defects or exceeded a mobile budget. See assets/traffic-r4/27/LICENSE-LC100.txt.
+
+Subaru Impreza WRX STI by lubomircenovsky; original model published on BlendSwap, adapted by Tapio and CryHam for Stunt Rally. Creative Commons Attribution-ShareAlike 3.0 Unported (CC BY-SA 3.0).
+Author's source: https://blendswap.com/blend/5738 (legacy link recorded upstream: http://www.blendswap.com/blends/view/47523).
+Exact credited source: https://github.com/stuntrally/blendfiles/blob/1dd08ac184f48ee4824c82d5770a9d4d7bfdcded/vehicles/S8/about.txt
+Versioned editable source: https://raw.githubusercontent.com/stuntrally/blendfiles/1dd08ac184f48ee4824c82d5770a9d4d7bfdcded/vehicles/S8/s8.blend
+Source SHA-256: c2889c719d9ccdeeb9fae7bc4d80aedb8d4ff1013a98103540d91c0b5c14a988
+Upstream changes: Tapio simplified the source meshes; CryHam repaired faces and adapted the mesh grouping for Stunt Rally.
+License: https://creativecommons.org/licenses/by-sa/3.0/ ; legal text: https://creativecommons.org/licenses/by-sa/3.0/legalcode
+Baikal Drive adaptation: exterior selected, rotated and positioned in metres, cabin details omitted, custom plain PBR palette, no original texture or blueprint/reference images, no brand emblems/textures copied, wheel meshes simplified into four independent pivots, head/brake/turn light materials, three compressed LODs including global shell simplification for far LOD. All three derived GLB files in this directory (19_impreza08-LOD0.glb, 19_impreza08-LOD1.glb, 19_impreza08-LOD2.glb) are distributed under the same CC BY-SA 3.0 license, as separately downloadable/adaptable model assets with no additional restriction.
+The artist's license concerns the authored 3D geometry, not Subaru trademarks or manufacturer vehicle-design permissions. The independent game code and unrelated game assets are not relicensed here. No endorsement or affiliation.
+
+2025 Honda CR-V 1.5 VTEC Turbo CVT by Palma123 JAAT, licensed under Creative Commons Attribution 4.0 International (CC BY 4.0).
+Author: https://sketchfab.com/palma123.jaat
+Original: https://sketchfab.com/3d-models/2025-honda-cr-v-15-vtec-turbo-cvt-91c6673859444597bf006a0ef8570005
+Versioned direct, authorised redistribution in OSDS: https://github.com/OSDSOnline/osds/tree/c08b3e84203c1a5d94100c3b3d37318ffbfd1566/data/art/traffic/crv25-91c66738
+Per-model licence: https://github.com/OSDSOnline/osds/blob/c08b3e84203c1a5d94100c3b3d37318ffbfd1566/data/art/traffic/crv25-91c66738/license.txt
+OSDS adaptation credit: https://github.com/OSDSOnline/osds/blob/c08b3e84203c1a5d94100c3b3d37318ffbfd1566/licenses/Traffic%20models.txt
+geometry file SHA-256: 1a0da2f685f4a194c1c906327a5d6b8202a369ab04d22a2de88200f74b4d4d8d (scene.bin); e05eabdd07ba6f51e32ff219b95157639dce1f307422aabff66860f142236d8e (scene.gltf).
+License: https://creativecommons.org/licenses/by/4.0/
+Changes by Baikal Drive: geometry-only import, external source textures not acquired, exterior selected and rotated into metre coordinates; badges, model-name lettering and logo geometries omitted; separately animated four original rim/tire meshes, custom opaque interior glazing and uniform sage-gray PBR paint, blank original plate meshes; head/brake/turn light material separation and staged shell/part simplification into three compressed GLB LOD assets.
+The artist's license concerns the authored geometry, not Honda's trademarks or manufacturer vehicle-design rights. Independent fan representation, no endorsement or affiliation.
+
+R22 optional second colour variant of the same CC BY 4.0 Honda CR-V adaptation (Palma123 JAAT, OSDS, Baikal Drive): pearl white. Attribution and source/license as in assets/traffic-r4/21/LICENSE-CRV25.txt and assets/traffic-r4/30/LICENSE-CRV25.txt. Not a new make or different model.

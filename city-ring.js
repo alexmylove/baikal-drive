@@ -106,6 +106,27 @@ export function retailWindows(world,b,p){
   const v=(u,t)=>at(p,x+w*u,y+h*t,z);
   b.solid.quad(v(-.5,0),v(.5,0),v(.5,1),v(-.5,1),col)
  };
+ // 250/1. The tenant's exterior view shows a dark recessed glass strip
+ // behind the bright green tower, not mirror-bright single-storey windows.
+ // Draw inset panes, visible floor bands and a return under each canopy.
+ // All details stay on the existing envelope and use the sector solid batch.
+ for(const x of [-21.628,1.552,20.241]){
+  const low=world.mobile||desktopTier>0;
+  for(let j=0;j<4;j++)for(let k=0;k<3;k++){
+   const X=x+(k-1)*1.48,y=3.96+j*2.10;
+   rect(X,y,-.932,1.38,1.976,[0x263e37,0x263c33,0x34483f,0x21342f][(j+2*k)%4]);
+   if(!low&&j===1){rect(X,y+.14,-.94,1.31,.74,k===0?0x46534b:0x4c5c55)}
+   if(j===2&&k===1)rect(X,y+.51,-.953,.63,.039,0xb7b9a2)
+  }
+  for(const side of [-1,1]){
+   const X=x+side*2.308;
+   rect(X,3.951,-.958,.113,8.35,0x339037);
+   if(!low)rect(X+side*.36,4.11,-.817,.021,6.81,0x497e39)
+  }
+  for(let j=1;j<4;j++)rect(x,3.926+j*2.1,-.949,4.63,.085,0x2d6839);
+  // A small charcoal under-canopy band at the storefront, not a new sign.
+  rect(x,3.506,-2.75,8.96,.144,0x252b28)
+ }
  for(const [l,h,n] of [[-29.4,-23.92,2],[-19.32,-.78,8],[3.86,17.92,6],[22.56,29.4,3]]){
   const x=(l+h)*.5,w=h-l;
   rect(x,.516,-.133,w,2.896,0x353b38);

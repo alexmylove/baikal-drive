@@ -66,7 +66,7 @@ export class Hud{
   const port=sim.atPort;
   const m=sim.progress;
   show(this.meters,sim.completed?'Свободная поездка':dist(FINISH-m));
-  $('#stepOutside').hidden=!sim.canExit||!port;
+  $('#stepOutside').hidden=!sim.canExit;
   const next=!sim.completed&&upcomingTurn(m);
   const delta=next?next[0]-m:Infinity;
   this.next.hidden=delta>(s>10745?630:244)||!next;
@@ -80,7 +80,7 @@ export class Hud{
   else if(sim.refueling)action='Заправляем · '+Math.ceil(sim.refueling)+' с';
   else if(sim.gas&&v<.5&&sim.fuel<54.9)action='Заправить до полного';
   else if(sim.stoppedAtLake&&!sim.completed)action='Завершить поездку';
-  else if(sim.canExit&&sim.engine&&port)action='Заглушить мотор';
+  else if(sim.engine&&(sim.canExit&&port||(sim.totaled||sim.damageState.wheelMask)&&v<.35))action='Заглушить мотор';
   else if(!sim.engine)action=sim.fuel>0?'Завести мотор':'Вернуться на АЗС';
   else if(s>11489&&s<43389&&!sim.automatic&&v<.3)action='Перейти к Тальцам';
   this.action.hidden=!action;
@@ -90,6 +90,7 @@ export class Hud{
   if(t>this.until||sim.car.overturned){
    let message='';
    if(sim.car.overturned)message='Машина перевернулась';
+   else if(sim.totaled)message=sim.damageState.bodyDamage>=1?'Тотал · Сильно смят кузов':'Тотал · Потеряно несколько колёс';
    else if(stage.dive?.nearTyre)message='На дне Байкала находят старые шины. Не оставляй мусор на берегу.';
    else if(!sim.completed&&s>TURN+7&&sim.p.d> -12)message='Вернись к повороту у колеса';
    else if(sim.flooded)message='Мотор заглох в воде';

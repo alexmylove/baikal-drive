@@ -83,6 +83,21 @@ function facade(b,g,p,w,i,main,winter){
   S.contact?.box(...at(p,side*3.822,-.72,-.913),p.h,.421,1.595,2.064,'school-stair');
   S.box(p,side*3.822,1.345,-.913,.453,.061,1.636,winter?snow:0xb29c85)
  }
+ // School 39 entrance: paired red diamond inlays low in the stone
+ // between the doors and jambs, transom over the white double doors,
+ // and a slim safety railing silhouetted against the roof (school portrait).
+ for(const side of [-1,1])for(const shift of [-.60,.60]){
+  const X=side*3.04+shift,Y=1.285,d=-.331;
+  S.quad(at(p,X,Y-.145,d),at(p,X+.144,Y,d),at(p,X,Y+.145,d),at(p,X-.144,Y,d),0xb87965,undefined,[-p.fx,0,-p.fz])
+ }
+ const W=w-.22;
+ for(const dh of [.194,.57]){
+  panel(S,p,0,height+dh,.15,W,.034,0x69716e)
+ }
+ for(let j=0,n=Math.ceil(W/3.15);j<=n;j++)
+  panel(S,p,-W/2+j*W/n,height+.046,.158,.036,.566,0x69716e);
+ panel(S,p,0,3.728,-.371,2.89,.38,0x718078);
+ for(const u of [-.72,0,.72])panel(S,p,u,3.733,-.38,.049,.373,ivory);
  tag(g,p,-1.847,2.935,-.486,.897,.576,'#8d2f26','#fff1d3','ШКОЛА № 39');
  tag(g,p,-w*.5+1.124,3.744,-.177,1.807,.412,'#245f93','#f6f4ee','БАЙКАЛЬСКАЯ  176')
 }

@@ -198,3 +198,61 @@ export function surikova(b,id){
     }
   });
 }
+
+// Merchant Sizykh house, Surikova 24. Contemporary photograph (IrCity, May
+// 2024) and the Taltsy museum view agree on the eight bays and blind sixth.
+// Original geometry; no photographs or map imagery are sampled into materials.
+export function sizykh(b,id){
+  const plum=0x817d87, stucco=0xc89b89, upper=0xddb9aa,
+    trim=0xe7ded2, shadow=0x99908a, plinth=0x49484a,
+    slate=b.winter?snow:sheet(0x70695e);
+  b.shell(id,9.12,stucco,{skirt:.42,stone:plinth,roof:slate},(edge,w,h)=>{
+    const main=edge===3, side=edge===4;
+    b.panel(0,4.52,.012,w,4.49,0,upper);
+    b.panel(0,4.55,.026,w,.76,0,plum);
+    b.panel(0,4.49,.014,w,.112,.080,trim);
+    b.panel(0,5.28,.021,w,.105,.087,trim);
+    b.panel(0,h-.19,.008,w,.174,.144,trim);
+    if(!main&&!side)return; // service-side projections keep their simple shell
+    if(main){
+      b.roof(0,h,-5.30,w+.24,1.10,10.81,slate,w-6.1);
+      const n=Math.floor(w/.37);
+      for(let j=0;j<n;j++)
+        b.panel(w*((j+.5)/n-.5),h-.275,.034,.151,.093,.083,shadow);
+      b.panel(0,1.91,.039,w,.085,.064,trim);
+    }
+    const bays=main?8:2;
+    for(let i=0;i<bays;i++){
+      const x=main ? w*((i+.52)/8-.5) : w*(i===0?-.31:.31);
+      // Front faces +local Z; +local X is right as viewed from the street.
+      const infill=main&&i===5;
+      for(let floor=0;floor<2;floor++){
+        if(side&&floor===0)continue;
+        const y=floor?5.39:2.00,wh=floor?2.45:1.75,ww=floor?1.13:1.22;
+        for(const s of [-1,1])b.panel(x+s*(ww/2+.065),y-.036,.052,.134,wh+.044,.071,trim);
+        b.panel(x,y-.05,.054,ww+.25,.090,.085,trim);
+        b.arch(x,y+wh,.162,ww/2,ww/2+.137,.061,trim,8,.35);
+        if(!infill){
+          b.pane(x,y,.082,ww,wh,{frame:trim,panes:2,lintel:.67,detail:false,sill:false});
+          b.arch(x,y+wh,.099,0,ww/2,0,glass(0x64737a),6,.32);
+        }else{
+          b.panel(x,y,.08,ww,wh,0,floor?upper:stucco);
+          b.arch(x,y+wh,.083,0,ww/2,0,floor?upper:stucco,6,.35);
+        }
+        if(floor) b.arch(x,y+wh+.25,.193,ww*.52,ww*.74,.089,trim,9,.36);
+        else if(main){
+          for(const s of [-1,1])b.arch(x+s*.29,y+wh+.175,.155,.102,.164,.035,trim,5,.80);
+        }
+      }
+      if(main){
+        b.panel(x,4.66,.04,1.19,.47,.045,trim);
+        b.panel(x,4.724,.094,1.01,.332,0,plum);
+        if(i===0)for(const s of [-1,1])b.panel(x+s*.675,.45,.047,.115,1.48,.065,trim);
+      }
+    }
+    if(main){
+      b.panel(-w/2+.37,3.10,.089,.37,.398,.035,0x354e6c);
+      b.sign(-w/2+.37,3.13,.128,.3,.28,'24','#eeeeea','','Arial',.78);
+    }
+  });
+}

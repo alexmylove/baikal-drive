@@ -188,14 +188,20 @@ function square(world,b){
   S.box(p,0,-.05,0,L+.115,.075,.46,snow?0xdee4e8:0xdcbb97);
   S.contact?.edge(at(p,-L*.5,-.86),at(p,L*.5,-.86),.205,.9,'fountain-rim')
  }
- // Monument on the dry tongue, with an unlettered bronze belt.
+ // The three granite shafts stand on the dry tongue of the basin.
  const center=axis(X+13.63,height-.46,Z+16.62,-.57);
  S.contact?.circle(center.x,center.y-.35,center.z,1.33,16.3,'square-stele');
  for(let k=0;k<3;k++){
   const p=axis(center.x,center.y,center.z,center.h+k*2*Math.PI/3);
-  const h=[15.75,13.42,11.48][k],g=[0x996f61,0x866257,0xaf8274][k];
+  const h=[15.75,13.42,11.48][k],g=[0x99827b,0x88716b,0xa48d82][k];
   const pt=(x,v,z)=>at(p,x,v,z);
   S.box(p,0,-.33,.57,1.19,h-1.93,1.34,g);
+  // Recess lines on the street-facing stone courses only.
+  for(let y=4.46;y<h-2.27;y+=1.04){
+   const line=(x,z,u,v)=>S.quad(pt(x,y,z),pt(x,y+.024,z),pt(u,y+.024,v),pt(u,y,v),0x6a554e);
+   line(-.595,1.251,.595,1.251);
+   for(const d of [-1,1])line(d*.606,.775+d*.465,d*.606,.775-d*.465);
+  }
   for(const side of [-1,1]){
    S.quad(pt(side*.595,h-2.26,-.1),pt(side*.595,h-2.26,1.24),
     pt(side*.197,h-.42,1.24),pt(side*.197,h,-.1),g)
@@ -206,10 +212,37 @@ function square(world,b){
   }
   S.quad(pt(-.197,h,-.1),pt(.197,h,-.1),pt(.197,h-.42,1.24),pt(-.197,h-.42,1.24),g)
  }
- S.rod(at(center,0,2.16),at(center,0,3.56),2.08,0x604941,16);
- for(let k=0;k<8;k++){
-  const p=axis(center.x,center.y,center.z,center.h+k*Math.PI/4);
-  S.box(p,0,2.26,2.026,1.385,1.18,.131,k%2?0x644a3e:0x886e60)
+ // The collar alternates three light inscription panels and three dark
+ // reliefs. Only model the silhouette and recesses, without lettering.
+ const bottom=2.16,topY=3.56,R=2.08;
+ S.rod(at(center,0,bottom),at(center,0,topY),R,0x796c63,24);
+ const rim=(i,y)=>at(center,R*Math.sin(i*Math.PI/12),y,R*Math.cos(i*Math.PI/12));
+ for(let i=0;i<24;i++){
+  S.tri(at(center,0,topY),rim(i+1,topY),rim(i,topY),0x998a7e);
+  S.tri(at(center,0,bottom),rim(i,bottom),rim(i+1,bottom),0x554841,undefined,[0,-1,0]);
+ }
+ for(let k=0;k<6;k++){
+  const p=axis(center.x,center.y,center.z,center.h+k*Math.PI/3);
+  if(k%2===0){
+   S.box(p,0,2.27,2.023,1.66,1.18,.178,0xb1a296);
+   S.box(p,0,2.32,2.108,1.56,1.08,.04,0x82766c);
+   continue
+  }
+  const point=(i,r,z)=>{
+   const a=i*Math.PI/6;
+   // The dark angular surround steps out around a circular centre.
+   if(r===.393)r/=(Math.abs(Math.cos(a))+Math.abs(Math.sin(a)));
+   return at(p,r*Math.cos(a),2.86+r*Math.sin(a),z)
+  };
+  for(let i=0;i<12;i++){
+   const ring=(r,z,u,v,c)=>S.quad(point(i,r,z),point(i,u,v),point(i+1,u,v),point(i+1,r,z),c);
+   ring(.614,1.96,.586,2.124,0x342c28);
+   ring(.586,2.124,.45,2.177,0x493c34);
+   ring(.45,2.177,.393,2.138,0x281f1b);
+   ring(.393,2.138,.254,2.192,0x50443d);
+   ring(.254,2.192,.21,2.192,0x65544a);
+   S.tri(point(0,0,2.223),point(i+1,.21,2.192),point(i,.21,2.192),0x392f2a,undefined,[p.fx,0,p.fz])
+  }
  }
  if(snow)return;
  // Forty-eight jets, central nozzle at the mapped point. Crossed lit

@@ -393,7 +393,29 @@ function sideCourt(world,b,p){
    band(S,wall,x,6.486,-.084,w/n-.086,1.545,[0x485453,0x506365,0x435355,0x334348][(i+k)%4]);
    if((i+k)%4===1)band(S,wall,x,7.601,-.101,w/n-.09,.426,0x758384)
   }
-  band(S,wall,u,8.124,-.026,.024,1.504,0xbcb8ad)
+  // October 2026 court view. The window band sits behind a pale
+  // projecting lintel. Keep the existing openings and contact wall.
+  const cream=0xf2eee3;
+  band(S,wall,u,8.124,-.026,.024,1.504,0xbcb8ad);
+  band(S,wall,u,8.126,-.039,3.94,.075,0x897f71);
+  for(const s of [-1,1]){
+   const x=u+s*w*.5;
+   band(S,wall,x,6.41,-.119,.115,1.70,cream);
+   const edge=frame(wall,x+s*.055,0,-.074,s*half);
+   band(S,edge,0,6.41,0,.098,1.7,0xb2aca2)
+  }
+  band(S,wall,u,6.37,-.148,w+.18,.086,cream);
+  const a=u-w/2-.09,c=u+w/2+.09;
+  S.quad(at(wall,a,6.456,-.147),at(wall,c,6.456,-.147),
+    at(wall,c,6.456,-.054),at(wall,a,6.456,-.054),snow?0xf1f3f5:cream);
+  // Partially closed vertical blinds on the broad panes by the parking area.
+  if(i===5||i===9||i===14){
+   for(let j=0;j<3;j++)for(let k=0;k<6;k++){
+    const x=u+w*((j-1)/3+(k-2.5)/21);
+    band(S,wall,x,6.499,-.11,.079,1.515,k%2?0x657675:0x859391)
+   }
+  }
+  for(const t of [-1,0,1])band(S,wall,u+t*1.313,5.08,-.14,.017,1.24,0x663f36)
  }
  // Heights are sampled on a regular 2 m grid. Both the paint and the
  // contact mesh interpolate the same vertices as the road and the walk.

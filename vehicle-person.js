@@ -179,7 +179,7 @@ export function createMotorist(parent,m){
     const breath=Math.sin(age*1.815)+.183*Math.cos(age*3.667);
     chest.rotation.set(.099+.042*long+.0046*breath-.129*recoil,-.093*yaw,
        .038*lateral+.042*recoil*side,'ZXY');
-    chest.position.set(rest.x,rest.y+.0017*breath,rest.z+.015+(inside?.028:0));
+    chest.position.set(rest.x,rest.y+.0017*breath-.034*clamp(recoil),rest.z+.015+(inside?.028:0));
     chest.scale.z=inside?.754:1;
     head.g.visible=!cockpit;
     collar.visible=!cockpit;

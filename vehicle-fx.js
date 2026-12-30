@@ -366,6 +366,9 @@ export class VehicleFX {
   }
   contact(i,tyre,physics,roughness,dt){
     const e=this.treads[i],swivel=this.car.wheels[i].steer;
+    if(this.car.damageState?.wheelMask&(1<<i)){
+      e.active=e.ready=false;e.flow=e.heat=e.grains=0;return
+    }
     // In the owner's GLB the local X axis is longitudinal. Build the
     // contact frame from the physical toe angle in the vehicle frame.
     swivel.updateWorldMatrix(true,false);

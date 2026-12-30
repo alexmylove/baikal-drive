@@ -14,16 +14,17 @@ const fleet={
  0:['camry70',0x353942],1:['cruiser',0xedece3],2:['lacetti',0xb7bdc0,'500'],
  4:['seven',0x651e26],7:['camry40',0xe8e8e3],9:['camry70',0x252c39],
  12:['kopek',0xe0d5aa],13:['gelik',0x171c20],14:['lacetti',0x923c39],
- 16:['camry40',0x171d24],17:['camry40',0xffc225,'700'],19:['c5',0xe5e6e5],
- 20:['seven',0x284e45],21:['c5',0x70a7ac],22:['camry40',0x898789],
+ 16:['camry40',0x171d24],17:['camry40',0xffc225,'700'],19:['c5',0x3166aa],
+ 20:['seven',0x284e45],21:['c5',0x667b7c,'crv25',[4.704,1.892,1670,2.758,1.704,.373,.197]],22:['camry40',0x898789],
  23:['lacetti',0xc3c6c9,'500'],24:['gelik',0x333635],25:['camry70',0xeeefea],
- 26:['kopek',0x82acc0],27:['cruiser',0x171b1f],28:['camry40',0xffc225,'700'],
- 29:['seven',0x3e5271],30:['c5',0x373f45],31:['kopek',0xc57545,'carpet']
+ 26:['kopek',0x82acc0],27:['cruiser',0xb1b5b8],28:['camry40',0xffc225,'700'],
+ 29:['seven',0x3e5271],30:['c5',0xd4d3cc,'crv25',[4.704,1.892,1670,2.758,1.704,.373,.197]],31:['kopek',0xc57545,'carpet']
 };
 export function localSpec(id){
  const row=fleet[id];if(!row)return null;
  const [model,color,extra]=row;
- const dimensions=models[model];
+ const dimensions=row[3]??models[model];
  const [length,width,mass,base,height,radius,clearance]=dimensions;
  return {id,model,color,extra,dimensions,length,width,mass,base,height,radius,clearance}
 }
+

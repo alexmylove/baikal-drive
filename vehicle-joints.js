@@ -55,8 +55,14 @@ export function identify(layer){
 
 export function hinges(hits){
   const states=[],choose=(id,h,energy)=>{
-    if(energy>0&&(!states[id]||states[id].energy<energy))
-      states[id]={id,hit:h,x:h.x,z:h.z,energy,sign:Math.sign(h.x)||1,impact:h.impact};
+    // A later central blow can have more energy but less leverage than
+    // the corner hit that tore the bumper free. Never relatch that joint.
+    const bumper=id===FRONT||id===REAR;
+    const off=bumper?energy>.746&&h.impact>=(id===FRONT?21.4:20.8)-4.18*smooth(.207,.734,Math.abs(h.x)):
+      id>=LEFT&&energy>.589;
+    const prev=states[id];
+    if(energy>0&&(!prev||(prev.off===off?prev.energy<energy:off)))
+      states[id]={id,hit:h,x:h.x,z:h.z,energy,off,sign:Math.sign(h.x)||1,impact:h.impact};
   };
   for(const h of hits){
       if(h.roof)continue;
@@ -75,9 +81,8 @@ export function hinges(hits){
     if(!h)continue;
     const corner=smooth(.207,.734,Math.abs(h.x));
     if(h.id===FRONT||h.id===REAR){
-      h.off=h.energy>.746&&h.impact>=(h.id===FRONT?21.4:20.8)-4.18*corner;
       h.slack=Math.min(.159,h.energy*(.095+.071*corner));
-    }else if(h.id>=LEFT)h.off=h.energy>.589;
+    }
     if(h.off)detach|=1<<h.id;
   }
   states.detach=detach;
@@ -97,17 +102,19 @@ export function bend(x,y,z,part,states,D){
     const kink=energy*smooth(.01,.185,t)*local;
     // Leave the driver's sightline over the cowl clear. The crease shortens
     // the bonnet more than it lifts the sheet, even in a second impact.
-    D.y=Math.min(.096,D.y+kink*(.071*crest+.027*smooth(.292,1,t)+.004*Math.sin(13*x+3*t)*crest));
-    D.z+=kink*(.044*smooth(.257,.996,t)+.016*crest);
+    const force=smooth(10,30,h.impact);
+    const buckle=crest*(.161+force*(.159+.044*Math.sin(12*x-5*t))+.021*Math.sin(13*x+3*t));
+    D.y=Math.min(.364,D.y+kink*(buckle+.047*smooth(.292,1,t)));
+    D.z+=kink*((.102+.124*force)*smooth(.257,.996,t)+(.031+.056*force)*crest);
     D.x-=kink*.017*h.x*t;
-    return .081*kink*crest;
+    return .144*kink*crest;
   }
   if(part===WING){
     const t=smooth(-.874,-1.788,z),side=x*h.sign>0?1:.089;
     const sideLoad=energy*side*t*smooth(.321,.778,y);
     D.x+=h.sign*sideLoad*(.073+.032*Math.sin(16*(y-.346)));
     D.y+=sideLoad*(.041+.034*Math.sin(11*z));
-    D.z+=sideLoad*.032;
+    D.z+=sideLoad*(.032+.117*smooth(11,28,h.impact));
     return .053*sideLoad;
   }
   if(part===FRONT||part===REAR){
@@ -149,6 +156,19 @@ function supports(body,states){
     b.box(m,[0,.331,2.266],[1.242,.077,.081],.014,null,steel,1);
   }
   for(let o of b.finish(g,'Under-panel trim',true,true))o.renderOrder=-1;
+  // Retract the hidden crash beam along with its mounts at the struck end.
+  const front=states[FRONT],rear=states[REAR];
+  for(const mesh of g.children){
+    const p=mesh.geometry.attributes.position;
+    for(let i=0;i<p.count;i++){
+      const z=p.getZ(i),end=z<0?front:rear;
+      if(!end)continue;
+      const t=smooth(12,30,end.impact)*end.energy;
+      const w=smooth(1.28,1.94,Math.abs(z))*(.55+.45*smooth(.95,0,Math.abs(p.getX(i)-end.x)));
+      p.setZ(i,z+(z<0?.225:-.251)*t*w)
+    }
+    mesh.geometry.computeBoundingSphere()
+  }
   return g;
 }
 
@@ -338,7 +358,7 @@ export function breakaway(){
     }
     for(const [id,p] of fresh){
       if(!p.points.length)continue;
-      loose.set(id,p);
+      loose.set(id,p);previousDamage|=1<<id;
     }
   }
   function update(dt,sim,root){
@@ -349,10 +369,13 @@ export function breakaway(){
     const time=clamp(dt||0,0,.137),n=Math.ceil(time*120);
     for(let p of loose.values()){
       if(!p.spawned)spawn(p,scene,active.rig.model.parent,sim);
+      if(p.asleep)p.age+=time;
+      if(p.age>7.5){releaseShape(p.g);loose.delete(p.h.id);continue}
       if(p.asleep)continue;
       for(let i=0;i<n;i++)step(p,time/n,sim,flashes.emit);
     }
     flashes.update(time);
+    if(!loose.size){releaseShape(flashes.lines);flashes=null}
   }
   function reset(){
     for(const p of loose.values())releaseShape(p.g);

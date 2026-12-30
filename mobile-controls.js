@@ -86,7 +86,7 @@ export function mobileControls({action,keys,getState,getStage,getSim,stereo,pref
  const music=panel('mobileMusic',['.mix-tabs','.media-screen','.station-title','.stations'].map(q=>dash.querySelector(q)));
  const trip=panel('mobileTrip',[
   control('mobileMap','Карта','KeyM',true),control('mobileJump','Перемещение','KeyJ',true),
-  control('mobileReset','Вернуться на дорогу','KeyR',true),control('mobileRepair','Починить машину','Digit0',true),
+  control('mobileReset','Вернуть на дорогу','KeyR',true),control('mobileRepair','Починить авто','Digit0',true),
   control('mobilePilot','Автопилот','KeyP',true),control('mobileSettings','Пауза и настройки','Escape',true)
  ]);
  const head=dash.querySelector('.dash-head');

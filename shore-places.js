@@ -225,6 +225,29 @@ function hotel(b,g,q,w,d,winter){
   const n=side===1?4:side===3?5:8;
   for(let j=0;j<n;j++)for(let f=0;f<4;f++){
    const x=W*((j+.5)/n-.5);
+   if(side===1&&j===n-1&&!f){
+    // Partizanskaya 1: the narrow bay beneath the triangular west gable.
+    // The seller's exterior in IrCity (04 Jul 2026) shows two short cellar
+    // lights in a stone plinth here, not a fourth full-height bedroom.
+    // All marks are original flat faces; no extruded boxes or new surfaces.
+    const S=W/n,zf=z-.142,cap=3.47,al=S*.5-.035;
+    band(B,p,x,.475,zf,S-.045,cap-.475,0x927c68);
+    // Irregular, locally drawn stone courses; all marks are inside this bay.
+    for(let row=0;row<5;row++){
+     const a=.52+row*.567,b0=a+.563;
+     for(let j=0;j<5;j++){
+      const seam=(k,up)=>k===0?-al:k===5?al:-al+2*al*k/5+.12*Math.sin(k*7.7+(row+up)*4.17);
+      const h=(k,up)=> (up?b0:a)+((row===0&&!up||row===4&&up)?0:.075*Math.sin(k*5.2+(row+up)*8.8));
+      const v=(k,up,edge)=>at(p,x+seam(k,up)+edge,h(k,up),zf-.003);
+      B.quad(v(j,0,.011),v(j+1,0,-.011),v(j+1,1,-.011),v(j,1,.011),[0x97816c,0x927c68,0x988471,0x94806b][(j+row*3)%4],undefined,[-p.fx,0,-p.fz]);
+     }
+    }
+    band(B,p,x,cap-.08,zf-.012,S-.02,.105,0x745d4c);
+    const cw=S*.53,ch=.52;
+    band(B,p,x,2.62,zf-.023,cw,ch,0x493c34);
+    for(const k of [-1,1])band(B,p,x+k*cw*.235,2.694,zf-.035,cw*.385,.335,k===1?0x4a5559:0x434d52);
+    continue
+   }
    if(!side&&!f){
     if(j===3||j===4)continue;
     // Glazed stone base on the lake side. Stay inside the mapped plinth.

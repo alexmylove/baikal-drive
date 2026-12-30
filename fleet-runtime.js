@@ -24,7 +24,8 @@ const sevenR19=new Set(['4','20','29']);
 const park0R19=new Set(['park0']);
 const park1R19=new Set(['park1']);
 const park2R19=new Set(['park2']);
-const url=(id,k)=>new URL('assets/traffic-r4/'+files[id][k]+(park2R19.has(String(id))?'?v=r19park2':park1R19.has(String(id))?'?v=r19park1':park0R19.has(String(id))?'?v=r19park0':sevenR19.has(String(id))?'?v=r19seven':parkedR18.has(String(id))?'?v=r18park':vanR18.has(String(id))?'?v=r19x250':genericBusR18.has(String(id))?'?v=r19bs106route':tramR18.has(String(id))?'?v=r18tram':vmzR18.has(String(id))?'?v=r18vmz':vectorR18.has(String(id))?'?v=r20vector':pazR18.has(String(id))?'?v=r20paz':kopekR18.has(String(id))?'?v=r18kopek':sevenR17.has(String(id))?'?v=r17seven':lacR17.has(String(id))?'?v=r17lac':suvR17.has(String(id))?'?v=r17suv':c5R16.has(String(id))?'?v=r16':xv40R15.has(String(id))?'?v=r15':'?v=r14'),import.meta.url).href;
+const r22Traffic=new Set(["19","21","27","30"]);
+const url=(id,k)=>new URL('assets/traffic-r4/'+files[id][k]+(r22Traffic.has(String(id))?'?v=r22-rc1':park2R19.has(String(id))?'?v=r19park2':park1R19.has(String(id))?'?v=r19park1':park0R19.has(String(id))?'?v=r19park0':sevenR19.has(String(id))?'?v=r19seven':parkedR18.has(String(id))?'?v=r18park':vanR18.has(String(id))?'?v=r19x250':genericBusR18.has(String(id))?'?v=r19bs106route':tramR18.has(String(id))?'?v=r18tram':vmzR18.has(String(id))?'?v=r18vmz':vectorR18.has(String(id))?'?v=r20vector':pazR18.has(String(id))?'?v=r20paz':kopekR18.has(String(id))?'?v=r18kopek':sevenR17.has(String(id))?'?v=r17seven':lacR17.has(String(id))?'?v=r17lac':suvR17.has(String(id))?'?v=r17suv':c5R16.has(String(id))?'?v=r16':xv40R15.has(String(id))?'?v=r15':'?v=r14'),import.meta.url).href;
 const mobile=!!globalThis.document?.documentElement?.hasAttribute?.('data-mobile');
 // A live mesh borrows geometry and maps from the GLB. Only close bitmap
 // sources on final eviction, never on a WebGL context reset.
@@ -144,7 +145,11 @@ function excludeBadge(n){
 function instantiate(template,id){
  const body=template.clone(true),wheels=[],doors=[],lights=[],skins=[],privateMats=new Map(),collectors=[];
  body.updateMatrixWorld(true);body.traverse(n=>{
-  if(/^Wheel_/.test(n.name))wheels.push(n);
+  if(/^Wheel_/.test(n.name)){
+   // Steering about the vertical kingpin precedes spin about the wheel axle.
+   if(n.name==='Wheel_FL'||n.name==='Wheel_FR')n.rotation.order='YXZ';
+   wheels.push(n)
+  }
   if(/^Door_/.test(n.name))doors.push(n);
   if(/^Collector_/.test(n.name))collectors.push(n);
   if(!n.isMesh)return;
@@ -197,8 +202,54 @@ export function attachFleet(root,id,{wire=false}={}){
    else m.emissiveIntensity=(m.name==='IndicatorL'?turn<0:turn>0)?2.75:.04
   }
  }
+ // Physical controllers already expose the rack angle. Path-following traffic instead
+ // supplies consecutive headings: tan(steer)=wheelbase*curvature. No path queries.
+ const fallbackWheels=root.getObjectByName('Moving wheels');
+ const mx=new T.Matrix4(),yaw=new T.Matrix4();
+ let prevMeters=NaN,prevHeading=0,centerSteer=0,leftYaw=0,rightYaw=0;
+ function rack(m,car){
+  if(!car)return; // rail bogies never steer like a road axle
+  const h=car.h,base=car.base;
+  if(!Number.isFinite(h)||!(base>0))return;
+  const ds=m-prevMeters,delta=h-prevHeading;
+  const dh=Math.abs(delta)<=Math.PI?delta:Math.atan2(Math.sin(delta),Math.cos(delta));
+  let a=centerSteer;
+  if((car.dynamic||car.street)&&Number.isFinite(car.steer))a=car.steer;
+  else if(!Number.isFinite(ds)||ds<-.02||ds>12||Math.abs(dh)>.8)a=0;
+  else if(Math.abs(ds)>.0005){
+   const wanted=Math.atan(base*dh/ds);
+   a+=(Math.max(-.56,Math.min(.56,wanted))-a)*(-Math.expm1(-Math.abs(ds)/.55));
+  }
+  prevMeters=m;prevHeading=h;a=Math.max(-.56,Math.min(.56,a));
+  if(Math.abs(a)<.00015)a=0;
+  if(a===centerSteer)return;
+  centerSteer=a;
+  // Approximate half track (vehicle width minus the tyre inset). Positive dynamics
+  // steering is a right turn; the visual nose is -Z, hence a negative Three yaw.
+  const tan=Math.tan(a),halfTrack=Math.max(.35,(data.width||1.8)*.5-.12);
+  leftYaw=-Math.atan2(tan,1+halfTrack/base*tan);
+  rightYaw=-Math.atan2(tan,1-halfTrack/base*tan);
+ }
+ function poseWheels(){
+  for(const w of live.wheels){
+   const a=w.name==='Wheel_FL'?leftYaw:w.name==='Wheel_FR'?rightYaw:0;
+   const spin=-meters/(w.userData.rollingRadiusM||w.position.y||.32);
+   if(w.rotation.y!==a||w.rotation.x!==spin)w.rotation.set(spin,a,0,w.rotation.order);
+  }
+ }
+ function fallbackPose(){
+  hooks.setTravel?.(meters);
+  if(!fallbackWheels?.isInstancedMesh||(!leftYaw&&!rightYaw))return;
+  for(let i=0;i<2;i++){
+   fallbackWheels.getMatrixAt(i,mx);
+   const x=mx.elements[12],y=mx.elements[13],z=mx.elements[14];
+   mx.premultiply(yaw.makeRotationY(i?rightYaw:leftYaw)).setPosition(x,y,z);
+   fallbackWheels.setMatrixAt(i,mx);
+  }
+  fallbackWheels.instanceMatrix.needsUpdate=true;
+ }
  function keepState(){
-  for(const w of live.wheels)w.rotation.x=-meters/(w.userData.rollingRadiusM||w.position.y||.32);
+  poseWheels();
   for(const d of live.doors)d.rotation.y=(d.name.endsWith('_A')?-1:1)*open*1.22;
   applyLamps()
   setHits(live,marks,data.length||12,data.width||2.5);
@@ -268,7 +319,7 @@ export function attachFleet(root,id,{wire=false}={}){
   }
  }else data.setDistance=d=>{if(!live)hooks.setDistance?.(d);distance(d)};
  data.firstFleet=()=>live?null:pending.get(wanted);
- data.setTravel=m=>{meters=m;if(live)for(const w of live.wheels)w.rotation.x=-m/(w.userData.rollingRadiusM||w.position.y||.32);else hooks.setTravel?.(m)};
+ data.setTravel=(m,car)=>{meters=m;rack(m,car);if(live)poseWheels();else fallbackPose()};
  data.setDoor=o=>{open=o;if(live)for(const d of live.doors)d.rotation.y=(d.name.endsWith('_A')?-1:1)*o*1.22;else hooks.setDoor?.(o)};
  data.setLights=(b,on,t,run=false)=>{
   if(live&&lighting[0]===b&&lighting[1]===on&&lighting[2]===t&&lighting[3]===run)return;

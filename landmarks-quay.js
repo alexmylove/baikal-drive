@@ -4,7 +4,7 @@ import {quarter} from './landmarks-quay-lod.js';
 import {seminary} from './landmarks-quay-school.js';
 import {bank} from './landmarks-quay-bank.js';
 import {annex,dormitory,schoolWing,institute} from './landmarks-quay-campus.js';
-import {ochreHouse,surikova} from './landmarks-quay-residential.js';
+import {ochreHouse,surikova,sizykh} from './landmarks-quay-residential.js';
 import {additional,empire,bakery,parish} from './landmarks-quay-rear.js';
 import {crossing,flame} from './landmarks-quay-crossing.js';
 import {enclosure,organHall} from './landmarks-quay-church.js';
@@ -24,7 +24,7 @@ const blocks=[
   ],
   [
     [[506,-2,154,330],[[null,crossing],[null,flame]]],
-    [[758,45,115,287],[[80927126,surikova]]],
+    [[758,45,115,287],[[80927126,surikova],[80927139,sizykh]]],
   ],
 ];
 

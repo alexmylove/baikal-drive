@@ -154,7 +154,7 @@ function* verifiedRoadEdges(world,part){
    const x=a[0]+(b[0]-a[0])*f,y=a[1]+(b[1]-a[1])*f,z=a[2]+(b[2]-a[2])*f;
    if(!onCurrentPaving(part,x-nx*.055,y,z-nz*.055)||covered(part,x+nx*.15,z+nz*.15)){valid=false;break}
   }
-  if(valid&&clearFootprint(world,part,a,b,nx,nz,len,runLimit))yield {a,b,nx,nz,len,runLimit,main:false}
+  if(valid&&clearFootprint(world,part,a,b,nx,nz,len,Math.abs(runLimit)))yield {a,b,nx,nz,len,runLimit:Math.abs(runLimit),wallOnly:runLimit<0,main:false}
  }
 }
 
@@ -209,7 +209,9 @@ function* sealRoadEdges(world,b,part,edges){
    if(front<0)skirts.idx.push(k,k+1,k+2,k,k+2,k+3);
    else skirts.idx.push(k,k+3,k+2,k,k+2,k+1);
    n++;
-   if(!ramp)continue;
+   // A negative verified extent marks an already-correct physical curb.
+   // Close the visible air beneath that edge without introducing a tyre ramp.
+   if(!ramp||e.wallOnly)continue;
    const toe=P=>{const x=P[0]+e.nx*run,z=P[2]+e.nz*run;return [x,earth(x,z)-.018,z]};
    const E=toe(L),F=toe(R),base=skirts.pos.length/3,start=skirts.idx.length;
    const dx=R[0]-L[0],dy=R[1]-L[1],dz=R[2]-L[2],ux=F[0]-L[0],uy=F[1]-L[1],uz=F[2]-L[2];

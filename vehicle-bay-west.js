@@ -857,6 +857,22 @@ export function westFrontages(kit){
           curtain(b,q,0,y,-.08,span,3.276,N,j===0?0x657d89:0x748b98);
         }
         for(let k=0;k<=N;k++)trim(b,q,span*(k/N-.5),.33,-.13,.065,H-.437,.096,0x31393e);
+        // The operator's own night exterior at Baikalskaya 107 shows a
+        // broad recessed two-level ribbon with dark spandrels above and
+        // below, rather than equal uninterrupted glass on every floor.
+        if(i<=3){
+          const steel=0x323d46;
+          wall(b,q,0,4.087,-.28,span-.056,.71,steel);
+          wall(b,q,0,11.538,-.249,span-.055,1.97,steel);
+          for(let j=0;j<N;j++){
+            const u=span*((j+.5)/N-.5),W=span/N;
+            // Unequal transoms and deep bronze piers. Original procedural
+            // glass remains visible through the gaps; no photo or new draw.
+            wall(b,q,u,8.781,-.263,W-.08,.102,0x485763);
+            wall(b,q,u-W*.397,4.82,-.258,.077,6.69,0x42565f);
+            if(!w.mobile&&j%2===0)wall(b,q,u,10.956,-.239,W-.179,.094,0x8e9da8)
+          }
+        }
         trim(b,q,0,.013,-.184,span,.464,.42,0x746e67);
         trim(b,q,0,3.878,-.263,span,.243,.557,pale);
         for(let j=0;j<N;j++)pillar(M,q,span*((j+.5)/N-.5),-.284,-.21,4.12,.082,aluminium);

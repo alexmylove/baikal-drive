@@ -231,6 +231,7 @@ class FreeChassis {
     this.L = new Vector3(pitch,0,roll).applyQuaternion(this.q);
     this.L.y -= c.yawRate*YAW_I;
     this.points = [];
+    this.roofLoad = 0;
     this.sleep = 0;
   }
 
@@ -311,7 +312,7 @@ class FreeChassis {
       const tyre=i<4,w=c._w[i];
       if(tyre) {
         c.wheelTravel[i]=follow(c.wheelTravel[i],-.108,27,h);
-        r.set(w.side,c.wheelTravel[i]-CG_H,-w.lever);
+        r.set(w.side,c.wheelTravel[i]-CG_H+(w.bare?.119:0),-w.lever);
       } else {
         const [side,y,back]=SHELL[i-4];
         r.set(side,y-CG_H,back+CG);
@@ -325,9 +326,16 @@ class FreeChassis {
       if(delta>.001)continue;
       const p=this.points[count]??={arm:new Vector3(),friction:new Vector3()};
       const closing=-(this.vy+omega.z*r.x-omega.x*r.z);
-      if(!tyre&&SHELL[i-4][1]>1.4 && closing>3.1 && closing>(c.roofImpact?.impact||0)){
-        const [x,y,z]=SHELL[i-4];
-        c.roofImpact={x,y,z,nx:Math.sign(x),nz:0,impact:closing,roof:true};
+      // A slow tip can slide on the roof without a sharp vertical blow.
+      // Report first contact and substantially harder strikes only. Never
+      // accrue damage from the resting weight at every solver substep.
+      if(!tyre&&SHELL[i-4][1]>1.4&&closing>0){
+        const impact=3.8+.91*closing+Math.min(3,Math.hypot(c.vx,c.vz)*.16);
+        if(impact>this.roofLoad+1.25&&impact>(c.roofImpact?.impact||0)){
+          const [x,y,z]=SHELL[i-4];
+          this.roofLoad=impact;
+          c.roofImpact={x,y,z,nx:Math.sign(x),nz:0,impact,roof:true};
+        }
       }
       if(closing>5.5)c.landingHit=Math.max(c.landingHit,closing);
       p.arm.copy(r);p.normal=0;p.bounce=closing>1.8?.08*closing:0;
@@ -388,6 +396,7 @@ class FreeChassis {
 
 export class CarPhysics {
   constructor(engine = JETTA_ENGINES.tsi125) {
+    this.wheelMask=0;this.crush=0;
     this.engineSpec = Object.freeze({ ...JETTA_ENGINES.tsi125, ...engine });
     this.mass = MASS;
     this.inertia = YAW_I;
@@ -460,7 +469,8 @@ export class CarPhysics {
       const z = midZ - c * w.axle + s * w.side;
       const ground = surface(x, z, init ? undefined : w.h) || ZERO;
       w.h = Number.isFinite(ground.height) ? ground.height : 0;
-      if(ground.nearCurb)w.h=envelope(surface,x,z,yaw+this.wheelSteer[i],ground);
+      w.bare=!!(this.wheelMask&(1<<i));
+      if(ground.nearCurb&&!w.bare)w.h=envelope(surface,x,z,yaw+this.wheelSteer[i],ground);
       w.mu = clamp(Number.isFinite(ground.grip) ? ground.grip : winter ? 0.41 : 0.96, 0.025, 1.5);
       // Winter tyres improve grip on packed snow. Do not apply a blanket
       // bonus to summer asphalt or to a patch of exceptionally slick ice.
@@ -477,7 +487,9 @@ export class CarPhysics {
       const wave = r > 0 ? (0.004 + 0.011 * r) * r *
         (Math.sin(2.2 * x + 3.8 * z) + 0.48 * Math.sin(6.7 * x - 4.7 * z) +
           0.23 * Math.sin(9.3 * z - 10.1 * x)) : 0;
-      const newRoad = w.h + wave;
+      // Hub/sill contact lies higher than the tread. Keep the terrain
+      // reference unchanged so one missing wheel cannot invent a slope.
+      const newRoad = w.h + wave - (w.bare?.119:0);
       w.roadV = init || dt === 0 ? 0 : clamp((newRoad - w.road) / dt, -5, 5);
       w.road = newRoad;
     }
@@ -528,7 +540,7 @@ export class CarPhysics {
       w.dy += (load - spring - WHEEL_M * G) * dt / WHEEL_M;
       w.y += w.dy * dt;
       this.normalLoads[i] = load;
-      w.capacity = w.mu * load * (1 - 0.065 * (load / w.staticLoad - 1));
+      w.capacity = w.bare?0:w.mu * load * (1 - 0.065 * (load / w.staticLoad - 1));
       up += spring;
       pitchTorque += spring * w.bodyLever;
       rollTorque += spring * w.side;
@@ -666,7 +678,8 @@ export class CarPhysics {
     const from = change && this.shiftFrom ? ratio(this.shiftFrom) : to;
     const driveRatio = mix(from, to, handoff);
     const signed = Math.sign(this.gear);
-    const driven = Math.max(0, signed * (this._w[0].treadSpeed + this._w[1].treadSpeed) * 0.5);
+    const shafts=this.wheelMask&3;
+    const driven = Math.max(0, signed * (this._w[0].treadSpeed + this._w[1].treadSpeed) * (shafts?1:.5));
     const spindle = driven * TO_RPM;
     const mechanical = spindle * driveRatio;
     const launch = IDLE + (this.gear <= 1 ? (e.sport?1680:1160) : 360) * t * sat((7-v)/2);
@@ -723,7 +736,14 @@ export class CarPhysics {
     this._tractionCut = follow(this._tractionCut, cut, cut > this._tractionCut ? 55 : 9, dt);
     const limit = R*(a[0].capacity+a[1].capacity)*(1.02-.57*sq(turnDemand)+.1*recovery);
     this.tcActive ||= this._tractionCut > 0.05 || Math.abs(this._drive)>limit;
-    const axleTorque = (1 - this._tractionCut) * clamp(this._drive,-limit,limit);
+    // Damaged bodywork rubs under load. A missing driven wheel also
+    // dissipates torque in the open diff. Keep the throttle and RPM live.
+    const loadLoss=this.wheelMask?(1+(this.wheelMask&12?.48:0)+
+      (this.wheelMask&(this.wheelMask-1)?.165:.086)*speed*speed):1;
+    // An intact drivetrain delivers nominal torque through minor body damage.
+    const loss=Math.max(0,(this.crush-.34)/.66);
+    const transfer=(1-.48*loss*loss)/loadLoss;
+    const axleTorque = (1 - this._tractionCut) * clamp(this._drive,-limit,limit)*transfer;
     // Open front differential: equal torque, independent speeds. A spinning
     // wheel can receive extra braking through the traction controller.
     const differentialSlip = direction * (a[0].spinSlip - a[1].spinSlip);
@@ -734,6 +754,17 @@ export class CarPhysics {
     for (let i = 0; i < 4; i++) {
       const w = a[i];
       const vf = v - yaw * w.side, vs = u + yaw * w.lever;
+      if(w.bare){
+        // A grounded corner can only dissipate energy. No steering force,
+        // drive, tyre friction, wheelspin or ABS at a missing contact.
+        const speed2=vf*vf+vs*vs;
+        const drag=this.normalLoads[i]*Math.min(.5,.32*w.mu)/Math.sqrt(speed2+.016);
+        w.fx=-vf*drag;w.fy=-vs*drag;
+        w.driveTorque=w.brakeTorque=w.treadSpeed=w.spinSlip=w.slip=0;
+        fx+=w.fx;fy+=w.fy;
+        moment+=w.fy*w.lever-w.fx*w.side;
+        continue;
+      }
       const longitudinal = vf * w.cos + vs * w.sin;
       const lateral = vs * w.cos - vf * w.sin;
       const powered = w.front ? axleTorque * 0.5 : 0;

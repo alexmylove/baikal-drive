@@ -9,7 +9,7 @@ const white=0xe3ded0,iron=0x455056,slate=0x707a7e,oak=0x735038,ink=0x292b2c;
 const snow=0xe4e9ef;
 const styles={
  // Partizanskaya. OSM contours, schematic cladding and pitches.
- 302910881:[0,0xceb398,0xeee2cf,0x556a64,3.54,false],
+ 302910881:[0,0x9b5947,0xe2dfcc,0x536e80,3.54,false],
  326525339:[0,0x92745f,0x889390,0x765947,2.77,true],
  326525340:[0,0x94684e,0xadd0d0,0x663f33,3.27,false],
  326525342:[2,0xb7aa86,0x4c6066,0x57616a,3.37,true],
@@ -132,6 +132,24 @@ function plate(S,p,x,h,no){
  }
 }
 
+// Partizanskaya 2, seen from the steps during the May 2025 repair.
+// The stair-side return has warm masonry, pale corners and a drain.
+// Keep the mapped recess and all opening/contact dimensions.
+function stairFront(S,p,w,H,i){
+ for(let j=0;j<29;j++){
+  const y=.39+j*.103;
+  band(S,p,0,y,-.023,w,.012,j%3?0xb2826b:0xc1967e)
+ }
+ if(i!==3)return;
+ const x=w*.5-.38;
+ const v=(a,h,z)=>at(p,x+a,h,z);
+ // Folded faces of the vertical rainwater pipe, in the existing reveal.
+ for(let j=0;j<5;j++){
+  const pt=(k,h)=>v(-.072*Math.cos(k*Math.PI/5),h,-.058-.072*Math.sin(k*Math.PI/5));
+  S.quad(pt(j,.37),pt(j+1,.37),pt(j+1,H-.1),pt(j,H-.1),j===3?0xbabdb4:0x858d87)
+ }
+ for(const y of [.63,2.88])band(S,p,x,y,-.136,.16,.044,iron)
+}
 export function hillsideLot(b,world,id,poly){
  const style=styles[id];if(!style)return false;
  const [front,wall,trim,tin,H,turn]=style,S=b.solid,ice=world.winter,mid=mean(poly);
@@ -146,12 +164,14 @@ export function hillsideLot(b,world,id,poly){
   const face=i===front||clinic&&i===2,detail=face||(!shed&&w<11);
   if(id===302910881)S.box(p,0,-14,.122,w+.06,14.2,.26,0x776f64);
   S.box(p,0,-4,.122,w+.06,H+4,.26,wall);
-  S.box(p,0,-4,.034,w+.027,4.367,.178,flats?0x676059:clinic?0x658092:0x756762);
+  S.box(p,0,-4,.034,w+.027,4.367,.178,flats?0x676059:clinic?0x658092:id===302910881?0x585453:0x756762);
   S.box(p,0,H-.169,-.007,w+.253,.173,.224,trim);
   const back=backWall[id]===i;
   if(!flats&&!shed&&(detail||clinic)){
    // Narrow joints in the cladding are shadows on the timber, not battens.
-   for(let j=1;j<Math.floor((H-.36)*5.15);j++)
+   if(id===302910881){
+    if(i>=3)stairFront(S,p,w,H,i)
+   }else for(let j=1;j<Math.floor((H-.36)*5.15);j++)
     if(!back)band(S,p,0,.312+j*.193,-.03,w,.018,clinic?0x47647c:0x62483b);
    for(const a of [-1,1])S.box(p,a*(w/2-.09),.31,.012,.18,H-.31,.163,trim);
   }
@@ -184,7 +204,7 @@ export function hillsideLot(b,world,id,poly){
     const width=Math.min(w/count-.626,clinic?.979:flats?1.636:1.113);
     if(width<.65||clinic&&i===front&&j===0)continue;
     sash(S,p,x,(clinic?.863:.832)+3.04*f,width,clinic?1.836:flats?1.539:1.298,trim,detail&&(!flats||f<3),k,back);
-    if(face&&!flats&&!clinic&&w/count>2.12){
+    if(face&&!flats&&!clinic&&id!==302910881&&w/count>2.12){
      // Simple pierced head casings on the road side. End walls retain
      // full window reveals. Do not grow the building's collision outline.
      const timber=id%2?0x764b36:0x526c68;

@@ -1,45 +1,69 @@
 import * as T from 'three';
-// Reuse the deformed roof triangles. The local XZ projection follows either
-// body mesh and cannot drift into the passenger compartment during a roll.
+import {clamp,smooth} from './vehicle-mesh.js';
+
+// Unfold the sides and valances outwards around the plan view. Rest-space
+// UVs are copied by both the boot split and the breakaway mesh extractor.
+// No extra transparent shells, ray tests or fragment loops over old impacts.
+const spanX=3.76,spanZ=6.57;
+function project(x,y,z,out){
+ const skirt=Math.max(0,1.14-y);
+ out.x=.5+(x+Math.sign(x)*skirt*smooth(.52,.84,Math.abs(x)))/spanX;
+ out.y=.5+(z+Math.sign(z)*skirt*smooth(1.48,2.1,Math.abs(z)))/spanZ;
+}
+export function paintUV(layer){
+ const p=layer.world,uv=new T.BufferAttribute(new Float32Array(p.length/3*2),2),q={};
+ for(let i=0;i<p.length;i+=3){
+  project(p[i],p[i+1],p[i+2],q);
+  uv.setXY(i/3,q.x,q.y);
+ }
+ layer.geo.setAttribute('uv',uv)
+}
+function scrape(ctx,h,x,y,length,angle,strength){
+ // Seeded torn paint, intermittent primer and fine parallel metal streaks.
+ let seed=(7919+h.x*3167+h.z*5927+h.y*7121)|0;
+ const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+ ctx.save();ctx.translate(x,y);ctx.rotate(angle);
+ const count=7+Math.floor(strength*19);
+ for(let i=0;i<count;i++){
+  const t=(rnd()-.5)*length*.77,d=(rnd()-.5)*(.055+strength*.173);
+  const a=length*(.046+rnd()**2*.63),b=(rnd()-.5)*.009;
+  ctx.beginPath();ctx.moveTo(t-a*.5,d);
+  ctx.lineTo(t-a*.21,d+b);ctx.lineTo(t+a*.18,d+b*.62);ctx.lineTo(t+a*.5,d+b);
+  ctx.lineWidth=.002+rnd()**3*.013;
+  ctx.strokeStyle=i%4?'#161c20bb':'#58616aaa';ctx.stroke();
+  if(i%3===0){ctx.lineWidth=.002;ctx.strokeStyle='#c8c9c9';ctx.stroke()}
+ }
+ ctx.restore()
+}
 export function scratches(entry,hits){
- const roof=hits.filter(h=>h.roof),count=roof.length;
- if(!count){
-  const m=entry.scuffs;if(!m)return;
-  m.removeFromParent();m.geometry.dispose();m.material.map.dispose();m.material.dispose();entry.scuffs=null;
-  return
- }
- const l=entry.layers.find(a=>a.paint&&a.box.max.y>1.36&&!a.door);
- if(!l?.geo)return;
- let m=entry.scuffs;
- if(!m){
-  const geom=new T.BufferGeometry(),pos=[],uv=[],indices=[],ids=[],map=new Map(),W=l.world;
-  const index=i=>{
-   if(map.has(i))return map.get(i);
-   const id=ids.length;map.set(i,id);ids.push(i);
-   pos.push(0,0,0);uv.push(.5+W[i*3]/1.6,.5+W[i*3+2]/2.34);return id
-  };
-  const src=l.geo.index.array;
-  for(let i=0;i<src.length;i+=3){
-   const a=src[i],b=src[i+1],c=src[i+2];
-   if(Math.min(W[a*3+1],W[b*3+1],W[c*3+1])>1.3)indices.push(index(a),index(b),index(c))
+ if(!hits.length){
+  if(!entry.scuffs)return;
+  for(const l of entry.layers)if(l.clean){
+   l.o.material.dispose();l.o.material=l.clean;l.clean=null
   }
-  geom.setIndex(indices);geom.setAttribute('position',new T.Float32BufferAttribute(pos,3));
-  geom.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
-  const canvas=document.createElement('canvas');canvas.width=512;canvas.height=768;
-  const mat=new T.MeshBasicMaterial({map:new T.CanvasTexture(canvas),transparent:true,opacity:.76,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
-  m=entry.scuffs=new T.Mesh(geom,mat);m.userData.ids=ids;m.name='Roof abrasion';l.o.add(m)
+  entry.scuffs.dispose();entry.scuffs=null;return
  }
- const dst=m.geometry.attributes.position,src=l.geo.attributes.position;
- m.userData.ids.forEach((v,i)=>dst.copyAt(i,src,v));dst.needsUpdate=true;m.geometry.computeBoundingSphere();
- const ctx=m.material.map.image.getContext('2d');ctx.clearRect(0,0,512,768);
- for(const h of roof){
-  ctx.save();ctx.translate(256+h.x*320,384-h.z*328);ctx.rotate(.37*Math.sign(h.x));
-  for(let i=0;i<32;i++){
-   const x=Math.sin(38*i)*54,y=Math.cos(47*i)*64;
-   ctx.strokeStyle=i%3?'#3d4044a5':'#96999a88';ctx.lineWidth=.6+i%4*.53;
-   ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+2,y+7+i%9);ctx.lineTo(x+4,y+12+i%7*6);ctx.stroke()
+ let map=entry.scuffs;
+ if(!map){
+  const c=document.createElement('canvas');
+  c.width=document.documentElement.hasAttribute('data-mobile')?512:768;
+  c.height=c.width*1.75;
+  map=entry.scuffs=new T.CanvasTexture(c);map.anisotropy=2;
+ }
+ const canvas=map.image,ctx=canvas.getContext('2d');
+ ctx.setTransform(canvas.width/spanX,0,0,-canvas.height/spanZ,0,canvas.height);
+ ctx.fillStyle='#fff';ctx.fillRect(0,0,spanX,spanZ);
+ for(const h of hits){
+  const p={},s=clamp((h.impact-2)/(h.roof?6.5:17)),side=Math.abs(h.nx)>.67;
+  project(h.x,h.y,h.z,p);
+  scrape(ctx,h,p.x*spanX,p.y*spanZ,.21+s*.54,(h.roof?1.19:side?1.52:.12)*Math.sign(h.x||1),s);
+  // A hard blow wraps up the leading edge and scuffs the panel above it.
+  if(!h.roof&&s>.34&&Math.abs(h.z)>1.77){
+   scrape(ctx,h,h.x*.83+spanX*.5,(h.z<0?-1.91:2.12)+spanZ*.5,.56*s,.26*h.nx,s*.8)
   }
-  ctx.restore()
  }
- m.material.map.needsUpdate=true
+ map.needsUpdate=true;
+ for(const l of entry.layers)if(l.paint&&l.dirty&&!l.clean){
+  l.clean=l.o.material;l.o.material=l.clean.clone();l.o.material.map=map
+ }
 }
