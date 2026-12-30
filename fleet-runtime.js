@@ -80,6 +80,13 @@ function borrow(id,k){
  e.refs++;residents.delete(name);residents.set(name,e);pump();
  return {promise:e.promise,release(){if(!--e.refs)trimFleet()}}
 }
+// Strong desktop only: use a decoded real middle mesh before admission.
+const licensedDetail=new Set(['14','21','22','23','24','25','26','27','28','29','30']);
+const decodedDetail=new Map(),detailRetryAt=new Map(),detailPriming=new Map(),detailAdmissionSince=new Map();
+const unavailableDetail=Promise.resolve(null);
+const detailedBoost=id=>licensedDetail.has(String(id))&&!mobile&&desktopTier===0&&
+ (fleetStyle==='high'||fleetStyle==='auto'&&fleetHint===0);
+const retryDetail=(id,k)=>performance.now()<(detailRetryAt.get(url(id,k))||0);
 const desktopQueue=[];let desktopLoads=0;
 async function fetchDesktopModel(name,urgent){
  if(!urgent)return loader.loadAsync(name);
@@ -91,11 +98,33 @@ async function fetchDesktopModel(name,urgent){
  }finally{clearTimeout(timer)}
 }
 function pumpDesktop(){while(desktopLoads<2&&desktopQueue.length){const job=desktopQueue.shift();desktopLoads++;
- fetchDesktopModel(job.name,job.urgent).then(job.resolve,job.reject).finally(()=>{desktopLoads--;pumpDesktop()})}}
-function fetchDesktop(name,urgent){if(!desktopTier)return fetchDesktopModel(name,urgent);
- return new Promise((resolve,reject)=>{const job={name,urgent,resolve,reject};if(urgent)desktopQueue.unshift(job);else desktopQueue.push(job);pumpDesktop()})}
+ fetchDesktopModel(job.name,job.urgent||job.controlled).then(job.resolve,job.reject).finally(()=>{desktopLoads--;pumpDesktop()})}}
+function fetchDesktop(name,urgent,controlled){if(!desktopTier&&!controlled)return fetchDesktopModel(name,urgent);
+ return new Promise((resolve,reject)=>{const job={name,urgent,controlled,resolve,reject};if(urgent)desktopQueue.unshift(job);else desktopQueue.push(job);pumpDesktop()})}
 function load(id,k){
- const name=url(id,k);if(!cache.has(name))cache.set(name,fetchDesktop(name,String(id)==='19'&&k===(promotedImpreza()?0:1)).then(g=>{g.scene.updateMatrixWorld(true);return g.scene}).catch(e=>{cache.delete(name);throw e}));return cache.get(name)
+ const name=url(id,k),tracked=licensedDetail.has(String(id)),controlled=detailedBoost(id);
+ if(!cache.has(name))cache.set(name,fetchDesktop(name,String(id)==='19'&&k===(promotedImpreza()?0:1),controlled).then(g=>{
+  g.scene.updateMatrixWorld(true);if(tracked)decodedDetail.set(name,g.scene);detailRetryAt.delete(name);return g.scene
+ }).catch(e=>{cache.delete(name);if(tracked)detailRetryAt.set(name,performance.now()+8000);throw e}));return cache.get(name)
+}
+// Reuse the normal decoded-template cache rather than retaining another asset.
+// A broken/missing asset may use the legacy body during a bounded retry window.
+function primeDetailed(id,k=1){
+ const name=url(id,k);
+ if(decodedDetail.has(name))return cache.get(name);
+ if(retryDetail(id,k))return unavailableDetail;
+ let job=detailPriming.get(name);
+ if(!job){
+  if(k===1)detailAdmissionSince.set(name,performance.now());
+  job=load(id,k).catch(()=>null).finally(()=>{detailPriming.delete(name);detailAdmissionSince.delete(name)});detailPriming.set(name,job)
+ }
+ return job
+}
+export function waitFirstDetailedFleet(cars,station,ms=1600){
+ const ids=[...new Set(cars.filter(v=>v.active&&Math.abs(v.s-station)<270&&detailedBoost(v.variantId??v.id)).
+  sort((a,b)=>Math.abs(a.s-station)-Math.abs(b.s-station)).map(v=>String(v.variantId??v.id)))];
+ if(!ids.length)return Promise.resolve();
+ let timer;return Promise.race([Promise.all(ids.map(id=>primeDetailed(id))),new Promise(ok=>timer=setTimeout(ok,ms))]).finally(()=>clearTimeout(timer))
 }
 // One decoded first-view template, shared with the ordinary loader/cache. Do not
 // interpret a warm HTTP response as a drawable mesh. Auto uses the startup GPU
@@ -131,7 +160,12 @@ export function waitFirstImpreza(ms=1600){
  let timer;return Promise.race([p.promise.then(Boolean),new Promise(ok=>timer=setTimeout(()=>ok(false),ms))]).finally(()=>clearTimeout(timer))
 }
 export function canSpawnFleet(id){
- return id!==19&&id!=='19'||!!primeImpreza()?.model
+ if(String(id)==='19')return !!primeImpreza()?.model;
+ if(!detailedBoost(id)||decodedDetail.has(url(id,1))||retryDetail(id,1))return true;
+ primeDetailed(id);
+ // Severe stalled fetch/decode must not starve the physical roster forever.
+ // Only this exceptional path can admit the original visible collision body.
+ return !((performance.now()-(detailAdmissionSince.get(url(id,1))??performance.now()))<12000)
 }
 function imprezaLevel(d,prior){
  if(promotedImpreza()){
@@ -308,30 +342,47 @@ export function attachFleet(root,id,{wire=false}={}){
   applyLamps()
   setHits(live,marks,data.length||12,data.width||2.5);
  }
- function show(k){
-  if(k!==wanted||!versions[k]||live===versions[k])return;
+ function show(k,bridge=false){
+  if(k!==wanted&&!bridge||!versions[k]||live===versions[k])return;
   if(live){live.body.visible=false;live.body.matrixWorldAutoUpdate=false;}
   for(const n of original)if(n.name!=='Contact'&&!(wire&&wireNames.includes(n.name)))n.visible=false;
   live=versions[k];data.fleetLoading=false;live.body.matrixWorldAutoUpdate=true;live.body.visible=true;data.fleetLOD=k;data.fleetId=id;keepState()
  }
+ function installDesktop(k,template){
+  if(versions[k])return;
+  const v=instantiate(template,id);if(wire)for(const o of v.collectors)o.visible=false;
+  versions[k]=v;v.body.name='fleet-r4/'+id+'/LOD'+k;v.body.visible=false;root.add(v.body)
+ }
  function distance(d){
-  const promoted=id==='19'&&promotedImpreza();
-  const k=id==='19'?imprezaLevel(d,wanted):desktopTier===2?(d<(wanted===1?20:14)?1:2):desktopTier===1?(d<(wanted===1?39:28)?1:2):wanted===0&&d<26?0:wanted===1&&d>21&&d<79?1:wanted===2&&d>69?2:d<24?0:d<75?1:2;
+  const promoted=id==='19'&&promotedImpreza(),boost=detailedBoost(id);
+  const k=id==='19'?imprezaLevel(d,wanted):boost?(d<(wanted===0?26:24)?0:d<(wanted===1?245:220)?1:2):desktopTier===2?(d<(wanted===1?20:14)?1:2):desktopTier===1?(d<(wanted===1?39:28)?1:2):wanted===0&&d<26?0:wanted===1&&d>21&&d<79?1:wanted===2&&d>69?2:d<24?0:d<75?1:2;
   // Begin the next mesh download before crossing an LOD boundary.
   // Keep the outgoing car and its marks until the correctly posed mesh exists.
   if(promoted&&k===2&&d<390&&!versions[1]&&!pending.has(1))load(id,1).catch(()=>{});
-  if(id!=='19'&&!desktopTier&&k===2&&d<94&&!versions[1]&&!pending.has(1))load(id,1).catch(()=>{});
-  if(id!=='19'&&!desktopTier&&k===1&&d<34&&!versions[0]&&!pending.has(0))load(id,0).catch(()=>{});
+  if(boost){
+   if(k===2&&d<320&&!versions[1]&&!pending.has(1))primeDetailed(id);
+   if(k===1&&d<90&&!versions[0]&&!pending.has(0))primeDetailed(id,0)
+  }else{
+   if(id!=='19'&&!desktopTier&&k===2&&d<94&&!versions[1]&&!pending.has(1))load(id,1).catch(()=>{});
+   if(id!=='19'&&!desktopTier&&k===1&&d<34&&!versions[0]&&!pending.has(0))load(id,0).catch(()=>{})
+  }
   wanted=k;if(versions[k]){show(k);return}
+  if(boost){
+   const ready=decodedDetail.get(url(id,k));
+   if(ready){installDesktop(k,ready);show(k);return}
+   // Real middle body bridges asynchronous far/high. Never hide a live collider.
+   const middle=decodedDetail.get(url(id,1));
+   if(!live&&middle){installDesktop(1,middle);show(1,true)}
+   if(retryDetail(id,k))return
+  }
   if(id==='19'&&imprezaPin?.k===k&&imprezaPin.model){
    const v=instantiate(imprezaPin.model,id);versions[k]=v;v.body.name='fleet-r4/'+id+'/LOD'+k;root.add(v.body);show(k);return
   }
   if(pending.has(k))return;
   pending.set(k,load(id,k).then(template=>{
    if(versions[k])return; // shared warm slot can mount before this promise callback
-   const v=instantiate(template,id);if(wire)for(const o of v.collectors)o.visible=false;
-   versions[k]=v;v.body.name='fleet-r4/'+id+'/LOD'+k;v.body.visible=false;root.add(v.body);show(k)
-  }).catch(e=>{if(wanted===k)data.fleetLoading=false;console.warn('Traffic model unavailable',id,k,e.message)}));
+   installDesktop(k,template);show(k)
+  }).catch(e=>{if(wanted===k)data.fleetLoading=false;console.warn('Traffic model unavailable',id,k,e.message)}).finally(()=>{if(boost)pending.delete(k)}));
  }
  if(mobile){
   // Keep the outgoing LOD (including dents) until the replacement is posed.

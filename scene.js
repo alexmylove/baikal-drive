@@ -4,7 +4,7 @@ import {makeMaterials,Daylight} from './lighting.js';
 import {Scenery} from './scenery.js';
 import {Water} from './water.js';
 import {createTrafficCar} from './vehicle-traffic.js';
-import {setFleetDetail,waitFirstImpreza,canSpawnFleet} from './fleet-runtime.js';
+import {setFleetDetail,waitFirstImpreza,waitFirstDetailedFleet,canSpawnFleet} from './fleet-runtime.js';
 import {TramView} from './landmarks-tram-view.js';
 import {Weather} from './weather.js';
 import {VehicleSmoke} from './vehicle-smoke.js';
@@ -377,11 +377,12 @@ export class Stage{
   });
   // Begin physical admission only once the close representation is decoded.
   // A cold start can time out; omit the unseen first placement, not its mesh.
-  await Promise.all([this.world.prepare(sim.p),ready,waitFirstImpreza()]);
+  const initialFleet=sim.traffic.renderCars??sim.traffic.cars;
+  await Promise.all([this.world.prepare(sim.p),ready,waitFirstImpreza(),waitFirstDetailedFleet(initialFleet,sim.p.s)]);
   sim.traffic.canSpawnFleet=canSpawnFleet;
-  if(!refresh&&!canSpawnFleet(19)){
-   const unseen=sim.traffic.cars.find(v=>(v.variantId??v.id)===19);
-   if(unseen)unseen.active=false
+  if(!refresh){
+   // Loading screen only: defer unseen placement, never hide a live collider.
+   for(const unseen of initialFleet)if(unseen.active&&(String(unseen.variantId??unseen.id)==='19'||Math.abs(unseen.s-sim.p.s)<270)&&!canSpawnFleet(unseen.variantId??unseen.id))unseen.active=false
   }
   // The hill's gravel is streamed after a cold resume.
   if(!refresh&&sim.p.s>71990&&sim.p.d< -12&&sim.saved().hill)sim.placeHill(sim.saved().hill);
