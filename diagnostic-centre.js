@@ -162,6 +162,10 @@ function entranceDoors(S,p,x,w,y,main,detail){
 function accessRamp(b,p,world){
  const S=b.solid,M=b.metal;
  const a=3.71,c=10.72,u=-4.212,v=-2.491;
+ // Three parallel rails at the entrance (IDC facade published 07.07.2025).
+ // The thinner infill follows the same posts and adds no contact edges.
+ const middle=(.46+.91)/2,levels=[.46,middle,.91];
+ const radius=(h,outer)=>h===middle ? .022 : outer;
  const base=S.idx.length;
  S.box(p,2.945,-.31,-3.074,1.538,.93,2.292,0x9f9990);S.contact?.stepTop(S,base);
  const [x,,z]=at(p,c,0,(u+v)/2);
@@ -173,7 +177,7 @@ function accessRamp(b,p,world){
  S.contact?.stepTop(S,start);
  for(const d of [u,v]){
   S.quad(at(p,a,-.55,d),at(p,c,-.55,d),top(c,d),top(a,d),0x72685d);
-  for(const h of [.46,.91])M.rod(top(a,d,h),top(c,d,h),.035,al,5);
+  for(const h of levels)M.rod(top(a,d,h),top(c,d,h),radius(h,.035),al,5);
   for(let j=0;j<=4;j++){
    const k=a+(c-a)*j/4;
    M.rod(top(k,d,-.07),top(k,d,.92),.039,al,5)
@@ -182,13 +186,13 @@ function accessRamp(b,p,world){
  }
  // Keep the walkable strip level with the landing. The last ramp post
  // on the landing is offset from the wall and the stair return.
- for(const h of [.46,.91])M.rod(top(a,u,h),at(p,2.203,.62+h,u),.035,al,5);
+ for(const h of levels)M.rod(top(a,u,h),at(p,2.203,.62+h,u),radius(h,.035),al,5);
  M.rod(at(p,2.203,.6,u),at(p,2.203,1.54,u),.041,al,5);
  for(const k of [-1,1]){
   const x=k*1.98;
-  for(const h of [.46,.91]){
-   if(k<0)M.rod(at(p,x,.62+h,-2.68),at(p,k*3.19,.62+h,-2.33),.036,al,5);
-   M.rod(at(p,x,-.036+h,-4.18),at(p,x,.62+h,-2.68),.037,al,5)
+  for(const h of levels){
+   if(k<0)M.rod(at(p,x,.62+h,-2.68),at(p,k*3.19,.62+h,-2.33),radius(h,.036),al,5);
+   M.rod(at(p,x,-.036+h,-4.18),at(p,x,.62+h,-2.68),radius(h,.037),al,5)
   }
   for(const z of [-4.16,-3.29,-2.68]){
    const y=.62+(z+2.68)*.443;
