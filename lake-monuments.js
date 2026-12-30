@@ -19,6 +19,18 @@ function shrine(world,b,g){
  const p=lot(world,70669.77,-20.806),C=b.solid,M=b.metal;
  const cream=0xf5ebd7,granite=0x9a938b,bronze=0x87602e,gold=0xe0aa33;
  const point=(r,y,a)=>at(p,r*Math.sin(a),y,-r*Math.cos(a));
+ // OSM1419344939: the eight open bays must not acquire a solid cylinder.
+ // Register the actual masonry, not the bounding circle of the monument.
+ // Separate height bands deliberately bypass the continuous-pole merger.
+ const disc=(q,y,H,r,id)=>{
+  const [x,foot,z]=q(y);
+  C.contact?.add({kind:'circle',source:id,x,z,r,minY:foot,maxY:foot+H},x-r,z-r,x+r,z+r)
+ };
+ const tapered=(q,h,H,r,R,id)=>{
+  const n=Math.max(1,Math.ceil(Math.abs(r-R)/.05));
+  for(let i=0;i<n;i++)disc(q,h+H*i/n,H/n,Math.max(r+(R-r)*i/n,r+(R-r)*(i+1)/n),id)
+ };
+ const bodyBox=(q,h,w,H,id)=>C.contact?.box(q.x,q.y+h,q.z,q.h,w,w,H,id,0);
  const turn=(batch,path,sides=36)=>{
   for(let i=1;i<path.length;i++){
    const [u,h]=path[i-1],[r,y,c]=path[i];
@@ -37,16 +49,27 @@ function shrine(world,b,g){
    if(j<5)M.rod(at(p,side*2.9,.26,-3.52-j*1.91),at(p,side*2.9,.26,-5.43-j*1.91),.035,0x444843,6)
   }
  }
+ const stepStart=C.idx.length;
  turn(C,[[2.86,-.38],[2.86,.137,granite],[2.58,.137,0xddd8cd],[2.58,.299,granite],[2.31,.299,0xe8dfce],
   [2.31,.504,granite],[0,.505,0xdedbd2]]);
+ // Actual inclined/tier-top triangles only; vertical risers are discarded
+ // by ContactSector.triangles, and TREAD is gated by the visitor's height.
+ C.contact?.triangles(C,4,stepStart,C.idx.length);
  turn(C,[[1.164,.484],[1.164,3.67,cream],[0,3.67,cream]]);
+ disc(h=>point(0,h,0),.484,3.186,1.164,'rotunda-core');
  // Open rotunda, mottled stone drums and shaped capitals.
  for(let i=0;i<8;i++){
   const a=(i+.5)*tau/8,base=h=>point(1.919,h,a),j=frame(p,1.919*Math.sin(a),0,-1.919*Math.cos(a),a);
   C.box(j,0,.502,0,.614,.324,.614,0xaaa49c);
+  bodyBox(j,.502,.614,.324,'rotunda-plinth');
+  disc(base,.82,2.665,.193,'rotunda-shaft');
   for(let y=0;y<13;y++)C.rod(base(.82+y*.205),base(1.025+y*.205),.193,[0xb8a99b,0xc0b4a1,0xd3c2ac,0xb1aaa3][(y+i*3)%4],12,.19);
-  for(const [h,r,R] of [[.785,.321,.236],[.932,.24,.21],[3.3,.21,.286],[3.433,.27,.374]])C.rod(base(h),base(h+.144),r,cream,12,R);
-  C.box(j,0,3.576,0,.691,.156,.691,cream)
+  for(const [h,r,R] of [[.785,.321,.236],[.932,.24,.21],[3.3,.21,.286],[3.433,.27,.374]]){
+   C.rod(base(h),base(h+.144),r,cream,12,R);
+   tapered(base,h,.144,r,R,'rotunda-collar')
+  }
+  C.box(j,0,3.576,0,.691,.156,.691,cream);
+  bodyBox(j,3.576,.691,.156,'rotunda-capital')
  }
  for(let i=0;i<8;i++){
   const q=frame(p,0,0,0,i*tau/8);
@@ -58,8 +81,14 @@ function shrine(world,b,g){
    M.box(q,0,1.761,-1.209,.428,.059,.044,gold)
   }
  }
- turn(C,[[0,3.704],[2.193,3.704,0xbbad97],[2.42,3.93,cream],[2.42,4.059,0xe7d9c2],[2.29,4.11,cream],
-  [2.29,4.432,cream],[2.49,4.58,0xdfd7c8],[2.52,4.73,cream],[1.74,4.85,cream]]);
+ const canopy=[[0,3.704],[2.193,3.704,0xbbad97],[2.42,3.93,cream],[2.42,4.059,0xe7d9c2],[2.29,4.11,cream],
+  [2.29,4.432,cream],[2.49,4.58,0xdfd7c8],[2.52,4.73,cream],[1.74,4.85,cream]];
+ turn(C,canopy);
+ // Preserve the overhead masonry, but never extend it into the open bays.
+ for(let i=2;i<canopy.length;i++){
+  const [r,y]=canopy[i-1],[R,h]=canopy[i];
+  if(h>y)tapered(t=>point(0,t,0),y,h-y,r,R,'rotunda-canopy')
+ }
  const profile=[[2.53,4.708],[2.51,4.796,bronze],[2.32,4.86,gold],[2.08,5.08,0xffcb50],[1.63,5.451,gold],[1.29,5.77,0xe1a833],
   [.837,6.037,0xecbc4a],[.46,6.18,0xedc15b],[.24,6.299,gold],[.154,6.55,gold]];
  turn(M,profile,48);
@@ -71,7 +100,6 @@ function shrine(world,b,g){
  const cross=frame(p,0,0,0,-.416);
  for(const [x,y,z,t] of [[0,6.62,0,7.974],[-.186,7.815,.186,7.815],[-.391,7.49,.391,7.49],[-.255,7.132,.255,6.985]])
   M.rod(at(cross,x,y),at(cross,z,t),.047,0xe2b545,6);
- C.contact?.circle(p.x,p.y-.15,p.z,2.38,4.68,'rotunda');
  pin(world,g,'baikal-chapel','Часовня Байкальской иконы Божией Матери',70670,p,0,6.1,0)
 }
 

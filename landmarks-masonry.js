@@ -32,9 +32,11 @@ function linear(c) {
   return color;
 }
 
-function stucco() {
+const stuccoSize=128;
+let stuccoPixels;
+function makeStuccoPixels() {
   // Tileable aggregate with fine and broad variations, in linear space.
-  const n=128, pixels=new Uint8Array(n*n*4);
+  const n=stuccoSize, pixels=new Uint8Array(n*n*4);
   let seed=1273382;
   for(let y=0;y<n;y++) for(let x=0;x<n;x++){
     seed=(Math.imul(seed,1664525)+1013904223)>>>0;
@@ -48,7 +50,14 @@ function stucco() {
     pixels[at++]=value;
     pixels[at]=255;
   }
-  const tex=new THREE.DataTexture(pixels,n,n);
+  return pixels;
+}
+
+function stucco() {
+  // Only the deterministic pixels are shared. Each landmark still owns
+  // its texture, so unloading one sector cannot dispose another's map.
+  const pixels=stuccoPixels??=makeStuccoPixels();
+  const tex=new THREE.DataTexture(pixels,stuccoSize,stuccoSize);
   tex.name='Lime plaster · grain';
   tex.minFilter=THREE.LinearMipmapLinearFilter;
   tex.magFilter=THREE.LinearFilter;

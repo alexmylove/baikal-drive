@@ -282,6 +282,7 @@ export class Distant{
    if(this.world.inactive)return;
    this.data=data;
    this.marks=new Uint8Array(SIZE*SIZE).fill(128);
+   this.slots=new Map(); // entries belong to this atlas, not the scene meshes
    this.atlas=new T.DataTexture(this.marks,SIZE,SIZE,T.RedFormat);
    this.atlas.wrapS=this.atlas.wrapT=T.RepeatWrapping;
    this.atlas.magFilter=T.LinearFilter;
@@ -299,13 +300,16 @@ export class Distant{
   const data=this.data.data;
   for(const t of this.data.regions.get(id)){
    const x=(t.ix&(CYCLE-1))*PATCH,z=(t.iz&(CYCLE-1))*PATCH;
-   const stored=this.slots??=new Set();
+   const stored=this.slots??=new Map();
    const slot=z*SIZE+x;
-   if(!t.patchSize&&!stored.has(slot))continue;
+   // Geometry can be evicted before its street mask leaves the toroidal
+   // atlas. A revisit needs no byte copy / texture upload until an alias
+   // replaces that slot. Remember the actual immutable decoded tile.
+   if(t.patchSize?stored.get(slot)===t:!stored.has(slot))continue;
    const scratch=this.scratch??=new Uint8Array(PATCH*PATCH);
    if(t.patchSize){
     expand(data,t.start-t.patchSize,t.patchSize,scratch);
-    stored.add(slot)
+    stored.set(slot,t)
    }else{scratch.fill(128);stored.delete(slot)}
    for(let j=0;j<PATCH;j++)this.marks.set(scratch.subarray(j*PATCH,(j+1)*PATCH),slot+j*SIZE);
    changed=true
@@ -419,6 +423,6 @@ export class Distant{
  dispose(){
   this.clear();
   if(this.mats)for(const m of Object.values(this.mats))if(m!==this.world.mats.turf)m.dispose();
-  this.atlas?.dispose();this.atlas=this.marks=this.data=this.mats=null
+  this.atlas?.dispose();this.slots?.clear();this.atlas=this.marks=this.data=this.mats=null
  }
 }

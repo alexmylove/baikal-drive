@@ -566,16 +566,60 @@ function birchEstate(w,b){
 // by birches from the road. Only the golden dome rises above the leaves.
 function chapel(w,b){
   const p=place(w,6066.55,-72.461,.906,.022),gold=0xffc252,wall=0xf6f0dc,cream=0xedcd88;
-  const dome=(q,profile,material,tint)=>{
+  const dome=(q,profile,material,tint,sides=32)=>{
     for(let i=1;i<profile.length;i++){
       const [y0,r0]=profile[i-1],[y1,r1]=profile[i];
-      material.rod(at(q,0,y0),at(q,0,y1),r0,tint,32,r1);
+      material.rod(at(q,0,y0),at(q,0,y1),r0,tint,sides,r1);
     }
   };
   dome(p,[[-5,6.42],[.653,6.42],[.782,6.674],[.994,6.674],[1.109,6.403],[7.914,6.403],[8.042,6.605],[8.296,6.695],[8.544,6.752]],b.solid,wall);
-  dome(p,[[8.544,6.851],[9.289,5.206],[10.601,3.682],[11.115,3.123]],b.metal,roofTone(b,0x758890));
-  dome(p,[[10.987,3.193],[11.248,3.267],[11.521,2.994],[15.067,2.994],[15.313,3.211],[15.586,3.101]],b.solid,wall);
-  dome(p,[[15.587,3.137],[16.054,3.401],[16.642,3.453],[17.174,3.361],[18.047,2.919],[18.934,2.03],[19.748,.962],[20.405,.245],[20.662,.123]],b.metal,gold);
+  // Baikalskaya 165v, three elevations photographed 28 Feb 2025.
+  // Keep the lower rotunda and cross. The broad roof carries four
+  // arched hoods around a much narrower lantern and a shallow gold cap.
+  const brass=0xcbb687,soffit=0x977742;
+  // Two short upper courses separate the roof and lantern in ContactSector.
+  dome(p,[[8.544,6.752],[8.579,6.851],[8.802,6.851],[9.591,6.528],
+    [10.647,5.769],[11.682,4.502],[12.091,3.743],[12.411,2.921],[12.712,1.738]],b.metal,brass);
+  dome(p,[[12.712,1.738],[16.743,1.738],[16.847,1.822],[16.946,1.822],
+    [17.138,1.925],[17.219,1.925]],b.solid,wall,24);
+  dome(p,[[17.219,1.925],[17.306,2.067],[17.541,2.067],[18.286,1.861],
+    [18.941,1.359],[19.371,.663],[19.461,.158],[19.724,.126],
+    [19.984,.277],[20.171,.277],[20.389,.122],[20.525,.096]],b.metal,gold,24);
+  for(let i=0;i<4;i++){
+    const q=face(p,0,0,0,i*PI/2);
+    const pt=(x,y,r)=>at(q,x,y,-r);
+    // Shallow arched window heads on the white drum.
+    const sash=(x,y,w,h,tint,r)=>rect(b.solid,q,x,y,-r,w,h,tint);
+    sash(0,13.394,.872,2.462,0xc2b7a2,1.754);
+    rect(b.glass,q,0,13.467,-1.769,.737,2.389,0xb9ccda,paneUV(1));
+    sash(0,13.467,.032,2.389,wall,1.786);
+    for(let k=1;k<5;k++)sash(0,13.467+.46*k,.737,.029,wall,1.788);
+    const head=(angle,r)=>pt(Math.cos(angle)*r,15.856+.132*Math.sin(angle)*r/.506,1.801);
+    const normal=[-q.fx,0,-q.fz];
+    for(let k=0;k<6;k++){
+      const u=k*PI/6,t=(k+1)*PI/6;
+      b.solid.quad(head(u,.506),head(t,.506),head(t,.389),head(u,.389),0xd6c9ae);
+      b.solid.tri(pt(0,15.856,1.79),head(u,.389),head(t,.389),0x727f86,undefined,normal);
+    }
+    // Recessed opening under each hood. Front and rear share the
+    // same arch profile, with the rear of the shell buried in the roof.
+    const spring=10.184,foot=9.568,lip=6.682,back=5.993;
+    const arc=(t,r,z)=>pt(r*Math.cos(t),spring+r*Math.sin(t),z);
+    let a=pt(1.434,foot,lip),c=pt(.864,foot,lip);
+    let d=pt(1.434,foot,4.398),e=pt(.864,foot,back);
+    for(let k=0;k<=11;k++){
+      const t=Math.min(k,10)*PI/10,last=k===11;
+      const v=(r,z)=>last?pt(-r,foot,z):arc(t,r,z);
+      const A=v(1.434,lip),C=v(.864,lip),D=v(1.434,4.398),E=v(.864,back);
+      b.metal.quad(a,A,C,c,brass);
+      b.metal.quad(a,d,D,A,brass);
+      b.metal.quad(c,C,E,e,soffit);
+      if(k>0&&!last)b.solid.tri(pt(0,spring,back),e,E,0xb8a579,undefined,normal);
+      a=A;c=C;d=D;e=E;
+    }
+    b.solid.quad(pt(-.864,foot,back),pt(.864,foot,back),pt(.864,spring,back),pt(-.864,spring,back),0xb8a579);
+    b.metal.quad(pt(-1.434,foot,lip),pt(1.434,foot,lip),pt(1.434,foot,back),pt(-1.434,foot,back),soffit);
+  }
   for(let n=0;n<16;n++){
     const t=n*TAU/16;
     const radial=(r,y)=>at(p,r*Math.sin(t),y,-r*Math.cos(t));
@@ -584,8 +628,6 @@ function chapel(w,b){
     if(n%2!==0){
       const a=axis(...radial(6.556,0),p.h-t);
       frame(b,a,0,3.136,-.022,1.079,2.142,8+n%4);
-      const h=axis(...radial(3.018,0),p.h-t);
-      frame(b,h,0,12.377,-.027,.61,1.91,8+n%3);
     }
   }
   trim(b,p,0,-1.409,-8.805,4.832,6.863,6.901,wall);

@@ -213,9 +213,12 @@ export function bootHinge(rig){
   }
   // The GLBs have no boot interior behind the joined outer skin. Add a
   // recessed dark lining to close the sightline to the rear axle.
+  // Keep its full width, height and cabin-side face. End the backing
+  // just behind the lid hinge in body space (z=1.79 m), clear of the
+  // crushed plate, lamps and lower lip even before the lid swings up.
   if(!liner){
-   liner=new T.Mesh(new T.BoxGeometry(.37,.43,1.18),new T.MeshStandardMaterial({color:0x17181a,roughness:.96}));
-   liner.name='Boot lining';liner.position.set(1.778,.798,0);
+   liner=new T.Mesh(new T.BoxGeometry(.0895,.43,1.18),new T.MeshStandardMaterial({color:0x17181a,roughness:.96}));
+   liner.name='Boot lining';liner.position.set(1.63775,.798,0);
    rig.get('BodySpace').add(liner);
   }
   last=-1;

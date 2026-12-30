@@ -4,6 +4,9 @@ import {clamp} from './route.js';
 const rgb=new T.Color(),up=[0,1,0];
 let lastHex=NaN;
 const rodStart=new T.Vector3(),rodEnd=new T.Vector3(),rodDir=new T.Vector3(),rodX=new T.Vector3(),rodZ=new T.Vector3(),rodV=new T.Vector3(),rodUp=new T.Vector3(0,1,0),rodRight=new T.Vector3(1,0,0),rings=new Map();
+// quad copies coordinates into the batch synchronously. Keep only the
+// previous and current edge of a rod, alongside the existing vector scratch.
+const rodNear=[[0,0,0],[0,0,0]],rodFar=[[0,0,0],[0,0,0]],rodUV=[0,0,1,1];
 export const at=(p,d=0,h=0,s=0)=>[p.x+p.rx*d+p.fx*s,p.y+h,p.z+p.rz*d+p.fz*s];
 export const raise=([x,y,z],h)=>[x,y+h,z];
 export const axis=(x,y,z,h=0)=>({x,y,z,rx:Math.cos(h),rz:Math.sin(h),fx:Math.sin(h),fz:-Math.cos(h),h});
@@ -45,12 +48,12 @@ export class Batch{
   const z=rodZ.crossVectors(dir,x).normalize();
   let ring=rings.get(sides);
   if(!ring){ring=[];for(let i=0;i<=sides;i++){const k=i*Math.PI*2/sides;ring.push(Math.cos(k),Math.sin(k))}rings.set(sides,ring)}
-  let prev=null;
   for(let i=0;i<=sides;i++){
    const v=rodV.copy(x).multiplyScalar(ring[2*i]).addScaledVector(z,ring[2*i+1]);
-   const a=[from.x+v.x*r,from.y+v.y*r,from.z+v.z*r],b=[to.x+v.x*rt,to.y+v.y*rt,to.z+v.z*rt];
-   if(prev)this.quad(prev[0],a,b,prev[1],col);
-   prev=[a,b];
+   const k=i&1,near=rodNear[k],far=rodFar[k];
+   near[0]=from.x+v.x*r;near[1]=from.y+v.y*r;near[2]=from.z+v.z*r;
+   far[0]=to.x+v.x*rt;far[1]=to.y+v.y*rt;far[2]=to.z+v.z*rt;
+   if(i)this.quad(rodNear[1-k],near,far,rodFar[1-k],col,rodUV);
   }
  }
  emit(target,material,cast=false,receive=true){

@@ -72,11 +72,24 @@ function ferryLanding(b,winter){
    const tone=[0x99978c,0xa5a39a,0x93928d][(k+n)%3];
    C.quad(at(p,0,-1.35,x1),at(p,0,-1.35,x0),at(p,0,.71,x0),at(p,0,.71,x1),tone,[0,0,(x1-x0)/2.5,1.3],null,.82);
    C.quad(at(p,0,.71,x1),at(p,0,.71,x0),at(p,0,ferryTop,x0),at(p,0,ferryTop,x1),0xa19b90,[0,0,(x1-x0)/2.5,.1]);
-   // Dark used tyre fenders, concentrated on the exposed water face
-   // and the two side faces; no decorative model or hull in the lane.
-   if(k!==1&&n%2===0){
+   if((k===0||k===2)&&n%2===0){
     const outward=-.19;tyre(b,p,outward,.185,(x0+x1)/2,.36)
    }
+  }
+  if(k===3){
+   // Rogatka, Irkutsk region photo published 2 June 2026. The end
+   // runs right to left as seen from the water. A smaller tyre hangs
+   // high on the left, with five tightly grouped near the waterline.
+   const fender=(u,y,r)=>{
+    const s=len*(1-u);
+    tyre(b,p,-.155,y,s,r);
+    for(const side of [-1,1]){
+     const hook=at(p,-.006,ferryTop-.034,s+side*r*.69);
+     B.rod(hook,at(p,-.164,y+r*.78,s+side*r*.32),.017,0x463e34,4);
+    }
+   };
+   fender(.13,.557,.263);
+   for(const u of [.345,.45,.556,.66,.766])fender(u,.185,.402);
   }
   // Keep the seaward end open like a loading berth. At the side edges
   // the low mooring posts are visible and collide with the player.
