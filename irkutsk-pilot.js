@@ -23,7 +23,7 @@ export class IrkutskPilot{
   const w=width(p.s);
   this.lane=clamp(Math.round((w.drive-p.d)/3.48),0,w.n-1);
   this.borrow=null;this.blocked=this.honk=this.flash=this.passSpace=false;this.beat=this.cooldown=0;
-  this.gaps=[0,0,0,0];
+  this.gaps=[0,0,0,0];this.cityGoal=null;this.cityRoom=0;this.cityStaged=false;
   this.scan=this.hold=this.lock=this.bend=0;
   this.stalled=this.lost=this.stale=0;
   this.best=progress(p)
@@ -85,7 +85,10 @@ export class IrkutskPilot{
  // Reserve both lanes for a changing NPC and the rear quarter for a faster one.
  chooseLane(p,w,v,cars,gap,front){
   this.lane=Math.min(this.lane,w.n-1);
-  const i=this.lane,near=21+v*.99;
+  const i=this.lane,near=21+v*.99,city=p.s<10659&&w.n>=3;
+  this.cityRoom=0;
+  if(this.cityStaged&&i===0&&Math.abs(p.d-laneD(w,0))<.9)this.cityStaged=false;
+  if(!city||this.cityGoal>=w.n||this.cityGoal===i)this.cityGoal=null;
   const blocked=gap<near+Math.max(0,v-front)*2&&front<Math.min(this.curve,MAX)-.6;
   // A virtual player following a slow one-lane NPC used to settle at a
   // gap smaller than clearPass's own entry threshold. Reserve a little
@@ -107,7 +110,8 @@ export class IrkutskPilot{
   }
   if(this.hold>0)return false;
   if(Math.abs(p.d-laneD(w,i))>1.02)return blocked&&v<.5&&gap<3.1;
-  if(this.grip>.25||gap<5.9&&v<1)return blocked;
+  const tight=gap<5.9&&v<1;
+  if(this.grip>.25||tight&&!city)return blocked;
   if(w.n===1){
    if(blocked&&twoLaneTract(p.s)&&!this.route.winter&&v>=front-.5)
     this.borrow=this.clearPass(p,v,cars,gap);
@@ -147,10 +151,36 @@ export class IrkutskPilot{
    (gaps[n]>near||gaps[n]>gaps[i]+6)&&
    Math.abs(laneD(w,n)-laneD(w,i))>2.65;
   let next=i;
-  if(blocked){
-   if(clear(i+1))next=i+1;
-   if(clear(i-1)&&(next===i||gaps[i-1]>gaps[next]))next=i-1
-  }else if(clear(i-1)&&gaps[i-1]>near+7)next=i-1;
+  // The urban game stream may occupy the two right-hand lanes while a
+  // further forward lane remains empty. Keep the normal adjacent choice;
+  // if that is impossible, plan one stripe at a time via an intermediate
+  // lane with a real gap. Never jump across an occupied stripe.
+  if(city&&this.cityGoal!==null){
+   if(!tight&&clear(this.cityGoal)&&Math.abs(this.cityGoal-i)===1)next=this.cityGoal;
+   this.cityGoal=null;
+  }
+  if(next===i&&!tight){
+   if(blocked){
+    if(clear(i+1))next=i+1;
+    if(clear(i-1)&&(next===i||gaps[i-1]>gaps[next]))next=i-1
+   }else if(clear(i-1)&&gaps[i-1]>near+7)next=i-1;
+  }
+  if(next===i&&blocked&&city){
+   // Retain the existing NPC/tram/rear-quarter occupancy checks for both
+   // stages. The first stripe need not itself be a faster lane: it is
+   // only a passage to the checked empty lane. If its game gap is small,
+   // let that gap grow rather than cycling horn/flash in a locked queue.
+   const later=width(p.s+Math.max(34,v*2.6));
+   const goal=[i+2,i-2].find(n=>clear(n)&&n<later.n);
+   if(goal!==undefined){
+    const bridge=i+Math.sign(goal-i),room=gaps[bridge];
+    if(Math.abs(laneD(w,bridge)-laneD(w,i))>2.65&&bridge<ahead.n){
+     if(!tight&&room>9+v*.5){next=bridge;this.cityGoal=goal;this.cityRoom=0;this.cityStaged=true}
+     else if(Number.isFinite(room)&&actor?.active&&actor.dir>0&&!actor.dynamic&&!actor.street)
+      this.cityRoom=clamp(10.4+.22*v+Math.max(0,gap-room),10.4,20)
+    }
+   }
+  }
   if(i===next)return blocked;
   this.lane=next;this.hold=.95;
   return false
@@ -251,7 +281,7 @@ export class IrkutskPilot{
    if(!port)this.readArc(p,v);else this.arc=0;
    this.blocked=!port&&this.chooseLane(p,w,v,cars,gap,lead)
   }
-  const room=gap-(this.blocked&&lead<1?8.3:this.passSpace?7.9:2.5)-.35*v;
+  const room=gap-Math.max(this.blocked&&lead<1?8.3:this.passSpace?7.9:2.5,this.cityRoom)-.35*v;
   const closing=Math.sqrt(lead*lead+(this.route.winter?5:12)*Math.max(0,room));
   const traffic=Math.max(0,Math.min(lead+room/.93,closing));
   const target=Math.min(MAX,this.curve,traffic);
@@ -271,7 +301,9 @@ export class IrkutskPilot{
   // correction in only for an empty-lane tracking error; do not initiate
   // a handbrake flick, snap the car to the path, or affect normal pilot.
   const error=w&&!this.borrow?Math.abs(p.d-laneD(w,Math.min(this.lane,w.n-1))):0;
-  const tracking=open&&!this.arc&&!this.nearby&&w?clamp((v-35)/9,0,1)*clamp((error-.35)/.95,0,1):0;
+  const merging=this.cityStaged&&w&&this.lane>0&&width(m+Math.max(32,v*2.2)).c>w.c+.25;
+  const trackingWeight=Math.max(clamp((v-35)/9,0,1),merging?clamp((v-8)/6,0,1):0);
+  const tracking=open&&!this.arc&&!this.nearby&&w?trackingWeight*clamp((error-.35)/.95,0,1):0;
   if(!open||this.nearby||!w||this.borrow)this.tracking=0;
   else this.tracking+=clamp(tracking-this.tracking,-4.2*dt,4.2*dt);
   const slide=this.grip;
