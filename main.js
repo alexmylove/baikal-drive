@@ -131,8 +131,10 @@ function setMode(mode){
  if(mode==='home')activity(false);
  achievements.mode(mode,state);
  stage?.historyGuide?.modeChanged(mode);
- stage?.speedCameras?.discontinuity();
  state=mode;document.body.dataset.state=mode;
+ if(mode==='home')stage?.speedCameras?.discontinuity();
+ else if(mode==='play'&&!document.hidden)stage?.speedCameras?.resume();
+ else stage?.speedCameras?.suspend();
  if(['home','help','menu'].includes(mode))setup.sync();
  if(mode!=='play')stereo.show(false);
  stereo.refresh();
@@ -252,6 +254,7 @@ function failed(error){
  if(contextLost)return;
  activity(false);
  console.error(error);
+ stage?.speedCameras?.discontinuity();
  setMode('loading');progress(0,'Не удалось запустить');
  $('#loadHint').textContent=String(error).includes('WebGL')?
  'Нужен браузер с WebGL 2. Проверь аппаратное ускорение в настройках браузера.':
@@ -269,6 +272,7 @@ async function start(s=0,opt={}){
  $('#retry').hidden=true;
  $('#loadHint').textContent=(mobile||prefs.touchSetting)?'Удерживай тормоз для заднего хода. Потяни по дороге, чтобы оглядеться.':'W или ↑ — газ. Нажми C, чтобы сесть за руль.';
  audio.enable(prefs.soundSetting);stereo.init();
+ stage?.speedCameras?.discontinuity(); // new trip or map/shortcut relocation
  activity(true);setMode('loading');progress(.04,'Открываем маршрут');
   await nextFrame();
   const [,mod,hist]=await Promise.all([needRoute(),import('./scene.js'),import('./history-guide.js').then(async h=>{await h.loadHistory();return h})]);
@@ -435,6 +439,7 @@ async function returnFromEdge(walking){
    return
   }
  }
+ stage.speedCameras?.discontinuity(); // successful return from outside the route
  stage.view.reset();stage.fx?.reset();hud.reset(sim);
  returnTo='play';endLook=false;setMode('play');
  hud.notify(walking?'Край карты · Снова у машины':'Край карты · Снова на дороге',sim,3.4);write()
@@ -443,6 +448,7 @@ function reset(){
  if(!sim)return;
  const achievementDamageBefore=stage?.jet?.snapshotDamage?.()??null;
  if(!sim.recover()){setMode('play');return hud.notify(sim.refueling?'Идёт заправка':'Дорога занята. Попробуй ещё раз',sim)}
+ stage.speedCameras?.discontinuity(); // successful recovery really relocates the car
  achievements.recovered(achievementDamageBefore,stage);
  stage.view.reset();stage.fx?.reset();
  hud.reset(sim);setMode('play');hud.notify('Снова на дороге',sim);write()
@@ -483,6 +489,7 @@ function interact(engineOnly=false){
  if(sim.flooded||sim.car.overturned){reset();return}
  if(!sim.engine&&sim.fuel<=0&&!sim.refueling){
   achievements.discontinuity();
+  stage.speedCameras?.discontinuity(); // emergency fuel relocation
   const station=sim.nearestFuel;sim.fuel=3;sim.place(station.s,station.d);sim.auto(false);sim.idle=true;hud.reset(sim);stage.view.reset();
   stage.world.prepare(sim.p).then(()=>hud.notify(mobile?'У колонки. Нажми «Заправить до полного»':'У колонки. Нажми E для заправки',sim)).catch(failed);return
  }

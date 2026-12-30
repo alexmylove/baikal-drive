@@ -31,6 +31,7 @@ import {theatre,theatreIds} from './city-theatre.js';
 import {otherRoad,reverseCut} from './tract-world.js';
 import {lightPoints} from './night-lights.js';
 import {TerrainContact} from './terrain-contact.js';
+import {mountCameraPoles,updateCameraPoles} from './camera-poles.js';
 import {Distant} from './distant.js';
 import {divideBatch,nextStream,clipStaticRanges} from './sector-view.js';
 import {fuelStops,serviceGround,serviceClearing,serviceBuildings} from './fuel-stops.js';
@@ -654,7 +655,15 @@ export class Scenery{
     }
    }
    this.contacts.commit(contacts,b,g);
-   this.contacts.extend(contacts,()=>{localDetails(this,b,g,i,contacts);addVerifiedRoadGround(this,b,contacts)});
+   // Existing speed and visual-only camera poles belong to exactly this
+   // committed sector. One narrow contact shares each rendered mast pose.
+   // Separate render leaves preserve the former camera cull distance even
+   // on the smaller Eco sector visibility envelope.
+   let cameraPoles=[];
+   this.contacts.extend(contacts,()=>{
+    localDetails(this,b,g,i,contacts);addVerifiedRoadGround(this,b,contacts);
+    cameraPoles=mountCameraPoles(r,i,contacts)
+   });
    for(const [kind,v] of Object.entries(b)){
     const m=v.emit(g,this.mats[kind],['lime','brick','log','solid','old','modern','tree','wood','trunk','concrete','metal'].includes(kind));
     if(m&&['solid','metal','tree','trunk','herb','wood','concrete','brick'].includes(kind)){
@@ -667,7 +676,7 @@ export class Scenery{
    // High shoreline detail and reduced desktop profiles retain the same
    // meshes. Restrict only fully off-camera ends of large static batches.
    if(!this.mobile&&(i>=258||desktopTier))g.traverse(clipStaticRanges);
-   this.segments.set(i,{g,lights,boats,guide,bulbs,shine});this.group.add(g)
+   this.segments.set(i,{g,lights,boats,guide,bulbs,shine,cameraPoles});this.group.add(g,...cameraPoles)
   })();
   this.loading.set(i,job);try{await job}finally{this.loading.delete(i)}
  }
@@ -684,7 +693,7 @@ export class Scenery{
    this.distant.detail(c.ix,c.iz,false);clearGeometry(c.obj);this.cells.delete(key)
   }
   for(const [k,v] of this.segments)if(Math.abs(k-i)>keep){
-   this.drop(v.g);this.segments.delete(k);this.contacts.unload(k)
+   this.drop(v.g);for(const pole of v.cameraPoles) this.drop(pole);this.segments.delete(k);this.contacts.unload(k)
   }
   for(const k of this.parts.keys())if(k*2+1<i-keep||k*2>i+keep)this.parts.delete(k);
   for(let k=i-radius;k<=i+radius;k++)if(k>=0&&k<=286&&!this.segments.has(k)){
@@ -743,7 +752,8 @@ export class Scenery{
     })
    }
   }
-  for(let [i,{g,lights,boats,guide}] of this.segments){
+  for(let [i,{g,lights,boats,guide,cameraPoles}] of this.segments){
+   updateCameraPoles(cameraPoles,p);
    const dist=Math.abs(i*250+125-p.s);
    // Render radius only: all contact sectors and near road obstacles remain.
    // Even sectors also own the cadastral meshes for the following 250m.
@@ -759,7 +769,7 @@ export class Scenery{
  }
  dispose(){
   this.inactive=true;this.pending=[];this.contacts.dispose();this.distant.dispose();
-  for(const {g} of this.segments.values())this.drop(g);
+  for(const {g,cameraPoles} of this.segments.values()){this.drop(g);for(const pole of cameraPoles)this.drop(pole)}
   clearGeometry(this.group);Object.values(this.mats).forEach(m=>m.dispose());
   this.segments.clear();this.cells.clear();this.poi.clear();this.parts.clear()
  }

@@ -106,10 +106,11 @@ function ferryLanding(b,winter){
 function landing(r,b,row,winter){
  if(row[0]===263775273)return ferryLanding(b,winter);
  const [id,s,d,t,e,width,h,mode]=row,[p,len]=alignment(r,s,d,t,e);
- // OSM867218625 is an open, timber deck on separate rendered posts.
- // Its former full underwater hull stopped the Jetta in actual empty
- // water. Other berth types and their contact ownership are unchanged.
- const openTimber=id===867218625;
+ // Every wood-mode landing below is a thin deck on separate rendered
+ // posts and braces, including the already-corrected OSM867218625.
+ // Give the visible slab and plank caps contacts, never a full underwater
+ // hull. Other construction modes retain their existing contact ownership.
+ const openTimber=mode==='wood';
  const [cx,,cz]=at(p,0,0,len*.5);
  if(!openTimber)b.solid.contact?.box(cx,-1.34,cz,p.h,width,len,h+1.35,'pier-'+id);
  if(id===263772997&&mode==='branch'&&len>24){
