@@ -103,41 +103,133 @@ function duma(b,o,H){
   }
  }
 }
+// Lenina 23. May 2026 street view: parapet piers, squat end domes,
+// five circular lights over the doorways and a raised metal roof.
+// All offsets use the street edge of 849564001. Keep the stage house.
 function youth(b,g,o,H){
- const S=b.solid,M=b.metal,p=o.main.p,l=o.main.l;
- const roof=o.snow?0xf0f4f4:0x507264,brick=0xbd5942;
- roofHip(b,p,0,H,7.1,l+.12,14.206,2.86,roof);
- S.box(p,0,.178,-.768,14.6,H-.149,1.82,brick);
- for(let x of [-4.4,0,4.4]){
-  shop(b,p,x,.674,-1.69,3.03,4.1,1,true,0x65443a);
-  ogee(b.glass,p,x,4.881,-1.756,1.455,1.485,-1.45,0x39464c);
-  ogee(S,p,x,4.869,-1.837,1.532,1.499,.234,0xe3aa70,17,true);
-  for(let k of [-1,1])column(b,p,x+1.776*k,.522,-1.877,7.044,.237,0xb55a3e,0xe9bf7f)
- }
- steps(b,p,0,-.62,-4.824,14.581,2.381,1.303,8,o.snow);
- S.box(p,0,-1.32,-1.2,14.6,2.02,2.57,0xb9a68c);
- for(let [y,h] of [[7.305,.23],[7.74,.146],[H-.356,.359],[H,.155]])S.box(p,0,y,-.92,15.41,h,2.261,0xe6b77f);
- S.box(p,0,7.937,-1.736,14.876,1.934,.222,0xc2754a);
- for(let k=-2;k<=2;k++){
-  const x=k*2.78;
-  S.rod(at(p,x,8.865,-1.796),at(p,x,8.865,-2.076),.911,0xf6c289,20);
-  b.glass.rod(at(p,x,8.865,-2.076),at(p,x,8.865,-2.1),.681,0x354549,20);
-  for(let f of [-1,1])S.rod(at(p,x-.485,8.865-f*.489,-2.126),at(p,x+.485,8.865+f*.489,-2.126),.034,0x91694c,5)
- }
- sign(g,p,0,7.043,-2.19,12.25,.857,'ТЕАТР ЮНОГО ЗРИТЕЛЯ','#ffe2ab','#75372a','bold 83px Georgia',4);
- for(let i of [-1,1]){
-  const x=l*.367*i;
-  S.rod(at(p,x,-.4,.326),at(p,x,H+1.471,.326),1.69,0xb95d42,14);
-  for(let h of [.88,6.98,7.41,H+.343,H+1.18])S.rod(at(p,x,h,.326),at(p,x,h+.19,.326),1.82,0xedc389,14);
-  for(let j of [-.7,0,.7]){
-   const q=frame(p,x,0,.326,j);
-   column(b,q,0,1.118,-1.679,5.87,.132,0xc66747,0xeab579);
-   band(b.glass,q,0,8.03,-1.706,.56,2,0x48515a)
+ const {p,l}=o.main,S=b.solid,M=b.metal,G=b.glass;
+ const wall=0x974832,brick=0x853f2f,ochre=0xe3b980,iron=0x334340;
+ const roof=o.snow?0xe5e9ec:0x28574d,cap=o.snow?0xe0e5e7:0x425851;
+ const end=8.68,outer=l/2-end,portal=10.88,pitch=(outer-portal)/5;
+ const line=(x,y,w,h,c,d=.084)=>band(M,p,x,y,-d,w,h,c);
+ const panel=(x,y,w,h,c,d)=>band(S,p,x,y,-d,w,h,c);
+ function arch(x,y,r,h,d,entry){
+  const t=y+h-r;
+  const pt=i=>at(p,x+r*Math.cos(i*Math.PI/12),t+r*Math.sin(i*Math.PI/12),-d);
+  for(let i=0;i<12;i++)G.tri(at(p,x,t,-d),pt(i),pt(i+1),0x3c4548,undefined,[-p.fx,0,-p.fz]);
+  ogee(S,p,x,t,-d-.039,r,r,.206,brick,12,true);
+  for(const k of [-1,1]){
+   line(x+k*(r+.11),y,.22,t-y,brick,d+.04);
+   if(entry){
+    line(x+k*r*.5,y,r,t-y,0x54302a,d);
+    line(x+k*r*.5,y+.219,r*.73,1.041,0x673929,d+.025);
+    line(x+k*r*.5,y+1.473,r*.73,t-y-1.594,0x342b2a,d+.025)
+   }else{
+    band(G,p,x+k*r*.5,y,-d,r,t-y,0x485457,undefined,.746);
+    line(x+k*r*.5,y+.041,.067,t-y-.041,0xb2ae98,d+.062)
+   }
   }
-  dome(b,p,x,H+1.39,.326,1.785,2.572,roof,true)
+  line(x,y,.089,t-y,entry?0x382927:0xbeb7a2,d+.061);
+  line(x,t-.073,r*2,.09,entry?0x392e2b:0xbeb7a2,d+.068);
+  line(x,t+r-.025,.318,.35,ochre,d+.093)
  }
- for(let y of [H+.245,H+.95])M.box(p,0,y,-.065,l,.065,.037,green);
- for(let x=-(l/2)+.24;x<l/2;x+=.231)band(M,p,x,H+.1,-.078,.034,.939,0x284038);
+ // Cornice and ground-storey rustication. The shallow trims share
+ // the existing long wall instead of placing freestanding columns.
+ for(let j=0;j<10;j++)line(0,.8+.495*j,l,.052,0x693227,.027);
+ for(const y of [.738,5.728,8.196,H-.25]){
+  S.box(p,0,y,-.053,l+.02,.174,.268,y===H-.25?ochre:0xab6044)
+ }
+ for(const k of [-1,1]){
+  for(let j=0;j<5;j++){
+   const x=k*(portal+pitch*(j+.5));
+   arch(x,.78,1.045,4.06,.207,false);
+   line(x,5.996,2.347,1.938,brick,.143);
+   for(const a of [-1,1]){
+    band(G,p,x+a*.478,6.227,-.18,.784,1.408,0x5c6361);
+    line(x+a*.478,6.23,.059,1.402,0x453633,.201)
+   }
+   panel(x,7.727,2.42,.119,ochre,.183);
+   panel(x,5.204,2.287,.215,ochre,.155);
+   const post=x+k*pitch/2;
+   line(post,1.015,.547,H-1.47,0xa04a34,.109);
+   panel(post,5.422,.736,.415,ochre,.152);
+   S.box(p,post,H-.093,.017,1.312,1.073,.522,wall);
+   M.box(p,post,H+.98,.017,1.43,.092,.617,cap)
+  }
+  // Blind arch, paired upper light and pale inset panels in each end bay.
+  const x=k*(l-end)/2;
+  line(x,.031,end-.21,H-.308,wall,.152);
+  for(let j=0;j<10;j++)line(x,.82+.493*j,end-.21,.044,0x793628,.181);
+  if(k<0){
+   panel(x,.856,2.644,2.865,0x95432e,.224);
+   ogee(S,p,x,3.717,-.229,1.322,1.322,.174,brick,12,true)
+  }else arch(x,.78,1.151,4.11,.243,false);
+  for(const a of [-1,1]){
+   panel(x+a*2.58,6.403,1.661,1.074,ochre,.233);
+   band(G,p,x+a*.513,6.201,-.217,.789,1.474,0x524945);
+   S.box(p,x+a*3.003,H-.092,.069,2.72,1.383,.717,wall);
+   M.box(p,x+a*3.003,H+1.269,.061,2.812,.146,.796,cap)
+  }
+  // A broad dome bearing on the roof at each corner. No drum at grade.
+  const z=end*.5;
+  S.box(p,x,H-.101,z,end,.369,end,cap);
+  dome(b,p,x,H+.24,z,4.018,3.815,roof);
+  S.box(p,x,H+4.003,z,1.014,.865,1.012,0xe6dac4);
+  M.box(p,x,H+4.858,z,1.181,.102,1.181,cap);
+  dome(b,p,x,H+4.946,z,.434,.641,green);
+  M.rod(at(p,x,H+5.54,z),at(p,x,H+8.84,z),.026,iron,5,.016);
+  for(const y of [H+.201,H+.873])M.box(p,k*(l/2+portal)*.5,y,0,l/2-portal,.084,.081,iron);
+  for(let a=portal+.069;a<l/2-.08;a+=.273)line(k*a,H+.051,.04,.843,iron,.04)
+ }
+ // The middle body still matches the recorded 14.60 x 1.82 m solid.
+ S.box(p,0,.178,-.768,14.6,H-.149,1.82,wall);
+ S.box(p,0,-.396,-.768,14.6,.65,1.82,brick);
+ S.box(p,0,-.152,-1.797,14.58,.342,.552,cap);
+ const w=14.6/5;
+ for(let j=-2;j<=2;j++){
+  const x=j*w;
+  const entry=Math.abs(j)<2;
+  arch(x,entry?.193:.663,1.079,entry?4.928:4.458,1.73,entry);
+  const yy=7.047,r=1.024;
+  const edge=(t,d=0)=>at(p,x+(r+d)*Math.cos(t*Math.PI/10),yy+(r+d)*Math.sin(t*Math.PI/10),-1.739-d*.492);
+  for(let i=0;i<20;i++){
+   G.tri(at(p,x,yy,-1.739),edge(i),edge(i+1),0x414b4b,undefined,[-p.fx,0,-p.fz]);
+   S.quad(edge(i),edge(i,.186),edge(i+1,.186),edge(i+1),i%2?brick:0xa9523c)
+  }
+  for(const v of [-1,1]){
+   line(x+v*w*.466,.431,.143,8.112,0xad5438,1.826)
+  }
+  line(x,yy-.044,2*r,.087,0x4c362f,1.792);
+  line(x,yy-r,.07,2*r,0x4c362f,1.793)
+ }
+ // Engaged brick shafts divide the three central doors from the tall sidelights.
+ for(const k of [-1.5,-.5,.5,1.5]){
+  const x=k*w;
+  const pt=(i,y)=>at(p,x+.223*Math.cos(i*Math.PI/8),y,-1.715-.263*Math.sin(i*Math.PI/8));
+  for(let i=0;i<8;i++)S.quad(pt(i+1,.73),pt(i,.73),pt(i,8.141),pt(i+1,8.141),wall);
+  S.box(p,x,.179,-1.781,.547,.568,.437,brick);
+  S.box(p,x,8.115,-1.802,.561,.319,.452,ochre)
+ }
+ for(const k of [-1,1]){
+  const x=k*(portal+7.3)/2;
+  S.box(p,x,.015,-.239,portal-7.296,H+.963,.599,wall);
+  panel(x,1.891,2.174,3.618,0x763926,.59);
+  for(let j=0;j<7;j++)line(x,5.879+j*.508,3.559,.046,0x713324,.596);
+  const gable=i=>at(p,x+1.478*Math.cos(i*Math.PI/16),H+.977+1.411*Math.sin(i*Math.PI/16),-.598);
+  for(let i=0;i<16;i++)S.tri(at(p,x,H+.977,-.598),gable(i),gable(i+1),wall,undefined,[-p.fx,0,-p.fz]);
+  ogee(S,p,x,H+.983,-.611,1.478,1.409,.212,brick,16,true)
+ }
+ for(let y of [5.405,8.473,H-.235])S.box(p,0,y,-.937,14.751,.179,1.909,0xa2593c);
+ sign(g,p,0,9.261,-1.858,14.13,.777,'ТЕАТР ЮНОГО ЗРИТЕЛЯ им. А. ВАМПИЛОВА','#f7e9d5','','bold 90px Arial',2);
+ // Curved central roof, shallow hips and ridge rail.
+ S.box(p,0,H-.07,6.185,21.64,.33,15.931,brick);
+ const shell=(i,k)=>at(p,k*(10.78-3.52*Math.sin(i*Math.PI/14)),H+.24+3.18*Math.sin(i*Math.PI/14),6.185-7.956*Math.cos(i*Math.PI/14));
+ for(let i=0;i<14;i++){
+  M.quad(shell(i,-1),shell(i,1),shell(i+1,1),shell(i+1,-1),roof);
+  for(let k of [-1,1])S.tri(at(p,k*10.78,H+.24,6.185),shell(i,k),shell(i+1,k),roof,undefined,[k*p.rx,0,k*p.rz])
+ }
+ for(const y of [H+3.401,H+4.273])M.box(p,0,y,6.185,14.58,.075,.063,iron);
+ for(let x=-7.2;x<7.25;x+=.311)band(M,p,x,H+3.441,6.185,.039,.837,iron);
  S.box(p,-2.32,1,35.81,31.54,16.9,45.45,0xa55640);
  S.box(p,-2.32,17.89,35.81,31.74,.38,45.65,roof)
 }
@@ -359,6 +451,80 @@ function languageInstitute(b,g,o,H){
   steps(b,p,0,-.46,-4.413,landing+.691,2,1.3,7,o.snow)
  }
 }
+// Lenina 38. The long wings have two floors. The round entrance bay
+// continues above their roofs as an oval-windowed drum and lantern.
+function bankTower(b,o,H){
+ const {p,l}=o.main,S=b.solid,M=b.metal,G=b.glass;
+ // Preserve the existing circle and turn the door towards the corner.
+ const q=frame(p,-l*.5-1.537,0,3.718,o.edges[6].p.h-p.h);
+ const R=4.821,drum=H+6.17,cream=0xffebcd,bronze=0x594336;
+ const copper=0x38685e,iron=0x293734,snow=o.snow?0xe7e9ed:cream;
+ const pt=(a,y,r)=>at(q,r*Math.sin(a),y,-r*Math.cos(a));
+ const rim=(y,h,r,c,top=r)=>S.rod(at(q,0,y),at(q,0,y+h),r,c,32,top);
+ // The original physical wall is a single upright cylinder.
+ S.rod(at(q,0,-.7),at(q,0,drum),R,0xe7af88,16);
+ rim(.31,.255,4.91,cream);
+ rim(5.111,.319,R-.11,cream,5.425);rim(5.43,.172,5.425,cream);
+ rim(5.602,.024,5.425,snow,R-.11);
+ rim(H-.443,.179,4.949,cream);rim(H-.264,.231,4.984,cream,4.96);
+ rim(drum-.481,.269,4.91,cream,5.072);rim(drum-.212,.212,5.072,snow,4.84);
+ for(let j=-1;j<=1;j++){
+  const v=frame(q,0,0,0,j*.488);
+  const line=(x,y,w,h,c,d=.127)=>band(M,v,x,y,-R-d,w,h,c);
+  // Three rounded openings below the balcony, central double door.
+  for(let side of [-1,1]){
+   line(side*.961,.45,.25,3.478,cream,.111);
+   line(side*.463,.526,.877,3.376,j?0x77574a:0x4c3830,.075);
+   if(!j)line(side*.099,1.721,.047,.532,0xd1ac6d)
+  }
+  const fan=i=>at(v,.838*Math.cos(i*Math.PI/12),3.91+.847*Math.sin(i*Math.PI/12),-R-.081);
+  for(let i=0;i<12;i++)G.tri(at(v,0,3.91,-R-.081),fan(i),fan(i+1),0x495558,undefined,[-v.fx,0,-v.fz]);
+  ogee(S,v,0,3.91,-R-.116,.839,.848,.228,cream,12,true);
+  // Tall rectangular French windows. No additional ground contacts.
+  line(0,5.75,1.781,4.372,cream);
+  line(0,5.861,1.56,4.122,bronze,.15);
+  for(let k of [-1,1])band(G,v,k*.366,5.977,-R-.177,.663,3.045,0x435355);
+  band(G,v,0,9.137,-R-.176,1.42,.731,0x72838b);
+  line(0,10.154,2.073,.181,cream,.193);
+  // Set each oval on the curved wall, with an uninterrupted double rim.
+  const oval=(i,r,d)=>{
+   const a=i*Math.PI/9;
+   return pt(j*.488+.133*r*Math.cos(a),H+2.641+1.16*r*Math.sin(a),R+d)
+  };
+  for(let i=0;i<18;i++){
+   G.tri(pt(j*.488,H+2.641,R+.033),oval(i,.94,.044),oval(i+1,.94,.044),0x3f4744,undefined,[-v.fx,0,-v.fz]);
+   S.quad(oval(i,.93,.053),oval(i,1.11,.121),oval(i+1,1.11,.121),oval(i+1,.93,.053),cream);
+   S.quad(oval(i,1.11,.12),oval(i,1.22,.083),oval(i+1,1.22,.083),oval(i+1,1.11,.12),0xd39867)
+  }
+ }
+ // Thin iron rail around the projecting arc only.
+ for(let j=-18;j<=18;j++){
+  const a=.043*j;
+  M.rod(pt(a,5.56,5.32),pt(a,6.535,5.32),.022,iron,4);
+  if(j<18)for(let y of [5.739,6.512])M.rod(pt(a,y,5.32),pt(a+.043,y,5.32),.033,iron,4)
+ }
+ // Ribbed bell, short lantern with round vents and a separate finial.
+ const rings=[[0,4.84],[.222,4.606],[1.803,4.24],[3.301,3.69],[4.653,2.808],[5.205,1.536]];
+ for(let j=1;j<rings.length;j++){
+  const [y,r]=rings[j-1],[t,u]=rings[j];
+  rim(drum+y,t-y,r,copper,u);
+  for(let i=0;i<24;i++){
+   const a=i*Math.PI/12;
+   M.rod(pt(a,drum+y,r+.023),pt(a,drum+t,u+.023),.02,0x36534b,4)
+  }
+ }
+ const base=drum+5.2;
+ rim(base,.24,1.536,copper,1.382);rim(base+.24,2.04,1.382,0x304e48);
+ for(let k=0;k<8;k++){
+  const a=k*Math.PI/4;
+  const v=frame(q,0,0,0,a);
+  const vent=i=>at(v,.417*Math.cos(i*Math.PI/6),base+1.27+.417*Math.sin(i*Math.PI/6),-1.406);
+  for(let i=0;i<12;i++)M.tri(at(v,0,base+1.27,-1.406),vent(i),vent(i+1),0x1c2927,undefined,[-v.fx,0,-v.fz]);
+ }
+ rim(base+2.28,.197,1.382,copper,1.456);
+ dome(b,q,0,base+2.477,0,1.433,1.693,copper,true);
+ roofHip(b,p,0,H,5.7,l+.13,11.6,2.252,o.snow?0xe1e6e8:0x536154)
+}
 export function accents(world,b,g,o,c){
  const {id,main:{p,l},snow}=o,[n,H,,tone,,type,f]=c;
  const S=b.solid,M=b.metal;
@@ -422,18 +588,7 @@ export function accents(world,b,g,o,c){
    }
   }
  }
- if(f.bank){
-  const q=frame(p,-l*.5-1.537,0,3.718,-.53);
-  const c=snow?0xe1e6e8:0x536154;
-  S.rod(at(q,0,-.7,0),at(q,0,H+.86,0),4.821,0xecb3a5,16);
-  for(let h of [.31,5.62,10.99,H-.32,H+.581])S.rod(at(q,0,h,0),at(q,0,h+.269,0),5.03,bone,16);
-  for(let j=-3;j<=3;j++){
-   const k=frame(q,0,0,0,(j+.5)*Math.PI/8);
-   for(let y of [1.36,6.55,11.56])windowBay(b,k,0,y,-4.761,1.19,3.91,'arch',j+4,bone,true)
-  }
-  dome(b,q,0,H+.816,0,4.98,5.081,c,true);
-  roofHip(b,p,0,H,5.7,l+.13,11.6,2.252,c)
- }
+ if(f.bank)bankTower(b,o,H);
  if(f.corner){
   const e=id===830618290?o.edges[1]:o.edges[6];
   const q=e.p,x=id===830618290?0:-e.l*.5+3.516;

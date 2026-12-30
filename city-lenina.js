@@ -34,12 +34,12 @@ const facade={
  830618305:[3,14.4,3.57,0xe4c6a9,0xb3987f,'bay',{bal:4,shops:['ПОВАРЁШКА','BAIKAL LOVE'],rust:1}],
  830618312:[2,11.53,3.1,0xd2b796,0xa88a6b,'arch',{arc:1,shops:['ASADOR'],hip:1}],
  830618284:[2,11.69,3.22,0xe6d9bb,0xe2c9a6,'frame',{rust:1,arc:1,shops:['ГЛОБУС'],hip:1}],
- 129207317:[3,16.89,3.62,0xe6ad9e,0xdc9988,'arch',{arc:2,rust:1,hip:1,trim:0xffeddb,bank:true}],
+ 129207317:[2,11.58,3.62,0xeec9a7,0xd98959,'frame',{rust:1,trim:0xffeddb,bank:true}],
  129207369:[4,17.5,3.63,0xeae3da,0xdca8a5,'bay',{double:1,rust:2,trim:0xf5ebda,base:0x854f42,shops:['POP CAFE']}],
  129207342:[2,11.43,3.52,0xcbbca8,0xaa9883,'arch',{hip:1,arc:1,shops:['БЕЛЫЙ ЗОНТ']}],
  109084647:[4,17.5,4.36,0xf8d992,0xe8bf80,'bay',{bal:5,archway:1,shops:['ПОДАРКИ С БАЙКАЛА'],rust:1}],
  109084649:[3,14.9,3.11,0xf3e7d2,0xd8c6b0,'flat',{rust:1,arc:1,shops:['АПТЕКА 24','ТОЧКА БАЙКАЛА']}],
- 849564001:[1,10.1,3.7,0xb25942,0xbf604b,'rus',{theatre:1,base:0x9e7662,brick:1,arc:1,trim:0xf0cd99}],
+ 849564001:[1,10.1,3.7,0xa1523a,0x984635,'rus',{theatre:1,base:0x9e7662,brick:1,arc:1,trim:0xf0cd99}],
  958560502:[5,19.7,3.68,0xeddcc4,0xb65845,'bay',{bal:3,rust:1,shops:['АЛЬФА-БАНК','СЧАСТЛИВЫЙ ВЗГЛЯД','OZON','ПОЗЫ НА ЛЕНИНА']}]
 };
 export const leninaIds=Object.keys(facade).map(Number);
@@ -159,6 +159,13 @@ function frontSide(world,b,g,o,c,e){
  const S=b.solid;
  storey(b,p,l,-.081,Math.min(cut,H)+.086,mass,tint(ground,1.14),.66);
  if(cut<H)storey(b,p,l,cut,H-cut,mass,tint(wall,1.133),.814);
+ if(f.theatre&&main){
+  // youth() supplies the five doors and both wings. Preserve the old
+  // shade sequence (21 bays less 3 door bays) on the side elevations.
+  for(let i=0;i<18;i++){rnd();rnd()}
+  pin(world,g,...addresses[id],e.s,p,0,H-.066,-.432);
+  return
+ }
  if(f.cityHall&&main){
   // duma() supplies the entire street frontage. Keep the existing pin
   // and the seeded pane variants on every following courtyard edge.
@@ -198,9 +205,9 @@ function frontSide(world,b,g,o,c,e){
   for(const dy of [.204,.588])b.metal.box(p,0,H+dy,.22,l,.036,.042,m)
  }
  if(grand&&f.tile)for(let y=.8;y<H-.44;y+=1)band(S,p,0,y,-.017,l,.022,tint(wall,.75));
- const n=main&&f.theatre?21:Math.max(1,Math.round((l-.29)/pitch));
+ const n=Math.max(1,Math.round((l-.29)/pitch));
  const span=l/n,dx=k=>span*(k+.5)-l*.5,mid=Math.floor((n-1)/2);
- const door=f.campus&&front&&l<22?mid:main&&!f.campus?f.bank||f.corner||f.urban?0:mid:-70;
+ const door=f.campus&&front&&l<22?mid:main&&!f.campus&&!f.bank?f.corner||f.urban?0:mid:-70;
  if(!grand&&l<4)return;
  if(grand){
   for(let a of [-1,1]){
@@ -248,7 +255,6 @@ function frontSide(world,b,g,o,c,e){
     if(f.arc)ogee(S,p,x,shopHeight*.91,-.226,shopWidth*.512,.57,.17,trim,14,true);
     continue
    }
-   if(!v&&main&&f.theatre&&Math.abs(x)<6.13)continue;
    const arch=f.arc>v,variant=Math.floor(rnd()*9);
    const type=arch?(glass==='rus'?'rus':'arch'):glass==='arch'&&f.arc?'bay':glass;
    const w=Math.min(span*(f.theatre?.553:f.triples?.761:arch?.53:.475),f.theatre?2.45:2.17);

@@ -391,6 +391,35 @@ function sparkPool(){
   return {lines,emit,update};
 }
 
+// A panel usually spans many adjacent triangles. Keep runs in draw order
+// and copy surviving ranges straight into one exact-sized index buffer.
+function separate(layer,mask,fresh){
+  const all=layer.originalIndex.array,tags=layer.tags,keep=[],pieces=new Map();
+  let count=0,wide=false;
+  for(let start=0,end;start<all.length;start=end){
+    const tag=tags[all[start]];
+    end=start+3;
+    while(end<all.length&&tags[all[end]]===tag)end+=3;
+    if(!(mask&(1<<tag))){
+      count+=end-start;keep.push(start,end);
+      // Match Three's setIndex(array) primitive restart boundary.
+      if(!wide&&layer.world.length/3>=65536)
+        for(let i=start;i<end;i++)if(all[i]>=65535){wide=true;break}
+    }else if(fresh.has(tag)){
+      let indices=pieces.get(tag);
+      if(!indices)pieces.set(tag,indices=[]);
+      for(let i=start;i<end;i++)indices.push(all[i]);
+    }
+  }
+  for(const [tag,index] of pieces)extract(layer,index,fresh.get(tag));
+  const remain=wide?new T.Uint32BufferAttribute(count,1):new T.Uint16BufferAttribute(count,1);
+  for(let i=0,j=0;i<keep.length;i+=2){
+    remain.array.set(all.subarray(keep[i],keep[i+1]),j);
+    j+=keep[i+1]-keep[i];
+  }
+  layer.geo.setIndex(remain);
+}
+
 export function breakaway(){
   const loose=new Map();
   let frame=null,active=null,flashes=null,mask=0,supportKey=0,previousDamage=0;
@@ -425,17 +454,7 @@ export function breakaway(){
     for(let i=FRONT;i<=RIGHT;i++)if((mask&~previousDamage)&(1<<i)&&!loose.has(i))fresh.set(i,createBody(states[i]));
     for(const layer of entry.layers){
       if(!layer.geo||!(layer.flags&mask)||layer.mask===mask)continue;
-      const all=layer.originalIndex.array,remain=[],pieces=new Map();
-      for(let j=0;j<all.length;j+=3){
-        const tag=layer.tags[all[j]];
-        if(!(mask&(1<<tag)))remain.push(all[j],all[j+1],all[j+2]);
-        else if(fresh.has(tag)){
-          if(!pieces.has(tag))pieces.set(tag,[]);
-          pieces.get(tag).push(all[j],all[j+1],all[j+2]);
-        }
-      }
-      for(const [tag,index] of pieces)extract(layer,index,fresh.get(tag));
-      layer.geo.setIndex(remain);
+      separate(layer,mask,fresh);
       layer.o.geometry=layer.geo;layer.dirty=true;layer.mask=mask;
     }
     for(const [id,p] of fresh){
