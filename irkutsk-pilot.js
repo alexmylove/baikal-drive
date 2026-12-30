@@ -18,11 +18,11 @@ export class IrkutskPilot{
  }
  constructor(route,p,path){
   this.path=path;this.wait=0;
-  this.drift=this.grip=this.arc=this.entry=0;
+  this.drift=this.grip=this.arc=this.entry=this.tracking=0;
   this.route=route;
   const w=width(p.s);
   this.lane=clamp(Math.round((w.drive-p.d)/3.48),0,w.n-1);
-  this.borrow=null;this.blocked=this.honk=this.flash=false;this.beat=this.cooldown=0;
+  this.borrow=null;this.blocked=this.honk=this.flash=this.passSpace=false;this.beat=this.cooldown=0;
   this.gaps=[0,0,0,0];
   this.scan=this.hold=this.lock=this.bend=0;
   this.stalled=this.lost=this.stale=0;
@@ -32,7 +32,7 @@ export class IrkutskPilot{
  // pilot deliberately queues across several lanes in a shared taper.
  // Here only reserve a merge where these two paths really meet.
  corridor(car,p,w,cars,limit,speed){
-  let gap=limit,front=speed,nearby=false;
+  let gap=limit,front=speed,nearby=false,leader=null;
   const lateral=w.drive-p.d;
   for(const tram of this.trams){
    if(!tram.active)continue;
@@ -77,9 +77,9 @@ export class IrkutskPilot{
       Math.abs(a.d-destination)>clearance+.32&&(destination-offset)*(a.d-offset)<0)continue;
    const room=ds<18?Math.min(ds,Math.hypot(car.x-a.x,car.z-a.z)):ds;
    const available=room-2.31-a.len*.5-(a.type==='trolley'?1.5:0);
-   if(available<gap){gap=Math.max(0,available);front=a.dir>0?Math.max(0,a.speed):0}
+   if(available<gap){gap=Math.max(0,available);front=a.dir>0?Math.max(0,a.speed):0;leader=a}
   }
-  this.gap=gap;this.front=front;this.nearby=nearby
+  this.gap=gap;this.front=front;this.nearby=nearby;this.leadActor=leader
  }
  // Sample neighbouring traffic with the same 10 Hz timer as the corner preview.
  // Reserve both lanes for a changing NPC and the rear quarter for a faster one.
@@ -87,6 +87,13 @@ export class IrkutskPilot{
   this.lane=Math.min(this.lane,w.n-1);
   const i=this.lane,near=21+v*.99;
   const blocked=gap<near+Math.max(0,v-front)*2&&front<Math.min(this.curve,MAX)-.6;
+  // A virtual player following a slow one-lane NPC used to settle at a
+  // gap smaller than clearPass's own entry threshold. Reserve a little
+  // space while that pass is pending, but retain the existing game-world
+  // curve/traffic/window checks. A light or crossing gate is not an NPC.
+  const actor=this.leadActor;
+  const eligible=w.n===1&&blocked&&twoLaneTract(p.s)&&!this.route.winter&&!!actor?.active&&actor.dir>0&&!actor.dynamic&&!actor.street&&!this.borrow;
+  this.passSpace=eligible&&(this.passSpace||gap<7.8&&v>1.5&&v>=front-.5);
   if(this.borrow){
    const a=this.borrow,ds=a.s-p.s;
    // The NPC may accelerate or the stream may change after commitment.
@@ -104,6 +111,7 @@ export class IrkutskPilot{
   if(w.n===1){
    if(blocked&&twoLaneTract(p.s)&&!this.route.winter&&v>=front-.5)
     this.borrow=this.clearPass(p,v,cars,gap);
+   if(this.borrow)this.passSpace=false;
    return blocked&&!this.borrow
   }
   if(!blocked&&!i)return false;
@@ -243,7 +251,7 @@ export class IrkutskPilot{
    if(!port)this.readArc(p,v);else this.arc=0;
    this.blocked=!port&&this.chooseLane(p,w,v,cars,gap,lead)
   }
-  const room=gap-(this.blocked&&lead<1?8.3:2.5)-.35*v;
+  const room=gap-(this.blocked&&lead<1?8.3:this.passSpace?7.9:2.5)-.35*v;
   const closing=Math.sqrt(lead*lead+(this.route.winter?5:12)*Math.max(0,room));
   const traffic=Math.max(0,Math.min(lead+room/.93,closing));
   const target=Math.min(MAX,this.curve,traffic);
@@ -257,6 +265,15 @@ export class IrkutskPilot{
   const yaw=want*(this.nearby?.77:1)*(this.route.winter?.73:1);
   this.drift+=clamp(yaw-this.drift,-1.42*dt,1.42*dt);
   this.grip+=clamp((open&&this.arc?1:0)-this.grip,-2.15*dt,5*dt);
+  // Arcade momentum assistance already follows the game path during a
+  // visible drift. On a gentle high-speed bend the steering column can
+  // reach its limit before that drift activates. Blend the same bounded
+  // correction in only for an empty-lane tracking error; do not initiate
+  // a handbrake flick, snap the car to the path, or affect normal pilot.
+  const error=w&&!this.borrow?Math.abs(p.d-laneD(w,Math.min(this.lane,w.n-1))):0;
+  const tracking=open&&!this.arc&&!this.nearby&&w?clamp((v-35)/9,0,1)*clamp((error-.35)/.95,0,1):0;
+  if(!open||this.nearby||!w||this.borrow)this.tracking=0;
+  else this.tracking+=clamp(tracking-this.tracking,-4.2*dt,4.2*dt);
   const slide=this.grip;
   const handbrake=open&&this.entry>0?clamp(Math.min(.36-this.entry+dt,this.entry)/.09,0,1):0;
   const dist=this.path.distance;
@@ -297,12 +314,12 @@ export class IrkutskPilot{
  // during a slide. Bounded changes only; the physics integrator still owns
  // position and heading, and all contacts run *after* this step.
  slideStep(car,dt){
-  const mix=this.grip;
+  const mix=Math.max(this.grip,this.tracking);
   if(!mix||car._flight||car.overturned||car.wheelMask||car.speed<4)return;
   const speed=Math.hypot(car.vx,car.vz),travel=Math.atan2(car.vx,-car.vz);
   const turn=angle(this.vector+this.rate*dt-travel);
   const direction=travel+clamp(turn*mix,-32*dt/speed,32*dt/speed);
-  const velocity=speed+clamp(this.speed+this.go*1.9*dt-speed,0,7.4*dt)*this.go*mix;
+  const velocity=speed+clamp(this.speed+this.go*1.9*dt-speed,0,7.4*dt)*this.go*this.grip;
   const goal=this.rate+clamp(angle(direction+this.drift-car.heading)*9,-1.95,1.95);
   car.yawRate+=clamp((goal-car.yawRate)*mix,-12*dt,12*dt);
   car.vx=velocity*Math.sin(direction);car.vz=-velocity*Math.cos(direction);

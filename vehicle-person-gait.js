@@ -34,7 +34,7 @@ function soles(root,limbs){
 // raised. With a custom ground sampler the footprint follows the tangent
 // plane of the pebbles (local metres), not the horizontal plane of the root.
 const heelPoint=new T.Vector3(),toePoint=new T.Vector3();
-function contactPose(f,terrain,dt,k,shared,turnBlend){
+function contactPose(f,terrain,dt,k,shared){
   const {leg,side}=f;
   const x=k?mix(f.x,f.stairX,k):f.x,z=k?mix(f.z,f.stairZ,k):f.z;
   const yaw=k?mix(f.yaw,f.stairYaw,k):f.yaw;
@@ -77,15 +77,15 @@ function contactPose(f,terrain,dt,k,shared,turnBlend){
   if(typeof at==='function'&&k){
     const floor=Number(at(ankle.x,ankle.z))||0;
     ankle.y=Math.max(ankle.y,floor+.0736);
-    // During a pivot blend, the toe or heel may cross a riser before its
-    // ankle centre does. Apply clearance smoothly while swapping solvers.
-    if(turnBlend){
-      heelPoint.set(0,-.073,.078).applyQuaternion(shoe.quaternion).add(ankle);
-      toePoint.set(0,-.065,-.19).applyQuaternion(shoe.quaternion).add(ankle);
-      const clearance=Math.max(0,(Number(at(heelPoint.x,heelPoint.z))||0)-heelPoint.y,
-        (Number(at(toePoint.x,toePoint.z))||0)-toePoint.y);
-      ankle.y+=turnBlend*clearance;
-    }
+    // A sole is longer than its ankle radius. On the real .174 m
+    // castle treads the toe frequently reaches the higher slab first.
+    // Project both ends onto the actual collider in every stair phase,
+    // not just a blend between the two solvers.
+    heelPoint.set(0,-.073,.078).applyQuaternion(shoe.quaternion).add(ankle);
+    toePoint.set(0,-.065,-.19).applyQuaternion(shoe.quaternion).add(ankle);
+    const clearance=Math.max(0,(Number(at(heelPoint.x,heelPoint.z))||0)-heelPoint.y,
+      (Number(at(toePoint.x,toePoint.z))||0)-toePoint.y);
+    ankle.y+=clearance+.0006;
   }
   shoe.position.copy(ankle);
   const centre=-.052+.115*clamp(pitch/.44,-1,1);
@@ -163,81 +163,93 @@ export function footwork(root,limbs){
   const feet=limbs.map(footprint),origin=new T.Vector3(),motion=new T.Vector3();
   const gait={feet,travel:0,sway:0,turn:0,bob:0,ground:0,effort:0,tilt:0,step:0,run:0};
   let initial=true,yaw=0,age=0,phase=.08,speed=0,energy=0,weight=0,idle=0;
-  let settling=-1,stairBlend=0;
-  for(const f of feet){f.take={};f.swing=false;f.q=0;f.stance=true}
-  function liftOff(f){
+  let stairBlend=0;
+  for(const f of feet){f.take={};f.goal={};f.swing=false;f.q=0;f.stance=true;f.armed=true;f.stanceAge=0;f.swingU=0}
+  function liftOff(f,duration,rest){
     Object.assign(f.take,{x:f.x,z:f.z,yaw:f.yaw,pitch:f.pitch,lift:f.lift});
-    f.swing=true;f.stance=false;
+    f.goal.x=f.x;f.goal.z=f.z;f.goal.yaw=f.yaw;
+    f.swing=true;f.stance=false;f.swingU=0;f.duration=duration;f.recover=rest;f.armed=false;
   }
   function tick(h,vx,vf,twist){
     const c=cos(twist),s=sin(twist),dx=-vx*h,dz=vf*h;
     for(const f of feet){
       drift(f,c,s,dx,dz,twist);
-      if(f.swing)drift(f.take,c,s,dx,dz,twist);
+      if(f.swing){drift(f.take,c,s,dx,dz,twist);drift(f.goal,c,s,dx,dz,twist)}
+      else f.stanceAge+=h;
     }
     const linear=Math.hypot(vx,vf),pivot=Math.abs(twist)/Math.max(.00001,h);
     const moving=linear>.035||pivot>.18;
     speed=damp(speed,linear,18,h);
     energy=damp(energy,moving?1:0,moving?12:7,h);
     gait.run=damp(gait.run,smooth(1.76,2.83,speed),12,h);
-    if(moving){idle=0;settling=-1}else idle+=h;
-    const run=gait.run, duty=mix(.606,.426,run);
-    // Keep ~0.6-0.8 m between walk contacts; pivot steps are short and brisk.
-    const hz=clamp(.65+.37*speed+.102*Math.min(4.5,pivot),.65,1.96);
+    if(moving)idle=0;else idle+=h;
+    const run=gait.run,duty=mix(.606,.426,run);
+    const hz=clamp(.77+.39*speed+.16*Math.min(4.7,pivot),.77,2.15);
     if(moving||idle<.11)phase=(phase+h*hz)%1;
-    // Initiate a shorter pivot/recovery step before the next planted boot
-    // would be dragged across the midline. Preserve alternating support.
-    if(moving){
-      for(let i=0;i<2;i++){
-        const f=feet[i],q=(phase+i*.5)%1,nearEnd=q>.23&&q<duty;
-        if(!f.swing&&nearEnd&&(f.side*f.x<.065||f.side*f.x>.226||f.z>.376||Math.abs(angle(f.yaw-toeOut(f.side)))>.30)){
-          phase=(phase+Math.min(duty-q,h*hz*1.35))%1;break;
-        }
+    const rest=!moving&&idle>=.11,spread=.111+.015*run,reachT=.5*duty/hz;
+    const urgency=f=>Math.max(f.side*f.x<.07?( .07-f.side*f.x)*8:0,
+      (f.side*f.x-.23)*6,(Math.abs(f.z)-.275)*4,(Math.abs(angle(f.yaw-toeOut(f.side)))-.33)*3);
+    for(let i=0;i<feet.length;i++){
+      const f=feet[i],q=(phase+i*.5)%1;f.q=q;
+      if(q<duty&&f.stanceAge>.11)f.armed=true;
+    }
+    // The cadence is only a request to start a step. The actual swing's
+    // progress is independent of duty changes, braking and sudden pivots.
+    // A step already in flight always reaches its landing before it can
+    // carry weight. Lift a threatened support early instead of clamping
+    // and dragging a planted shoe sideways with the pelvis.
+    if(rest){
+      if(!feet.some(f=>f.swing)){
+        const cost=f=>Math.hypot(f.x-neutralX(f.side),f.z-neutralZ(f.side))+Math.abs(angle(f.yaw-toeOut(f.side)))*.07+f.lift;
+        const f=cost(feet[0])>cost(feet[1])?feet[0]:feet[1];
+        if(cost(f)>.028)liftOff(f,.23,true)
+      }
+    }else{
+      const candidates=feet.filter(f=>!f.swing&&((f.armed&&f.q>=duty)||urgency(f)>0));
+      candidates.sort((a,b)=>urgency(b)-urgency(a));
+      for(const f of candidates){
+        const other=feet[1-feet.indexOf(f)];
+        // Walking has double support; running may have a brief flight, but
+        // never force a half-finished swing into a stance to recover.
+        const threatened=urgency(f)>0;
+        if(other.swing&&other.swingU<(run>.5?.52:.995))continue;
+        if(f.stanceAge<.08&&!threatened)continue;
+        const duration=clamp((1-duty)/hz,threatened?.16:.20,.40);
+        liftOff(f,threatened||pivot>1.3?Math.min(.18,duration):duration,false);
+        break
       }
     }
-    const spread=.108+.015*run,reachT=.5*duty/hz;
-    for(let i=0;i<feet.length;i++){
-      const f=feet[i],q=(phase+i*.5)%1,sd=f.side;let swing,progress,ease,high;
-      const rest=!moving&&idle>=.11;
-      if(rest){
-        // Finish a turn, then recover the less comfortable foot first. Never
-        // drag both boots into an idle pose while they are carrying weight.
-        if(settling<0){
-          const cost=a=>Math.hypot(a.x-neutralX(a.side),a.z-neutralZ(a.side))+Math.abs(angle(a.yaw-toeOut(a.side)))*.07+a.lift;
-          const a=cost(feet[0]),b=cost(feet[1]);
-          if(Math.max(a,b)>.028){settling=a>b?0:1;feet[settling].restU=0;liftOff(feet[settling])}
-        }
-        swing=settling===i;
-        if(!swing){f.lift=damp(f.lift,0,20,h);f.air=0;f.swing=false;f.stance=true;f.pitch=damp(f.pitch,0,16,h);continue}
-        f.restU=Math.min(1,f.restU+h/.23);progress=f.restU;high=.042;
-      }else{
-        swing=q>=duty;progress=clamp((q-duty)/(1-duty));high=mix(.085,.213,run);
+    for(const f of feet){
+      const sd=f.side,q=f.q;
+      if(!f.swing){
+        f.lift=0;f.air=0;f.stance=true;
+        const pitch=rest?0:mix(.115+.072*run,0,smooth(0,.23,q/duty))-(.27+.32*run)*smooth(.47,1,q/duty);
+        f.pitch=damp(f.pitch,pitch,22,h);
+        continue
       }
-      if(swing){
-        if(!f.swing)liftOff(f);
-        const t=progress,u=t*t*(3-2*t),bell=sin(PI*t);
-        // Predict the spot where this side's hip will carry the planted leg.
-        const future=rest?0:(1-t)*(1-duty)/hz+reachT;
-        const toZ=rest?neutralZ(sd):clamp(-vf*future,-.43,.34);
-        const toX=rest?neutralX(sd):sd*clamp(spread+sd*vx*future,.064,.238);
-        f.x=mix(f.take.x,toX,u)+sd*.019*bell*bell;
-        f.z=mix(f.take.z,toZ,u);
-        f.yaw=angle(f.take.yaw+angle(toeOut(sd)-f.take.yaw)*u);
-        f.lift=mix(f.take.lift,0,u)+high*bell*bell;
-        f.air=bell*bell;
-        f.pitch=mix(f.take.pitch,rest?0:.115+.072*run,u)-(.29+.27*run)*bell*bell;
-        if(rest&&t>=1){f.swing=false;f.stance=true;settling=-1;f.lift=0;f.air=0;}
-      }else{
-        if(f.swing){f.swing=false;gait.step++}
-        f.stance=true;f.lift=0;f.air=0;
-        f.pitch=mix(.115+.072*run,0,smooth(0,.23,q/duty))-(.27+.32*run)*smooth(.47,1,q/duty);
+      const t=f.swingU=Math.min(1,f.swingU+h/f.duration),u=t*t*(3-2*t),bell=sin(PI*t);
+      const settle=rest||f.recover,future=settle?0:(1-t)*f.duration+reachT;
+      const toX=settle?neutralX(sd):sd*clamp(spread+sd*vx*future,.074,.228);
+      const toZ=settle?neutralZ(sd):clamp(-vf*future,-.67,.46);
+      // Retarget the unplanted landing point smoothly in world space; the
+      // final landing stays inside the reachable side of its own hip.
+      const n=settle?24:17;
+      f.goal.x=damp(f.goal.x,toX,n,h);
+      f.goal.z=damp(f.goal.z,toZ,n,h);
+      f.goal.yaw=angle(f.goal.yaw+angle(toeOut(sd)-f.goal.yaw)*(1-Math.exp(-n*h)));
+      const airborneX=mix(f.take.x,sd*clamp(sd*f.goal.x,.068,.235),u)+sd*.019*bell*bell;
+      // Once raised, guide that boot back around its own thigh. This
+      // changes the flying leg, never the planted contact in world space.
+      const correction=sd*Math.max(0,.045-sd*airborneX)*smooth(0,.23,t);
+      f.x=airborneX+correction;
+      f.z=mix(f.take.z,clamp(f.goal.z,-.40,.38),u);
+      f.yaw=angle(f.take.yaw+angle(f.goal.yaw-f.take.yaw)*u);
+      f.lift=mix(f.take.lift,0,u)+(settle?.042:mix(.085,.213,run))*bell*bell;
+      f.air=bell*bell;
+      f.pitch=mix(f.take.pitch,settle?0:.115+.072*run,u)-(.29+.27*run)*bell*bell;
+      if(t>=1){
+        f.swing=false;f.stance=true;f.stanceAge=0;f.lift=0;f.air=0;gait.step++;
       }
-      // A planted shoe may pivot at the ball but must not cross the body
-      // or twist an entire half-turn while the pelvis is changing heading.
-      f.x=sd*clamp(sd*f.x,.039,.266);
-      f.z=clamp(f.z,-.423,.421);
-      f.yaw=toeOut(sd)+clamp(angle(f.yaw-toeOut(sd)),-.42,.42);
-      f.q=q;
     }
     const spreadZ=clamp((feet[0].z-feet[1].z)/.6,-1,1);
     const support=feet[0].stance===feet[1].stance?0:feet[0].stance?feet[0].side:feet[1].side;
@@ -257,11 +269,11 @@ export function footwork(root,limbs){
     const cy=cos(rotation),sy=sin(rotation),lateral=cy*motion.x-sy*motion.z,forward=-sy*motion.x-cy*motion.z;
     const d=Math.hypot(lateral,forward),jump=initial||dt<=0||terrain?.rebase||d>.06+4.5*dt;
     if(jump){
-      phase=.08;settling=-1;speed=energy=gait.run=0;idle=.2;weight=0;
+      phase=.08;speed=energy=gait.run=0;idle=.2;weight=0;
       // No plant from a previous view/position is valid on re-entry. This also
       // handles a first-person pivot about a stationary root without a position jump.
       gait.travel=gait.sway=gait.turn=gait.bob=gait.effort=0;
-      for(const f of feet){f.x=neutralX(f.side);f.z=neutralZ(f.side);f.yaw=toeOut(f.side);f.lift=f.air=f.pitch=f.grade=f.bank=0;f.load=.5;f.tread=null;f.swing=false;f.stance=true}
+      for(const f of feet){f.x=neutralX(f.side);f.z=neutralZ(f.side);f.yaw=toeOut(f.side);f.lift=f.air=f.pitch=f.grade=f.bank=0;f.load=.5;f.tread=null;f.swing=false;f.stance=true;f.armed=true;f.stanceAge=0;f.swingU=0;f.recover=false}
     }else{
       const pieces=Math.max(1,Math.ceil(dt*100)),h=dt/pieces;
       // A seated root moves relative to its seat while the feet take
@@ -300,8 +312,7 @@ export function footwork(root,limbs){
     // When the promenade gait and the first stair have opposite phase,
     // the lower of the two shoes is always planted through the blend.
     const shared=k>0&&k<1?Math.min(mix(left.lift,left.stairLift,k),mix(right.lift,right.stairLift,k)):0;
-    const turnBlend=4*k*(1-k)*clamp(Math.abs(k-target)*8);
-    for(const f of feet)contactPose(f,terrain,dt,k,shared,turnBlend);
+    for(const f of feet)contactPose(f,terrain,dt,k,shared);
     gait.stairs=k;
     const loaded=k?mix(left.load,left.stairLoad/(left.stairLoad+right.stairLoad||1),k):left.load;
     gait.ground=left.y*loaded+right.y*(1-loaded);

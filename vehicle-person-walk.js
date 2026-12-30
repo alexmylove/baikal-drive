@@ -180,7 +180,7 @@ export function onFoot(root,m,rig){
       hip.set(.086*f.side,0,0).applyQuaternion(pelvis.quaternion);
       const ac=f.leg.ankle;
       const x=hip.x+pelvis.position.x-ac.x,z=hip.z+pelvis.position.z-ac.z;
-      const height=Math.sqrt(Math.max(.26,.823*.823-x*x-z*z));
+      const height=Math.sqrt(Math.max(.04,.823*.823-x*x-z*z));
       ceiling=Math.min(ceiling,ac.y+height-hip.y);
     }
     // Smooth pelvis height in world space, not in the frame that jumps

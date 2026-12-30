@@ -215,15 +215,15 @@ export class Walk {
   const path=!!this.path;
   if(mag>.04)this.turnToLook=false;
   const target=mag>.04?theta:!this.external&&this.turnToLook&&this.speed<.18?this.yaw:this.body;
-  const error=angle(target-this.body),rate=path?7.2:mag>.04?4.7:2.9;
+  const error=angle(target-this.body),rate=path?3.15:mag>.04?3.55:2.9;
   this.body+=clamp(error*(1-Math.exp(-dt*(path?13:15))),-rate*dt,rate*dt);
   const alignment=Math.cos(angle(theta-this.body));
-  const corner=path||mag<=.04?1:.11+.89*Math.max(0,alignment)**2;
+  const corner=mag<=.04?1:path?smooth(alignment,.91,.998):.11+.89*Math.max(0,alignment)**2;
   const want=speed*clamp(mag,0,1)*corner;
   const accel=want>this.speed?(running?8.8:11):19;
   this.speed=mix(this.speed,want,1-Math.exp(-dt*accel));
   // Automatic navigation keeps exact waypoints for stairs, car and bench.
-  const heading=path?theta:this.body,delta=Math.min(gap,this.speed*dt);
+  const heading=path?theta:this.body,delta=Math.min(gap,this.speed*dt*(path?corner:1));
   if(delta<.00012)return;
   const dx=delta*Math.sin(heading),dz=-delta*Math.cos(heading);
   const test=(x,z)=>footPoint(this.sim,p.x+x,p.z+z,p.s,p.h);
