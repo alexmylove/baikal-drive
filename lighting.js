@@ -60,13 +60,16 @@ export async function makeMaterials(winter,detail=false,lite=false){
   return [name,mat({map,normalMap,normalScale:new T.Vector2(strength,strength),roughness:.89})]
  }));
  const rd=winter?'asphalt_snow':'asphalt_02';
- const [asphalt,normal,rough,grass,paving,gravel,concrete,tree,old,modern,snow]=await Promise.all([
+ const [asphalt,normal,rough,grass,paving,gravel,concrete,tree,old,modern]=await Promise.all([
   ground(rd),ground(rd,'nor_gl'),ground('asphalt_02','rough'),ground(winter?'snow_02':'grass_ground'),ground(winter?'snow_02':'pavement_02'),
-  ground(winter?'snow_02':'sandy_gravel_02'),ground('concrete_wall_004'),tex(winter?'winter.png':'summer.png'),tex('historic.png'),tex('residential.png'),ground('snow_02')]);
- const [bark,barkN,bushes,wood,paveN,forest,smN]=await Promise.all([
+  ground(winter?'snow_02':'sandy_gravel_02'),ground('concrete_wall_004'),tex(winter?'winter.png':'summer.png'),tex('historic.png'),tex('residential.png')]);
+ const [bark,barkN,bushes,wood,paveN,forest]=await Promise.all([
    ground('pine_bark'),ground('pine_bark','nor_gl'),winter?null:tex('undergrowth.png'),tex('wooden.png'),
-   ground(winter?'snow_02':'pavement_02','nor_gl'),ground('forest_ground_04'),ground('snow_02','nor_gl')
+   ground(winter?'snow_02':'pavement_02','nor_gl'),winter?null:ground('forest_ground_04')
   ]);
+ // The winter verge replaces forest ground with snow. Its diffuse and
+ // normal maps are already loaded for the winter turf and sidewalk.
+ const snow=winter?grass:null,smN=winter?paveN:null;
  const road=mat({map:asphalt,normalMap:normal,normalScale:new T.Vector2(.34,.34),roughnessMap:rough,roughness:winter?.9:.85,envMapIntensity:winter?.7:1.04});
  const puddle=road.userData.puddle=wetUniforms();
  road.onBeforeCompile=shader=>{

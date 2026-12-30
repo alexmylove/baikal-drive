@@ -14,16 +14,28 @@ function crop(owner,start,count){
  for(let i=0;i<ids.length;i++)ind[i]=ids[i]-min;
  const child=new T.BufferGeometry();child.setAttribute('position',new T.BufferAttribute(arr,3));child.setIndex(new T.BufferAttribute(ind,1));child.computeBoundingSphere();child.computeBoundingBox();return child
 }
-function structure(node){
+function structure(node,items){
+ const guide=items.get('quarter130')?.bind;
  const rows=[],owned=[];let gone=false,indices=0;
- function add(obj,id,span){
+ function add(obj,id,span,panel=false){
   if(!id||!obj.geometry?.attributes.position)return;
-  rows.push({owner:obj,id,span,proxy:null});if(span)indices+=span[1]
+  rows.push({owner:obj,id,span,panel,proxy:null});if(span)indices+=span[1]
  }
  function visit(obj,inherited){
   const k=obj.userData.historyId||inherited;
   if(obj.isMesh&&!obj.isInstancedMesh){
-   if(k)add(obj,k,null);else for(const [id,a,n] of obj.geometry?.userData.hRanges||[])add(obj,id,[a,n])
+   if(k)add(obj,k,null);else{
+    for(const [id,a,n] of obj.geometry?.userData.hRanges||[])add(obj,id,[a,n]);
+    // quarterGuide shares one atlas and mesh between a veranda sign and the
+    // district map. Only the two front triangles at the map post belong here.
+    if(guide?.mesh&&guide.anchor?.length===2&&obj.name===guide.mesh){
+     const g=obj.geometry,p=g.attributes.position,ix=g.index?.array;
+     if(ix?.length===12&&p.count===8&&obj.material?.side===T.FrontSide&&
+        Math.hypot(obj.position.x-guide.anchor[0],obj.position.z-guide.anchor[1])<.01&&
+        [4,6,5,6,7,5].every((v,i)=>ix[6+i]===v&&Math.hypot(p.getX(v),p.getZ(v))<.5))
+      add(obj,'quarter130',[6,6],true)
+    }
+   }
   }
   for(const c of obj.children)visit(c,k)
  }
@@ -117,7 +129,7 @@ export class HistoryPicker{
   this.edgeMat=new T.ShaderMaterial({vertexShader:vertex,fragmentShader:borderFrag,uniforms:ou,depthWrite:false,transparent:true});
   this.edge=fullscreen(this.edgeMat);this.rt=null
  }
- structure(node){let s=this.cache.get(node);if(!s)this.cache.set(node,s=structure(node));return s}
+ structure(node){let s=this.cache.get(node);if(!s)this.cache.set(node,s=structure(node,this.items));return s}
  sync(){
   const s=this.stage,w=s.world,groups=[];if(!w)return groups;
   const pos=s.sim.p.s;
@@ -134,7 +146,7 @@ export class HistoryPicker{
     e.bounds=null;
     if(e.span)group.owned.push(g);
     if(!g.boundingSphere)g.computeBoundingSphere();
-    e.proxy=new T.Mesh(g,surface);e.proxy.matrixAutoUpdate=false;e.proxy.matrixWorldAutoUpdate=false;
+    e.proxy=new T.Mesh(g,e.panel?e.owner.material:surface);e.proxy.matrixAutoUpdate=false;e.proxy.matrixWorldAutoUpdate=false;
    }
    e.proxy.matrixWorld.copy(e.owner.matrixWorld);out.push(e.proxy)
   }return out

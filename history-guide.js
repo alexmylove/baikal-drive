@@ -1,7 +1,7 @@
 import {setHistoryItems} from './history-tags.js';
 import {HistoryPicker} from './history-pick.js';
 let catalogue,job;
-export function loadHistory(){return job??=fetch(new URL('heritage.json?v=r25-rc1',import.meta.url)).then(async r=>{
+export function loadHistory(){return job??=fetch(new URL('heritage.json?v=r44-rc1',import.meta.url)).then(async r=>{
  if(!r.ok)throw Error('HTTP '+r.status);const data=await r.json();if(data.version!==1||!Array.isArray(data.items))throw Error('Неизвестный каталог');
  const rows=data.items.filter(x=>x.id&&x.title&&x.text&&Number.isFinite(x.routeM));catalogue=new Map(rows.map(x=>[x.id,x]));setHistoryItems(rows)
 }).catch(e=>{console.warn('Исторический гид временно недоступен:',e);catalogue=new Map();job=null})}
@@ -47,7 +47,7 @@ export class HistoricalGuide{
    if(p&&Math.hypot(e.clientX-p.x,e.clientY-p.y)>5){p.cancel=true;this.setActive(null);this.cancelQuery()}
    if(e.pointerType==='mouse'&&!e.buttons&&this.eligible()){this.updatePoint(e);this.inside=true}
   });
-  c.addEventListener('pointerleave',e=>{this.inside=false;if(e.pointerType==='touch'||this.press)return;this.setActive(null);this.cancelQuery()});
+  c.addEventListener('pointerleave',e=>{this.inside=false;if(e.pointerType==='touch')return;this.setActive(null);if(!this.press&&!this.picker.query?.ticket)this.cancelQuery()});
   c.addEventListener('pointerdown',e=>{
    if(!this.eligible()||e.button!==0)return;
    this.press=null;this.updatePoint(e);this.inside=e.pointerType==='mouse';
@@ -64,7 +64,10 @@ export class HistoricalGuide{
   });
   for(const name of ['pointercancel','lostpointercapture'])c.addEventListener(name,e=>{if(this.points.delete(e.pointerId)){this.press=null;this.cancelQuery();this.setActive(null)}});
   // A second finger on a pedal or wheel is for driving, never for opening a card.
-  document.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&!e.isPrimary){this.press=null;for(const p of this.points.values())p.cancel=true}},true);
+  document.addEventListener('pointerdown',e=>{
+   if(this.press||this.picker.query?.ticket){this.press=null;this.cancelQuery()}
+   if(e.pointerType==='touch'&&!e.isPrimary)for(const p of this.points.values())p.cancel=true
+  },true);
   let closeTouch=null;u.close.addEventListener('pointerdown',e=>{closeTouch=e.pointerType==='touch'&&e.isPrimary?{id:e.pointerId,x:e.clientX,y:e.clientY}:null});u.close.addEventListener('pointercancel',()=>{closeTouch=null});u.close.addEventListener('pointerup',e=>{const p=closeTouch;closeTouch=null;if(p?.id===e.pointerId&&Math.hypot(e.clientX-p.x,e.clientY-p.y)<8){e.preventDefault();
     // Closing on a touch release can redirect the following compatibility click
     // to the driving HUD below the vanished dialog. Consume only this touch.
@@ -88,7 +91,7 @@ export class HistoricalGuide{
    const b=el('button');b.type='button';b.dataset.historyId=a.id;b.append(el('span',null,a.title),el('small',null,(a.routeM/1000).toLocaleString('ru-RU',{maximumFractionDigits:1})+' км'));b.onclick=()=>{this.returnButton=b;this.open(a.id,true)};list.append(b)
   }area.append(summary,list);map.append(area)
  }
- updatePoint(e){const delta=Math.hypot((this.x??e.clientX)-e.clientX,(this.y??e.clientY)-e.clientY);if(delta>3){this.cancelQuery();this.setActive(null)}this.x=e.clientX;this.y=e.clientY}
+ updatePoint(e){const delta=Math.hypot((this.x??e.clientX)-e.clientX,(this.y??e.clientY)-e.clientY);if(delta>3){if(!this.picker.query?.ticket)this.cancelQuery();this.setActive(null)}this.x=e.clientX;this.y=e.clientY}
  cancelQuery(){this.serial++;if(this.picker.query)this.picker.query.stale=true}
  eligible(){return ['play','walk'].includes(this.hooks.mode())&&this.hooks.available()&&!document.hidden}
  setActive(id){
@@ -110,12 +113,15 @@ export class HistoricalGuide{
   // No work on idle touch devices. Desktop checks a stationary pointer again
   // as the camera moves, not every frame or pointermove.
   if(!pk.query&&(ticket||now-this.lastPick>=120)){
-   this.lastPick=now;this.press=null;const serial=this.serial,hit=pk.hit(cam,this.x,this.y);
+   // A released click owns its coordinates through the asynchronous depth
+   // check. Subsequent hover motion may neither retarget nor cancel it.
+   this.lastPick=now;this.press=null;const serial=this.serial,hit=pk.hit(cam,ticket?.x??this.x,ticket?.y??this.y);
    if(!hit){this.setActive(null)}else pk.probe(r,cam,tex,hit,visible=>{
     if(serial!==this.serial||!this.eligible()||(!ticket&&!this.inside))return;
     if(!visible){this.setActive(null);return}
     this.setActive(hit.id);if(ticket)this.open(hit.id)
    })
+   if(ticket&&pk.query)pk.query.ticket=true
   }
   if(this.active&&this.eligible()){
     pk.outline(r,cam,tex,this.active);this.tip.style.left=Math.max(8,Math.min(innerWidth-this.tip.offsetWidth-8,this.x+16))+'px';
