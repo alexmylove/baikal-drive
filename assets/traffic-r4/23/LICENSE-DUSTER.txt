@@ -1,0 +1,8 @@
+2011 Dacia (Renault) Duster — original model by razor24 (https://sketchfab.com/razor24)
+Source https://sketchfab.com/3d-models/2011-dacia-renault-duster-30bc2e09de66426bb67be72c95fa2476; artist states made in Blender 2.79.
+Original asset Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
+Public authorized redistribution via Allen Institute for AI Objaverse 1.0, https://huggingface.co/datasets/allenai/objaverse, database ODC Attribution 1.0, https://opendatacommons.org/licenses/by/1-0/; model retains author license.
+Direct asset https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-020/30bc2e09de66426bb67be72c95fa2476.glb
+Source GLB SHA-256 96253aa272e8c20965400ddbe99608ec3ecc8268f63a2810197c0f1be891247b.
+Changes by Baikal Drive: no source texture/image data (source textureless); normalized source centimeter geometry to metric, warm beige textureless PBR, opaque tinted windows, omitted interior; removed front/rear badge and badge lettering geometry, replaced original shield-shaped grille opening with plain slats, blank neutral plates; retained original tire and rim geometry with four independent wheel pivots, separate front/rear/turn lamp materials and meshes; three simplified LODs, preserve smooth original glass and tire silhouette; basic undertray. No copied manufacturer markings or unrelated materials.
+All three derived runtime GLB assets distributed under CC BY 4.0. No Dacia or Renault affiliation or endorsement implied. Artist's license does not grant trademarks or manufacturer vehicle-design rights.

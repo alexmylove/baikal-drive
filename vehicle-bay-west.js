@@ -878,6 +878,58 @@ export function westFrontages(kit){
     for(let i=0;i<10;i++)curtain(b,side,0,.629+i*3.323,-.065,39.677,2.265,18,0x8e9da8);
   }
 
+  // Baikalskaya 107. Two views published 03 May 2025 show the shallow
+  // bow to the right of the entrance, with a louvred joint and a low
+  // display ribbon. Only the cladding above the existing lintel moves.
+  function cinemaReturn(b,q,span,H,joint){
+    const {base,end}=joint;
+    const S=b.solid,M=b.metal,seal=0x252d35;
+    const y0=4.121,head=H+.1,panels=13;
+    // Approximate curvature inside the existing plaza, in local metres.
+    // All courses use the same vertices at the vertical joints.
+    const pt=(t,y)=>at(q,(t-.5)*span,y,-.556-3.68*t*(1-t));
+    const back=(t,y,z)=>at(q,(t-.5)*span,y,z);
+    const levels=[5.542,7.665,9.824,11.993,14.394];
+    // Crop out the stock sash. The blue glass has only dark flush seals.
+    const [u,v,U,V]=paneUV(1),uv=[u+.028,v+.027,U-.031,V-.048];
+    const panes=[0x717e8b,0x77848f,0x6c7785,0x75808b];
+    // Muted colour fields stand in for changing advertising.
+    const ribbon=[0x955e53,0xb16c51,0xa76b53,0x9f604a,0x895d59,0x92605d,
+      0x966675,0x996e77,0x9b777e,0xab8385,0xae8382,0xc09485,0xbd927e];
+    for(let k=0;k<panels;k++){
+      const i=k/panels,j=(k+1)/panels,r=j-.044/span;
+      const strip=(s,t,low,high,c,batch=S,cut)=>{
+        batch.quad(pt(s,low),pt(t,low),pt(t,high),pt(s,high),c,cut)
+      };
+      strip(i,j,y0,4.197,seal);
+      strip(i,j,4.197,5.416,ribbon[k]);
+      strip(i,j,5.416,levels[0],seal);
+      for(let m=0;m<levels.length-1;m++){
+        const y=levels[m],top=levels[m+1];
+        strip(i,r,y,top-.04,panes[(k+m)%4],b.glass,uv);
+        strip(r,j,y,top-.04,seal);
+        strip(i,j,top-.04,top,seal);
+      }
+      strip(i,j,levels[4],head,0x788089,M);
+      S.quad(pt(i,head),pt(j,head),back(j,head,-.253),back(i,head,-.253),roofTone(b,0x67727c));
+      S.quad(pt(j,y0),pt(i,y0),back(i,y0,-.5415),back(j,y0,-.5415),0x404347);
+    }
+    M.quad(pt(1,y0),back(1,y0,0),back(1,head,0),pt(1,head),0x495159);
+    // The deep louvres run down the short angled side of the gold portal.
+    const a=end-1.733,z=-.328,front=-.427;
+    const atJoint=(x,y,d)=>at(base,x,y,d);
+    wall(b,base,(a+end)/2,y0,z,end-a,head-y0,seal);
+    const blade=(head-y0)/32;
+    for(let i=0;i<32;i++){
+      const y=y0+i*blade;
+      M.quad(atJoint(a,y,front),atJoint(end,y,front),
+        atJoint(end,y+blade*.81,z-.009),atJoint(a,y+blade*.81,z-.009),i%2?0x999d9d:0x909697);
+    }
+    M.quad(atJoint(end,y0,front),pt(0,y0),pt(0,head),atJoint(end,head,front),0x505961);
+    S.quad(atJoint(a,head,front),atJoint(end,head,front),atJoint(end,head,-.253),atJoint(a,head,-.253),roofTone(b,0x868887));
+    S.tri(atJoint(end,head,front),pt(0,head),atJoint(end,head+.017,-.031),roofTone(b,0x747c83));
+  }
+
   function cinema(w,b){
     // Baikalskaya 107. The entrance cuts diagonally across the curved end.
     // OSM 857120838, 139491167, 9133250202. All lettering and posters drawn here.
@@ -887,6 +939,7 @@ export function westFrontages(kit){
     const mid=at(p,-10.514,H,19.351);
     const outline=ring.map(([x,z])=>{const [u,,v]=at(p,x,0,z);return [u,v]});
     touch?.house(857120838,outline,p.y-3,H+3);
+    let joint;
     for(let i=0;i<ring.length;i++){
       const [x0,z0]=ring[i],[x1,z1]=ring[(i+1)%ring.length],span=Math.hypot(x1-x0,z1-z0);
       const theta=-Math.atan2(z1-z0,x1-x0),q=face(p,(x0+x1)/2,0,(z0+z1)/2,theta);
@@ -907,10 +960,14 @@ export function westFrontages(kit){
         touch?.box(...at(q,0,-.74,-.376),q.h,35.61,.772,3.706,'cinema-wing');
       }else if(i<6){
         const N=Math.ceil(span/2.38);
-        for(let j=0;j<4;j++){
+        if(i===4)joint={base:q,end:span/2};
+        if(i===5)cinemaReturn(b,q,span,H,joint);
+        for(let j=0;j<(i===5?1:4);j++){
           const y=.596+j*3.318;
           curtain(b,q,0,y,-.08,span,3.276,N,j===0?0x657d89:0x748b98);
         }
+        // Keep the original transom below the second course.
+        if(i===5)trim(b,q,0,.596+3.318-.11,-.08,span,.135,.163,0x879397);
         for(let k=0;k<=N;k++)trim(b,q,span*(k/N-.5),.33,-.13,.065,H-.437,.096,0x31393e);
         // The operator's own night exterior at Baikalskaya 107 shows a
         // broad recessed two-level ribbon with dark spandrels above and

@@ -739,7 +739,16 @@ function tick(now){
  }
  const submitStart=mobile?performance.now():0;
  const achievementImpact=!!(sim.car.lastImpact||sim.car.roofImpact);
- stage.tick(dt);achievements.tick(dt,achievementImpact);sim.hit=0;
+ // Temporary high-beam pulse (dip if already on high), never change the
+ // manual switch or the automatic dusk setting. No wall-time callbacks.
+ const jokester=state==='play'&&sim.irkutsk&&sim._irkutsk;
+ if(jokester?.honk){jokester.honk=false;audio.horn()}
+ if(jokester?.flash){
+  const savedBeam=stage.beam;
+  stage.beam=savedBeam===3?2:3;
+  try{stage.tick(dt)}finally{stage.beam=savedBeam}
+ }else stage.tick(dt);
+ achievements.tick(dt,achievementImpact);sim.hit=0;
  stage.speedCameras?.tick(state==='play');
  if(mobile)submitMs+=Math.min(50,performance.now()-submitStart);
  if(state==='walk'&&stage.walk.returned){driveOn(false,true);return}

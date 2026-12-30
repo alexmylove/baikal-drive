@@ -228,6 +228,31 @@ function hotel(b,g,q,w,d,winter){
   const n=side===1?4:side===3?5:8;
   for(let j=0;j<n;j++)for(let f=0;f<4;f++){
    const x=W*((j+.5)/n-.5);
+   if(side===1&&j===1&&!f){
+    // Parking-side entrance by the garage, BaikalPost, 15 June 2026.
+    // Fit the closed door under the second bay from the uphill corner.
+    // Reuse the wall for contact and keep the canopy above head height.
+    const face=z-.153,span=W/n-.08,oak=0x392c2b;
+    band(B,p,x,.16,face,span,3.25,0x8d7564);
+    band(B,p,x,.16,face-.012,1.53,2.35,0x302521);
+    band(B,p,x,.187,face-.024,1.32,2.247,oak);
+    band(B,p,x,.85,face-.036,1.102,1.446,0x293238);
+    band(B,p,x,.954,face-.047,.068,1.347,oak);
+    band(B,p,x,.32,face-.036,1.106,.412,0x4b3732);
+    B.box(p,x+.506,1.008,face-.081,.049,.292,.074,0xb19973);
+    // Pale downlight under a dark overhang. No dynamic light source.
+    B.box(p,x,2.662,face-.44,.212,.178,.212,0xe6e0cb);
+    B.box(p,x,2.838,face-.44,.273,.075,.273,steel);
+    B.box(p,x,2.906,z-.718,3.27,.131,1.453,oak);
+    B.box(p,x,2.879,z-1.432,3.33,.184,.074,0x302628);
+    if(winter)B.box(p,x,3.035,z-.712,3.241,.048,1.35,0xe4eaec);
+    for(const k of [-1,1]){
+     const u=x+k*1.27;
+     B.box(p,u,2.822,z-.745,.089,.086,1.355,steel);
+     B.rod(at(p,u,2.38,face),at(p,u,2.855,z-1.142),.022,steel,5);
+    }
+    continue
+   }
    if(side===1&&j===n-1&&!f){
     // Partizanskaya 1: the narrow bay beneath the triangular west gable.
     // The seller's exterior in IrCity (04 Jul 2026) shows two short cellar

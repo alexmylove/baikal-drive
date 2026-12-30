@@ -77,6 +77,41 @@ function stairCover(b,winter){
   }
 }
 
+// S. Volkov, AG0A6289 (26 May 2025). The street-facing stair has two
+// lanes under one arch. Keep the existing four treads and landing height.
+function boardingLanes(b){
+  for(const x of [-1.76,0,1.76]){
+    for(const [z,y,h] of [[-4.206,.268,1.002],[-3.42,.535,.962],[-2.85,.627,.87]])
+      b.box(x,y,z,.073,h,.073,white);
+    b.rod([x,1.202,-4.44],[x,1.497,-3.42],.048,steel,6);
+    b.rod([x,1.497,-3.42],[x,1.497,-2.85],.048,steel,6);
+  }
+
+  // Read left to right when looking from -Z. Simple block strokes in
+  // the existing metal batch, with no font, image or extra material.
+  const red=sheet(0xb6273e);
+  const letters={
+    В:[[0,0,0,6],[0,6,3,6],[3,6,3,0],[3,3,0,3],[3,0,0,0]],
+    Х:[[0,0,3,6],[0,6,3,0]],
+    О:[[0,0,0,6],[0,6,3,6],[3,6,3,0],[3,0,0,0]],
+    Ы:[[0,0,0,6],[0,3,2,3],[2,3,2,0],[2,0,0,0],[3.6,0,3.6,6]],
+    Д:[[-.4,0,-.4,1],[-.4,1,3.4,1],[3.4,1,3.4,0],[0,1,.8,6],[.8,6,2.8,6],[2.8,6,2.8,1]]
+  };
+  b.at(0,3.58,-5.38,PI,()=>{
+    b.box(0,-.028,0,4.08,.056,.055,white);
+    b.box(0,0,0,.041,.56,.042,white);
+    for(const [x,label] of [[-.88,'ВХОД'],[.88,'ВЫХОД']]){
+      b.box(x,-.143,.046,.717,.286,.043,white);
+      b.panel(x,-.123,.072,.677,.246,0,red);
+      for(let i=0;i<label.length;i++){
+        const u=x+(i-(label.length-1)/2)*.122-.036;
+        for(const [a,c,d,e] of letters[label[i]])
+          b.strip(u+a*.024,(c-3)*.022,u+d*.024,(e-3)*.022,.078,.018,0,white);
+      }
+    }
+  });
+}
+
 function base(winter){
   const b=new Builder(winter);
   const cover=winter?snow:white;
@@ -99,7 +134,10 @@ function base(winter){
     b.rod([x,.75,z],[x,.75,0],.106,iron,6);
   }
   for(const d of sides){
-    b.rod([-8.291,.874,d*4.206],[8.291,.874,d*4.206],.11,white,6);
+    // End the street-side rail at the stair posts, clear of both lanes.
+    if(d<0){
+      for(const s of sides)b.rod([s*8.291,.874,-4.206],[s*1.76,.874,-4.206],.11,white,6);
+    }else b.rod([-8.291,.874,4.206],[8.291,.874,4.206],.11,white,6);
     // Platform, axle housing and the fixed drive assembly visible from the
     // approach along Gorkogo. The lower rails stay clear of all the cabins.
     for(let i=0;i<5;i++){
@@ -156,6 +194,7 @@ function base(winter){
   b.panel(-4.551,1.083,5.676,1.936,.117,.211,blue);
   b.panel(-4.547,1.104,5.723,.054,.954,.046,white);
   stairCover(b,winter);
+  boardingLanes(b);
   entranceClock(b);
   return b.finish('Колесо обозрения «Око Байкала»');
 }

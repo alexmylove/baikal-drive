@@ -21,7 +21,7 @@ import {MirrorCadence} from './mirror-cadence.js';
 import {createJetta} from './driver-jetta.js';
 
 const phone=document.documentElement.hasAttribute("data-mobile");
-const UP=new T.Vector3(0,1,0),aim=new T.Vector3(),eye=new T.Vector3(),temp=new T.Vector3();
+const UP=new T.Vector3(0,1,0),aim=new T.Vector3(),eye=new T.Vector3();
 const follow=(a,b,k,dt)=>mix(a,b,1-Math.exp(-dt*k));
 const arc=(a,b,k,dt)=>a+angle(b-a)*(1-Math.exp(-dt*k));
 const cssColor=v=>'rgb('+v.map(n=>Math.round(n)).join(' ')+')';
@@ -214,8 +214,10 @@ class DriverCamera{
  }
  drawRear(scene){
   const cam=this.rear,jet=this.car.root,r=this.renderer;
-  cam.position.copy(jet.localToWorld(temp.set(0,1.35,1.86)));
-  jet.getWorldQuaternion(cam.quaternion);cam.rotateY(Math.PI);cam.rotateX(-.037);
+  // getWorldQuaternion refreshes the chassis and its ancestors once.
+  jet.getWorldQuaternion(cam.quaternion);
+  cam.position.set(0,1.35,1.86).applyMatrix4(jet.matrixWorld);
+  cam.rotateY(Math.PI);cam.rotateX(-.037);
   const hidden=this.hidden??=[];
   const previous=r.getRenderTarget(),shadows=r.shadowMap.autoUpdate;
   try{

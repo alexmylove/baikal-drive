@@ -35,7 +35,7 @@ function frame(a,c,y,mid){
  if((mid[0]-x)*Math.sin(h)-(mid[1]-z)*Math.cos(h)<0)h+=Math.PI;
  return axis(x,y,z,h)
 }
-function roof(b,q,w,d,h,lift,c,winter,ends,boards){
+function roof(b,q,w,d,h,lift,c,winter,ends,boards,contactId=0){
  const S=b.solid;
  w=w*.5+.339;d=d*.5+.338;
  const side=(s,x,t)=>at(q,x,h+lift*(1-Math.abs(t)/d),s*t);
@@ -52,6 +52,21 @@ function roof(b,q,w,d,h,lift,c,winter,ends,boards){
   const v=(t,y)=>at(q,s*(w-.308),h+y,t);
   const A=v(-d,0),B=v(d,0),C=v(0,lift);
   S.tri(A,B,C,ends);S.tri(B,A,C,ends);
+  // One mapped building: the actual vertical triangle, not a bounding wall.
+  // Thin strips follow the actual slope at each short interval midpoint;
+  // collision travel has an existing 0.095m base clearance. Roof top is separate.
+  if(contactId&&S.contact){
+   for(const [edge,peak] of [[A,C],[B,C]]){
+    const dx=peak[0]-edge[0],dz=peak[2]-edge[2],rise=peak[1]-edge[1];
+    const n=Math.ceil(Math.hypot(dx,dz)/.42);
+    for(let j=0;j<n;j++){
+     const u=j/n,v=(j+1)/n,h=rise*(u+v)*.5+.06;
+     if(h<.045)continue;
+     const a=[edge[0]+dx*u,edge[1],edge[2]+dz*u],b=[edge[0]+dx*v,edge[1],edge[2]+dz*v];
+     S.contact.edge(a,b,.034,h,contactId)
+    }
+   }
+  }
   for(const z of [-d,d])S.rod(v(z,0),v(0,lift),.063,c,4);
   if(lift>1.4)S.box(q,s*(w-.307),h+.25,0,.042,.477,.612,ink);
  }
@@ -157,6 +172,11 @@ export function hillsideLot(b,world,id,poly){
  const levels=flats?5:1;
  // Ground may rise > 2 m over one building. Anchor the plinth to the high side.
  const y=Math.max(...poly.map(a=>world.ground(...a)))-.065;
+ // OSM 287000357: use the same high-side anchor as its actual shell,
+ // with a small measured lower-eave allowance rather than a phantom
+ // generic vertical wall into the open space beside the pitched roof.
+ const ownsContact=id===287000357;
+ if(ownsContact)S.contact?.house(id,poly,y-4,H+4+.16);
  const ctr=(i)=>frame(poly[i],poly[(i+1)%poly.length],y,mid);
  const n=poly.length;
  for(let i=0;i<n;i++){
@@ -248,7 +268,11 @@ export function hillsideLot(b,world,id,poly){
   }
   const size=i=>2*Math.max(...spans.map(a=>Math.abs(a[i]))),w=size(0),d=size(1);
   const lift=flats?.895:Math.min(2.51,d*(shed?.166:.237));
-  roof(b,q,w,d,H,lift,tin,ice,wall,!shed);
+  const roofStart=S.idx.length;
+  roof(b,q,w,d,H,lift,tin,ice,wall,!shed,ownsContact?id:0);
+  // Height-gated TREAD: actual existing roof triangles, no synthetic
+  // flat surface or vertical extension, and no lift from ground level.
+  if(ownsContact)S.contact?.triangles(S,4,roofStart,S.idx.length);
   if(!flats&&!shed){
    S.box(q,w*.277,H-.483,-.699,.388,lift+1.083,.408,0x764b39);
    S.box(q,w*.277,H+lift+.573,-.699,.534,.155,.537,iron)

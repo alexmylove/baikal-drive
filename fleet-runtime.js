@@ -144,7 +144,7 @@ function signalSection(mesh,turn){
 // Some R6 models have side repeaters but no signal visible through
 // one end of the body. Use the outer section of the paired lens there.
 // Do not hide the original side repeaters or add any new draw calls.
-const combined=new Set(['0','2','7','9','16','17','23','28']);
+const combined=new Set(['0','2','7','9','16','17','28']);
 const frontOnly=new Set(['8','11','12','15','31']);
 const rearOnly=new Set(['13']);
 const classic=new Set(['12','31']);

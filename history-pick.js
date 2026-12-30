@@ -15,10 +15,10 @@ function crop(owner,start,count){
  const child=new T.BufferGeometry();child.setAttribute('position',new T.BufferAttribute(arr,3));child.setIndex(new T.BufferAttribute(ind,1));child.computeBoundingSphere();child.computeBoundingBox();return child
 }
 function structure(node){
- const rows=[],owned=[];let gone=false;
+ const rows=[],owned=[];let gone=false,indices=0;
  function add(obj,id,span){
   if(!id||!obj.geometry?.attributes.position)return;
-  rows.push({owner:obj,id,span,proxy:null})
+  rows.push({owner:obj,id,span,proxy:null});if(span)indices+=span[1]
  }
  function visit(obj,inherited){
   const k=obj.userData.historyId||inherited;
@@ -35,9 +35,56 @@ function structure(node){
   node.removeEventListener('removed',dispose)
  }
  node.addEventListener('sector-dispose',dispose);node.addEventListener('removed',dispose);
- return {rows,owned}
+ return {rows,owned,indices}
 }
 function isVisible(o){for(;o;o=o.parent)if(!o.visible)return false;return true}
+// A crop is potentially a large copy. Reject only a ray that cannot meet
+// the real indexed span; never create a coarse selectable hitbox.
+const probeBounds=new T.Box3();
+function boxMiss(local,matrix){
+ if(local.isEmpty())return false;
+ probeBounds.copy(local).applyMatrix4(matrix).expandByScalar(.02);
+ // Bounds are only a conservative broad phase. Ambiguous / invalid
+ // numbers fall back to the original exact-mesh path.
+ if(!Number.isFinite(probeBounds.min.x+probeBounds.min.y+probeBounds.min.z+
+                     probeBounds.max.x+probeBounds.max.y+probeBounds.max.z))return false;
+ return !ray.ray.intersectsBox(probeBounds)
+}
+function cropMiss(e){
+ const o=e.owner,g=o.geometry,p=g.attributes.position,ix=g.index,m=o.matrixWorld;
+ if(o.isSkinnedMesh||g.morphAttributes.position||!ix||!p||
+    p.itemSize!==3||p.normalized||p.isInterleavedBufferAttribute||
+    !(p.array instanceof Float32Array)||p.version||ix.version||
+    p.usage!==T.StaticDrawUsage||ix.usage!==T.StaticDrawUsage)return false;
+ const previous=e.bounds;
+ if(previous){
+  if(previous.p!==p||previous.ix!==ix||previous.pv!==p.version||previous.iv!==ix.version)return false;
+  return boxMiss(previous.box,m)
+ }
+ // The source mesh has normally been frustum-tested by the renderer.
+ // Reuse any existing whole-mesh bound before scanning its tagged span.
+ if(g.boundingBox){if(boxMiss(g.boundingBox,m))return true}
+ else if(g.boundingSphere&&Number.isFinite(g.boundingSphere.radius)&&g.boundingSphere.radius>=0){
+  const {center,radius}=g.boundingSphere;
+  probeBounds.min.copy(center).addScalar(-radius);probeBounds.max.copy(center).addScalar(radius);
+  if(boxMiss(probeBounds,m))return true
+ }
+ let bounds;
+ {
+  const [start,count]=e.span,ids=ix.array,xyz=p.array;
+  if(start<0||count<=0||start+count>ids.length)return false;
+  const box=new T.Box3(),end=start+count;
+  for(let i=start;i<end;i++){
+   const n=ids[i]*3;
+   v.set(xyz[n],xyz[n+1],xyz[n+2]);
+   if(!Number.isFinite(v.x+v.y+v.z))return false;
+   box.expandByPoint(v)
+  }
+  bounds=e.bounds={box,p,ix,pv:p.version,iv:ix.version};
+ }
+ if(bounds.p!==p||bounds.ix!==ix||bounds.pv!==p.version||bounds.iv!==ix.version)return false;
+ return boxMiss(bounds.box,m)
+}
 const vertex='varying vec2 coord;void main(){coord=uv;gl_Position=vec4(position.xy,0.,1.);}';
 const probeVert='uniform vec3 pos;uniform vec2 pixel;void main(){gl_Position=vec4(pos.xy+position.xy*pixel,pos.z,1.);}';
 const probeFrag='uniform bool film;uniform sampler2D mainDepth;uniform vec2 resolution;uniform float selectedZ;void main(){if(film && selectedZ>texture2D(mainDepth,gl_FragCoord.xy/resolution).r+.00000025)discard;gl_FragColor=vec4(0.);}';
@@ -78,10 +125,13 @@ export class HistoryPicker{
   for(const [i,p] of w.segments)if(p.g.visible&&Math.abs(i*250+125-pos)<880)groups.push(this.structure(p.g));
   return groups
  }
- parts(id,groups=this.sync()){
+ parts(id,groups=this.sync(),pickOnly=false){
   const out=[];for(const group of groups)for(const e of group.rows){
    if(id!==e.id||!isVisible(e.owner)||e.owner.material?.visible===false)continue;
-   if(!e.proxy){const g=e.span?crop(e.owner,...e.span):e.owner.geometry;
+   if(!e.proxy){
+    if(pickOnly&&e.span&&cropMiss(e))continue;
+    const g=e.span?crop(e.owner,...e.span):e.owner.geometry;
+    e.bounds=null;
     if(e.span)group.owned.push(g);
     if(!g.boundingSphere)g.computeBoundingSphere();
     e.proxy=new T.Mesh(g,surface);e.proxy.matrixAutoUpdate=false;e.proxy.matrixWorldAutoUpdate=false;
@@ -93,10 +143,13 @@ export class HistoryPicker{
   const t=performance.now(),stage=this.stage,rect=stage.renderer.domElement.getBoundingClientRect();
   ndc.set((x-rect.left)/rect.width*2-1,-(y-rect.top)/rect.height*2+1);
   ray.setFromCamera(ndc,camera);ray.near=camera.near;ray.far=Math.min(camera.far,850);
-  const groups=this.sync();let best=null;
+  const groups=this.sync();let best=null,indices=0;
+  for(const group of groups)indices+=group.indices;
+  // Small scenes are already cheap to crop; keep their original path.
+  const broadPick=indices>=30000;
   for(const entry of this.items.values()){
    if(!entry.bind||Math.abs(entry.routeM-stage.sim.p.s)>850)continue;
-   for(const obj of this.parts(entry.id,groups)){
+   for(const obj of this.parts(entry.id,groups,broadPick)){
     sphere.copy(obj.geometry.boundingSphere).applyMatrix4(obj.matrixWorld);
     if(!ray.ray.intersectsSphere(sphere)||ray.ray.origin.distanceTo(sphere.center)-sphere.radius>ray.far)continue;
     hits.length=0;obj.raycast(ray,hits);for(const h of hits)if(h.distance<ray.far){

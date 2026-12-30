@@ -32,6 +32,10 @@ export class Controls{
   // Two fingers on the scene control the chase distance. A finger on a
   // pedal or on the wheel never participates in this gesture.
   this.fingers=new Map();
+  // A recycled pointer ID denotes a fresh gesture, even when the old
+  // hold's terminal event was lost. Retire only that ID before the
+  // new target binds its own pedal or camera gesture.
+  document.addEventListener('pointerdown',e=>this.releaseHold(e.pointerId),true);
   const separation=()=>Math.hypot(this.x-this.pinch.x,this.y-this.pinch.y);
   canvas.addEventListener('pointerdown',e=>{
    const view=this.view();
@@ -90,14 +94,19 @@ export class Controls{
    this.touch.set(e.pointerId,button.dataset.control);this.fingers.set(e.pointerId,button);
    button.classList.add('pressed')
   });
-  const release=e=>{
-   if(this.fingers.get(e.pointerId)!==button)return;
-   this.touch.delete(e.pointerId);this.fingers.delete(e.pointerId);
-   for(const other of this.fingers.values())if(other===button)return;
-   button.classList.remove('pressed')
-  };
+  const release=e=>this.releaseHold(e.pointerId,button);
   button.addEventListener('contextmenu',e=>e.preventDefault());
   for(const name of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(name,release)
+ }
+ releaseHold(id,button){
+  const prior=this.fingers.get(id);
+  // A terminal event from the old button must not release a new owner's
+  // hold on a different button after the ID was reused.
+  if(button&&prior!==button)return;
+  this.touch.delete(id);this.fingers.delete(id);
+  if(!prior)return;
+  for(const other of this.fingers.values())if(other===prior)return;
+  prior.classList.remove('pressed')
  }
  active(){return ['play','walk'].includes(document.body.dataset.state)}
  clear(){

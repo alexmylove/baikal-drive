@@ -6,6 +6,7 @@ export class MirrorCadence {
   if(gain===1)return t-lastDraw>=base; // pristine Low and submerged clocks
   if(lastDraw<0||this.base!==base||this.gain!==gain||t<this.sample||t-this.sample>.25){
    this.base=base;this.gain=gain;this.sample=this.beat=t;this.span=base;
+   this.frames=this.prevFrames=this.third=0;
    this.part=1;this.odd=false;this.pressure=this.recovery=this.recoveryFrames=0;this.budget=false;
    return true
   }
@@ -13,6 +14,7 @@ export class MirrorCadence {
   // Only shed *extra* passes under sustained overload. Never lower texture
   // resolution or run more passes than fresh simulation/presented frames.
   if(elapsed>0){
+   if(gain===3)this.frames++;
    if(elapsed>1/27){
     this.pressure=Math.min(1,this.pressure+elapsed);
     this.recovery=this.recoveryFrames=0;
@@ -35,6 +37,12 @@ export class MirrorCadence {
    }
   }
   if(t-this.beat>=base){
+   if(gain===3){
+    // Only predict exact thirds after two equal Low beats measured in
+    // frames with fresh simulation time. Keep the Low clock unchanged.
+    this.third=this.frames===this.prevFrames&&this.frames%3===0?this.frames/3:0;
+    this.prevFrames=this.frames;this.frames=0
+   }
    // Medium spreads three samples over two Low intervals. Skip the middle
    // beat only if the preceding 2/3 sample actually ran. A missed frame
    // or sustained overload falls back to the original Low beat.
@@ -49,7 +57,12 @@ export class MirrorCadence {
    if(this.part!==1||t-this.beat+elapsed*.5+1e-8<target)return false;
    this.part=2;return true
   }
-  if(this.part>=3||t-this.beat+1e-8<this.span*this.part/3)return false;
+  if(this.part>=3)return false;
+  // At 55–59 FPS a six-frame beat can span 12–14 simulation ticks.
+  // Allow one tick of rounding in elapsed time plus the corresponding
+  // fraction of a tick in the previous span, only on the predicted frame.
+  const slack=this.third&&this.frames===this.third*this.part?(1+this.part/3)/120:0;
+  if(t-this.beat+slack+1e-8<this.span*this.part/3)return false;
   this.part++;return true
  }
 }

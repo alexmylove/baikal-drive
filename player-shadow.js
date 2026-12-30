@@ -64,18 +64,25 @@ export function playerShadow(renderer,scene,sun,root){
  function attach(){
   system=renderer.shadowMap;
   const render=system.render.bind(system);
-  system.render=function(lights,world,camera){
-   if(world!==scene||!system.enabled||
-      !lights.includes(lamp)||!lights.includes(sun))return render(lights,world,camera);
-   if(!system.autoUpdate)return;
-   const main=sun.shadow;
-   // The world must never retain a copy of the chassis. Detached objects
-   // already moved into the scene keep their normal world shadows.
-   const visible=root.visible;
+  function renderWorld(lights,world,camera,visible){
+   // Never bake the chassis into the world. Detached parts stay there.
    try{
     root.visible=false;
     render(lights,world,camera)
    }finally{root.visible=visible}
+  }
+  system.render=function(lights,world,camera){
+   if(world!==scene||!system.enabled||
+      !lights.includes(lamp)||!lights.includes(sun))return render(lights,world,camera);
+   if(!system.autoUpdate)return;
+   const main=sun.shadow,visible=root.visible;
+   // Three prepares shadow state and restores the target even when every
+   // light is cached. A car-only pass will do that work itself. Defer the
+   // empty call only for the known, initialized pair with no forced work.
+   const defer=main.needsUpdate===false&&main.autoUpdate===false&&
+    shadow.needsUpdate===false&&shadow.autoUpdate===false&&lights.length===2&&
+    !system.needsUpdate&&system.type===T.PCFShadowMap&&visible&&valid&&main.map&&shadow.map;
+   if(!defer)renderWorld(lights,world,camera,visible);
    // Keep even an empty depth target valid for subsequent read-only views.
    if(!visible&&shadow.map){shadow.intensity=0;valid=false;return}
    const low=main.mapSize.x<=1024,high=main.mapSize.x>2048;
@@ -101,6 +108,8 @@ export function playerShadow(renderer,scene,sun,root){
     relative.multiplyMatrices(shadow.matrix,root.matrixWorld);
     lastDir.copy(localDir);previous.copy(center);age=0;valid=visible
    }else{
+    // With no car pass, preserve the renderer's usual state setup once.
+    if(defer)renderWorld(lights,world,camera,visible);
     // Use the last captured transform, never integrate incremental deltas.
     shadow.matrix.multiplyMatrices(relative,inverse)
    }
