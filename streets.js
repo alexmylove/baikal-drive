@@ -213,6 +213,10 @@ function stationVerge(r,b,winter){
   }
  }
 }
+// West merge of OSM 25586132. Project the existing return strip's
+// outer edge (3.58 m from its axis) onto the main 2 m cross sections.
+// Only the asphalt edge, kerb and its snow bank need the extra width.
+const westMerge=[.093,.658,1.354,1.686,1.596,1.336,.921,.422];
 export function streets(seg,r,b,group,lampList,winter){
  const start=seg*250,end=start+250,lo=seg===0?-90:start,hi=end>LENGTH?71696:end;
  const within=s=>s>=lo&&s<hi;
@@ -230,6 +234,11 @@ export function streets(seg,r,b,group,lampList,winter){
  for(let s=lo;s<hi;){
   const step=Math.min(hi-s,s===7250||s===7251?1:2),t=s+step,a=r.at(s),q=r.at(t),A=width(s),B=width(t,t===10650);
   if(A.tract){dualRoad(b,r,a,q,winter,crashRail);s=t;continue}
+  if(s>=7416&&s<7434){
+   const j=(s-7418)/2;
+   A.l-=westMerge[j]??0;
+   B.l-=westMerge[j+1]??0;
+  }
   const tract=twoLaneTract(s),city=!tract&&isTown(s),junction=cuts.some(v=>s>=v[0]&&s<=v[1]),nearGas=fuelDepth(s+step*.5)>0;
   const col=winter?0xaaa79b:tract?0xc1bfb5:0xd3cfc0;
   if(s>=5044&&s<5182){
