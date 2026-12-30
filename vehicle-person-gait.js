@@ -246,10 +246,13 @@ export function footwork(root,limbs){
     const rotation=root.rotation.y;
     motion.subVectors(root.position,origin);
     const cy=cos(rotation),sy=sin(rotation),lateral=cy*motion.x-sy*motion.z,forward=-sy*motion.x-cy*motion.z;
-    const d=Math.hypot(lateral,forward),jump=initial||dt<=0||d>.06+4.5*dt;
+    const d=Math.hypot(lateral,forward),jump=initial||dt<=0||terrain?.rebase||d>.06+4.5*dt;
     if(jump){
       phase=.08;settling=-1;speed=energy=gait.run=0;idle=.2;weight=0;
-      for(const f of feet){f.x=neutralX(f.side);f.z=neutralZ(f.side);f.yaw=toeOut(f.side);f.lift=f.air=f.pitch=0;f.swing=false;f.stance=true}
+      // No plant from a previous view/position is valid on re-entry. This also
+      // handles a first-person pivot about a stationary root without a position jump.
+      gait.travel=gait.sway=gait.turn=gait.bob=gait.effort=0;
+      for(const f of feet){f.x=neutralX(f.side);f.z=neutralZ(f.side);f.yaw=toeOut(f.side);f.lift=f.air=f.pitch=f.grade=f.bank=0;f.load=.5;f.tread=null;f.swing=false;f.stance=true}
     }else{
       const pieces=Math.max(1,Math.ceil(dt*100)),h=dt/pieces;
       // A seated root moves relative to its seat while the feet take

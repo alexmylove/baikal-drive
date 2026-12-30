@@ -4,6 +4,7 @@ import {makeMaterials,Daylight} from './lighting.js';
 import {Scenery} from './scenery.js';
 import {Water} from './water.js';
 import {createTrafficCar} from './vehicle-traffic.js';
+import {setFleetDetail} from './fleet-runtime.js';
 import {TramView} from './landmarks-tram-view.js';
 import {Weather} from './weather.js';
 import {VehicleSmoke} from './vehicle-smoke.js';
@@ -294,6 +295,7 @@ export class Stage{
    this.slowDesktop=desktopTier>0;this.assetsLite=desktopTier>0&&!medium;
    const h=this.eco?96:this.compact?128:240;this.view.mirror.setSize(h*5,h);this.view.lastMirror=-10
   }
+  setFleetDetail(mode);
   if(phone){
    this.constrained=mode==='auto'&&((navigator.deviceMemory||8)<=2||(navigator.hardwareConcurrency||6)<=2);
    this.detailMaps=!low&&!this.constrained;
@@ -328,7 +330,7 @@ export class Stage{
   if(!next)return false;
   const {tier,eco,scale}=next,change=tier!==desktopTier||eco!==this.eco;
   if(change){
-   setDesktopTier(tier,eco);this.eco=eco;this.slowDesktop=tier>0;
+   setDesktopTier(tier,eco);setFleetDetail(this.style);this.eco=eco;this.slowDesktop=tier>0;
    // Switch existing LODs immediately. Reallocate shadows, reflection
    // meshes and materials only on the next user-initiated loading screen.
    this.assetsLite=tier>0;this.pendingDesktopTargets=true;

@@ -88,3 +88,25 @@ Changes by Baikal Drive: geometry-only import, external source textures not acqu
 The artist's license concerns the authored geometry, not Honda's trademarks or manufacturer vehicle-design rights. Independent fan representation, no endorsement or affiliation.
 
 R22 optional second colour variant of the same CC BY 4.0 Honda CR-V adaptation (Palma123 JAAT, OSDS, Baikal Drive): pearl white. Attribution and source/license as in assets/traffic-r4/21/LICENSE-CRV25.txt and assets/traffic-r4/30/LICENSE-CRV25.txt. Not a new make or different model.
+
+Tesla M3 model
+Author: wintrez (https://sketchfab.com/wintrez)
+Source: https://sketchfab.com/3d-models/tesla-m3-model-3a602469d7874d1397efa67182198705
+License: Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
+Pinned authorized redistributor source: https://github.com/OSDSOnline/osds/tree/c08b3e84203c1a5d94100c3b3d37318ffbfd1566/data/art/traffic/model3-3a602469
+Per-model license: https://github.com/OSDSOnline/osds/blob/c08b3e84203c1a5d94100c3b3d37318ffbfd1566/data/art/traffic/model3-3a602469/license.txt
+Source glTF SHA256: 1662a417689d8b2424d8249ebda66a37582313f441fdb33a6d24254b2cd5fd33
+Source BIN SHA256: 616709f42b54535248c695f5e5513e9b19f88997336b99e241698f361942ed72
+Changes by Baikal Drive: scaled exterior geometry to metres; removed original badges/names and license-plate character geometry; new plain, unnumbered plates; replaced PBR palette with metallic blue paint and tinted opaque cabin glass; omitted detailed hidden interior; separate articulated original wheels and named front/rear lamp channels; decimated exterior to three LODs, validated meshes; no source textures.
+These adapted GLB assets are distributed under CC BY 4.0. Artist's license does not grant Tesla trademarks or imply manufacturer affiliation/approval; independent fan representation. Raw authoring package not included in public game.
+
+
+2018 Honda Accord — authored scan by roflowhale
+Original author / source: https://sketchfab.com/3d-models/2018-honda-accord-54c227442c4b42dfbaa25e474ad9d736 (author states Artec Ray scan, hand-painted color using Autodesk Mudbox).
+Derivative: 2018 Honda Accord Sport 2.0T by shawwp (new surfaces, wheels and lamps), model credit and license: https://shawwp.com/cars/drive/
+Exact derivative asset as publicly mapped by that page: https://shawwp.com/img/turn/82df0f5abd04.glb?v=ff84b7259d
+Source GLB SHA-256: 82df0f5abd04ec39ef181f730a28e958707fa4a98f4a6d9784d03bc55ab86fa9
+Both published under Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/.
+Changes by Baikal Drive: geometry-only adaptation of author's textured-free derivative (0 images, 0 textures); retained outer real sedan body and wheels; reduced dense geometry for 3 traffic LODs, separated front/rear pivots and assigned 4 named light channels, replaced PBR palette with silver metallic body/opaque tinted glazing, omitted detailed cabin and hidden hubs, removed visible manufacturer badge and numbered plate geometry; neutral blank plates substituted. Removed numerical low-LOD spikes using source material bounds, valid meshes confirmed.
+All three adapted GLB assets distributed under CC BY 4.0. Artist's license does not license Honda trademarks or imply manufacturer endorsement or approval; independent fan representation. No source website scripts/audio/images/other model assets copied into game.
+

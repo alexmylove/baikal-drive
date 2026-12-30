@@ -1,11 +1,12 @@
 // R21 BD-056. Local achievements; no player data is sent anywhere.
-// Progress is deliberately session-local; completed achievements persist.
+// Trip streaks are session-local; unlocks and the fine milestone survive reloads.
 import {width,FINISH} from './route.js';
 import {TURN,GRAVEL,uphill,villagePoint} from './port-road.js';
 import {signalState,stopOffset} from './traffic.js';
 
 const key='baikal:achievements:v1';
 export const badges=[
+ ['oligarch','Олигарх, да не тот','Капитал накопил. Только он со знаком минус.','Набери 50 000 ₽ штрафов с камер за все поездки.'],
  ['photoalbum','Фотогеничный','Три камеры. И ни одной фотографии на паспорт.','Получи штрафы за скорость на трёх разных камерах.'],
  ['smoke','Куряга','Дым из салона. Двигатель ни при чём.','Докури три сигареты подряд на одной остановке.'],
  ['ring','Байкальский летун','С кольца съехал. Вопрос только в какой плоскости.','Вылети за внешний край Байкальского кольца и проведи в воздухе хотя бы 0,7 с.'],
@@ -45,17 +46,51 @@ function headingMatches(camera,x,y,z){
  const distance=Math.hypot(dx,dy,dz);
  return distance>1&&distance<65&&(-m[8]*dx-m[9]*dy-m[10]*dz)/distance>Math.cos(8*Math.PI/180);
 }
+// Distinct storage keys keep simultaneous trips in different tabs from overwriting one
+// another. Stop recording after the badge; at the smallest tariff this takes 67 receipts.
+const finePrefix='baikal:achievements:fine:v1:',fineGoal=50000;
+const fineAmounts=new Set([750,1500,3000,7500]);
+const validFineId=id=>typeof id==='string' && /^speed:[A-Za-z0-9._:-]{1,112}$/.test(id);
+const rubles=n=>new Intl.NumberFormat('ru-RU').format(n)+' ₽';
+const earnedDate=t=>new Intl.DateTimeFormat('ru-RU',{year:'numeric',month:'short',day:'numeric'}).format(t);
+class FineProgress{
+ constructor(){
+  this.ids=new Set();this.total=0;
+  try{for(let i=0;i<localStorage.length&&this.total<fineGoal;i++){
+   const k=localStorage.key(i);if(k?.startsWith(finePrefix))this.fromStorage(k,localStorage.getItem(k))
+  }}catch{} // Storage can be denied in private browsing or an iframe.
+ }
+ add(id,amount){
+  if(this.total>=fineGoal||!validFineId(id)||!fineAmounts.has(amount)||this.ids.has(id))return false;
+  this.ids.add(id);this.total=Math.min(fineGoal,this.total+amount);return true
+ }
+ fromStorage(k,v){
+  if(typeof k!=='string'||!k.startsWith(finePrefix)||typeof v!=='string')return false;
+  const amount=Number(v);return String(amount)===v&&this.add(k.slice(finePrefix.length),amount)
+ }
+ record(id,amount){
+  if(!this.add(id,amount))return false;
+  try{localStorage.setItem(finePrefix+id,String(amount))}catch{}return true
+ }
+}
 export class Achievements{
  constructor(context){
   this.context=context;this.unlocked=load();this.pending=[];this.timer=0;this.toastSuppressed=false;this.damageReady=document.body.dataset.damageAchievements==='true';
-  this.resetTrip(false);this.mount();
+  this.filter='earned';this.fines=new FineProgress();this.resetTrip(false);this.mount();
+  if(this.fines.total>=fineGoal)this.unlock('oligarch');
   const albumKey='baikal:photoalbum:sites:v1';
   const sitesRead=()=>{try{const a=JSON.parse(localStorage.getItem(albumKey)||'[]');
    return Array.isArray(a)?a.filter(id=>typeof id==='string'&&id.length>0&&id.length<=80).slice(0,3):[]}catch{return []}};
   const album=new Set(sitesRead());
   if(album.size>=3)this.unlock('photoalbum');
   window.addEventListener('baikal:speed-fine',e=>{
-   const id=e.detail?.site;if(this.unlocked.has('photoalbum')||this.context().state!=='play'||typeof id!=='string'||!id||id.length>80)return;
+   const detail=e.detail,id=detail?.site;
+   if(this.context().state!=='play'||typeof id!=='string'||!id||id.length>80)return;
+   if(!this.unlocked.has('oligarch')&&this.fines.record(detail.eventId,detail.amount)){
+    if(this.fines.total>=fineGoal)this.unlock('oligarch');
+    else if(this.dialog.open)this.refresh()
+   }
+   if(this.unlocked.has('photoalbum'))return;
    for(const prior of sitesRead())album.add(prior);
    if(!album.has(id)&&album.size<3)album.add(id);else if(album.size<3)return;
    try{localStorage.setItem(albumKey,JSON.stringify([...album].slice(0,3)))}catch{}
@@ -63,13 +98,18 @@ export class Achievements{
   });
   window.addEventListener('baikal:damage-achievement',e=>this.onDamage(e.detail?.kind));
   window.addEventListener('storage',e=>{
+   if(this.fines.fromStorage(e.key,e.newValue)){
+    if(this.fines.total>=fineGoal)this.unlock('oligarch');
+    else if(this.dialog.open)this.refresh();
+    return
+   }
    if(e.key!==key)return;
    for(const [id,t] of load())if(!this.unlocked.has(id))this.unlocked.set(id,t);
    this.refresh();
   });
  }
  mount(){
-  const link=element('link');link.rel='stylesheet';link.href=new URL('./achievements.css?v=r21-rc2',import.meta.url).href;document.head.append(link);
+  const link=element('link');link.rel='stylesheet';link.href=new URL('./achievements.css?v=r25-rc1',import.meta.url).href;document.head.append(link);
   const home=element('button','quiet ach-button','Достижения'),pause=element('button','pill ach-button','Достижения');
   home.id='homeAchievements';pause.id='pauseAchievements';home.type=pause.type='button';
   document.querySelector('#home .home-bottom')?.append(home);
@@ -79,10 +119,17 @@ export class Achievements{
   this.buttons=[home,pause];
   for(const button of this.buttons){button.setAttribute('aria-haspopup','dialog');button.onclick=()=>this.open()}
   const dialog=element('dialog','ach-dialog');dialog.id='achievements';dialog.setAttribute('aria-labelledby','ach-title');
-  const head=element('header','ach-header'),title=element('h2',null,'Достижения'),count=element('p','ach-count');
+  const head=element('header','ach-header'),title=element('h2',null,'Мои достижения'),count=element('p','ach-count');
   title.id='ach-title';const label=element('div');label.append(title,count);
   const close=element('button','round ach-close','×');close.type='button';close.setAttribute('aria-label','Закрыть достижения');
-  head.append(label,close);const list=element('ul','ach-list');dialog.append(head,list);document.body.append(dialog);
+  head.append(label,close);
+  const filters=element('div','ach-filters');filters.setAttribute('role','group');filters.setAttribute('aria-label','Показать достижения');
+  this.filters=new Map();
+  for(const [id,title] of [['earned','Полученные'],['all','Все достижения']]){
+   const b=element('button','ach-filter',title);b.type='button';b.setAttribute('aria-controls','ach-collection');b.onclick=()=>{this.filter=id;this.refresh()};this.filters.set(id,b);filters.append(b)
+  }
+  const empty=element('p','ach-empty','Пока ничего не открыто. Выбери «Все достижения», чтобы посмотреть условия.');this.empty=empty;
+  const list=element('ul','ach-list');list.id='ach-collection';dialog.append(head,filters,empty,list);document.body.append(dialog);
   dialog.addEventListener('keydown',e=>{e.stopPropagation();if(e.code==='Escape'){e.preventDefault();dialog.close()}});
   close.onclick=()=>dialog.close();dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close()});
   dialog.addEventListener('close',()=>{this.opener?.focus({preventScroll:true});this.opener=null});
@@ -95,19 +142,29 @@ export class Achievements{
   for(const b of this.buttons)b.textContent='Достижения · '+this.unlocked.size+'/'+badges.length;
   this.count.textContent='Открыто '+this.unlocked.size+' из '+badges.length;
   if(!this.dialog.open)return;
-  this.list.replaceChildren(...badges.map(([id,name,joke,rule,hold])=>{
+  for(const [id,b] of this.filters)b.setAttribute('aria-pressed',String(id===this.filter));
+  const earned=badges.filter(([id])=>this.unlocked.has(id)).sort(([a],[b])=>this.unlocked.get(b)-this.unlocked.get(a));
+  const visible=this.filter==='earned'?earned:[...earned,...badges.filter(([id])=>!this.unlocked.has(id))];
+  this.empty.hidden=visible.length!==0;
+  this.list.replaceChildren(...visible.map(([id,name,joke,rule,hold])=>{
    const done=this.unlocked.has(id),blocked=hold==='BD-057'?!this.damageReady:!!hold;
    const li=element('li','ach-item');li.dataset.achievement=id;li.dataset.status=done?'unlocked':blocked?'pending':'locked';
    const mark=element('span','ach-mark',done?'✓':'○');mark.setAttribute('aria-hidden','true');
    const body=element('div');body.append(element('h3',null,name),element('p',null,done?joke:rule));
-   if(done)body.append(element('small',null,'Получено'));
+   if(done){
+    const t=this.unlocked.get(id);body.append(element('small',null,Number.isFinite(new Date(t).getTime())?'Получено: '+earnedDate(t):'Получено'))
+   }else if(id==='oligarch'){
+    const progress=element('progress','ach-progress');progress.max=fineGoal;progress.value=this.fines.total;
+    progress.setAttribute('aria-label','Прогресс достижения «Олигарх, да не тот»');
+    body.append(progress,element('small',null,rubles(this.fines.total)+' из '+rubles(fineGoal)))
+   }
    else if(blocked)body.append(element('small',null,hold==='BD-057'?'После обновления повреждений':hold));
    li.append(mark,body);return li
   }));
  }
  open(){
   if(!['home','menu','help'].includes(this.context().state)||this.dialog.open)return;
-  this.opener=document.activeElement;this.dialog.showModal();this.refresh();this.closeButton.focus({preventScroll:true});
+  this.filter='earned';this.opener=document.activeElement;this.dialog.showModal();this.refresh();this.closeButton.focus({preventScroll:true});
  }
  unlock(id){
   if(!ids.has(id)||this.unlocked.has(id))return false;
@@ -136,14 +193,14 @@ export class Achievements{
   }
   if(next==='home')this.resetTrip(false);
   if(previous==='walk'&&next!=='walk'&&next!=='history')this.snowWalk=this.benchTime=0;
-  if(next!=='history'&&previous!=='history'&&next!=='walk')this.stairsSeen=false;
+  if(next!=='history'&&previous!=='history'&&next!=='walk'){this.stairsSeen=false;this.stairStart=null}
   // Pauses and dialogs cannot stand in for time spent holding a view.
   this.babrTime=this.ringTime=this.ambientTime=0;
  }
  resetTrip(pristine){
   this.isPristine=pristine;this.history=new Set();this.smoked=0;this.smokeStart=null;this.smokePhase=null;
   this.redIndex=-2;this.redCount=0;this.redWait=-1;this.babrTime=0;this.ringTime=0;this.ringArmed=false;
-  this.branch=null;this.snowWalk=0;this.walkPrevious=null;this.stairsSeen=false;this.benchTime=0;
+  this.branch=null;this.snowWalk=0;this.walkPrevious=null;this.stairsSeen=false;this.stairStart=null;this.benchTime=0;
   this.ambientTime=0;this.ambientArmed=false;this.radioPrevious=null;this.weatherStep=0;this.weatherTravel=null;
   this.total=false;this.totalWalk=0;this.repairTravel=null;
   this.acc=0;this.prevPos=null;this.floodSeen=false;
@@ -159,8 +216,8 @@ export class Achievements{
  discontinuity(){
   this.isPristine=false;this.branch=null;this.redWait=-1;this.redIndex=-2;this.redCount=0;
   this.smoked=0;this.smokeStart=null;this.ringTime=0;this.ringArmed=false;
-  this.repairTravel=null;this.totalWalk=0;this.walkPrevious=null;this.stairsSeen=false;this.snowWalk=0;
-  this.weatherStep=0;this.ambientArmed=false;this.ambientTime=0;this.babrTime=0;this.benchTime=0;this.prevPos=null;
+  this.repairTravel=null;this.totalWalk=0;this.walkPrevious=null;this.stairsSeen=false;this.stairStart=null;this.snowWalk=0;
+  this.weatherStep=0;this.weatherTravel=null;this.radioPrevious=null;this.ambientArmed=false;this.ambientTime=0;this.babrTime=0;this.benchTime=0;this.prevPos=null;
   this.cameraStop=null;this.cameraMask=0;this.reverseAttempt=null;this.reverseBlocked=false;this.prevBay=null;this.reverseLast=null;
  }
  recovered(before,stage){
@@ -256,7 +313,13 @@ export class Achievements{
     else this.snowWalk=0;
     if(this.total){this.totalWalk+=delta;if(this.totalWalk>=100)this.unlock('totalwalk')}
    }
-   if(active&&walk.onSteps)this.stairsSeen=true;
+   // The badge says descend: grazing the first tread or going up is not proof.
+   // Use actual movement and ground height, not elapsed time or button presses.
+   if(!this.stairsSeen&&active&&walk.onSteps){
+    const h=walk.p.h,travel=walk.distance;
+    if(!this.stairStart||h>this.stairStart.h||travel<this.stairStart.travel)this.stairStart={h,travel};
+    else if(this.stairStart.h-h>=.30&&travel-this.stairStart.travel>=.8){this.stairsSeen=true;this.stairStart=null}
+   }else this.stairStart=null;
    const seated=active&&walk.seated&&walk.pose>=.99&&walk.first&&Math.cos(walk.body-walk.yaw)>.86;
    this.benchTime=seated&&this.stairsSeen?this.benchTime+elapsed:0;
    if(this.benchTime>=15)this.unlock('bench')

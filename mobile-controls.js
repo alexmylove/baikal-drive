@@ -87,7 +87,8 @@ export function mobileControls({action,keys,getState,getStage,getSim,stereo,pref
  const trip=panel('mobileTrip',[
   control('mobileMap','Карта','KeyM',true),control('mobileJump','Перемещение','KeyJ',true),
   control('mobileReset','Вернуть на дорогу','KeyR',true),control('mobileRepair','Починить авто','Digit0',true),
-  control('mobilePilot','Автопилот','KeyP',true),control('mobileSettings','Пауза и настройки','Escape',true)
+  control('mobilePilot','Автопилот','KeyP',true),control('mobileIrk','Иркутский автопилот','Digit8',true),
+  control('mobileSettings','Пауза и настройки','Escape',true)
  ]);
  const head=dash.querySelector('.dash-head');
  const tabs=[['Авто',drive],['Салон',cabin],['Музыка',music],['Путь',trip]];
@@ -121,7 +122,8 @@ export function mobileControls({action,keys,getState,getStage,getSim,stereo,pref
   label(sound,prefs.soundSetting?'Звук включён':'Звук выключен');pressed(sound,prefs.soundSetting);
   label(engine,sim.engine?'Заглушить мотор':'Завести мотор');
   engine.disabled=!!(sim.refueling||sim.flooded||sim.car.overturned||!sim.fuel);
-  pressed(byId('mobilePilot'),sim.automatic);
+  pressed(byId('mobilePilot'),sim.automatic&&!sim.irkutsk);
+  pressed(byId('mobileIrk'),sim.irkutsk);
   pressed(windows,stage.jet.state.windowTargets.every(Boolean));
   exit.disabled=!sim.canExit;label(exit,exit.disabled?'Выход у финиша':'Выйти из машины')
  }
@@ -139,6 +141,26 @@ export function mobileControls({action,keys,getState,getStage,getSim,stereo,pref
  // a completed tap, never a cancelled pointer, a drag or a scrolling gesture.
  const taps=new Map();
  const forwarded=[];
+ // A touch belongs to the UI that received its down. If another finger,
+ // keyboard or the game changes mode/tab before release, do not hand the
+ // old gesture to the newly exposed controls (including a re-opened panel).
+ const invalidateTaps=(belongs=()=>true)=>{
+  for(const tap of taps.values())if(belongs(tap.b))tap.invalid=true
+ };
+ new MutationObserver(records=>{
+  if(records.some(r=>r.oldValue!==document.body.getAttribute('data-state')))invalidateTaps()
+ }).observe(document.body,{attributes:true,attributeFilter:['data-state'],attributeOldValue:true});
+ new MutationObserver(records=>{
+  for(const {target,oldValue} of records){
+   if((target===dash||target.classList.contains('mobile-page'))&&oldValue!==target.getAttribute('hidden'))
+    invalidateTaps(b=>target.contains(b))
+  }
+ }).observe(dash,{subtree:true,attributes:true,attributeFilter:['hidden'],attributeOldValue:true});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)invalidateTaps()});
+ const consumeClick=e=>{
+  if(forwarded.length>=8)forwarded.shift();
+  forwarded.push({id:e.pointerId,x:e.clientX,y:e.clientY})
+ };
  // A native click may follow pointerup, even on a newly revealed button.
  // Only suppress the matching touch. Keyboard, mouse and assistive clicks stay native.
  document.addEventListener('click',e=>{
@@ -164,21 +186,33 @@ export function mobileControls({action,keys,getState,getStage,getSim,stereo,pref
   // never on a wall-clock deadline while the first cockpit frame compiles.
   const stale=forwarded.findIndex(t=>t.id===e.pointerId);
   if(stale>=0)forwarded.splice(stale,1);
+  // The OS or an embedded browser may reuse an ID after a lost terminal event.
+  // Even a new down on scenery/pedals retires the old button's tap.
+  taps.delete(e.pointerId);
   if(!keys.active())return;
   const b=e.target.closest('#tools button,#hud button,#dash button,#walkUi button');
-  if(b&&!b.disabled&&!b.dataset.control)taps.set(e.pointerId,{b,x:e.clientX,y:e.clientY})
+  if(b&&!b.disabled&&!b.dataset.control)taps.set(e.pointerId,{b,x:e.clientX,y:e.clientY,state:getState()})
  });
+ // The release point alone cannot distinguish a tap from an out-and-back drag.
+ document.addEventListener('pointermove',e=>{
+  const tap=taps.get(e.pointerId);
+  if(tap&&!tap.dragged&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>=12)tap.dragged=true
+ },{passive:true});
  document.addEventListener('pointerup',e=>{
   const tap=taps.get(e.pointerId);if(!tap)return;
   taps.delete(e.pointerId);
-  if(keys.active()&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<12&&tap.b.contains(document.elementFromPoint(e.clientX,e.clientY))){
-   if(forwarded.length>=8)forwarded.shift();
-   forwarded.push({id:e.pointerId,x:e.clientX,y:e.clientY});
-   tap.b.click()
-  }
+  // Implicit touch pointer capture can still synthesize a click on the
+  // original button after release outside it, or after the overlay changed.
+  // Every tracked release consumes only its matching native compatibility
+  // click; synthesize one action only for a valid tap on the original UI.
+  const valid=!tap.invalid&&!tap.dragged&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<12&&
+   keys.active()&&tap.state===getState()&&!document.hidden&&tap.b.isConnected&&!tap.b.disabled&&
+   tap.b.contains(document.elementFromPoint(e.clientX,e.clientY));
+  consumeClick(e);
+  if(valid)tap.b.click()
  });
  for(const type of ['pointercancel','lostpointercapture'])document.addEventListener(type,e=>taps.delete(e.pointerId));
- addEventListener('blur',()=>{taps.clear();forwarded.length=0});
+ addEventListener('blur',()=>{invalidateTaps();forwarded.length=0});
  const hints=document.querySelector('#gamePanel .keys');
  hints.className='mobile-hints';
  hints.replaceChildren();

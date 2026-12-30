@@ -1,6 +1,12 @@
 import * as T from 'three';
 import {desktopTier} from './desktop-quality.js';
 import {smooth} from './route.js';
+import {playerShadow} from './player-shadow.js';
+
+const players=new WeakSet();
+export function bindPlayerShadow(renderer,scene,sun){
+ return playerShadow(renderer,scene,sun,scene.children.find(o=>players.has(o)))
+}
 
 // A sun depth map follows the camera. Blend its PCF result to unshadowed
 // daylight over the outer 12%, instead of clipping the projected rectangle.
@@ -20,6 +26,7 @@ if(pcf>=0&&at>pcf&&!source.includes('sunBorder')){
 // The contact patch is a ground receiver. Cancel the body's rotation and
 // vertical travel, then fit the road plane through the four tyre samples.
 export function groundContact(root,shade){
+ players.add(root);
  const slope=new T.Quaternion(),inverse=new T.Quaternion(),e=new T.Euler();
  const flat=new T.Quaternion().setFromEuler(new T.Euler(-Math.PI/2,0,0));
  shade.material=shade.material.clone();
@@ -35,8 +42,7 @@ export function groundContact(root,shade){
  }
 }
 
-// Reuse the last sun map only when the car has barely moved. Do not advance
-// its shadow matrix on frames that use the cached depth texture.
+// Keep the cached world texture and its shadow matrix together.
 export function scheduleSun(stage,dt){
  const sun=stage.light.sun,s=sun.shadow,c=stage.sim.car,sky=stage.weather;
  const t=stage.sim.time;
@@ -45,11 +51,12 @@ export function scheduleSun(stage,dt){
  s.autoUpdate=false;
  const gap=t-(stage.sunTime??-100);
  const moved=Math.abs(c.x-stage.sunX)+Math.abs(c.z-stage.sunZ)>.026;
- // A moving car used to force a full sun-depth render every frame, even on
- // the Light preset. Reuse its last *paired* shadow texture/matrix briefly.
- // High (and healthy Auto) retain the original refresh behaviour.
  const budget=stage.style==='low'||stage.style==='auto'&&(stage.compact||stage.slowDesktop);
  if(budget&&s.map&&dt>0&&gap>=0&&gap<(stage.eco?.21:desktopTier===2?.14:desktopTier===1?.095:stage.slowDesktop?1/15:1/24)&&Math.hypot(c.x-stage.sunX,c.z-stage.sunZ)<(desktopTier===2?4.8:3.3))return;
+ // Only when the Jetta has its own layer. Keep the high preset and the
+ // fallback renderer on their original schedule for other moving casters.
+ if(!budget&&desktopTier===1&&stage.light.playerShadow&&s.map&&dt>0&&
+    gap>=0&&gap<.031&&Math.hypot(c.x-stage.sunX,c.z-stage.sunZ)<2)return;
  if(!s.map||dt===0||gap<0||moved||Math.abs(c.speed)>1||Math.abs(c.roll)>.05||
     Math.abs(c.heave)>.02||Math.abs(c.yawRate)>.03||gap>=(sky.cloud>.75?.045:.031)){
   s.needsUpdate=true;stage.sunTime=t;stage.sunX=c.x;stage.sunZ=c.z

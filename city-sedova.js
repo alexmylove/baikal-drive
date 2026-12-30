@@ -1,4 +1,3 @@
-import {verandaTrim} from './city-heritage.js';
 import {ShapeUtils,Vector2,Float32BufferAttribute,FrontSide} from 'three';
 import {fitRoof,supported} from './roof-plan.js';
 import {axis,at,boardTexture,roadSign} from './mesh.js';
@@ -536,6 +535,57 @@ function quarterGuide(world,b,g,porch){
   }
  }
 }
+// 3 Iyulya 1/9, front seen from Babr in the July 2026 street report.
+// The left bay is the porch. Dark log courses and tall glazed windows
+// continue to the right above a pale perforated apron.
+function kruzhalFront(world,b,p,l){
+ const S=b.solid,cream=0xefe9d8,wood=0x513728,shadow=0x2b221d;
+ const step=(l-.45)/6;
+ const face=(x,y,d,w,h,c)=>band(S,p,x,y,-d,w,h,c);
+ const tri=(x,y,d,w,h,c)=>{
+  const left=at(p,x-w/2,y,-d),right=at(p,x+w/2,y,-d);
+  S.tri(h<0?right:left,h<0?left:right,at(p,x,y+h,-d),c,undefined,[-p.fx,0,-p.fz])
+ };
+ // Keep the porch open between its existing posts and the lettering.
+ for(let i=1;i<=5;i++){
+  const x=(i-2.5)*step;
+  for(let k=0;k<11;k++){
+   const h=4.425+k*.251;
+   face(x,h,1.698,step,.251,k%2?wood:0x493229);
+   face(x,h,1.712,step,.026,shadow)
+  }
+  face(x,4.924,1.722,1.538,1.826,shadow);
+  face(x,4.997,1.75,1.318,1.656,0x956644);
+  for(const s of [-1,1]){
+   face(x+s*.311,5.047,1.769,.567,1.491,i%2?0x324343:0x463c32);
+   face(x+s*.311,6.312,1.782,.565,.222,0x666456);
+   face(x+s*.79,4.955,1.827,.141,1.807,cream);
+   face(x+s*.71,5.002,1.841,.039,1.734,0xcbbb9d)
+  }
+  face(x,6.239,1.82,1.354,.059,0xb1845a);
+  face(x,6.601,1.833,1.691,.158,cream);
+  face(x,6.746,1.845,1.917,.081,0xd1c1a8);
+  tri(x,6.825,1.842,.864,.177,cream);
+  for(const s of [-1,1])tri(x+s*.516,6.825,1.842,.445,.113,cream);
+  face(x,4.929,1.848,1.814,.086,cream);
+  face(x,4.551,1.785,step,.352,shadow);
+  for(let j=0;j<9;j++){
+   const a=x+(j-4)*step/9;
+   tri(a,4.894,1.822,step/9,-.277,cream);
+   if(!world.mobile)tri(a+step/18,4.553,1.823,.161,.194,cream)
+  }
+ }
+ // Close the two exposed returns at the porch and the far corner.
+ for(const s of [-1,1]){
+  const x=s>0?step*3:-step*2;
+  const side=frame(p,x,0,-.849,-s*half);
+  for(let k=0;k<11;k++)band(S,side,0,4.425+k*.251,0,1.698,.251,k%2?wood:0x493229);
+  face(s*(l/2-.121),4.416,1.839,.157,2.704,cream)
+ }
+ for(const h of [4.464,6.998,7.144])face(0,h,1.849,l,.064,cream);
+ const n=world.mobile?36:72;
+ for(let j=0;j<n;j++)tri(l*((j+.5)/n-.5),7.183,1.86,l/n,-.109,cream)
+}
 function entranceSquare(world,b,g){
  const r=world.route,winter=world.winter;
  const floor=(x,z)=>{
@@ -575,28 +625,23 @@ function entranceSquare(world,b,g){
  o.main=o.edges[1];o.main.front=true;
  const {p,l}=o.main;
  assemble(world,b,g,o,[0x6d402b,0xf2ebd8,pine,2,.86,'',{lace:true}]);
- // Painted wood fascia and a veranda beneath the hipped roof.
- const S=b.solid,I=b.metal;
+ // Existing porch supports and floor slab.
+ const S=b.solid;
  S.box(p,0,4.16,-.86,l+.12,.228,1.86,pine);
  S.box(p,0,4.38,-.94,l+.206,.076,1.82,winter?0xefeee7:0x476960);
  for(let j=0;j<=6;j++){
   const x=(l-.45)*(j/6-.5);
   S.box(p,x,4.42,-1.651,.085,3.01,.103,ivory);
   S.box(p,x,4.31,-1.65,.152,1.02,.159,ivory);
-  if(j===6)continue;
-  for(let k=1;k<11;k++){
-   const t=x+(l-.45)*k/60;
-   I.box(p,t,4.49,-1.67,.043,.613,.045,ivory);
-   I.box(p,t,4.727,-1.67,.106,.155,.111,ivory)
-  }
  }
- for(const h of [4.433,5.123,7.11])S.box(p,0,h,-1.666,l,.092,.121,ivory);
+ kruzhalFront(world,b,p,l);
  S.box(p,0,7.264,-.809,l+.41,.183,2.22,winter?0xe1e1dc:pine);
  for(const m of [-1,1]){
   S.box(p,m*4.63,-.52,-1.429,.246,4.73,.254,0x684633);
   S.box(p,m*4.63,3.81,-1.429,.38,.371,.399,ivory)
  }
- verandaTrim(world,b,p,l);
+ // Retain the fascia under the porch without a rail across the new glass.
+ S.box(p,0,4.045,-1.616,l+.129,.101,.144,0x446450);
  S.box(p,-5.785,7.347,-1.93,3.119,.147,.228,pine);
  quarterGuide(world,b,g,p);
 }

@@ -83,6 +83,7 @@ export function hinges(hits){
     if(h.id===FRONT||h.id===REAR){
       h.slack=Math.min(.159,h.energy*(.095+.071*corner));
     }
+    if(h.id===HOOD)h.force=smooth(10,30,h.impact);
     if(h.off)detach|=1<<h.id;
   }
   states.detach=detach;
@@ -97,14 +98,18 @@ export function bend(x,y,z,part,states,D){
   if(part===HOOD){
     const t=clamp((-z-.984)/1.143);
     const peak=.588+.099*h.sign*x;
-    const crest=Math.max(0,1-Math.hypot(t-peak,.027)/(t<peak?peak:1-peak));
+    const crest=Math.max(0,1-Math.sqrt(sq(t-peak)+sq(.027))/(t<peak?peak:1-peak));
     const local=.576+.424*Math.exp(-sq((x-.51*h.x)/.574));
     const kink=energy*smooth(.01,.185,t)*local;
     // Leave the driver's sightline over the cowl clear. The crease shortens
     // the bonnet more than it lifts the sheet, even in a second impact.
-    const force=smooth(10,30,h.impact);
+    const force=h.force;
     const buckle=crest*(.161+force*(.159+.044*Math.sin(12*x-5*t))+.021*Math.sin(13*x+3*t));
-    D.y=Math.min(.364,D.y+kink*(buckle+.047*smooth(.292,1,t)));
+    // A smaller return fold runs from the load point into the shoulder.
+    // It stops short of the hinge, latch and far wing.
+    const rib=smooth(.137,.012,Math.abs(t-.367+.193*h.sign*(x-h.x)));
+    const shoulder=force*crest*local*local*(.049*rib-.012);
+    D.y=Math.min(.364,D.y+kink*(buckle+shoulder+.047*smooth(.292,1,t)));
     D.z+=kink*((.102+.124*force)*smooth(.257,.996,t)+(.031+.056*force)*crest);
     D.x-=kink*.017*h.x*t;
     return .144*kink*crest;
@@ -156,34 +161,47 @@ function supports(body,states){
     b.box(m,[0,.331,2.266],[1.242,.077,.081],.014,null,steel,1);
   }
   for(let o of b.finish(g,'Under-panel trim',true,true))o.renderOrder=-1;
-  // Retract the hidden crash beam along with its mounts at the struck end.
+  return g;
+}
+
+// Adjust existing support geometry after subsequent heavy hits. Always
+// measure from its rest depth, so there is no creep on repeated impacts.
+function fitSupports(g,states){
   const front=states[FRONT],rear=states[REAR];
   for(const mesh of g.children){
     const p=mesh.geometry.attributes.position;
+    const rest=mesh.userData.restDepth;
+    if(!rest)mesh.userData.restDepth=new Float32Array(p.count);
     for(let i=0;i<p.count;i++){
-      const z=p.getZ(i),end=z<0?front:rear;
-      if(!end)continue;
+      const z=rest?rest[i]:p.getZ(i),end=z<0?front:rear;
+      if(!rest)mesh.userData.restDepth[i]=z;
+      if(!end){if(rest)p.setZ(i,z);continue}
       const t=smooth(12,30,end.impact)*end.energy;
       const w=smooth(1.28,1.94,Math.abs(z))*(.55+.45*smooth(.95,0,Math.abs(p.getX(i)-end.x)));
       p.setZ(i,z+(z<0?.225:-.251)*t*w)
     }
+    p.needsUpdate=true;
     mesh.geometry.computeBoundingSphere()
   }
-  return g;
 }
 
 // Build a free rigid body from the deformed source triangles. Its materials
 // and UVs are copied so the body colour, lens covers and plate are retained.
 const point=new T.Vector3(),normal=new T.Vector3();
 function extract(layer,indices,record){
-  const src=layer.geo,g=new T.BufferGeometry(),map=new Map(),index=[];
-  for(const i of indices){
-    if(!map.has(i))map.set(i,map.size);
-    index.push(map.get(i));
+  const src=layer.geo,g=new T.BufferGeometry();
+  // 'indices' belongs solely to this fragment. Reuse it for the compact
+  // index buffer. One-based slots keep zero available as the empty value.
+  const slot=new Uint32Array(src.attributes.position.count),used=[];
+  for(let k=0;k<indices.length;k++){
+    const i=indices[k];
+    if(!slot[i])slot[i]=used.push(i);
+    indices[k]=slot[i]-1
   }
   for(const name in src.attributes){
-    const old=src.attributes[name],attr=new T.BufferAttribute(new Float32Array(map.size*old.itemSize),old.itemSize);
-    for(const [i,dst] of map){
+    const old=src.attributes[name],attr=new T.BufferAttribute(new Float32Array(used.length*old.itemSize),old.itemSize);
+    for(let dst=0;dst<used.length;dst++){
+      const i=used[dst];
       if(name==='position'){
         point.fromBufferAttribute(old,i).applyMatrix4(layer.frame);
         point.sub(record.pivot);attr.setXYZ(dst,point.x,point.y,point.z);
@@ -195,7 +213,7 @@ function extract(layer,indices,record){
     }
     g.setAttribute(name,attr);
   }
-  g.setIndex(index);
+  g.setIndex(indices);
   const material=layer.o.material.clone();
   if(material.emissive)material.emissiveIntensity=0;
   material.side=T.DoubleSide;
@@ -220,15 +238,37 @@ function sample(record){
   const {points}=record;
   // A convex support sample for fast ground contacts. Include end corners
   // so a rotating bumper settles flat even when one end hits the road first.
-  const hull=[];
+  // Vertices arrive in triangle order. Bound small consecutive blocks
+  // once and reject only those unable to improve the current support.
+  // Preserve all 80 directions and the first-vertex rule on ties.
+  const stride=32*3;
+  const boxes=points.length>=stride*8?new Float64Array(6*Math.ceil(points.length/stride)):null;
+  if(boxes)for(let k=0,b=0;k<points.length;k+=stride,b+=6){
+    let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity;
+    const end=Math.min(k+stride,points.length);
+    for(let i=k;i<end;i+=3){
+      x0=Math.min(x0,points[i]);x1=Math.max(x1,points[i]);
+      y0=Math.min(y0,points[i+1]);y1=Math.max(y1,points[i+1]);
+      z0=Math.min(z0,points[i+2]);z1=Math.max(z1,points[i+2])
+    }
+    boxes[b]=x0;boxes[b+1]=x1;boxes[b+2]=y0;boxes[b+3]=y1;boxes[b+4]=z0;boxes[b+5]=z1;
+  }
+  const hull=[],seen=new Set();
   for(let j=0;j<80;j++){
     const a=2.39996323*j,y=(j+.5)/40-1,t=Math.sqrt(1-y*y),x=t*Math.cos(a),z=t*Math.sin(a);
     let far=-Infinity,idx=0;
-    for(let k=0;k<points.length;k+=3){
-      const d=points[k]*x+points[k+1]*y+points[k+2]*z;
-      if(d>far){far=d;idx=k}
+    const X=x>0?1:0,Y=y>0?3:2,Z=z>0?5:4;
+    for(let base=0,b=0;base<points.length;base+=stride,b+=6){
+      if(boxes&&boxes[b+X]*x+boxes[b+Y]*y+boxes[b+Z]*z<=far)continue;
+      const end=Math.min(base+stride,points.length);
+      for(let k=base;k<end;k+=3){
+        const d=points[k]*x+points[k+1]*y+points[k+2]*z;
+        if(d>far){far=d;idx=k}
+      }
     }
-    hull.push(new T.Vector3().fromArray(points,idx));
+    if(!seen.has(idx)){
+      seen.add(idx);hull.push(new T.Vector3().fromArray(points,idx))
+    }
   }
   record.hull=hull;record.points=null;
 }
@@ -317,17 +357,22 @@ function sparkPool(){
 export function breakaway(){
   const loose=new Map();
   let frame=null,active=null,flashes=null,mask=0,supportKey=0,previousDamage=0;
+  let frontHit=null,rearHit=null;
   function apply(entry,states,restoring=false){
     const body=entry.rig.model.parent;
     if(!body)return;
     const changed=active!==entry;
     active=entry;
-    const key=(states[FRONT]||states[WING]||states[HOOD]?1:0)|(states[REAR]?2:0);
-    if(changed||key!==supportKey||states.detach!==mask||!frame){
-      supportKey=key;
-      releaseShape(frame);frame=null;
-      if(states[HOOD]||states[FRONT]||states[REAR]||states[WING])frame=supports(body,states);
+    // The first light contact may already have built the supports. Follow
+    // further deep crush even if the bumper was lost on an earlier hit.
+    const zone=(states[FRONT]||states[WING]||states[HOOD]?1:0)|(states[REAR]?2:0);
+    const front=states[FRONT]?.hit,rear=states[REAR]?.hit;
+    const rebuild=changed||zone!==supportKey||!!((states.detach^mask)&((1<<FRONT)|(1<<REAR)))||!frame;
+    if(rebuild){
+      releaseShape(frame);frame=zone?supports(body,states):null
     }
+    if(frame&&(rebuild||front!==frontHit||rear!==rearHit))fitSupports(frame,states);
+    supportKey=zone;frontHit=front;rearHit=rear;
     mask=states.detach;
     for(const side of [-1,1]){
       const mirror=entry.rig.model.getObjectByName('Rear view '+side);
@@ -387,7 +432,7 @@ export function breakaway(){
         mirror.visible=active.rig.model.getObjectByName('Rear view 0')?.visible??false;
       }
     }
-    flashes=null;frame=null;active=null;mask=0;previousDamage=0;
+    flashes=null;frame=null;active=null;frontHit=rearHit=null;mask=0;previousDamage=0;
   }
   return {apply,update,reset};
 }

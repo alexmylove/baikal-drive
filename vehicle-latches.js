@@ -81,9 +81,16 @@ function partition(layer){
  const {geo,world}=layer,idx=geo.index.array;
  const fixed=[],mobile=[],points=[],cuts=[],size=world.length/3;
  const bits=new Uint16Array(size);
- for(let i=0;i<size;i++){
+ // Most of a joined shell is forward of the seam. Only classify the
+ // vertices of triangles which reach the boot, including straddlers.
+ const cached=1<<plane.length;
+ function classify(i){
+  if(bits[i])return bits[i]&(cached-1);
   const x=world[3*i],y=world[3*i+1],z=world[3*i+2];
-  for(let j=0;j<plane.length;j++)if(plane[j](x,y,z)<0)bits[i]|=1<<j;
+  let flags=0;
+  for(let j=0;j<plane.length;j++)if(plane[j](x,y,z)<0)flags|=1<<j;
+  bits[i]=cached|flags;
+  return flags
  }
  function point(i){
   if(i>=size)return points[i-size];
@@ -97,8 +104,12 @@ function partition(layer){
  function fan(out,poly){for(let i=2;i<poly.length;i++)out.push(poly[0],poly[i-1],poly[i])}
  for(let k=0;k<idx.length;k+=3){
   const a=idx[k],b=idx[k+1],c=idx[k+2];
-  if(bits[a]&bits[b]&bits[c]){fixed.push(a,b,c);continue}
-  const cross=bits[a]|bits[b]|bits[c];
+  if(world[a*3+2]<1.742&&world[b*3+2]<1.742&&world[c*3+2]<1.742){
+   fixed.push(a,b,c);continue
+  }
+  const A=classify(a),B=classify(b),C=classify(c);
+  if(A&B&C){fixed.push(a,b,c);continue}
+  const cross=A|B|C;
   if(!cross){mobile.push(a,b,c);continue}
   let poly=[a,b,c];
   for(let j=0;j<plane.length&&poly.length;j++){

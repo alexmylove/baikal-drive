@@ -4,97 +4,108 @@ import {solidAt,postAt} from './landmarks-square.js';
 import {desktopTier} from './desktop-quality.js';
 import {place} from './landmarks-kirov-garden.js';
 const light=glow(0xffefd0),base=sheet(0x444040);
-// December 2026 opening, stair side. Keep the existing stair envelope:
-// the frosted side blocks share its footprint and don't fill the underpass.
-function iceStairs(b,pine,orange){
-  const frost=0xd4e7e9,blue=0xaac7ce;
-  for(let i=0;i<18;i++){
-    const z=-10.75+i*.3,h=(i+1)*.175;
-    b.box(0,-.47,z,4.17,.47+h,.305,i%2?0xa46639:0xb67542);
-    b.face([-1.77,h+.009,z+.15],[1.77,h+.009,z+.15],
-      [1.77,h+.009,z-.15],[-1.77,h+.009,z-.15],snow);
+// IRK.ru, 26 Dec 2026. Seen from the runout (+Z), the open left
+// lane starts lower. Only the higher right platform carries a roof.
+// Fit the two flights inside the existing plot. Absolute rises estimated.
+function iceStairs(b,s,rise,steps,pine,orange){
+  const tread=5.4/steps,dh=rise/steps,x=s*1.04,edge=s*1.936;
+  solidAt(b,'park-slide-steps',2.085,rise+.39,5.405,s*1.0425,-.39,-8.2);
+  for(let i=0;i<steps;i++){
+    const z=-10.9+(i+.5)*tread,h=(i+1)*dh;
+    b.box(x,-.47,z,2.08,.47+h,tread+.003,i%2?0xa46639:0xb67542);
+    b.face([x-1,h+.009,z+tread/2],[x+1,h+.009,z+tread/2],
+      [x+1,h+.009,z-tread/2],[x-1,h+.009,z-tread/2],snow);
   }
-  for(const s of sides){
-    const x=s*1.72;
-    b.rod([x,1.05,-10.9],[x,4.1,-5.51],.079,pine,4);
-    b.rod([x,.53,-10.9],[x,3.58,-5.51],.047,pine,4);
+  // The two inside handrails follow the respective flights.
+  for(const u of [s*1.72,s*.087]){
+    for(const h of [.53,1.05])b.rod([u,h,-10.9],[u,h+rise,-5.5],h>.6?.067:.041,pine,4);
     for(let i=0;i<=6;i++){
-      const z=-10.87+i*.889,h=1.05+(z+10.9)*3.05/5.39;
-      b.box(x,h-1.11,z,.091,1.16,.093,i%2?orange:pine)
+      const z=-10.87+i*.889,h=1.05+(z+10.9)*rise/5.4;
+      b.box(u,h-1.11,z,.091,1.16,.093,i%2?orange:pine)
     }
-    // Warm light behind the foot of the ice. No dynamic lights.
-    for(let i=0;i<9;i++){
-      const z=-10.61+i*.6,h=.45+i*.35;
-      b.box(s*1.936,-.33,z,.322,h+.33,.599,i%2?blue:frost);
-      b.box(s*1.936,h,z,.333,.054,.603,snow);
-      b.at(s*2.104,0,z,s*PI/2,()=>{
-        b.panel(0,.016,0,.578,.198,0,light);
-      });
-    }
+  }
+  for(let i=0;i<9;i++){
+    const z=-10.61+i*.6,h=.45+(i+.5)*rise/9;
+    b.box(edge,-.33,z,.322,h+.33,.599,i%2?0xaac7ce:0xd4e7e9);
+    b.box(edge,h,z,.333,.054,.603,snow);
+    b.at(s*2.104,0,z,s*PI/2,()=>b.panel(0,.016,0,.578,.198,0,light));
   }
 }
-
-function slide(b){
-  const pine=0x85482a,orange=0xb76633,ice=0xdcecf2;
+function slideRoof(b,h,pine,orange){
+  const x=1.04,eaves=h+2.24,top=eaves+1.13;
+  for(const z of [-5.39,-3.11]){
+    b.box(x,eaves-.086,z,2.246,.158,.143,pine);
+    b.box(x,eaves,z,.115,top-eaves,.112,orange);
+    for(const s of sides){
+      b.box(x+s*.962,h-.063,z,.141,eaves-h,.141,orange);
+      b.rod([x+s*1.236,eaves-.036,z],[x,top,z],.095,pine,5);
+      b.strip(x+s*.582,eaves+.516,x+s*.052,eaves,z-.055,.091,.111,orange);
+    }
+  }
   for(const s of sides){
-    for(const z of [-5.4,-3.11])b.box(s*1.95,3.04,z,.156,2.77,.16,pine);
-    b.box(0,5.51,s<0?-5.4:-3.11,4.24,.15,.16,pine);
-    b.rod([s*2.35,5.37,-3],[0,6.83,-3],.125,pine,5);
-    b.rod([s*2.35,5.37,-5.7],[0,6.83,-5.7],.125,pine,5);
-    const roof=[[s*2.4,5.45,-2.79],[s*2.4,5.45,-5.77],[0,6.91,-5.77],[0,6.91,-2.79]];
+    const edge=x+s*1.26;
+    const roof=[[edge,eaves,-2.79],[edge,eaves,-5.77],[x,top+.102,-5.77],[x,top+.102,-2.79]];
     if(s<0)roof.reverse();
     b.face(...roof,snow);
-    // Snow above, wooden soffit below. The stair view sees the underside.
     b.face(...roof.slice().reverse(),pine);
-    const z=s<0?-5.4:-3.11;
-    b.box(0,5.63,z,.124,1.225,.129,orange);
-    for(const d of sides)b.strip(d*1.31,6.04,d*.094,5.62,z,.112,.127,orange);
   }
+}
+function slide(b){
+  const pine=0x85482a,orange=0xb76633,ice=0xdcecf2;
   solidAt(b,'park-slide-board',4.3,.96,.08,-4.37,.15,8.11);
-  solidAt(b,'park-slide-steps',4.17,3.54,5.405,0,-.39,-8.2);
-  // Keep the open space below the high part. Only posts and the actual
-  // slope make contact, each span at its own elevation.
-  for(let j=0;j<22;j++){
-    const z=-2.75+j*.5;
-    solidAt(b,'park-slide-deck',4.25,.67,.503,0,(8-z)*.285-.15,z)
-  }
   b.panel(-4.37,.15,8.11,4.3,.96,.08,0x522d23);
   b.sign(-4.37,.29,8.21,4.11,.65,'Иркутск 2027','#fff2c0','#522d23','Georgia');
-  for(const z of [-3,-1,1,3,5,7]){
-    const h=(8-z)*.285;
-    for(const x of sides)solidAt(b,'park-slide-post',.19,h+.35,.18,x*1.93,-.3,z);
-    for(const x of sides)b.box(x*1.93,-.7,z,.19,h+.75,.18,pine);
-    b.box(0,h-.19,z,4.27,.17,.22,pine);
-  }
-  for(const x of [-2.08,0,2.08]){
-    if(x===0)b.box(x,2.93,-4.29,.135,1.03,2.59,orange);
-    else{
-      for(let j=0;j<4;j++)b.box(x,3.055+j*.248,-4.29,.132,.178,2.59,pine);
-      for(const z of [-5.5,-4.29,-3.08])b.box(x,2.94,z,.145,1.09,.115,orange);
+  const high=3.15,low=2.1;
+  const level=(h,z)=>.015+(h-.015)*(8-z)/11;
+  for(const s of sides){
+    const x=s*1.04,h=s>0?high:low,edge=s*2.08;
+    iceStairs(b,s,h,s>0?18:12,pine,orange);
+    b.box(x,h-.205,-4.25,2.08,.205,2.5,snow);
+    solidAt(b,'park-slide-deck',2.08,.205,2.5,x,h-.205,-4.25);
+    for(let j=0;j<4;j++)b.box(edge,h-.095+j*.248,-4.29,.132,.178,2.59,pine);
+    for(const z of [-5.5,-4.29,-3.08])b.box(edge,h-.21,z,.145,1.26,.115,orange);
+    const ramp=[[x-1.04,h,-3],[x-1.04,.015,8],[x+1.04,.015,8],[x+1.04,h,-3]];
+    b.face(...ramp,ice);
+    b.face(...ramp.slice().reverse(),0x98aeb8);
+    // A metre of each deck per contact. Both extend across
+    // the thin centre rib, without widening the slide.
+    for(let j=0;j<11;j++){
+      const z=j-2.5,y=level(h,z);
+      solidAt(b,'park-slide-deck',2.145,.76,1.003,x-s*.0325,y-.19,z);
     }
     for(let j=0;j<22;j++){
-      const z=-3+j*.5,y=(8-z)*.285;
-      b.box(x,y-.22,z+.25,.13,.73,.507,orange);
+      const z=-2.75+j*.5,y=level(h,z);
+      b.box(edge,y-.195,z,.13,.76,.502,orange);
     }
-    b.rod([x,3.75,-3],[x,.615,8],.094,pine,6);
-    if(x!==0){
-      // Individual ice blocks, each following a metre of the rail.
-      // A single sloping quad gets indexed as a wall across the underpass.
-      b.at(x*.98,0,0,x>0?PI/2:-PI/2,()=>{
-        const a=x>0?1:-1;
-        for(let i=0;i<11;i++){
-          const u=3-i,v=u-1,h=2.531+u*.285;
-          b.strip(u*a,h,v*a,h-.285,.033,.738,.089,i%2?0xc0d9df:0xc9dfe4);
-          b.strip(u*a,h+.37,v*a,h+.085,.032,.104,.11,snow);
-        }
-      });
+    for(const z of [-3,-1,1,3,5,7]){
+      const y=level(h,z),leg=s*1.93;
+      solidAt(b,'park-slide-post',.19,y+.35,.18,leg,-.3,z);
+      b.box(leg,-.7,z,.19,y+.75,.18,pine);
+      b.box(x,y-.19,z,2.08,.17,.22,pine);
     }
+    b.rod([edge,h+.6,-3],[edge,.615,8],.094,pine,6);
+    b.at(s*2.039,0,0,s*PI/2,()=>{
+      for(let i=0;i<11;i++){
+        const z=i-3,a=level(h,z)+.205,c=level(h,z+1)+.205;
+        b.strip(-s*z,a,-s*(z+1),c,.033,.738,.089,i%2?0xc0d9df:0xc9dfe4);
+        b.strip(-s*z,a+.37,-s*(z+1),c+.37,.032,.104,.11,snow);
+      }
+    });
   }
-  for(const x of [-1.04,1.04]){
-    b.face([x-1,3.15,-3],[x-1,.015,8],[x+1,.015,8],[x+1,3.15,-3],ice);
-    b.box(x,2.945,-4.25,2,.21,2.5,snow);
+  // Join the offset decks at the middle with a solid stepped divider.
+  b.box(0,low-.19,-4.25,.13,high-low+1.182,2.5,pine);
+  solidAt(b,'park-slide-divider',.13,high-low+1.182,2.5,0,low-.19,-4.25);
+  for(let i=0;i<22;i++){
+    const z=-2.75+i*.5,y=level(low,z)-.19,t=level(high,z)+.567-y;
+    b.box(0,y,z,.13,t,.502,i%2?0xc6e0e7:0xd4e7e9);
   }
-  iceStairs(b,pine,orange);
+  // Only fill the vertical gap where the two slabs do not yet meet.
+  for(let i=0;i<11;i++){
+    const z=i-2.5,y=level(low,z)+.57,gap=level(high,z)-.19-y;
+    if(gap>0)solidAt(b,'park-slide-divider',.13,gap,1.003,0,y,z);
+  }
+  b.rod([0,high+.6,-3],[0,.615,8],.094,pine,6);
+  slideRoof(b,high,pine,orange);
 }
 // Municipal photograph, December 2026. The log gable faces the
 // fountain. Keep the old footprint and place all trim on its surface.

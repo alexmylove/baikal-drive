@@ -59,6 +59,26 @@ function mast(b){
   b.box(s*1.447,7.616,0,.439,.033,.176,0xf2edcd);
  }
 }
+// Passenger apron, facing the ticket hall. The inner frame has one central
+// divider and four offset ties, not two uninterrupted bars. Fractions are
+// estimates from two adjacent bays in the sunset view published 2025-01-08.
+function railInfill(b,x,y,length,rise){
+ const low=.216,high=1.039,bottom=.437,top=.806,mid=(bottom+top)/2;
+ const point=(u,h)=>[x+length*u,y+rise*u+h,0];
+ const link=(a,h,c,k)=>b.rod(point(a,h),point(c,k),.017,black,4);
+ const upright=(u,h,k)=>b.box(...point(u,h),.035,k-h,.036,black);
+ b.box(x,y-.006,0,.155,.021,.124,black);
+ for(const h of [bottom,top])link(.19,h,.81,h);
+ link(.5,bottom,.5,top);
+ for(const side of sides){
+  const outer=.5+side*.42,inner=.5+side*.31,tie=.5+side*.18;
+  upright(outer,low,high);
+  upright(inner,bottom-.017,top+.017);
+  link(outer,mid,inner,mid);
+  link(tie,low,tie,bottom);
+  link(tie,top,tie,high);
+ }
+}
 function edge(b,a,c,level){
  const [s,d]=a,[t,e]=c,p=b.r.at(s,d-.18),q=b.r.at(t,e-.18);
  const u=[p.x,p.z],v=[q.x,q.z],w=Math.hypot(q.x-p.x,q.z-p.z);
@@ -72,13 +92,7 @@ function edge(b,a,c,level){
    b.box(x,H+1.133,0,.089,.028,.089,black);
    for(const Y of [.216,1.039])
     b.rod([x,H+Y,0],[X,H+h/n+Y,0],.029,black,4);
-   for(const Y of [.437,.806])b.box(x+l/2,H+Y,0,l*.53,.036,.035,black);
-   for(const j of [.235,.765]){
-    const k=x+l*j;
-    b.box(k,H+.442,0,.036,.383,.032,black);
-    b.box(k,H+.196,0,.035,.25,.033,black);
-    b.box(k,H+.809,0,.035,.249,.033,black);
-   }
+   railInfill(b,x,H,l,h/n);
   }
  },y,true);
 }

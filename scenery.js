@@ -39,7 +39,7 @@ import {sedova,timberIds} from './city-sedova.js';
 import {dressLenina} from './city-street.js';
 import {leninaIds,makeLenina,lenina13a} from './city-lenina.js';
 import {outerIds,outerStreet,forecourtNoise} from './outskirts.js';
-import {bayApartments} from './city-bay-fronts.js';
+import {bayApartments,panelRowTone,panelRowEnd} from './city-bay-fronts.js';
 import {bayIds,bayStreet} from './vehicle-bay.js';
 import {birch as drawTree,courtyard,undergrowth,bush,clearing} from './verge.js';
 import {makeQuay,quayIds} from './landmarks-quay.js';
@@ -146,6 +146,8 @@ function house(b,r,world,d,detail,g){
  if(s>4028&&s<4220&&trilisseraPlot(world,b,g,id,poly))return;
  // The kiosk builder owns its exact rectangular body and entrance contacts.
  if(id===838952470){novaKiosk(world,b,g,poly);return}
+ // The Altan yurt builder owns the exact visible circular shell.
+ if(s>68000&&id===907753043&&shorePlace(b,g,id,poly,point,y,world.winter))return;
  b.solid.contact?.house(id,poly,y-drop,drop+h);
  if(s>5700&&s<5885&&tsimlyanskayaPlot(world,b,g,id,poly))return;
  if(s>71900&&hillsideLot(b,world,id,poly))return;
@@ -155,8 +157,10 @@ function house(b,r,world,d,detail,g){
  if(skip.has(id))return;
  const corners=poly.map(([x,z])=>[x,y,z]);
  const port=id===263772993||id===263772994;
+ const tint=panelRowTone(id);
  const eave=world.winter?0xc6cdd6:port?0x285e91:palette[Math.floor(rnd()*palette.length)];
  const color=port?0xe1e3df:front[Math.floor(rnd()*front.length)];
+ const wallTone=tint??color;
  const pts=poly.map(v=>new T.Vector2(...v)),faces=T.ShapeUtils.triangulateShape(pts,[]);
  const top=corners.map(v=>raise(v,h));
  if(port){
@@ -199,6 +203,16 @@ function house(b,r,world,d,detail,g){
    bayApartments(world,b,id,corners[0],corners[j===0?1:3],h,id===100803386&&j===3);
    continue
   }
+  // Four identical mapped 335 footprints near the Lisikha stop.
+  // The actual short ends facing the main road carry two window
+  // axes, not a generic shop entrance or a row of four shop bays.
+  if(tint!==undefined&&corners.length===4&&len<13){
+   const lane=r.at(s),dx=(a[0]+v[0])*.5-lane.x,dz=(a[2]+v[2])*.5-lane.z;
+   if(Math.hypot(dx,dz)<dist-15){
+    panelRowEnd(world,b,a,v,h,tint,lane,id);
+    continue
+   }
+  }
   if(len<1.6){
     b.solid.quad(baseA,baseV,top[k],top[j],0xc6bdb2);continue
   }
@@ -216,7 +230,7 @@ function house(b,r,world,d,detail,g){
     tiles.quad(raise(la,2.95),raise(lb,2.95),raise(lb,hb),raise(la,hb),color,[col+.002,row+.003,col+repeat/9-.002,row+.164]);
     continue
    }
-   tiles.quad(raise(la,ha),raise(lb,ha),raise(lb,hb),raise(la,hb),color,[col+.002,row+.003,col+repeat/9-.002,row+vrep/6-.003],undefined,f===0?.78:1)
+   tiles.quad(raise(la,ha),raise(lb,ha),raise(lb,hb),raise(la,hb),wallTone,[col+.002,row+.003,col+repeat/9-.002,row+vrep/6-.003],undefined,f===0?.78:1)
   }
   if(near){
    const mx=(a[0]+v[0])*.5,mz=(a[2]+v[2])*.5;

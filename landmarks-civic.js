@@ -279,6 +279,36 @@ function mayakStairs(b){
   for(const x of [9.708,11.641])b.box(x,0,12.55,.187,3.231,.194,cream);
 }
 
+// Right return behind the gold lift. Three enclosed levels, then an open
+// gallery under a light canopy. Depth and spacing follow the model's grid.
+function mayakBay(b,depth){
+  b.at(-2.04,6.707,depth,0,()=>{
+    const w=6.28,front=.926,floor=2.844,top=3*floor,canopy=top+2.782;
+    const tint=glass(0x858979),cap=b.winter?snow:cream;
+    b.box(0,0,front/2,w,.206,front,cream);
+    b.box(0,.206,front/2,w-.532,top-.206,front,tint);
+    for(const s of sides){
+      b.box(s*(w/2-.133),.164,front/2,.266,top+2.79,front,cream);
+      b.panel(s*(w/2-.187),top+.132,front,.074,2.65,.047,iron);
+    }
+    for(let i=0;i<3;i++){
+      const y=i*floor;
+      b.panel(0,y+.213,front,w-.48,.076,.029,cream);
+      b.panel(0,y+1.159,front,w-.48,.062,.025,cream);
+      for(let j=-2;j<=2;j++){
+        const x=j*(w-.50)/6;
+        b.panel(x,y+.21,front,.061,floor-.235,.038,cream);
+        if(j%2===0)b.panel(x,y+1.192,front+.041,.132,1.51,.031,cream);
+      }
+      b.box(0,y+floor-.084,front/2,w+.071,.178,front+.113,cap);
+    }
+    b.railing(0,top+.094,front-.093,w-.54,.968,iron,.213,true);
+    b.box(0,canopy,front*.51,w-.52,.044,front,tint);
+    for(const x of [-2.84,0,2.84])b.box(x,canopy-.054,front*.5,.051,.056,front,iron);
+    b.panel(0,canopy-.066,front,w-.50,.077,.054,iron);
+  });
+}
+
 export function makeMayak(winter) {
   const b=new Civic(winter),roof=winter?snow:lead;
   const x=-1.071,z=-1.388,w=24.699,d=23.965,f=z+d/2;
@@ -294,7 +324,16 @@ export function makeMayak(winter) {
   b.box(13.357,-.366,8.122,4.209,21.192,5.131,shaft);
   for(let i=0;i<4;i++)b.at(13.357,0,8.122,i*PI/2,()=>{
     const depth=i%2?2.104:2.569,width=i%2?5.133:4.222;
-    for(let j=-1;j<=1;j++)b.panel(j*(width/2-.078),.023,depth,.092,20.78,.114,cream);
+    // Three glazed lights facing the lake and six on the exposed return.
+    if(i<2){
+      const count=i===0?3:6;
+      for(let j=0;j<=count;j++){
+        const edge=j===0||j===count;
+        b.panel((width-.113)*(j/count-.5),.023,depth,edge ? .113 : .051,20.78,.114,cream);
+      }
+    }else{
+      for(let j=-1;j<=1;j++)b.panel(j*(width/2-.078),.023,depth,.092,20.78,.114,cream);
+    }
     for(let j=1;j<=14;j++)b.panel(0,j*1.436,depth+.013,width,.049,.097,cream);
   });
   b.box(13.357,20.769,8.122,4.618,.236,5.502,cream);
@@ -307,9 +346,16 @@ export function makeMayak(winter) {
       b.panel(cx+1.184,3.256,0,.249,3.085,.211,cream);
       for(let j=0;j<4;j++){
         const y=6.907+j*2.844;
-        b.glazing(cx,y+.187,.019,i===3?1.066:1.393,2.166,cream,j===2&&i===1,true);
-        if(j&&i<3)balcony(b,cx,y,.141,1.758,.427);
-        if(i===4)balcony(b,cx+.746,y,.116,3.847,.687);
+        if(i===4){
+          for(const dx of [-.409,1.087])b.glazing(cx+dx,y+.187,.019,1.057,2.166,cream);
+          balcony(b,cx+.746,y,.116,3.847,.687);
+          for(const dx of [-.59,1.477])b.box(cx+dx,y-.274,.338,.317,.282,.671,cream);
+        }else if(i===3){
+          b.glazing(cx,y+.819,.019,1.066,1.534,cream);
+        }else{
+          b.glazing(cx,y+.187,.019,1.393,2.166,cream,j===2&&i===1,true);
+          if(j)balcony(b,cx,y,.141,1.758,.427);
+        }
         if(j===3)b.panel(cx,17.984,.019,1.613,.216,.322,cream);
       }
     }
@@ -324,16 +370,18 @@ export function makeMayak(winter) {
   });
   for(let i=1;i<=3;i++)b.at(x,0,z,PI*i/2,()=>{
     const depth=i===2?d/2:w/2;
+    if(i===1)mayakBay(b,depth);
     for(let k=-3;k<=3;k++){
       if(i===1&&k<-1)continue;
       if(i===3&&k>2)continue;
       const xx=k*3.264;
       for(let j=0;j<6;j++){
+        if(i===1&&k<=0&&j>=2&&j<=4)continue;
         const y=j<2?.646+3.161*j:7.131+2.848*(j-2);
         const small=i===3&&j>=2;
         b.glazing(xx,y+(small?.251:0),depth+.013,small?1.251:1.666,small?1.649:2.051,cream,false,true);
         b.panel(xx,y-.066+(small?.251:0),depth+.012,small?1.647:1.873,.071,.21,b.winter?snow:cream);
-        if(i!==3&&j>2&&k%2)balcony(b,xx,y-.112,depth,1.943,.437);
+        if(i!==3&&j>2&&k%2&&(i!==1||k>1))balcony(b,xx,y-.112,depth,1.943,.437);
         if(i===3&&j===0)b.panel(xx-.997,y-.184,depth+.009,.152,2.431,.187,cream);
       }
     }

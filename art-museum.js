@@ -2,10 +2,72 @@
 // across the entrance node, rather than repeating two storeys per half.
 import {museumRelief} from './city-heritage.js';
 import {at,axis} from './mesh.js';
-import {pin,sign,steps,post} from './city-parts.js';
+import {pin,sign,steps,post,band} from './city-parts.js';
 import {storey,roofHip} from './city-parcels.js';
 import {ogee,pediment} from './city-windows.js';
 const ivory=0xfff3dc,plaster=0xe9d9b9,limestone=0xd5c6af,shade=0x928775;
+// Lenina 5, main entrance and upper inscription, Culture38 frontal view.
+// Open relief on existing surfaces only. The masonry and door own collision.
+function entranceDetail(b,p){
+ const S=b.solid,wood=0x713b29,edge=0xac7251,pale=0xfff0d7,shadow=0xab9678;
+ const flat=(x,h,d,w,t,c)=>band(S,p,x,h,-d,w,t,c);
+ const bevel=(x,h,w,t,d,r,inner,hi,lo)=>{
+  const a=w/2,u=a-r,y=h+t;
+  const q=(x0,y0,D)=>at(p,x+x0,y0,-D);
+  const A=q(-a,h,d),B=q(a,h,d),C=q(a,y,d),D=q(-a,y,d);
+  const E=q(-u,h+r,d+.029),F=q(u,h+r,d+.029),G=q(u,y-r,d+.029),I=q(-u,y-r,d+.029);
+  S.quad(A,B,F,E,lo);S.quad(B,C,G,F,lo);
+  S.quad(C,D,I,G,hi);S.quad(D,A,E,I,hi);S.quad(E,F,G,I,inner)
+ };
+ // Two leaves with raised panels, a central meeting stile and a glazed fan.
+ for(const side of [-1,1]){
+  const x=side*.588;
+  bevel(x,.595,.845,1.128,.579,.117,wood,edge,0x451f19);
+  bevel(x,1.994,.845,1.145,.579,.117,wood,edge,0x451f19);
+  flat(side*1.065,.375,.517,.049,2.882,0x472019);
+  const u=side*1.496;
+  for(const [h,w,t] of [[.512,.566,.117],[3.77,.573,.092],[4.024,.642,.081],[4.16,.721,.089]]){
+   flat(u,h-.037,.819,w,.039,shadow);
+   flat(u,h,.832,w,t,pale)
+  }
+  flat(u-.154,1.026,.766,.046,2.587,0xd1c1ab)
+ }
+ flat(0,.353,.564,.067,2.934,0x4e251c);
+ flat(0,3.21,.615,2.233,.107,wood);
+ ogee(S,p,0,3.29,-.622,.417,.312,.063,edge,12);
+ ogee(S,p,0,3.29,-.621,.973,.711,.069,wood,14);
+ // Dark plaque with an arched head to the left of the doors.
+ flat(-2.113,1.756,.314,.427,.684,0x25231f);
+ ogee(S,p,-2.113,2.412,-.317,0,0,.213,0x312c25,10);
+ ogee(S,p,-2.113,2.412,-.322,.17,.17,.015,0x99805e,10);
+ // Paired corbels over each pilaster, below the tooth course.
+ for(let i=0;i<6;i++){
+  const x=(i-2.5)*4.21;
+  for(const sign of [-1,1]){
+   const u=x+sign*.301;
+   bevel(u,12.387,.243,.421,.474,.048,limestone,pale,shadow);
+   flat(u,12.798,.536,.296,.092,pale)
+  }
+ }
+ for(let i=-2;i<=2;i++){
+  const x=i*4.21;
+  ogee(S,p,x,9.735,-.347,1.38,1.34,.066,pale,14);
+  bevel(x,10.864,.351,.364,.417,.072,limestone,pale,shadow);
+  if(i)for(const side of [-1,1]){
+   const u=x+side*.628;
+   bevel(u,4.342,.337,.465,.231,.065,limestone,pale,shadow)
+  }
+ }
+ // Recessed tablet with a narrow border and raised end stones.
+ for(const h of [13.735,14.791])flat(0,h,.441,12.896,.047,shadow);
+ for(const side of [-1,1]){
+  const x=side*6.71;
+  flat(side*6.418,13.769,.446,.049,1.065,shadow);
+  bevel(x,13.819,.372,.931,.622,.058,plaster,pale,shadow);
+  S.tri(at(p,x-.473,15.047,-.64),at(p,x+.473,15.047,-.64),at(p,x,15.312,-.64),pale,undefined,[-p.fx,0,-p.fz]);
+  flat(x,14.957,.647,.926,.096,limestone)
+ }
+}
 export function artMuseum(world,b,g,o,H){
  const v=o.path,p=axis(v[2],o.y,v[3],Math.atan2(v[5]-v[1],v[4]-v[0]));
  const L=o.edges[0].l,R=o.edges[1].l;
@@ -99,6 +161,7 @@ export function artMuseum(world,b,g,o,H){
  piece(0,13.566,-.112,13.46,1.42,plaster,.596);
  piece(0,14.917,-.171,13.72,.188,o.snow?0xf2f4ed:ivory,.71);
  for(const x of [-6.71,6.71])piece(x,13.586,-.243,.432,1.535,ivory,.742);
+ entranceDetail(b,p);
  sign(g,p,0,14.251,-.477,11.97,.716,'ХУДОЖЕСТВЕННЫЙ  МУЗЕЙ','#443427','','bold 90px Georgia',3);
  pin(world,g,'art','Музей им. В. П. Сукачёва',1519,p,0,14.508,-.55);
  // 294685585 goes through gate 2982808820. Keep the walk clear of posts.

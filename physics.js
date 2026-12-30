@@ -750,15 +750,18 @@ export class CarPhysics {
     const excess = yaw - mix(expected,clamp(1.6*beta,-.6,.6),recovery);
     const esc = v > 4 ? assist*sat((Math.abs(excess)-.08)*3.1)*(excess*yaw>0?1:recovery) : 0;
     this.escActive ||= esc > 0.05;
-    let fx = 0, fy = 0, moment = 0, slip = 0;
+    let fx = 0, fy = 0, moment = 0, slip = 0, totalLoad = 0;
     for (let i = 0; i < 4; i++) {
       const w = a[i];
+      // Accumulate in wheel order, including the load at a bare hub.
+      const load = this.normalLoads[i];
+      totalLoad += load;
       const vf = v - yaw * w.side, vs = u + yaw * w.lever;
       if(w.bare){
         // A grounded corner can only dissipate energy. No steering force,
         // drive, tyre friction, wheelspin or ABS at a missing contact.
         const speed2=vf*vf+vs*vs;
-        const drag=this.normalLoads[i]*Math.min(.5,.32*w.mu)/Math.sqrt(speed2+.016);
+        const drag=load*Math.min(.5,.32*w.mu)/Math.sqrt(speed2+.016);
         w.fx=-vf*drag;w.fy=-vs*drag;
         w.driveTorque=w.brakeTorque=w.treadSpeed=w.spinSlip=w.slip=0;
         fx+=w.fx;fy+=w.fy;
@@ -799,7 +802,7 @@ export class CarPhysics {
       }
       // The parking brake bypasses ABS on the rear pair.
       w.brakeTorque = requested + (w.front ? 0 : this.handbrake * 1750);
-      const resistance = this.normalLoads[i] * R * (w.rolling + 0.0000014 * v * v);
+      const resistance = load * R * (w.rolling + 0.0000014 * v * v);
       contact(w, longitudinal, lateral, powered, w.brakeTorque + resistance, dt);
       this.wheelSpins[i] += w.treadSpeed * dt / TYRE_RADIUS;
       if(!w.front)w.fy*=1-.14*this.rearRelease*sat(Math.abs(lateral)/3);
@@ -813,7 +816,7 @@ export class CarPhysics {
     this.slip = follow(this.slip, sat((slip - 0.05) * 2.9) * sat(speed * 0.5), 14, dt);
     this._ax = fx / MASS;
     this._ay = fy / MASS;
-    const supported=sat(this.normalLoads.reduce((sum,n)=>sum+n,0)/(MASS*G*.16));
+    const supported=sat(totalLoad/(MASS*G*.16));
     this.accel = this._ax - this.engineSpec.airDrag * v * speed / MASS - supported * G * Math.sin(this.slopePitch);
     this.lateralAccel = this._ay - 1.15 * u * Math.abs(u) / MASS - supported * G * Math.sin(this.slopeRoll);
 

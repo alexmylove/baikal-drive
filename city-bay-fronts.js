@@ -233,3 +233,68 @@ export function bayApartments(world,b,id,a,c,h,end){
    j<3?0x8e3833:j<6?0xd3c4b4:0x395374)
  }
 }
+
+// Baikalskaya 190 / 192 / 196 / 198: four repeated footprints of
+// the panel type 335 (regional capital repair register). Reference:
+// the photographed end of No.198, August 2024. The central painted
+// artwork is deliberately not copied; only architectural components.
+// Other colours are conservative approximations rather than a survey.
+const panelRowColours={80579586:0xd0c8b9,80579598:0xc9c9bf,80579591:0xcfc5bb,80579624:0xcac0bf};
+export const panelRowTone=id=>panelRowColours[id];
+
+export function panelRowEnd(world,b,a,c,h,tone,road,id){
+ const S=b.solid,wide=Math.hypot(c[0]-a[0],c[2]-a[2]);
+ const x=(a[0]+c[0])/2,z=(a[2]+c[2])/2,Y=a[1];
+ let heading=Math.atan2(c[2]-a[2],c[0]-a[0]);
+ // Explicitly orient the wall toward the main road, even if a future
+ // OSM extract reverses ring ordering.
+ if(Math.sin(heading)*(road.x-x)-Math.cos(heading)*(road.z-z)<0)heading+=Math.PI;
+ const p=axis(x,Y,z,heading),detail=!world.mobile&&desktopTier===0;
+ const Q=(u,v,d)=>at(p,u,v,d);
+ const face=(x,y,w,H,d,col)=>{
+  const l=x-w/2,r=x+w/2;
+  S.quad(Q(l,y,d),Q(l,y+H,d),Q(r,y+H,d),Q(r,y,d),col,undefined,[p.fx,0,p.fz])
+ };
+ const pitch=(h-.43)/5,trim=0x9b9691,frame=0xe1e3e1;
+ face(0,.43,wide,h-.43,0,tone);
+ // Structural panel joints remain visible on every graphics preset.
+ for(let f=1;f<5;f++)face(0,.43+f*pitch-.026,wide,.052,.025,0x897a73);
+ for(const side of [-1,1]){
+  const u=side*wide*.204;
+  face(u,.43,.042,h-.43,.029,0x8e807b);
+  for(let f=0;f<5;f++){
+   const X=side*wide*.319,Y=.43+f*pitch+pitch*.348;
+   const W=Math.min(1.70,wide*.145),H=pitch*.521;
+   face(X,Y-.07,W+.19,H+.15,.034,trim);
+   face(X,Y,W,H,.049,frame);
+   face(X,Y+.064,W-.12,H-.128,.064,[0x657980,0x59707b,0x7d8d94][(f+(side===1?2:0))%3]);
+   if(detail){
+    face(X+side*.22,Y+.055,.053,H-.11,.078,frame);
+    if(f%2===0)face(X,Y+H*.66,W-.1,.038,.077,0xc0c5c6)
+   }
+   face(X,Y-.068,W+.19,.058,.081,0xafa9a3);
+  }
+  // Slim rainwater pipes attached to the wall, no freestanding collider.
+  const X=side*(wide*.5-.101);
+  face(X,.43,.091,h-.73,.085,0x6f7473);
+  for(const height of [.93,h-.829])
+   face(X,height,.131,.044,.096,0xa9aea9)
+ }
+ // Folded roof edge and broad soffit (photographed against the sky).
+ // The full old roof, ground plinth and principal house hull remain.
+ const e=wide*.5+.14,col=world.winter?0xd4dce1:0x5d6260;
+ S.quad(Q(-wide*.5,h-.22,0),Q(-e,h-.123,.43),Q(e,h-.123,.43),Q(wide*.5,h-.22,0),0xb9b9ae);
+ S.quad(Q(-wide*.5,h,0),Q(-e,h,.43),Q(e,h,.43),Q(wide*.5,h,0),col,undefined,[0,1,0]);
+ for(const k of [-1,1]){
+  const end=(v,d)=>Q(k*(wide*.5+.14*d/.43),v,d);
+  S.quad(end(h-.22,0),end(h,0),end(h,.43),end(h-.123,.43),0x6f7473)
+ }
+ face(0,h-.123,2*e,.123,.43,col);
+ face(0,h-.018,2*e,.056,.447,world.winter?0xe0e4e6:0x4c5352);
+ // Roof safety rail at the photographed no.198 only. Omit fine
+ // subpixel posts on weak phones, retain the roof silhouette.
+ if(id===80579624&&detail){
+  for(const u of [-e+.10,-e*.5,0,e*.5,e-.10])face(u,h+.025,.024,.285,.36,0x555c5b);
+  face(0,h+.279,2*e-.2,.019,.36,0x555c5b)
+ }
+}

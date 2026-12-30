@@ -1,0 +1,18 @@
+body[data-state=arrived] #irkPilot{display:none!important}
+#tools #irkPilot[aria-pressed=true],
+html[data-mobile] [data-state=play] #tools #irkPilot[aria-pressed=true]{background:var(--lime);color:#152129}
+#hintIrk span{font-size:12px}
+@media(min-width:891px) and (min-height:565px){
+ #keyList>*{height:23px}
+}
+@media(min-width:891px) and (min-height:565px) and (max-height:680px){
+ #keyList>*{height:19px}
+}
+html[data-mobile] #mobileSettings{grid-column:1/-1}
+html[data-mobile] #dash #mobileTrip #mobileIrk{white-space:normal}
+@media(min-width:581px) and (max-width:720px){
+ html[data-mobile] [data-state=play] #distance{max-width:calc(100dvw - var(--ml) - var(--mr) - 390px);overflow:hidden}
+}
+@media(max-width:580px){
+ html[data-mobile] [data-state=play] #tools #irkPilot{display:none}
+}

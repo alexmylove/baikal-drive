@@ -6,17 +6,33 @@ export class MirrorCadence {
   if(gain===1)return t-lastDraw>=base; // pristine Low and submerged clocks
   if(lastDraw<0||this.base!==base||this.gain!==gain||t<this.sample||t-this.sample>.25){
    this.base=base;this.gain=gain;this.sample=this.beat=t;this.span=base;
-   this.part=1;this.odd=false;this.pressure=this.recovery=0;this.budget=false;
+   this.part=1;this.odd=false;this.pressure=this.recovery=this.recoveryFrames=0;this.budget=false;
    return true
   }
   const elapsed=t-this.sample;this.sample=t;
   // Only shed *extra* passes under sustained overload. Never lower texture
   // resolution or run more passes than fresh simulation/presented frames.
   if(elapsed>0){
-   if(elapsed>1/27){this.pressure=Math.min(1,this.pressure+elapsed);this.recovery=0}
-   else{this.pressure=Math.max(0,this.pressure-elapsed*.5);this.recovery=elapsed<1/34?this.recovery+elapsed:0}
-   if(this.pressure>.7)this.budget=true;
-   else if(this.recovery>1.8)this.budget=false
+   if(elapsed>1/27){
+    this.pressure=Math.min(1,this.pressure+elapsed);
+    this.recovery=this.recoveryFrames=0;
+    if(this.pressure>.7)this.budget=true
+   }else{
+    this.pressure=Math.max(0,this.pressure-elapsed*.5);
+    if(this.budget){
+     // Simulation time advances in 1/120 s steps. At 36 FPS a steady
+     // 3,3,4-step sequence never clears a per-frame 1/34 s test.
+     // Measure the whole recovery window, allowing one tick of clock
+     // uncertainty so exactly 34 FPS cannot masquerade as headroom.
+     this.recovery+=elapsed;this.recoveryFrames++;
+     if(this.recoveryFrames<34*(this.recovery-1/120)){
+      this.recovery=this.recoveryFrames=0
+     }else if(this.recovery>1.8){
+      if(this.recoveryFrames>34*(this.recovery+1/120))this.budget=false;
+      this.recovery=this.recoveryFrames=0
+     }
+    }
+   }
   }
   if(t-this.beat>=base){
    // Medium spreads three samples over two Low intervals. Skip the middle

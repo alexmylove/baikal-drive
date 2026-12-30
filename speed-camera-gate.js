@@ -1,5 +1,22 @@
 import {width,limit} from './route.js';
-export const GRACE=20; // Fictional game scoring threshold, never real enforcement advice.
+// Nominal *game* amount; no actual charge, repeat adjudication or official
+// document. Measured speed is the same integer shown on the ticket.
+export const GRACE=20;
+export function nominalFine(kph,posted){
+ if(!Number.isFinite(kph)||!Number.isFinite(posted)||kph<0||posted<=0)return 0;
+ const excess=kph-posted;
+ if(excess<=GRACE)return 0;
+ if(excess<=40)return 750;
+ if(excess<=60)return 1500;
+ if(excess<=80)return 3000;
+ return 7500
+}
+let fineSeq=0;
+const fallbackPrefix=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
+export function createFineId(){
+ try{const id=globalThis.crypto?.randomUUID?.();if(id)return 'speed:'+id}catch{}
+ return 'speed:'+fallbackPrefix+'-'+(++fineSeq).toString(36)
+}
 export class Gate {
  constructor(sites){this.zones=sites.flatMap(site=>site.dirs.map(dir=>({site,dir,s:site.s-dir*15,locked:false}))).sort((a,b)=>a.s-b.s);this.clear()}
  clear(){this.s=NaN;this.d=NaN;this.time=NaN;this.x=NaN;this.z=NaN}
@@ -15,8 +32,8 @@ export class Gate {
    const at=fd+(d-fd)*(z.s-from)/ds; if(at<a-.12||at>b+.12)continue;
    const axis=sim.route.at(z.s);
    if((dx*axis.fx+dz*axis.fz)*z.dir<Math.max(.001,Math.hypot(dx,dz)*.70))continue;
-   z.locked=true; const kph=Math.round(v*3.6),posted=limit(z.s);
-   if(kph>posted+GRACE&&!hit)hit={site:z.site,dir:z.dir,at:z.s,kph,posted,minute:sim.clock.minute};
+   z.locked=true; const kph=Math.round(v*3.6),posted=limit(z.s),amount=nominalFine(kph,posted);
+   if(amount&&!hit)hit={site:z.site,dir:z.dir,at:z.s,kph,posted,excess:kph-posted,amount,eventId:createFineId(),minute:sim.clock.minute};
   }
   return hit
  }

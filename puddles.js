@@ -83,7 +83,9 @@ export class Puddles{
   this.station=stage.sim.p.s;this.params=u;this.age+=dt;
   u.seconds.value=t;u.wetness.value=wet;this.enabled=!mobile&&!stage.eco&&wet>.035&&!stage.sim.winter;
   if(!this.enabled){u.sheen.value=0;this.reset();return}
-  u.sheen.value=this.ready?wet:0;
+  // Only a successful draw may re-enable a rejected projection. The road
+  // keeps its normal scheduling slot even on frames reserved for the lake.
+  u.sheen.value=this.ready&&u.sheen.value?wet:0;
   const slow=stage.style==='low'||this.compact;
   this.period=desktopTier===2?.42:desktopTier===1?.25:stage.style==='auto'&&stage.slowDesktop?.20:slow?.14:Math.abs(stage.sim.car.speed)<1?.104:stage.style==='high'?.056:.078
  }
@@ -91,6 +93,18 @@ export class Puddles{
   if(mobile||!this.enabled||this.age<this.period)return;
   const {renderer:r,view,sim,camera:cam,scene}=stage,p=sim.p,ground=lake?lake.position.y:p.y,eye=this.eye,n=this.n,q=this.q,clip=this.clip;
   const m=this.camera,t=this.params;
+  const pitch=lake?0:Math.tan(p.slope);
+  n.set(-p.fx*pitch,1,-p.fz*pitch).normalize();
+  this.pos.set(sim.car.x,ground-(lake?.063:.024),sim.car.z);
+  eye.subVectors(cam.position,this.pos);
+  if(eye.dot(n)<.07){
+   // The old view is on the wrong side of this plane. Do not sample it
+   // or resize its target until the next valid eye. Water uses ready
+   // directly for its blend, unlike the staggered road pass.
+   t.sheen.value=0;
+   if(lake)this.ready=false;
+   return
+  }
   const w=stage.style==='auto'&&desktopTier&&this.rt?this.rt.width:desktopTier===2?224:desktopTier===1?320:this.compact||stage.style==='low'?288:lake?576:stage.style==='high'?480:400;
   if(!this.rt||this.rt.width!==w){
    this.rt?.dispose();
@@ -101,11 +115,6 @@ export class Puddles{
    }
    this.rt.texture.name=lake?'Отражение берега':'Мокрый асфальт'
   }
-  const pitch=lake?0:Math.tan(p.slope);
-  n.set(-p.fx*pitch,1,-p.fz*pitch).normalize();
-  this.pos.set(sim.car.x,ground-(lake?.063:.024),sim.car.z);
-  eye.subVectors(cam.position,this.pos);
-  if(eye.dot(n)<.07)return;
   m.position.copy(eye.reflect(n)).add(this.pos);
   m.up.copy(UP).applyQuaternion(cam.quaternion).reflect(n);
   m.lookAt(this.dir.set(0,0,-1).applyQuaternion(cam.quaternion).reflect(n).add(m.position));

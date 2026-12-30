@@ -1,5 +1,5 @@
 import {clamp} from './route.js';
-const actionKeys=['Digit7','Digit0','Digit5','Digit6','KeyQ','KeyI','KeyO','KeyK','KeyY','Digit1','Digit2','Digit3','Digit4','KeyJ','KeyG','KeyX','KeyT','KeyU','KeyN','KeyC','KeyR','KeyE','KeyH','KeyZ','KeyL','KeyP','KeyM','KeyV','KeyF','Escape','Enter'];
+const actionKeys=['Digit8','Digit7','Digit0','Digit5','Digit6','KeyQ','KeyI','KeyO','KeyK','KeyY','Digit1','Digit2','Digit3','Digit4','KeyJ','KeyG','KeyX','KeyT','KeyU','KeyN','KeyC','KeyR','KeyE','KeyH','KeyZ','KeyL','KeyP','KeyM','KeyV','KeyF','Escape','Enter'];
 const driveKeys=['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','KeyB'];
 const read=(pad,i)=>pad.buttons[i]?.value||0;
 // The walking view's distance is accumulated metres travelled, not zoom.
@@ -7,7 +7,7 @@ const read=(pad,i)=>pad.buttons[i]?.value||0;
 const canZoom=view=>typeof view?.cockpit==='boolean'&&!view.cockpit&&Number.isFinite(view.distance);
 export class Controls{
  constructor(action,view){
-  this.action=action;this.view=view;this.keys=new Set();this.touch=new Map();this.previous=[];this.dragId=null;
+  this.action=action;this.view=view;this.keys=new Set();this.touch=new Map();this.previous=[];this.dragId=null;this.padDenied=false;
   addEventListener('keydown',e=>{
    if(e.altKey||e.ctrlKey||e.metaKey)return;
    if(e.code!=='Escape'&&(e.target instanceof HTMLSelectElement||e.target.matches('input,summary,[role=tab]')))return;
@@ -111,7 +111,13 @@ export class Controls{
   let steer=+pressed('right','KeyD','ArrowRight')-pressed('left','KeyA','ArrowLeft');
   let throttle=+pressed('gas','KeyW','ArrowUp'),brake=+pressed('brake','KeyS','ArrowDown'),handbrake=pressed('handbrake','Space'),analog=false;
   if(this.view())this.view().back=pressed('back','KeyB');
-  const pad=Array.from(navigator.getGamepads?.()||[]).find(Boolean);
+  // A cross-origin embed may disallow gamepads while touch and keyboard are allowed.
+  // Stop asking a denied API every frame; keep permission errors out of driving input.
+  let pad;
+  if(!this.padDenied){
+   try{pad=Array.from(navigator.getGamepads?.()||[]).find(Boolean)}
+   catch(error){if(error?.name!=='SecurityError')throw error;this.padDenied=true}
+  }
   if(pad){
    for(const [i,code] of [[0,'KeyE'],[1,'KeyB'],[3,'KeyC'],[4,'KeyP'],[5,'KeyH'],[8,'KeyM'],[9,'Escape'],[10,'KeyR']]){
     const down=read(pad,i)>.5;

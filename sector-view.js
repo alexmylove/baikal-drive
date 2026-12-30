@@ -1,7 +1,9 @@
 import * as T from 'three';
+import {desktopTier} from './desktop-quality.js';
 
 // Only our own immutable partitions may opt into finite range clipping.
 const partitions=new WeakMap();
+const stride=1536,cap=96;
 
 // Only immutable, untagged, opaque sector batches. Each draw range shares
 // every GPU buffer with its siblings. Each camera tests its own frustum,
@@ -11,17 +13,38 @@ export function divideBatch(mesh){
  if(!src||src.length<24000||!whole||whole.radius<70||g.userData.hRanges||
     g.groups.length||mesh.material.transparent)return mesh;
  const xyz=g.attributes.position.array,{x,z}=whole.center;
- const bins=Array.from({length:4},()=>({box:new T.Box3(),size:0}));
+ // On reduced desktop tiers the following stable sort preserves triangle
+ // order within each bin. Collect each range's bounds during this pass.
+ // Mobile has no range clipping and keeps a single box per bin.
+ const bins=Array.from({length:4},()=>({
+  box:new T.Box3(),size:0,next:desktopTier?stride:Infinity,chunks:null
+ }));
  const key=j=>(xyz[j]>=x?1:0)+(xyz[j+2]>=z?2:0);
  const point=new T.Vector3();
  for(let i=0;i<src.length;i+=3){
-  const cell=bins[key(3*src[i])];cell.size+=3;
+  const cell=bins[key(3*src[i])];
+  if(cell.size===cell.next){
+   if(cell.size===stride*cap){
+    // Very large bins need a variable stride, known only after sorting.
+    for(const chunk of cell.chunks)cell.box.union(chunk);
+    cell.chunks=null;cell.next=Infinity
+   }else{
+    (cell.chunks??=[]).push(cell.box);
+    cell.box=new T.Box3();cell.next+=stride
+   }
+  }
+  cell.size+=3;
   for(let j=i;j<i+3;j++)cell.box.expandByPoint(point.fromArray(xyz,3*src[j]))
  }
  const used=bins.filter(c=>c.size);
  if(used.length<2)return mesh;
  let offset=0,cost=0;
  for(const cell of used){
+  if(cell.chunks){
+   cell.chunks.push(cell.box);
+   cell.box=new T.Box3();
+   for(const chunk of cell.chunks)cell.box.union(chunk)
+  }
   cell.sphere=cell.box.getBoundingSphere(new T.Sphere());
   cell.sphere.radius+=1;
   cell.start=cell.cursor=offset;offset+=cell.size;
@@ -37,7 +60,7 @@ export function divideBatch(mesh){
  const group=new T.Group();
  group.name='Сектор · части';
  mesh.parent.add(group);
- for(const {start,size,box,sphere} of used){
+ for(const {start,size,box,sphere,chunks} of used){
   const part=start===0?mesh:new T.Mesh(new T.BufferGeometry(),mesh.material);
   if(start){
    for(const k in g.attributes)part.geometry.setAttribute(k,g.attributes[k]);
@@ -46,7 +69,10 @@ export function divideBatch(mesh){
   }
   part.geometry.boundingSphere=sphere;part.geometry.boundingBox=box;
   part.geometry.setDrawRange(start,size);
-  partitions.set(part.geometry,{start,count:size});
+  const p=g.attributes.position,ix=g.index;
+  const cache=chunks&&size>=12288&&sphere.radius>=35?
+   {chunks,p,ix,xyz,sorted,pv:p.version,iv:ix.version}:null;
+  partitions.set(part.geometry,{start,count:size,cache});
   group.add(part)
  }
  return group
@@ -88,6 +114,8 @@ export function clipStaticRanges(mesh){
     mesh.onBeforeShadow!==ordinary.onBeforeShadow||mesh.onAfterShadow!==ordinary.onAfterShadow)return;
  const g=mesh.geometry,m=mesh.material,p=g.attributes.position,ix=g.index;
  const {start:base,count}=g.drawRange,part=partitions.get(g);
+ const cache=part?.cache;
+ if(cache)part.cache=null;
  const limit=part?base+count:ix?.count;
  if(!ix||(part?base!==part.start||count!==part.count:base!==0||count!==Infinity)||
     limit>ix.count||limit-base<12288||
@@ -97,14 +125,22 @@ export function clipStaticRanges(mesh){
     (!m.isMeshStandardMaterial&&!m.isMeshBasicMaterial)||m.transparent||m.displacementMap)return;
  if(!g.boundingSphere)g.computeBoundingSphere();
  if(g.boundingSphere.radius<35)return;
- const boxes=[],point=new T.Vector3(),size=Math.max(1536,3*Math.ceil((limit-base)/288));
+ const size=Math.max(stride,3*Math.ceil((limit-base)/(3*cap)));
  const vertices=p.array,indices=ix.array;
- for(let start=base;start<limit;start+=size){
-  const box=new T.Box3(),end=Math.min(limit,start+size);
-  for(let j=start;j<end;j++)box.expandByPoint(point.fromArray(vertices,3*indices[j]));
-  boxes.push(box.expandByScalar(1))
- }
  const pv=p.version,iv=ix.version;
+ const reuse=cache&&size===stride&&p===cache.p&&ix===cache.ix&&pv===cache.pv&&iv===cache.iv&&
+  vertices===cache.xyz&&indices===cache.sorted&&cache.chunks.length===Math.ceil(count/size);
+ const boxes=reuse?cache.chunks:[];
+ if(reuse){
+  for(const box of boxes)box.expandByScalar(1)
+ }else{
+  const point=new T.Vector3();
+  for(let start=base;start<limit;start+=size){
+   const box=new T.Box3(),end=Math.min(limit,start+size);
+   for(let j=start;j<end;j++)box.expandByPoint(point.fromArray(vertices,3*indices[j]));
+   boxes.push(box.expandByScalar(1))
+  }
+ }
  let changed=false;
  function clip(camera){
   if(mesh.geometry!==g||g.drawRange.start!==base||g.drawRange.count!==count||

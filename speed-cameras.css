@@ -2,3 +2,8 @@
 .bd-ticket[hidden],body:not([data-state="play"]) .bd-ticket{display:none!important}.bd-ticket header,.bd-ticket footer{padding:7px 10px}.bd-ticket header{font-size:10px;font-weight:700;letter-spacing:.11em;border-bottom:1px solid #fff3}.bd-ticket canvas{display:block;width:100%;height:auto}.bd-ticket footer{display:grid;grid-template-columns:1fr auto;column-gap:8px;align-items:end}.bd-ticket strong{font:650 15px/1.25 system-ui,sans-serif;grid-column:1/-1}.bd-ticket small{margin-top:3px;font-size:11px;color:#c7cbce}
 @media (max-width:620px){.bd-ticket{max-width:calc(100vw - 20px);width:min(82vw,410px)}}
 @media (max-height:520px){.bd-ticket{width:clamp(202px,30vw,315px);top:max(42px,10dvh);right:max(6px,env(safe-area-inset-right))}.bd-ticket header,.bd-ticket footer{padding:4px 7px}.bd-ticket header,.bd-ticket small{font-size:9px}.bd-ticket strong{font-size:12px}}
+
+/* A single subtle flash near the arriving card, not a full-screen strobe. */
+.bd-ticket-flash canvas{animation:bd-ticket-shutter .24s ease-out both}
+@keyframes bd-ticket-shutter{0%{filter:brightness(1.34)}100%{filter:none}}
+@media(prefers-reduced-motion:reduce){.bd-ticket-flash canvas{animation:none}}

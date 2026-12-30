@@ -6,6 +6,7 @@ import {Traffic,boundaries,staticClear} from './traffic.js';
 import {TramLine} from './landmarks-tram.js';
 import {uphill,villageRoad,villagePoint,WHEEL_BAY,PIER,progress,inBay,hillAt} from './port-road.js';
 import {Pilot} from './pilot.js';
+import {IrkutskPilot} from './irkutsk-pilot.js';
 
 const intact=Object.freeze({severity:0,totaled:false,wheelMask:0,partMask:0});
 export const STEP=1/120;
@@ -18,13 +19,14 @@ export class Drive{
   this.assist=false;this.damageState=intact;
   this.start(0)
  }
+ get irkutsk(){return this.automatic&&!!this._irkutsk}
  get totaled(){return this.damageState.totaled}
  setDamage(after,type){
   const before=this.damageState;
   this.damageState=after;
   this.car.wheelMask=after.wheelMask;
   this.car.crush=after.bodyDamage||0;
-  if(type==='impact'&&(after.totaled||after.wheelMask))this.automatic=false;
+  if((type==='impact'||this.irkutsk)&&(after.totaled||after.wheelMask))this.automatic=false;
   if(!type||!globalThis.window||(!before.severity&&!after.severity))return;
   const lostWheels=after.wheelMask&~before.wheelMask;
   window.dispatchEvent(new CustomEvent('baikal:damage',{detail:{type,before,after,lostWheels}}));
@@ -72,6 +74,8 @@ export class Drive{
   if(resume?.damage&&resume.engine===false)this.engine=false
  }
  place(s=0,d,keepTraffic=false){
+  if(this.irkutsk)this.automatic=false;
+  this._irkutsk=null;
   const r=this.route;
   s=clamp(s,0,WHEEL_BAY);
   const a=r.at(s,d??width(s).drive);
@@ -124,10 +128,16 @@ export class Drive{
   }
   return false
  }
- auto(state){
+ auto(state,irkutsk=false){
   if(this.flooded||this.car.overturned||this.arrived||this.refueling||state&&(this.fuel<=0||this.parking&&this.progress>=FINISH-2))return false;
+  if(state&&irkutsk&&(this.totaled||this.damageState.wheelMask||!IrkutskPilot.canStart(this.route,this.car,this.p)))return false;
   this.pilot.reset();
-  if(state&&!this.pilot.prepare(this.car,this.p))return false;
+  if(this.irkutsk)this.automatic=false;
+  this._irkutsk=null;
+  if(state){
+   if(irkutsk)this._irkutsk=new IrkutskPilot(this.route,this.p);
+   else if(!this.pilot.prepare(this.car,this.p))return false
+  }
   this.automatic=state;this.engine=this.fuel>0;this.reverse=false;
   this.turn=0;this.idle=false;
   return true
@@ -181,6 +191,12 @@ export class Drive{
   if(this.automatic&&(throttle||brake||steer||keys.handbrake))this.auto(false);
   if(this.refueling||this.arrived||!this.engine){
    return {steer:0,throttle:0,brake:1,handbrake:1}
+  }
+  if(this.irkutsk){
+   const command=this._irkutsk.drive(car,p,dt,this.traffic.renderCars);
+   if(command)return command;
+   this.auto(false);
+   return {steer:0,throttle:0,brake:0,handbrake:0}
   }
   if(this.automatic){
    const {gap,speed}=this.traffic.lead(car,p,this.time);

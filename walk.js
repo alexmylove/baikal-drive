@@ -301,6 +301,7 @@ export class Walk {
    cam.rotation.set(this.pitch,-this.yaw,.006*pulse,'YXZ');
    cam.fov=cam.aspect<1?78:66;cam.near=.016
   }
+  const wasVisible=rig.root.visible;
   rig.root.visible=film?this.age>.523:this.external;
   if(rig.root.visible){
    const r=this.sim.route,pack=this.stage.smoke;
@@ -327,7 +328,7 @@ export class Walk {
    const dx=bench.x-from.x,dz=bench.z-from.z,co=Math.cos(this.body),si=Math.sin(this.body);
    // Destination-lateral displacement relative to the standing feet.
    const seatSpan=seat?{x:co*dx+si*dz,z:-si*dx+co*dz}:null;
-   rig.update(dt,this.speed,lit?drag?1:.265:0,{stairs,ground:earth,remaining:pack.remaining,seat,seatSpan});
+   rig.update(dt,this.speed,lit?drag?1:.265:0,{stairs,ground:earth,remaining:pack.remaining,seat,seatSpan,rebase:!wasVisible});
    this.trail(rig,dt,lit,pack.phase==='exhale'&&pack.elapsed<1.83||film&&this.age>1.57&&this.age<2.77)
   }else this.trail(null)
  }

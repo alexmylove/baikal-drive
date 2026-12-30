@@ -1,11 +1,13 @@
 import * as T from 'three';
 import {desktopTier} from './desktop-quality.js';
+import {bindPlayerShadow} from './road-light.js';
 import {windows,streetField} from './night-lights.js';
 import {DayCycle} from './day-cycle.js';
 import {wetUniforms,wetRoad} from './puddles.js';
 import {HDRLoader} from 'three/addons/loaders/HDRLoader.js';
 import {mix,smooth,clamp,rng} from './route.js';
 const envLoader=new HDRLoader(),imgLoader=new T.TextureLoader();
+const sunRight=new T.Vector3(),sunUp=new T.Vector3();
 const mobile=typeof document!=='undefined'&&document.documentElement.hasAttribute('data-mobile');
 // A single budget for JPEG/WebP decode and the HDR loader's staging buffers.
 const waiters=[];
@@ -134,6 +136,7 @@ export class Daylight{
   sun.shadow.bias=-.00015;sun.shadow.normalBias=.021;sun.shadow.radius=2;
   this.hemi=new T.HemisphereLight(0xe4efff,0x948174,.89);
   this.sun=sun;scene.add(sun,sun.target,this.hemi);scene.fog=new T.FogExp2(0xc8d7e3,.0021);
+  this.playerShadow=bindPlayerShadow(renderer,scene,sun);
   this.direction=new T.Vector3(-.72,.66,-.24).normalize();this.dusk=false
  }
  async set(winter,dusk=false,custom,lite=false){
@@ -170,8 +173,16 @@ export class Daylight{
  update(p,dt,camera,minute,world){
   this.cycle?.frame(minute,p,camera,world);
   const sun=this.sun,dir=this.direction;
-  const x=p.x+p.fx*18,z=p.z+p.fz*18,k=.05;
-  sun.target.position.set(Math.round(x/k)*k,p.y,Math.round(z/k)*k);sun.position.copy(sun.target.position).addScaledVector(dir,126);
+  // Snap in the two axes of the *sun camera*, including vertical road
+  // travel. World X/Z rounding drifts through texels on a slope.
+  const anchor=sun.target.position.set(p.x+p.fx*18,p.y,p.z+p.fz*18);
+  const ortho=sun.shadow.camera,extent=sun.shadow.mapSize;
+  const dx=(ortho.right-ortho.left)/extent.x,dy=(ortho.top-ortho.bottom)/extent.y;
+  sunRight.set(dir.z,0,-dir.x).normalize();sunUp.crossVectors(dir,sunRight).normalize();
+  const x=anchor.dot(sunRight),y=anchor.dot(sunUp);
+  anchor.addScaledVector(sunRight,Math.round(x/dx)*dx-x).addScaledVector(sunUp,Math.round(y/dy)*dy-y);
+  sun.position.copy(anchor).addScaledVector(dir,126);
+  this.playerShadow?.(dt);
   this.scene.fog.density=(this.winter?.00296:.00257)*(p.s>64789||p.s<580?.73:1);
   if(mobile)this.scene.fog.density=Math.max(this.scene.fog.density,2.2/Math.max(420,camera?.far||640));
   // Fade the distant sector edge and no change to the near depth/camera.

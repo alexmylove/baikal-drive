@@ -88,6 +88,26 @@ function fetchDesktop(name){if(!desktopTier)return loader.loadAsync(name);
 function load(id,k){
  const name=url(id,k);if(!cache.has(name))cache.set(name,fetchDesktop(name).then(g=>{g.scene.updateMatrixWorld(true);return g.scene}).catch(e=>{cache.delete(name);throw e}));return cache.get(name)
 }
+// The licensed Impreza has a recognisable intake, wing and wheels. Request its
+// one shared high mesh during setup, rather than starting the download at 200 m.
+// Low and budget Auto keep their own traffic draw/LOD limits. Other IDs are unchanged.
+let fleetStyle='auto',phoneImpreza=null;
+function promotedImpreza(){
+ return mobile?fleetStyle==='high':desktopTier===0||desktopTier===1&&fleetStyle==='medium';
+}
+export function setFleetDetail(style){
+ fleetStyle=style;
+ if(!mobile){if(promotedImpreza())load('19',0).catch(()=>{});return}
+ if(!promotedImpreza()){phoneImpreza?.release();phoneImpreza=null;return}
+ if(phoneImpreza)return;
+ const lease=phoneImpreza=borrow('19',0);
+ lease.promise.catch(()=>{if(phoneImpreza===lease){phoneImpreza=null;lease.release()}});
+}
+// Approach at 240 m, hold until 270 m on exit: no thrashing around 200 m.
+function imprezaLevel(d,prior){
+ if(d<=(prior===0?270:240))return 0;
+ return d<=(prior===1?365:330)?1:2;
+}
 // Three's normal scene update walks hidden traffic and every inactive LOD.
 // A hidden branch cannot cast a shadow or enter a reflection; when re-enabled,
 // force one full transform update so moving wheels/doors and world positions catch up.
@@ -124,7 +144,7 @@ function signalSection(mesh,turn){
 // Some R6 models have side repeaters but no signal visible through
 // one end of the body. Use the outer section of the paired lens there.
 // Do not hide the original side repeaters or add any new draw calls.
-const combined=new Set(['0','2','7','9','16','17','22','23','25','28']);
+const combined=new Set(['0','2','7','9','16','17','23','28']);
 const frontOnly=new Set(['8','11','12','15','26','31']);
 const rearOnly=new Set(['13','24']);
 const classic=new Set(['12','26','31']);
@@ -261,11 +281,13 @@ export function attachFleet(root,id,{wire=false}={}){
   live=versions[k];data.fleetLoading=false;live.body.matrixWorldAutoUpdate=true;live.body.visible=true;data.fleetLOD=k;data.fleetId=id;keepState()
  }
  function distance(d){
-  const k=desktopTier===2?(d<(wanted===1?20:14)?1:2):desktopTier===1?(d<(wanted===1?39:28)?1:2):wanted===0&&d<26?0:wanted===1&&d>21&&d<79?1:wanted===2&&d>69?2:d<24?0:d<75?1:2;
+  const promoted=id==='19'&&promotedImpreza();
+  const k=promoted?imprezaLevel(d,wanted):desktopTier===2?(d<(wanted===1?20:14)?1:2):desktopTier===1?(d<(wanted===1?39:28)?1:2):wanted===0&&d<26?0:wanted===1&&d>21&&d<79?1:wanted===2&&d>69?2:d<24?0:d<75?1:2;
   // Begin the next mesh download before crossing an LOD boundary.
   // Keep the outgoing car and its marks until the correctly posed mesh exists.
-  if(!desktopTier&&k===2&&d<94&&!versions[1]&&!pending.has(1))load(id,1).catch(()=>{});
-  if(!desktopTier&&k===1&&d<34&&!versions[0]&&!pending.has(0))load(id,0).catch(()=>{});
+  if(promoted&&k===2&&d<390&&!versions[1]&&!pending.has(1))load(id,1).catch(()=>{});
+  if(!promoted&&!desktopTier&&k===2&&d<94&&!versions[1]&&!pending.has(1))load(id,1).catch(()=>{});
+  if(!promoted&&!desktopTier&&k===1&&d<34&&!versions[0]&&!pending.has(0))load(id,0).catch(()=>{});
   wanted=k;if(versions[k]){show(k);return}if(pending.has(k))return;
   pending.set(k,load(id,k).then(template=>{
    const v=instantiate(template,id);if(wire)for(const o of v.collectors)o.visible=false;
@@ -299,7 +321,7 @@ export function attachFleet(root,id,{wire=false}={}){
   };
   data.setDistance=d=>{
    if(!live)hooks.setDistance?.(d);
-   const k=d<(wanted===1?43:36)?1:2;
+   const k=id==='19'&&promotedImpreza()?imprezaLevel(d,wanted):d<(wanted===1?43:36)?1:2;
    if(wanted!==k){request?.release();request=null;pending.clear();wanted=k;retryAt=0}
    if(request||data.fleetLOD===k||performance.now()<retryAt)return;
    const lease=request=borrow(id,k);

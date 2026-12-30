@@ -237,17 +237,54 @@ function gableRoof(b,w,d,y,h,m){
   }
   b.box(0,y+h-.041,0,.124,.146,2*end+.141,m);
 }
+// OSM 879815089, the long side facing the row of benches. Local -X on
+// the lot faces increasing route distance. Keep the unseen side separate.
+function pavilionGable(b,w,d,h,rise){
+  const span=d+.638,half=span*.228,front=.442,ridge=-w/2,peak=h+rise;
+  const roof=b.winter?snow:cherry,trim=0xe6c397;
+  b.face([-half,h,front],[half,h,front],[0,peak,front],null,0xc79864);
+  // Board joints and the short red skirt below the timber triangle.
+  for(let i=-8;i<=8;i++){
+    const u=i/10;
+    b.panel(u*half,h+.308,front+.012,.022,rise*(1-Math.abs(u))-.34,0,0x96623d);
+  }
+  b.face([-half,h,front+.031],[half,h,front+.031],
+    [.864*half,h+.319,front+.019],[-.864*half,h+.319,front+.019],roof);
+  for(const s of sides){
+    const x=s*half,a=[0,peak,front+.123],e=[x,h,front+.123];
+    const c=[x,h,.346],r=[0,peak,ridge];
+    if(s>0)b.face(a,e,c,r,roof);
+    else b.face(e,a,r,c,roof);
+    b.strip(x,h,0,peak,front+.023,.117,.107,trim);
+    for(let i=0;i<14;i++){
+      const t=(i+.5)/14;
+      b.panel(x*(1-t)-s*.064,h+rise*t-.113,front+.084,.083,.132,0,trim);
+    }
+  }
+  // Narrow timber spine with seven crosspieces on the lakeward slope.
+  const ladder=-span*.26;
+  const at=t=>[ladder,h+.092+rise*t,.346+(ridge-.346)*t];
+  b.rod(at(.016),at(1),.077,0x856347,4);
+  for(let i=0;i<7;i++){
+    const [x,y,z]=at(.105+.135*i);
+    b.box(x,y+.029,z,.56,.077,.116,b.winter?snow:0xb59268);
+  }
+}
 function shuttered(b,w,d){
-  const front=d/2,h=3.116;
+  const front=d/2,h=3.116,rise=2.362;
   b.box(0,-.583,0,w,h+.583,d,0xd5b28a);
   b.box(0,-.723,0,w+.097,.921,d+.094,0x776a5d);
-  gableRoof(b,w,d,h,2.362,cherry);
+  gableRoof(b,w,d,h,rise,cherry);
   for(const s of sides)b.at(s*w*.5,0,0,s*PI/2,()=>{
     ledger(b,0,.231,0,d,h-.251,0xa67648,17);
     for(const side of sides){
       roller(b,side*2.339,.376,.05,3.912,2.633);
       b.box(side*(d/2-.116),.021,.096,.167,h,.182,oak);
       b.box(side*.324,.061,.084,.162,3.161,.171,0x794833);
+    }
+    if(s<0){
+      pavilionGable(b,w,d,h,rise);
+      return;
     }
     b.box(0,3.159,.168,3.386,.888,.281,oak);
     b.panel(0,3.309,.329,2.892,.582,.042,shadow);

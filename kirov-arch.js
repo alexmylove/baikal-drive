@@ -63,6 +63,17 @@ function paintedWall(g,p,x,y,w,h,compact){
    stroke('#1b2b32',7,[x-81,1,x+41,94,x-16,89,x+104,163]);
    stroke('#e7dcd3',3,[x-81,1,x+41,94,x-16,89,x+104,163])
   }
+  // Bare mortar, lime wash and damp brick at the parking edge.
+  // Local wear only. Keep the existing original artwork.
+  const wear=c.createLinearGradient(0,115,0,160);
+  wear.addColorStop(0,'rgba(87,65,56,0)');
+  wear.addColorStop(1,'rgba(75,50,37,.64)');
+  c.fillStyle=wear;c.fillRect(0,115,2048,45);
+  for(let i=0;i<176;i++){
+   const x=(i*117+29)%2048,y=151-(i*i*17)%19;
+   c.fillStyle=i%2?'#b47a5747':'#51382e5a';
+   c.fillRect(x,y,4+i%8,1+i%4)
+  }
   // Broken paint over running bond, with discontinuous mortar joints.
   c.fillStyle='rgba(36,24,29,.39)';
   for(let i=0;i<52;i++){
@@ -81,6 +92,41 @@ function paintedWall(g,p,x,y,w,h,compact){
  wall.name='Ленина, 14Б · Роспись у стоянки';
  wall.material.emissive.setHex(0);wall.material.roughness=.91;
  wall.receiveShadow=true;
+}
+// Utility steel on the blank parking wall, two views in summer 2023.
+// The tray stops at the passage. No new posts at pavement level.
+function wallSteel(b,p,lo,H,compact){
+ const M=b.metal,rust=0x613a2c;
+ const link=(x,y,d,u,v,z,r=.018)=>M.rod(at(p,x,y,-d),at(p,u,v,-z),r,rust,3);
+ // The inner rail and diagonal stays form triangular brackets.
+ link(.23,4.81,.092,lo-.18,4.81,.092,.026);
+ const stride=1.534;
+ for(let i=0,x=1.8;x<lo-.1;x+=stride,i++){
+  link(x,5.155,.072,x,5.155,.394,.021);
+  if(!compact&&x+stride<lo)
+   link(x,4.823,.103,x+stride,5.158,.391);
+ }
+ // Short return of the access ladder hangs above the tray on the
+ // right of the main downpipe. Fixing eyes touch the masonry.
+ const mid=lo*.632;
+ for(const d of [-.271,.271])link(mid+d,5.139,.409,mid+d,H-.184,.409,.026);
+ const n=Math.max(2,Math.floor((H-5.48)/(compact?.692:.473)));
+ for(let j=0;j<=n;j++){
+  const y=5.219+(H-5.48)*j/n;
+  link(mid-.276,y,.409,mid+.276,y,.409,.022);
+  if(j%4===0)for(const d of [-.271,.271])link(mid+d,y,.41,mid+d,y,.018,.024)
+ }
+ // Painted upper border and a shallow cable sag under it.
+ const spans=12;
+ for(let j=0;j<spans;j++){
+  const x=.09+(lo-.18)*j/spans,u=.09+(lo-.18)*(j+1)/spans;
+  const y=3.339-(j%3)*.008;
+  const v=(x,h)=>at(p,x,h,-.083);
+  M.quad(v(x,y),v(u,y),v(u,3.407),v(x,3.407),0xf3ece0);
+  const mid=(x+u)/2;
+  link(x,3.33,.106,mid,3.249-.026*(j%3),.12,.021);
+  link(mid,3.249-.026*(j%3),.12,u,3.33,.106,.021)
+ }
 }
 function streetWall(b,g,world,p,l,lo,hi,H){
  const B=b.solid,M=b.metal,colour=0xd99d7f;
@@ -105,6 +151,7 @@ function streetWall(b,g,world,p,l,lo,hi,H){
   M.rod(at(p,x,4.741,-.072),at(p,x,5.161,-.391),.023,0x4e372e,4)
  }
  B.box(p,lo/2,5.146,-.397,lo,.056,.051,0x46352d);
+ wallSteel(b,p,lo,H,world.mobile||desktopTier===2);
  // Low open rail around the service recess. Keep the vehicle opening
  // and travel aisle clear. One contact box for the whole guard.
  const k=11.17,tone=0xb33323;

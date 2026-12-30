@@ -256,3 +256,77 @@ export function sizykh(b,id){
     }
   });
 }
+// Surikova 22; the photographed late timber dwelling beside the Ogla(d)in
+// courtyard. This is NOT a reconstruction of either listed 22a/22b monument.
+// IrCity (26 July 2021), labelled photo of no.22: pale horizontal timber,
+// dark carved window heads, blue-grey pilasters, vertical boards on plinth.
+// As the hidden ends are not documented, keep their treatment inexpensive.
+export function surikovaTimber22(b,id){
+  const pale=0x9e9889,beam=0x6a6b6d,base=0x5c5548,
+    trim=0x797879, sash=0xc4c7bd, shadow=0x514b43,
+    roof=b.winter?snow:sheet(0x747775);
+  const height=7.20;
+  b.shell(id,height,pale,{skirt:.94,stone:base,roof},(edge,w,h)=>{
+    const main=edge===3, sides22=edge===2||edge===6,
+      detail=main||sides22;
+    if(w<.04)return;
+    // The overlap of the bevelled boarding is a thin strip, not a row of logs.
+    // These simple quads use the shared Quay masonry batch and existing LOD.
+    if(detail){
+      const step=.188;
+      for(let y=.98,i=0;y<h-.41;y+=step,i++){
+        b.panel(0,y,.006,w,.025,0,shadow,.69+.13*(i%3));
+        b.panel(0,y+.024,.012,w,.052,0,pale,.82+.16*((i*5+2)%7)/6);
+      }
+      const n=Math.max(2,Math.round(w/.20));
+      for(let i=0;i<n;i++)b.panel((i+.5-n/2)*w/n,.29,.020,.013,.64,0,shadow);
+    }
+    b.panel(0,.18,.018,w,.112,.075,beam);
+    b.panel(0,.922,.025,w,.092,.10,beam);
+    b.panel(0,h-.43,.012,w,.140,.106,beam);
+    b.panel(0,h-.22,-.01,w+.20,.17,.28,beam);
+    b.panel(0,h-.052,-.015,w+.2,.10,.41,b.winter?snow:roof);
+    for(const k of [-1,1]){
+      const x=k*(w*.5-.105);
+      b.panel(x,.245,.031,.195,h-.38,.071,beam,1.04);
+      b.panel(x,3.54,.054,.21,.139,.028,shadow);
+    }
+    if(!detail)return;
+    // Relief beneath the eave: spaced cut-out rhythm inferred from the
+    // photograph, without reproducing a protected pattern or photo texture.
+    const n=Math.max(2,Math.floor(w/.34));
+    for(let i=0;i<n;i++){
+      const x=(i+.5-n*.5)*w/n;
+      b.panel(x,h-.557,.124,.16,.12,.034,beam);
+      b.face([x-.078,h-.528,.166],[x+.078,h-.528,.166],[x,h-.639,.166],null,beam);
+    }
+    const bays=main?4:edge===2?6:2;
+    for(let k=0;k<bays;k++){
+      const x=w*((k+.5)/bays-.5), ww=main?1.06:1.04;
+      for(let floor=0;floor<2;floor++){
+        const y=floor?4.04:1.24,wh=floor?1.99:1.77;
+        b.panel(x,y-.05,.043,ww+.44,wh+.1,.098,trim);
+        b.pane(x,y,.147,ww,wh,{frame:sash,panes:2,lintel:.66,detail:false,sill:false});
+        b.panel(x,y-.095,.093,ww+.34,.119,.133,trim);
+        b.panel(x,y+wh+.016,.092,ww+.34,.12,.12,trim);
+        for(const s of [-1,1]) {
+          b.panel(x+s*(ww/2+.11),y,.101,.14,wh,.06,trim);
+          b.panel(x+s*(ww/2+.13),y+wh-.048,.12,.18,.29,.08,beam);
+        }
+        // Projecting pitched cornice, lighter along its upper rails.
+        const zz=.224,top=y+wh+.14,half=(ww+.41)*.5;
+        b.face([x-half,top,zz],[x+half,top,zz],[x,top+.25,zz],null,beam);
+        b.strip(x-half-.035,top+.017,x,top+.291,zz+.015,.059,.055,trim);
+        b.strip(x,top+.291,x+half+.035,top+.017,zz+.015,.059,.055,trim);
+      }
+    }
+    if(main){
+      // Low hipped roof on the street core; the two rear wings are separate
+      // rectangles placed within the irregular surveyed footprint.
+      b.roof(0,h,-4.99,w+.15,1.43,10.17,roof,Math.max(1,w-5.45));
+      b.at(3.88,h,-15.60,PI/2,()=>b.roof(0,0,0,11.38,1.23,6.42,roof,4.90));
+      b.roof(-8.04,h-.03,-5.06,2.0,.43,6.13,roof,.45);
+      b.sign(-w*.50+.51,2.82,.095,.35,.27,'22','#ece9df','#3c5a73','Arial',.75);
+    }
+  });
+}

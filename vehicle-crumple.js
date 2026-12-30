@@ -1,5 +1,5 @@
 // Local plastic deformation for both of the owner's GLBs. Only external
-// panels, lamp assemblies and brightwork are eligible. Original GLTF buffers
+// panels, roof lining, lamp assemblies and brightwork are eligible. Original GLTF buffers
 // are retained intact, including quantisation, normals and per-vertex colours.
 import * as T from 'three';
 import {clamp,smooth} from './vehicle-mesh.js';
@@ -34,7 +34,7 @@ function scan(rig){
     const box=source.boundingBox.clone().applyMatrix4(frame);
     if(box.min.y>1.57||box.max.y<.122)return;
     const mirrorOnly=/^Door_[LR]_(?:Grain|SoftTouch|Alloy|BlackPiano|Indicator)$/.test(o.name);
-    layers.push({o,source,frame,box,paint:paint.test(o.name),dirty:false,
+    layers.push({o,source,frame,box,paint:paint.test(o.name),dirty:false,liner:o.name==='Frame_LightGrey',
       mirrorOnly:mirrorOnly?o.name[5]==='L'?LEFT:LEFT+1:0});
   });
   return {rig,layers,boot:bootHinge(rig),lights:layers.filter(o=>/^OwnerLight_|^Crystal_Front_[LR]_(?:Fog|H7)Lens|^Crystal_Rear_[LR]_RedPMMA/.test(o.o.name))};
@@ -46,7 +46,7 @@ function scan(rig){
 function refine(layer){
   const {source,frame,o}=layer;
   const attr=source.attributes,geo=new T.BufferGeometry();
-  const threshold=o.name==='Frame_LightGrey'?.068:layer.paint?.103:o.name==='Frame_Retroreflective'?.047:
+  const threshold=layer.liner?.068:layer.paint?.103:o.name==='Frame_Retroreflective'?.047:
     o.name==='Frame_Letters'?.058:/_(?:BlackTrim|Seal)$/.test(o.name)?.147:0;
   let index=source.index?.array||Uint32Array.from({length:attr.position.count},(_,i)=>i),split=null;
   if(threshold){
@@ -91,6 +91,13 @@ function refine(layer){
     }
     geo.setAttribute(name,new T.BufferAttribute(array,n));
   }
+  // Every split is a midpoint. The source box encloses the undeformed
+  // mesh including all subdivisions, with a margin for float rounding.
+  layer.restBox=source.boundingBox.clone();
+  const b=layer.restBox;
+  b.expandByScalar(1e-6*Math.max(1,b.min.length(),b.max.length()));
+  geo.boundingBox=b.clone();geo.boundingSphere=new T.Sphere();
+  b.getBoundingSphere(geo.boundingSphere);
   layer.geo=geo;
   const {position,normal,color}=geo.attributes;
   layer.rest=position.array.slice();layer.norm=normal?.array.slice();
@@ -115,9 +122,9 @@ function sheet(x,y,z,list,out){
     if(!edge)return 0;
     let dent=0,scuff=0;
     for(const h of list)if(h.roof){
-      const u=(x-.77*h.x)/.62,v=(z-clamp(h.z,-.124,.688))/.78,q=1-u*u-v*v;
+      const u=(x-h.roofX)/.62,v=(z-h.roofZ)/.78,q=1-u*u-v*v;
       if(q<=0)continue;
-      const weight=q*q*edge*smooth(1,8.5,h.impact);
+      const weight=q*q*edge*h.roofLoad;
       dent+=weight*(.202+.047*Math.cos(u*13+v*6));
       const scratch=Math.abs(Math.sin(u*19-v*5+.42*Math.sin(4*v)));
       scuff=Math.max(scuff,weight*(.18+.68*smooth(.42,.07,scratch)))
@@ -172,6 +179,13 @@ function sheet(x,y,z,list,out){
       dz+=load*.17*(fold-crease);
     }else if(z>1.7&&h.nz>.45){
       dy+=load*(.53+.48*h.fold)*smooth(.63,.91,y)*Math.cos(11*u+3*v);
+      // A second diagonal ridge fades before the rear glass and the
+      // plate recess. The lower valance and wheel arch are unaffected.
+      if(y>.92&&z>1.82&&h.fold){
+        const lid=smooth(.92,1.005,y)*smooth(1.82,2.01,z)*smooth(.62,.44,ax);
+        const returnFold=smooth(.152,.012,Math.abs(z-2.058-.128*x*Math.sign(h.x||1)));
+        dy+=h.fold*lid*pressure*(.17*returnFold-.049)*smooth(1,.36,r)
+      }
     }
     dark+=shape*scale*(.16+.225*crease+.093*fold)*clamp(h.depth/.139);
   }
@@ -215,15 +229,20 @@ function displace(layer,list,focus,states){
   const {position,normal,color}=geo.attributes;
   const {world,rest,norm,rgb}=layer;
   const partial=focus&&layer.dirty;
-  if(layer.written&&!partial){
+  const restored=layer.written&&!partial;
+  const box=geo.boundingBox;
+  if(!partial)box.copy(layer.restBox);
+  if(restored){
     position.array.set(rest);if(norm)normal.array.set(norm);
     if(rgb)color.array.set(rgb);
   }
-  let changed=!!partial;
+  let changed=false;
   const bounds=focus?.bounds,min=bounds?.min,max=bounds?.max;
   for(let i=0;i<world.length;i+=3){
     const x=world[i],y=world[i+1],z=world[i+2];
     if(bounds&&(x<min.x||y<min.y||z<min.z||x>max.x||y>max.y||z>max.z))continue;
+    // The light-grey batch includes lower trim as well as the ceiling.
+    if(layer.liner&&y<=1.22)continue;
     const part=layer.tags[i/3];
     if(part>=LEFT||layer.door&&!layer.paint&&Math.abs(x)<.763)continue;
     if(focus&&!focus.roof){
@@ -251,6 +270,9 @@ function displace(layer,list,focus,states){
     }
     offset.copy(D).applyMatrix3(layer.inverseOffset);
     position.array[i]=rest[i]+offset.x;position.array[i+1]=rest[i+1]+offset.y;position.array[i+2]=rest[i+2]+offset.z;
+    // Expand only for newly written vertices, in the same mesh-local
+    // coordinates the renderer sees. Old extrema are safe on partial hits.
+    box.expandByPoint(offset.fromArray(position.array,i));
     if(rgb){
       const j=i/3*color.itemSize,t=1-dark;
       color.array[j]=rgb[j]*t;color.array[j+1]=rgb[j+1]*t;color.array[j+2]=rgb[j+2]*t;
@@ -270,13 +292,14 @@ function displace(layer,list,focus,states){
     N.crossVectors(dx,dy).applyMatrix3(layer.inverseNormal).normalize();
     if(N.lengthSq()>.1)N.toArray(normal.array,i);
   }
+  if(partial&&!changed)return;
   layer.written=changed;layer.dirty=changed||!!layer.mask;
   layer.o.geometry=layer.dirty?geo:layer.source;
-  if(changed){
+  if(changed||restored){
     position.needsUpdate=true;
     if(norm)normal.needsUpdate=true;
     if(rgb)color.needsUpdate=true;
-    geo.computeBoundingBox();geo.computeBoundingSphere();
+    box.getBoundingSphere(geo.boundingSphere);
   }
 }
 function undo(layer){
@@ -289,7 +312,7 @@ function draw(current,hits,parts,focus=null,restoring=false,strike=null){
   states.strike=strike;states.intrusion=0;
   const front=plateField(hits,.4757,-2.211),rear=plateField(hits,.7988,2.291);
   for(const layer of current.layers){
-    if(layer.o.name==='Frame_LightGrey'&&!hits.some(h=>h.roof))continue;
+    if(layer.liner&&!(focus?focus.roof:hits.some(h=>h.roof)))continue;
     if(layer.mirrorOnly){
       if(states.detach&(1<<layer.mirrorOnly)&&!layer.geo)refine(layer);
       continue;
@@ -422,7 +445,10 @@ export function createCrumple(){
       arch:smooth(22,29,impact)*smooth(.55,.9,Math.abs(nx))*smooth(.55,.25,Math.abs(Math.abs(p.z)-1.3255)),
       depth:.011+.351*power**1.16+.247*smooth(10,30,impact),width:.373+.51*power,height:.257+.317*power,
       bounds:new T.Box3().setFromCenterAndSize(p,new T.Vector3(1.785,1.156,1.785))};
-    if(h.y>1.22){h.roof=true;h.bounds.min.set(-.61,1.22,-.33);h.bounds.max.set(.61,1.61,1.06);return h}
+    if(h.y>1.22){
+      h.roof=true;h.roofX=.77*h.x;h.roofZ=clamp(h.z,-.124,.688);h.roofLoad=smooth(1,8.5,impact);
+      h.bounds.min.set(-.61,1.22,-.33);h.bounds.max.set(.61,1.61,1.06);return h
+    }
     if(Math.abs(h.z)>1.385){
       h.bounds.min.x=-1.071;h.bounds.max.x=1.071;
       h.bounds.min.y=.09;h.bounds.max.y=1.126;

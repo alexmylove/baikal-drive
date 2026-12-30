@@ -23,3 +23,12 @@
 .ach-toast span{font:500 13px/1.3 var(--am-text);color:#d5dae2}
 @media(max-width:600px) and (orientation:portrait){.ach-list{grid-template-columns:1fr}.ach-dialog{padding:14px}.ach-header{top:-14px}}
 @media(max-height:500px){.ach-dialog{padding:12px;max-height:92dvh}.ach-header{top:-12px;padding:5px 0 9px}.ach-header h2{font-size:23px}.ach-item{padding:8px;font-size:12px}.ach-item h3{font-size:15px}.ach-toast{top:26dvh;padding:7px 10px;max-width:45vw}.ach-toast strong{font-size:15px}.ach-toast span{font-size:11px}}
+
+/* BD-056: collection filters use the same local game menu colours, no WebGL effects. */
+.ach-filters{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 14px}
+.ach-filter{min-height:40px;padding:8px 14px;border:0;border-radius:20px;background:#ffffff0e;color:#d0d7df;font:620 14px/1.2 var(--am-text);letter-spacing:0;cursor:pointer}
+.ach-filter[aria-pressed=true]{background:var(--lime,#b7f000);color:#15200b}
+.ach-filter:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.ach-empty{margin:0;padding:16px 0 24px;color:#c3cad4;font:500 15px/1.5 var(--am-text)}
+.ach-progress{display:block;width:min(180px,100%);height:6px;margin-top:8px;accent-color:var(--lime,#b7f000)}
+@media(max-height:500px){.ach-filters{margin-bottom:8px}.ach-filter{min-height:36px;font-size:13px}}

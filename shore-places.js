@@ -33,16 +33,19 @@ function altan(b,g,poly,p,y,winter){
  const n=36,cloth=0xe6e5de,rope=0x5d5650,wood=0xb17a48,dark=0x684938;
  const radius=poly.reduce((v,[x,z])=>v+Math.hypot(x-q.x,z-q.z)/poly.length,0);
  const pt=(i,r,h)=>at(q,Math.sin(i*2*Math.PI/n)*r,h,-Math.cos(i*2*Math.PI/n)*r);
- // Deliberately keep the original polygon collider and avoid a filled
- // cylinder primitive, which would add a second, larger trunk contact.
+ // Own the same 36-gon as the visible cloth at bumper height.
+ // Do not register the obsolete OSM polygon or a taller phantom cylinder.
+ const contour=Array.from({length:n},(_,i)=>{const a=pt(i,radius,0);return [a[0],a[2]]});
+ B.contact?.house(907753043,contour,y-.54,3.12);
  for(let i=0;i<n;i++){
   const strip=(r,a,R,h,c)=>B.quad(pt(i,r,a),pt(i+1,r,a),pt(i+1,R,h),pt(i,R,h),c);
   strip(radius,-.54,radius,2.54,i%3===0?0xdedfdc:cloth);
   for(const h of [.37,.87,1.43,2.04])strip(radius+.022,h,radius+.022,h+.054,rope);
   strip(radius+.046,2.36,radius+.045,2.58,0xdfded9);
-  strip(radius+.045,2.58,1.04,3.83,winter?0xf1f3f5:0xc9cdcf);
-  strip(1.05,3.83,.72,4.14,0xa6c0c6);
-  strip(.73,4.14,.68,4.22,0x646560);
+  const roofStrip=(r,a,R,h,c)=>{const start=B.idx.length;strip(r,a,R,h,c);B.contact?.stepTop(B,start)};
+  roofStrip(radius+.045,2.58,1.04,3.83,winter?0xf1f3f5:0xc9cdcf);
+  roofStrip(1.05,3.83,.72,4.14,0xa6c0c6);
+  roofStrip(.73,4.14,.68,4.22,0x646560);
   if(i%3===0)B.rod(pt(i,1.06,3.82),pt(i,.735,4.16),.026,0x525450,4)
  }
  B.rod(at(q,0,4.19),at(q,0,4.26),.69,0xb7b9b8,12,.64);

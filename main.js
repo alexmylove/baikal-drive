@@ -79,7 +79,7 @@ async function setWeather(kind,winter=kind==='snow'||kind==='sun'&&prefs.snow){
   sim.route.winter=winter;
   sim.route.wetness=stage.weather.wet;sim.route.snowfall=stage.weather.snow;
   try{
-   await stage.prepare(progress,true);if(contextLost)return;setMode(prev);
+   await stage.prepare(progress,true);await stage.speedCameras?.prepare();if(contextLost)return;setMode(prev);
    if(document.hidden&&prev==='play')pause()
   }catch(e){failed(e);return}
  }
@@ -243,7 +243,7 @@ async function start(s=0,opt={}){
  try{
  const previous=opt.keep?snapshot():null;
  const resume=opt.resume||previous;
- const auto=opt.keep&&sim?.automatic;
+ const auto=opt.keep&&sim?.automatic&&!sim.irkutsk;
  const winter=resume?!!resume.winter:prefs.snow;
  snow(winter);endLook=false;returnTo='play';autopause=false;
  $('#retry').hidden=true;
@@ -274,7 +274,7 @@ async function start(s=0,opt={}){
    document.body.dataset.damageAchievements='true';
    window.dispatchEvent(new CustomEvent('baikal:damage-achievement',{detail:{kind:'available'}}));
    stage.maps=maps;
-   stage.speedCameras=new (await import('./speed-cameras.js')).SpeedCameras(stage);
+   stage.speedCameras=new (await import('./speed-cameras.js')).SpeedCameras(stage,()=>audio.shutter());
    stage.historyGuide=new hist.HistoricalGuide(stage,{mode:()=>state,modeTo:setMode,available:()=>!stereo.shown&&!contextLost,reset:()=>{last=carry=nextFrameAt=0}});
 
    stage.smoke.setAudio?.(audio);
@@ -292,7 +292,7 @@ async function start(s=0,opt={}){
    stage.beam=timeOfDay(sim.clock.minute,winter).day<.8?2:0;
    stage.manualBeam=false;lampReadout()
   }
-  await stage.prepare(progress,false,!!opt.keep);
+  await stage.prepare(progress,false,!!opt.keep);await stage.speedCameras?.prepare();
   if(opt.resume&&!opt.keep)stage.jet.restoreDamage(opt.resume.damage??null);
   if(contextLost)return;
   if(!reducedCar&&prefs.carQuality!==stage.jet.kind){prefs.carQuality=stage.jet.kind;applySettings()}
@@ -305,7 +305,7 @@ async function start(s=0,opt={}){
   if(document.hidden||phoneUI?.portrait())pause();
  }catch(e){failed(e)}
 }
-function menuFromPlay(){write();setMode('home')}
+function menuFromPlay(){if(sim?.irkutsk)sim.auto(false);write();setMode('home')}
 function pause(){
  if(state!=='play')return;
  write();returnTo='play';$('#modalHeading').textContent='Пауза';setMode('menu');$('.panel').scrollTop=0
@@ -563,17 +563,28 @@ function action(code){
   }
   case 'MobileEngine':interact(true);break;
   case 'KeyE':interact();break;
-  case 'KeyP': {
+  case 'Digit8':case 'KeyP': {
    if(sim.refueling)break;
    if(sim.parking&&sim.progress>=FINISH-2&&!sim.automatic){hud.notify("Ты у замка · остановись и заверши поездку",sim);break}
-   if(!sim.auto(!sim.automatic)){
+   const irkutsk=code==='Digit8',enable=!sim.automatic||sim.irkutsk!==irkutsk;
+   if(enable&&irkutsk&&(sim.totaled||sim.damageState.wheelMask)){
+    hud.notify('Иркутский автопилот · Сначала почини авто',sim,2.4);break
+   }
+   if(!sim.auto(enable,irkutsk)){
     hud.notify(sim.fuel<=0?'Бак пуст. Нажми E для помощи':'Вырули на дорогу или нажми R',sim,2.4);break
+   }
+   if(sim.irkutsk){
+    const pack=stage.smoke;
+    if(pack.phase==='idle'&&pack.count>0&&pack.action())write();
+    hud.notify(pack.phase==='idle'&&!pack.count?'Иркутский автопилот · Пачка пуста':'Иркутский автопилот · Держись за поручни!',sim,2.4);break
    }
    hud.notify(sim.automatic?(mobile||document.body.classList.contains('touch')?'Автопилот · Коснись руля или педали':'Автопилот включён · WASD вернёт управление'):'Ты за рулём',sim,2.1);break
   }
  }
 }
 for(const [id,code] of Object.entries({footBack:'KeyE',footCamera:'KeyC',footSmoke:'KeyG',footOut:'KeyX',footGo:'KeyP',beamCycle:'KeyL',fogCycle:'KeyZ',lensCycle:'KeyQ',keySmoke:'KeyG',keyCam:'KeyC',keyMap:'KeyM',jump:'KeyJ',pilot:'KeyP',forecast:'KeyT',hintPilot:'KeyP',camera:'KeyC',sound:'KeyV',full:'KeyF',pause:'Escape',action:'KeyE'}))click('#'+id,()=>action(code));
+click('#irkPilot',()=>action('Digit8'));
+click('#hintIrk',()=>action('Digit8'));
 click('#footDrive',()=>driveOn(false,true));
 for(const [id,fn] of Object.entries({summer:()=>snow(false),winter:()=>snow(true),start:()=>start(),continue:()=>{const v=saved();if(v)start(v.s,{resume:v})},retry:()=>location.reload(),
  homeHelp:help,homeSound:()=>help(true),menu:pause,homeMap:toggleMap,map:toggleMap,distance:toggleMap,routeBtn:toggleMap,close,resume:close,reset,repair,toHome:menuFromPlay,
@@ -595,7 +606,7 @@ for(const id of ['soundSetting','assist','hands','quality','touchSetting','showT
   slowPeriods=stablePeriods=frameCount=submitMs=frameSpan=0;
   setMode('loading');progress(.12,'Настраиваем графику');
   $('#loadHint').textContent='Положение автомобиля сохранится.';
-  try{await stage.prepare(progress,true);if(!contextLost){setMode('menu');mixer.tab('tabGraphics')}}
+  try{await stage.prepare(progress,true);await stage.speedCameras?.prepare();if(!contextLost){setMode('menu');mixer.tab('tabGraphics')}}
   catch(error){failed(error)}
  })
 }

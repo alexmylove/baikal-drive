@@ -385,6 +385,21 @@ export class DriveAudio {
     gain.gain.value=.177;src.connect(tone).connect(gain).connect(this._g.master);
     src.start()
   }
+  shutter(){
+    const c=this.ctx;if(!this.enabled||this.paused||!c||c.state!=='running'||this.level===0)return;
+    const length=Math.floor(c.sampleRate*.11),buffer=c.createBuffer(1,length,c.sampleRate),v=buffer.getChannelData(0);
+    let r=0x4788;
+    for(let i=0;i<length;i++){
+      const t=i/c.sampleRate;
+      r=(Math.imul(r,1664525)+1013904223)>>>0;
+      const n=(r/4294967296-.5),u=t-.054;
+      const a=Math.exp(-155*t)*Math.min(t*900,1),b=u>0?Math.exp(-120*u)*Math.min(u*700,1):0;
+      v[i]=(.56*n+.19*Math.sin(t*8400))*a+(.45*n+.09*Math.sin(u*4700))*b;
+    }
+    const source=c.createBufferSource(),gain=c.createGain(),filter=c.createBiquadFilter();source.buffer=buffer;gain.gain.value=.28;
+    filter.type='highpass';filter.frequency.value=560;source.connect(filter).connect(gain).connect(this._g.master);
+    source.onended=()=>{source.disconnect();filter.disconnect();gain.disconnect()};source.start()
+  }
   horn() {
     if (!this.enabled || this.paused || !this.ctx) return;
     const now = this.ctx.currentTime;

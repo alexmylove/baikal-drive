@@ -397,7 +397,7 @@ function stop(route,item,b,winter){
   const d=edge(s,side)+offset*side,point=route.at(s,d);
   const y=Math.max(point.y,route.at(s-3).y,route.at(s+3).y)+(town?.139:.081);
   const p=axis(point.x,y,point.z,point.h+(side<0?PI:0));
-  const taltsy=key===48474||key===48446;
+  const taltsy=key===48474||key===48446,taltsyWest=taltsy&&side<0;
   const frame=taltsy?0x9ca5a7:round?0x57382e:city?0x34434f:0x335273;
   const roof=taltsy?0xd4d6ce:city?0x323d46:0x285892;
   const depth=city?.863:.77,half=long?4.7:city?2.206:1.75;
@@ -439,7 +439,15 @@ function stop(route,item,b,winter){
       b.metal.box(p,x,.002,z,.154,.034,.139,steel);
     }
     stopBody(b,p,0,.142,z,2*depth,2.203,.049,'bus-side');
-    b.shelterGlass.quad(at(p,-depth,.143,z),at(p,depth,.143,z),at(p,depth,2.345,z),at(p,-depth,2.345,z),glass);
+    if(taltsyWest){
+      // 2026 field observation near 48450: light grey/white panels at the
+      // west shelter, not a fully glazed box. Existing wall contact covers
+      // the original wall plane including these panels; no extra collider.
+      b.solid.box(p,0,.143,z,2*depth-.074,.973,.032,0xd3d6d3);
+      b.metal.box(p,0,1.096,z,2*depth-.074,.037,.054,0xaab0ae)
+    }
+    const below=taltsyWest?1.132:.143;
+    b.shelterGlass.quad(at(p,-depth,below,z),at(p,depth,below,z),at(p,depth,2.345,z),at(p,-depth,2.345,z),glass);
     for(let h of [.142,1.117,2.297])b.metal.box(p,0,h,z,2*depth,.041,.045,frame);
     b.paint.box(p,.012,1.407,z+.012*k,2*depth-.131,.047,.009,city?0xd4e7e9:0xeada90);
 
@@ -447,7 +455,12 @@ function stop(route,item,b,winter){
   const back=depth-.048;
   stopBody(b,p,back,.129,0,.058,2.215,2*half,'bus-back');
   for(let z of [-half/3,half/3])b.metal.box(p,back,.071,z,.072,2.3,.069,frame);
-  b.shelterGlass.quad(at(p,back,.14,half),at(p,back,.14,-half),at(p,back,2.344,-half),at(p,back,2.344,half),glass);
+  if(taltsyWest){
+    b.solid.box(p,back,.14,0,.037,.975,2*half-.042,0xd9dbd5);
+    b.metal.box(p,back,1.096,0,.056,.037,2*half,0xaab0ae)
+  }
+  const sill=taltsyWest?1.133:.14;
+  b.shelterGlass.quad(at(p,back,sill,half),at(p,back,sill,-half),at(p,back,2.344,-half),at(p,back,2.344,half),glass);
   for(let h of [.129,1.108,2.294])b.metal.box(p,back,h,0,.058,.044,2*half,frame);
   if(long){
     for(let k of [-1,1]){

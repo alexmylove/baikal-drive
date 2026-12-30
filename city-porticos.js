@@ -97,6 +97,133 @@ function youth(b,g,o,H){
  S.box(p,-2.32,1,35.81,31.54,16.9,45.45,0xa55640);
  S.box(p,-2.32,17.89,35.81,31.74,.38,45.65,roof)
 }
+// Sverdlova 14, opposite the art museum. Both the archival street
+// photograph and the December 2026 view put the door on the chamfer.
+// Build on the surveyed wall. The existing house owns its obstruction.
+function bazanovElevation(b,e,H,snow,edges){
+ const {p,l,j}=e,S=b.solid,corner=j===5;
+ const plaster=0xffe6c1,shadow=0xad795c,wood=0x5c3326,brick=0xa2523f;
+ const front=(x,y,d,w,h,c)=>band(S,p,x,y,-d,w,h,c);
+ const relief=(x,y,d,w,h,c)=>{
+  front(x,y,d,w,h,c);
+  const a=x-w/2,u=x+w/2;
+  for(const s of [-1,1]){
+   const X=s<0?a:u,t=s<0?0:d,v=s<0?d:0;
+   S.quad(at(p,X,y,-t),at(p,X,y,-v),at(p,X,y+h,-v),at(p,X,y+h,-t),shadow)
+  }
+  S.quad(at(p,a,y+h,-d),at(p,u,y+h,-d),at(p,u,y+h,0),at(p,a,y+h,0),snow?0xf0f0ef:c)
+ };
+ const peak=(x,y,w,h,d,c)=>{
+  const a=at(p,x-w/2,y,-d),u=at(p,x+w/2,y,-d);
+  S.tri(h>0?a:u,h>0?u:a,at(p,x,y+h,-d),c,undefined,[-p.fx,0,-p.fz])
+ };
+ const bar=(x,y,u,v,d,t,c)=>{
+  const k=t*.5/Math.hypot(u-x,v-y),dx=(y-v)*k,dy=(u-x)*k;
+  S.quad(at(p,x-dx,y-dy,-d),at(p,u-dx,v-dy,-d),at(p,u+dx,v+dy,-d),at(p,x+dx,y+dy,-d),c)
+ };
+ const pilaster=x=>{
+  relief(x,.13,.23,.491,H-.21,plaster);
+  relief(x,.11,.29,.709,.651,shadow);
+  for(const y of [.812,4.76,H-.829])relief(x,y,.326,.781,.235,plaster);
+  front(x,5.118,.244,.269,H-6.143,0xd4a17d);
+  peak(x,H-.422,.852,.563,.361,plaster)
+ };
+ const bay=(x,w,upper,wide=false)=>{
+  const y=upper?6.37:1.161,h=upper?2.978:2.747;
+  const frame=w+.328;
+  front(x,y-.064,.046,frame,h+.256,plaster);
+  front(x,y,.076,w,h,wood);
+  const panes=wide?3:2,span=(w-.102)/panes;
+  for(let i=0;i<panes;i++){
+   const u=x+(i-(panes-1)/2)*span;
+   band(b.glass,p,u,y+.086,-.091,span-.067,h-.842,upper?0x3e4d54:0x514346);
+   band(b.glass,p,u,y+h-.68,-.092,span-.067,.588,0x697478)
+  }
+  relief(x,y-.186,.194,frame+.127,.143,plaster);
+  for(const s of [-1,1]){
+   const u=x+s*(w*.5+.086);
+   front(u,y,.116,.095,h,0xffefcf);
+   front(x+s*w*.343,y-.358,.108,.125,.186,plaster)
+  }
+  if(upper){
+   relief(x,y+h+.053,.167,frame+.166,.123,plaster);
+   for(const s of [-1,1])front(x+s*frame*.493,y+h-.18,.176,.143,.281,plaster)
+  }else{
+   const t=y+h+.13;
+   front(x,t,.115,frame+.128,.18,plaster);
+   peak(x,t+.17,frame+.112,.423,.118,plaster);
+   peak(x,t+.171,frame-.224,.277,.133,shadow);
+   peak(x,t+.174,frame-.442,.178,.147,plaster)
+  }
+ };
+ // Miter the courses at the two surveyed turns. Stop the base at the door.
+ const left=j===4?0:Math.tan((edges[j-1].p.h-p.h)/2);
+ const right=j===6?0:Math.tan((p.h-edges[j+1].p.h)/2);
+ const course=(y,h,d,c,split=false)=>{
+  const segment=(a,u,dl,dr)=>{
+   const A=a-d*dl,U=u+d*dr;
+   front((A+U)/2,y,d,U-A,h,c);
+   S.quad(at(p,A,y+h,-d),at(p,U,y+h,-d),at(p,u,y+h),at(p,a,y+h),snow?0xf0f0ef:c);
+   if(!dl)S.quad(at(p,a,y),at(p,A,y,-d),at(p,A,y+h,-d),at(p,a,y+h),shadow);
+   if(!dr)S.quad(at(p,U,y,-d),at(p,u,y),at(p,u,y+h),at(p,U,y+h,-d),shadow)
+  };
+  if(split){
+   segment(-l/2,-1.13,left,0);
+   segment(1.13,l/2,0,right)
+  }else segment(-l/2,l/2,left,right)
+ };
+ course(-.074,.871,.095,0x713b33,corner);
+ course(.797,.103,.145,plaster,corner);
+ course(H-.433,.205,.203,plaster);
+ course(H-.691,.078,.173,plaster);
+ if(corner){
+  for(const s of [-1,1])pilaster(s*(l/2-.431));
+  bay(0,2.52,true,true);
+  // Masonry shoulders and the pointed entrance with a dark transom.
+  for(const s of [-1,1]){
+   for(let k=0;k<6;k++)front(s*2.369,.94+k*.562,.092,1.937,.514,plaster);
+   relief(s*1.319,.093,.149,.561,3.782,plaster);
+   front(s*1.315,.286,.166,.232,2.472,brick);
+   for(const y of [.324,2.762,3.864])relief(s*1.319,y,.228,.674,.189,plaster);
+   bar(s*1.658,3.938,0,5.883,.185,.179,plaster)
+  }
+  peak(0,3.869,3.433,2.076,.125,plaster);
+  front(0,2.825,.128,2.192,1.051,plaster);
+  front(0,.032,.141,2.079,2.923,wood);
+  peak(0,2.954,2.079,1.447,.146,0x27232a);
+  for(const s of [-1,1]){
+   front(s*.503,.171,.156,.894,2.637,0x41282a);
+   bar(0,3.737,s*.434,3.221,.164,.063,shadow);
+   bar(s*.434,3.221,s*.259,2.986,.164,.063,shadow)
+  }
+  front(0,2.904,.166,2.167,.077,shadow);
+  front(0,5.331,.21,.272,.411,plaster);
+  return
+ }
+ // The outer end, the long run of ordinary bays and the corner return
+ // are separate. Match the four pier centres to the existing gables.
+ const extent=l/2-5,inner=extent-3.117;
+ for(const s of [-1,1]){
+  pilaster(s*inner);pilaster(s*(extent+3.117));
+  for(const upper of [false,true])bay(s*extent,2.14,upper,true)
+ }
+ const shortX=(j===4?1:-1)*(l/2-.784);
+ for(const upper of [false,true])bay(shortX,.719,upper);
+ const pitch=inner*2/7;
+ for(let i=-3;i<=3;i++){
+  const x=i*pitch;
+  bay(x,1.373,false);bay(x,1.173,true);
+  peak(x,5.281,.451,.316,.101,plaster);
+  peak(x,5.281,.451,-.316,.101,plaster);
+  for(let k=-1;k<=1;k++){
+   const a=x+k*pitch/3;
+   front(a,H-1.446,.089,.147,.986,plaster);
+   peak(a,H-1.446,.193,-.167,.094,plaster)
+  }
+ }
+ for(let i=0;i<6;i++)front(0,.927+i*.557,.023,l,.556,0xf5cda3);
+ for(let i=0;i<6;i++)front(0,1.47+i*.557,.034,l,.023,shadow);
+}
 export function accents(world,b,g,o,c){
  const {id,main:{p,l},snow}=o,[n,H,,tone,,type,f]=c;
  const S=b.solid,M=b.metal;
@@ -156,11 +283,11 @@ export function accents(world,b,g,o,c){
   }
  }
  if(f.historic){
-  const W=l*.216;
   // Sverdlova 14: the Dec 11 2026 corner view shows a taller pointed
   // chamfer gable and a matching pair along each street elevation.
   // Closed return roofs join the existing hip at its eaves, not loose signs.
   for(const e of o.edges.filter(e=>[4,5,6].includes(e.j))){
+   bazanovElevation(b,e,H,snow,o.edges);
    const corner=e.j===5;
    for(const x of corner?[0]:[-e.l*.5+5.0,e.l*.5-5.0]){
     const q=e.p,w=corner?e.l-.5:6.25,rise=corner?4.28:3.09;
@@ -171,23 +298,21 @@ export function accents(world,b,g,o,c){
     S.quad(v(0,rise,z),v(w/2,0,z),v(w/2,0,back),v(0,rise,back),steel);
     S.tri(v(w/2,0,back),v(-w/2,0,back),v(0,rise,back),tone,undefined,[q.fx,0,q.fz]);
     if(corner){
-     band(S,q,x,H+.43,z-.015,1.43,1.94,0xffdcb3);
-     band(b.glass,q,x,H+.56,z-.035,1.17,1.69,0x423e43);
-     band(S,q,x,H+.56,z-.052,.061,1.69,0xf4dcc0);
-     band(S,q,x,H+1.34,z-.052,1.17,.063,0xf4dcc0);
+     // The street view has stepped brick lancets, not an attic window.
+     for(let i=-2;i<=2;i++){
+      const u=i*.951,t=H+.841-Math.abs(i)*.363,h=2.347-Math.abs(i)*.705;
+      band(S,q,u,t,-.387,.683,h,0x793f30);
+      for(const s of [-1,1]){
+       band(S,q,u+s*.391,t-.089,-.422,.132,h+.132,0xffddb5);
+       band(S,q,u+s*.391,t-.149,-.443,.223,.198,0xebc99e)
+      }
+      band(S,q,u,t+h,-.407,.871,.132,0xffe6c1)
+     }
+     S.tri(at(q,-.738,H+.215,-.453),at(q,.738,H+.215,-.453),at(q,0,H+1.409,-.453),bone,undefined,[-q.fx,0,-q.fz]);
+     S.tri(at(q,-.552,H+.291,-.472),at(q,.552,H+.291,-.472),at(q,0,H+1.104,-.472),0x6a483d,undefined,[-q.fx,0,-q.fz])
     }
    }
   }
-  for(let side of [-1,1]){
-   const x=side*l*.293;
-   for(let a of [-1,1]){
-    const u=x+a*W*.498;
-    S.box(p,u,.165,-.271,.497,H+.67,.553,0xffd5a5);
-    for(let y=.942;y<H;y+=.572)S.box(p,u,y,-.395,.603,.52,.396,0xf5c797);
-    S.box(p,u,H+.64,-.286,.87,.226,.88,0xffddb4)
-   }
-  }
-  sign(g,p,0,3.9,-1.043,7.06,.642,'КЛИНИКА ГЛАЗНЫХ БОЛЕЗНЕЙ','#f8eaca','#602b28','700 83px Arial',2)
  }
  if(f.bank){
   const q=frame(p,-l*.5-1.537,0,3.718,-.53);

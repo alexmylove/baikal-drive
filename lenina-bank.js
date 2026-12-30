@@ -140,7 +140,34 @@ function corner(b,o,j,detail){
   plate(x,4.301,1.056,1.426,.646,0xaa725b);
   plate(x,4.363,1.065,1.313,.519,skin)
  }
- if(detail)for(let i=-1;i<=1;i++)plate(1.854+i*.142,4.211,1.075,.065,.796,0xa46b52);
+ // Three aligned bays over the three entry pairs. Split the centre frame
+ // at the mitre, so both faces meet even on the projecting sill.
+ const halfBay=(w,y,h,d,c)=>plate(w*.5,y,d,w,h,c);
+ const lightTrim=0xd88f72;
+ for(let f=0;f<3;f++){
+  const y=5.07+4.43*f;
+  const glassTone=f===0?0x8c5629:f===1?0x63544c:0x7d8383;
+  halfBay(.872,y-.074,2.921,.049,0xac745c);
+  halfBay(.793,y,2.762,.063,frame);
+  halfBay(.702,y+.108,2.544,.075,glassTone);
+  halfBay(.033,y+.096,2.572,.105,mullion);
+  if(f>0)plate(.266,y+.091,.104,.057,2.591,frame);
+  halfBay(.727,y+2.013,.115,.106,frame);
+  halfBay(.941,y-.12,.105,.151,lightTrim);
+  const x=2.451;
+  plate(x,y-.074,.049,1.748,2.921,0xac745c);
+  plate(x,y,.066,1.611,2.762,frame);
+  plate(x,y+.108,.076,1.428,2.544,lights[f+2]);
+  for(const s of [-1,1])plate(x+s*.254,y+.086,.106,.065,2.592,frame);
+  plate(x,y+2.013,.112,1.47,.106,frame);
+  plate(x,y-.12,.15,1.913,.105,lightTrim)
+ }
+ // Recesses in the balcony face separated by a ribbed central pier.
+ for(const x of [.74,2.958]){
+  plate(x,4.355,1.072,1.262,.042,0xf2bc9f);
+  plate(x,4.844,1.073,1.262,.038,0x985e49)
+ }
+ for(let i=-1;i<=1;i++)plate(1.854+i*.142,4.211,1.075,.065,.796,0xa46b52);
  // The narrow metal letters of БАНК РОССИИ follow the bend, sharing
  // the existing opaque batch. The historical legend stays on the hall.
  const word=left?'БАНК':'РОССИИ',step=left?.718:.599;
@@ -205,7 +232,7 @@ export function bankWing(world,b,g,o,H){
     band(S,p,x,3.36,-.054,w+.337,.1,0xc39476);
     if(front)for(let k=-1;k<=1;k+=2)band(S,p,x+k*w*.246,.91,-.127,.043,2.34,0x342e2a)
    }
-   if(front&&x> -11.6)continue;
+   if(cornerDoor||(front&&x> -11.6))continue;
    for(let f=0;f<3;f++){
     window(b,p,x,5.07+f*4.43,Math.min(1.83,step*.58),2.76,f*5+j,exposed);
     if(exposed&&j%3===0&&!round)band(S,p,x,4.47+f*4.43,-.013,step*.87,.36,biscuit)

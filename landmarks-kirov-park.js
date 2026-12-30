@@ -60,19 +60,34 @@ function lawn(b,id,shrubs=false){
     });
   }
 }
-function light(b,scale=1){
+function light(b,scale=1,avenue=false){
   const h=5.287*scale;
   postAt(b,'park-lamp',.171,h+.31);bulbAt(b,h+.376);
   b.turn(0,-.431,0,iron,[[0,.174],[.562,.192],[.784,.14],[1.314,.111],[1.366,.169],
-    [1.459,.114],[1.486,.083],[h-.192,.069],[h-.154,.115],[h+.078,.061]],8,true);
+    [1.459,.114],[1.486,.083],[h-.192,.069],[h-.154,.115],[h+.051,.076],[h+.509,.071]],8,true);
+  // Pole coordinates start 0.431 below grade. Carry it into the central
+  // socket (h + 0.066), not just up to the four horizontal brackets.
+  const detailed=avenue&&!b.world?.mobile&&desktopTier!==2;
+  const arm=detailed?[[.32,-.289],[.287,-.449],[.419,-.501],[.615,-.419],[.726,-.249],[.701,-.112],[.603,-.079],[.559,-.174]]:null;
   const globe=(y,z)=>{
     b.turn(0,y,z,iron,[[0,.085],[.085,.102],[.132,.193],[.185,.201]],6);
-    b.turn(0,y+.171,z,lamp,[[0,.193],[.191,.247],[.383,.195],[.602,.054],[.633,.019]],7,true);
+    if(avenue){
+      // Warm acorn glasses on the walk facing the main tree, December 2026.
+      b.turn(0,y+.174,z,lamp,[[0,.187],[.182,.246],[.344,.206],[.428,.108],[.538,.057]],7,true);
+      if(detailed)b.turn(0,y+.55,z,trim,[[0,.171],[.034,.163],[.041,.133]],7);
+      b.turn(0,y+.706,z,iron,[[0,.066],[.069,0]],6)
+    }else b.turn(0,y+.171,z,lamp,[[0,.193],[.191,.247],[.383,.195],[.602,.054],[.633,.019]],7,true);
   };
   for(let i=0;i<4;i++)b.at(0,h-.419,0,i*PI/2,()=>{
     b.rod([0,-.52,0],[0,-.18,.474],.035,iron,5);
-    b.rod([0,-.18,.474],[0,0,.617],.033,iron,5);
-    b.rod([0,-.033,0],[0,-.033,.587],.019,iron,4);
+    b.rod([0,-.18,.474],[0,.018,.627],.033,iron,5);
+    b.rod([0,-.033,0],[0,-.033,.594],.019,iron,4);
+    if(arm){
+      for(let j=1;j<arm.length;j++){
+        const [u,h0]=arm[j-1],[v,h1]=arm[j];
+        b.rod([0,h0,u],[0,h1,v],.021,iron,3)
+      }
+    }
     globe(0,.628);
   });
   globe(h+.066,0);
@@ -339,7 +354,7 @@ export function mainAvenue(b){
     [-18352.71,-15344.99],[-18328.27,-15428],[-18326.05,-15399.33],[-18323.87,-15373.46],
     [-18322.06,-15349.88],[-18348.93,-15316.57],[-18318.96,-15319.39],
     [-18332.07,-15307.7],[-18320.63,-15273.45],[-18302.23,-15234.21]])
-    place(b,x,z,.07,()=>light(b,.892));
+    place(b,x,z,.07,()=>light(b,.892,true));
   if(b.winter)starSky(b);
   for(const id of [287807924,287807926]){
     const p=garden[id],c=p[0],d=p[p.length-1],sign=id===287807924?1:-1;

@@ -41,7 +41,7 @@ export function scratches(entry,hits){
   for(const l of entry.layers)if(l.clean){
    l.o.material.dispose();l.o.material=l.clean;l.clean=null
   }
-  entry.scuffs.dispose();entry.scuffs=null;return
+  entry.scuffs.dispose();entry.scuffs=null;entry.paintedHits=null;return
  }
  let map=entry.scuffs;
  if(!map){
@@ -50,19 +50,39 @@ export function scratches(entry,hits){
   c.height=c.width*1.75;
   map=entry.scuffs=new T.CanvasTexture(c);map.anisotropy=2;
  }
- const canvas=map.image,ctx=canvas.getContext('2d');
- ctx.setTransform(canvas.width/spanX,0,0,-canvas.height/spanZ,0,canvas.height);
- ctx.fillStyle='#fff';ctx.fillRect(0,0,spanX,spanZ);
- for(const h of hits){
-  const p={},s=clamp((h.impact-2)/(h.roof?6.5:17)),side=Math.abs(h.nx)>.67;
-  project(h.x,h.y,h.z,p);
-  scrape(ctx,h,p.x*spanX,p.y*spanZ,.21+s*.54,(h.roof?1.19:side?1.52:.12)*Math.sign(h.x||1),s);
-  // A hard blow wraps up the leading edge and scuffs the panel above it.
-  if(!h.roof&&s>.34&&Math.abs(h.z)>1.77){
-   scrape(ctx,h,h.x*.83+spanX*.5,(h.z<0?-1.91:2.12)+spanZ*.5,.56*s,.26*h.nx,s*.8)
+ // Stored contacts are replaced rather than mutated when hits merge.
+ // Append only new strokes. On replacement/eviction repaint from scratch,
+ // keeping a restored car identical to the car before saving.
+ const prev=entry.paintedHits;
+ const start=prev&&prev.length<=hits.length&&prev.every((h,i)=>h===hits[i])?prev.length:0;
+ if(start<hits.length){
+  const canvas=map.image,ctx=canvas.getContext('2d'),p={};
+  ctx.setTransform(canvas.width/spanX,0,0,-canvas.height/spanZ,0,canvas.height);
+  if(!start){ctx.fillStyle='#fff';ctx.fillRect(0,0,spanX,spanZ)}
+  for(let i=start;i<hits.length;i++){
+   const h=hits[i],s=clamp((h.impact-2)/(h.roof?6.5:17)),side=Math.abs(h.nx)>.67;
+   const sign=Math.sign(h.x)||1;
+   // Use the same centre as the roof depression. A roll at the A-pillar
+   // used to put the streaks entirely over the unpainted windscreen.
+   if(h.roof)project(h.roofX,h.y,h.roofZ,p);
+   else project(h.x,h.y,h.z,p);
+   scrape(ctx,h,p.x*spanX,p.y*spanZ,.21+s*.54,(h.roof?1.19:side?1.52:.12)*sign,s);
+   if(h.roof||s<=.34)continue;
+   if(Math.abs(h.z)>1.77){
+    // Project the upper strike in the same unfolded coordinates as the
+    // actual paint. Follow the crease onto the bonnet or rear deck.
+    const nose=h.z<0;
+    project(h.x*.77,nose?.84:1.034,nose?-1.63:2.028,p);
+    scrape(ctx,h,p.x*spanX,p.y*spanZ,.54*s,.26*h.nx,s*.8)
+   }else if(side){
+    // Belt-line grazes above the door skin and wheel opening.
+    project(sign*.839,clamp(h.y+.182,.53,.865),h.z+.073*h.nz,p);
+    scrape(ctx,h,p.x*spanX,p.y*spanZ,.42*s,1.48*sign,.56*s)
+   }
   }
+  entry.paintedHits=hits.slice();
+  map.needsUpdate=true;
  }
- map.needsUpdate=true;
  for(const l of entry.layers)if(l.paint&&l.dirty&&!l.clean){
   l.clean=l.o.material;l.o.material=l.clean.clone();l.o.material.map=map
  }

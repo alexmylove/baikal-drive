@@ -1,0 +1,11 @@
+Tesla M3 model
+Author: wintrez (https://sketchfab.com/wintrez)
+Source: https://sketchfab.com/3d-models/tesla-m3-model-3a602469d7874d1397efa67182198705
+License: Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
+Pinned authorized redistributor source: https://github.com/OSDSOnline/osds/tree/c08b3e84203c1a5d94100c3b3d37318ffbfd1566/data/art/traffic/model3-3a602469
+Per-model license: https://github.com/OSDSOnline/osds/blob/c08b3e84203c1a5d94100c3b3d37318ffbfd1566/data/art/traffic/model3-3a602469/license.txt
+Source glTF SHA256: 1662a417689d8b2424d8249ebda66a37582313f441fdb33a6d24254b2cd5fd33
+Source BIN SHA256: 616709f42b54535248c695f5e5513e9b19f88997336b99e241698f361942ed72
+Changes by Baikal Drive: scaled exterior geometry to metres; removed original badges/names and license-plate character geometry; new plain, unnumbered plates; replaced PBR palette with metallic blue paint and tinted opaque cabin glass; omitted detailed hidden interior; separate articulated original wheels and named front/rear lamp channels; decimated exterior to three LODs, validated meshes; no source textures.
+These adapted GLB assets are distributed under CC BY 4.0. Artist's license does not grant Tesla trademarks or imply manufacturer affiliation/approval; independent fan representation. Raw authoring package not included in public game.
+

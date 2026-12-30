@@ -12,7 +12,7 @@ export class Hud{
   this.meters=this.distance.querySelector('span');this.title=this.next.querySelector('b');
   this.nextDistance=this.next.querySelector('small');this.arrow=this.next.querySelector('use');
   this.titlePOI=this.marker.querySelector('span');
-  this.until=-1;this.cooldown=0;this.last=-1;this.pilot=$('#pilot');this.currentNote='';
+  this.until=-1;this.cooldown=0;this.last=-1;this.pilot=$('#pilot');this.irkPilot=$('#irkPilot');this.currentNote='';
  }
  reset(sim){
   this.last=-1;this.until=-1;this.note.hidden=true;this.cooldown=0;
@@ -94,7 +94,7 @@ export class Hud{
    else if(stage.dive?.nearTyre)message='На дне Байкала находят старые шины. Не оставляй мусор на берегу.';
    else if(!sim.completed&&s>TURN+7&&sim.p.d> -12)message='Вернись к повороту у колеса';
    else if(sim.flooded)message='Мотор заглох в воде';
-   else if(sim.automatic)message='Автопилот';
+   else if(sim.automatic)message=sim.irkutsk?'Иркутский автопилот':'Автопилот';
    else if(!sim.completed&&m>FINISH-95)message='Остановись на метке у замка';
    else if(!sim.completed&&m>TURN+52)message='Улица Горького · к «Хранителю Байкала»';
    else if(!sim.completed&&m>TURN-160)message='У колеса поверни налево';
@@ -109,6 +109,8 @@ export class Hud{
    }
    this.note.hidden=!message;show(this.note,message)
   }
-  this.pilot.setAttribute('aria-pressed',String(sim.automatic))
+  this.pilot.setAttribute('aria-pressed',String(sim.automatic&&!sim.irkutsk));
+  const pressed=String(sim.irkutsk);
+  if(this.irkPilot.getAttribute('aria-pressed')!==pressed)this.irkPilot.setAttribute('aria-pressed',pressed)
  }
 }

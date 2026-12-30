@@ -97,18 +97,19 @@ export function piskunova(world,b){
    if(Math.abs(t%8)<2)for(const d of [6.26,9.74])fill(b.paint,d-.067,d+.067,.023,white);
    for(const d of [2.78,13.22]){
     const l=pt(k*d,t),q=pt(k*d,u),h=pt(k*d,t,.112),z=pt(k*d,u,.112);
-    S.quad(l,q,z,h,grey);S.quad(q,l,h,z,grey)
+    // Double-sided material: emit one street-facing curb, not
+    // two surfaces at identical depth with opposite normals.
+    if((d===2.78?-k:k)>0)S.quad(l,q,z,h,grey);else S.quad(q,l,h,z,grey)
    }
    if(Math.abs(t+1)<10){
     // Behind the abutment the upper carriageway already has its own contact mesh.
     const a=pt(k*gap,t),q=pt(k*gap,u),h=pt(k*gap,t,.13,true),z=pt(k*gap,u,.13,true);
-    S.quad(a,q,z,h,0x777976);S.quad(q,a,h,z,0x777976)
+    if(k>0)S.quad(a,q,z,h,0x777976);else S.quad(q,a,h,z,0x777976)
    }else{
     fill(b.sidewalk,gap,edge,.106,ice?0xcbd2d6:0xbebbb5,true);
     const a=pt(k*gap,t),q=pt(k*gap,u),h=pt(k*gap,t,.124,true),z=pt(k*gap,u,.124,true);
     const tile=k<0?[q,a,h,z]:[a,q,z,h];
-    const panels=k>0?[q,a,h,z]:[a,q,z,h];
-    for(const face of [tile,panels])b.concrete.quad(...face,grey,[t/5,0,u/5,(z[1]-q[1])/4]);
+    b.concrete.quad(...tile,grey,[t/5,0,u/5,(z[1]-q[1])/4]);
     const foot=pt(k*(gap-.05),t,.36),tip=pt(k*(gap-.05),u,.36);
     const lip=pt(k*(gap-.05),t,-.19,true),end=pt(k*(gap-.05),u,-.19,true);
     if(Math.abs(t)<112){
@@ -139,7 +140,7 @@ export function piskunova(world,b){
    const U=at(a,d+2.8*k,.119),V=at(q,e+2.8*k,.119);
    b.sidewalk.quad(...(k<0?[U,left,right,V]:[left,U,V,right]),ice?0xced8dc:0xb9b5ab,[0,0,1,.66],[0,1,0]);
    const l=k<0?k1:k4,m=k<0?k2:k3;
-   S.quad(l,m,V,U,grey);S.quad(m,l,U,V,grey);
+   if(k>0)S.quad(l,m,V,U,grey);else S.quad(m,l,U,V,grey);
    for(const h of [.28,.66,1.095])segment(M,U,V,h===1.095?.062:.034,rail,h);
    for(const f of [0,.25,.5,.75]){
     const c=U.map((v,i)=>mix(v,V[i],f));
@@ -164,7 +165,9 @@ export function piskunova(world,b){
  for(const t of [-7,0,7]){
   const [x,z]=xy(0,t),p=axis(x,bottom(r.past(x,z),t),z,Math.atan2(c,s)),H=r.past(x,z).y-p.y-.83;
   S.box(p,0,0,0,1.54,H,1.58,grey);S.box(p,0,H-.59,0,4.36,.64,1.91,grey);
-  S.contact?.box(x,p.y,z,p.h,1.54,1.58,H,'pier')
+  S.contact?.box(x,p.y,z,p.h,1.54,1.58,H,'pier');
+  // Only the concrete cap; the route below keeps its full clearance.
+  S.contact?.box(x,p.y+H-.59,z,p.h,4.36,1.91,.64,'pier-cap',0)
  }
  // OSM 135236957, 194905704, 645157815, 194905705, 645157817/818.
  // Four separate upper crossings. Stop bars precede the two inbound

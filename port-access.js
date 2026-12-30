@@ -108,7 +108,15 @@ function terminalWood(b,world){
   // No waterfront/underwater trees. Card footprints remain tiny and use
   // the existing trunk contact via birch; no extra per-tree mesh.
   if(y<1.6)continue;
-  drawTree(b,[x,y,z],height,kind,random,false,world.winter);
+  // Tall, open trunks behind the last houses. Keep the existing mapped
+  // grove, heights and contacts. Consume the same three crown samples,
+  // then use a private seed for trunk detail and winter collars.
+  if(x>22845&&x<23025&&z>=34301){
+   const detail=rng(Math.round(x*100)^Math.imul(Math.round(z*100),31));
+   let left=3;
+   const sample=()=>left-- > 0 ? random() : detail();
+   drawTree(b,[x,y,z],height,kind,sample,true,world.winter)
+  }else drawTree(b,[x,y,z],height,kind,random,false,world.winter)
  }
 }
 // Keep the five plots and stairs in their own tight bounds. Adding them
@@ -133,6 +141,50 @@ export function portLayer(b){
    if(!world.winter)near.herb.emit(g,world.mats.herb,true)
   }
  }
+}
+
+// OpenStreetMap way 188627222, compacted service fork before the hotel.
+// Only the visible approach. A separate mesh follows the existing ground
+// without contributing new drive surfaces, road contacts or route points.
+function forestFork(world,g,terrain){
+ const route=[[22994.53,34341.55],[23025.62,34317.65],[23038.78,34304.77],
+  [23048.17,34295.59],[23074.48,34237.8]];
+ const strip=new Batch(),winter=world.winter;
+ const cuts=[-1.91,-.97,-.61,.61,.97,1.91];
+ const coat=winter?[0xd9dfe2,0xc0cbd2,0xd3dadf]:[0xa39379,0xb7a388,0xad9b7e];
+ let last=null,length=0;
+ for(let i=1;i<route.length;i++){
+  const [x,z]=route[i-1],[u,v]=route[i];
+  const span=Math.hypot(u-x,v-z),dx=(u-x)/span,dz=(v-z)/span;
+  const end=i===route.length-1,run=end?25:span,n=Math.ceil(run/.9);
+  for(let j=last?1:0;j<=n;j++){
+   const d=run*j/n,m=length+d;
+   // Stop the visible tyre wear progressively in the trees. Widen
+   // just the mouth and start beneath the existing gravel shoulder.
+   const width=1+.22*Math.max(0,1-m/12);
+   const fade=end ? .17*Math.max(0,(d-17)/8) : 0;
+   const lift=.052-.13*Math.max(0,1-m/5)-fade;
+   // Share the angle bisector at each bend so the inside track cannot
+   // turn back across the last section.
+   let nx=-dz,nz=dx;
+   if(j===n&&!end){
+    const [a,c]=route[i+1],len=Math.hypot(a-u,c-v);
+    const ex=(a-u)/len,ez=(c-v)/len,scale=1+dx*ex+dz*ez;
+    nx=(-dz-ez)/scale;nz=(dx+ex)/scale
+   }
+   const row=cuts.map(side=>{
+    const X=x+d*dx+side*width*nx,Z=z+d*dz+side*width*nz;
+    return [X,terrain(X,Z)+lift,Z]
+   });
+   if(last)for(let k=0;k<5;k++){
+    const uv=[cuts[k]/4,(m-run/n)/4,cuts[k+1]/4,m/4];
+    strip.quad(last[k],last[k+1],row[k+1],row[k],coat[Math.min(k,4-k)],uv,[0,1,0])
+   }
+   last=row
+  }
+  length+=run
+ }
+ strip.emit(g,world.mats.gravel).name='188627222'
 }
 
 function portAccess(b,world,g){
@@ -231,6 +283,18 @@ function portAccess(b,world,g){
   }
   return t+u<=1?vertex(a,d)*(1-t-u)+vertex(a+4,d)*t+vertex(a,d+4)*u:
    vertex(a+4,d+4)*(t+u-1)+vertex(a+4,d)*(1-u)+vertex(a,d+4)*(1-t)
+ }
+ forestFork(world,g,terrain);
+ // The July 2024 overlook view shows tall grass outside the steel
+ // rail. Leave the walking gaps and the turning apron bare.
+ if(!snow){
+  const rnd=rng(326525344);
+  for(let j=0;j<21;j++){
+   const offset=.6+j*.86+.32*rnd(),x=23051.3+offset;
+   const edge=34343.5+Math.min(offset/13.7,1)*.9-Math.max(0,offset-13.7)*.77/6.95;
+   const z=edge+.91+.28*rnd(),y=terrain(x,z);
+   if(y>1.8)bush(b,[x,y-.08,z],.57+.39*rnd(),j%5,rnd,false)
+  }
  }
  // The upper bank opposite the house has brush in the May repair
  // photo. Keep even the outermost leaf cards off the clear stair width.

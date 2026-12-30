@@ -179,6 +179,29 @@ function pocket(r,b,a,z,k,depth,winter){
   }
  }
 }
+// Taltsy: the 2026 roadside field note from station 48450 records a large
+// rectangular roadside board on one support on the left. Exact size, content
+// and anchorage were not surveyed. Render a neutral, unbranded metal board,
+// not the museum gate and not an additional highway direction sign.
+function taltsyBoard(world,b,winter){
+ const r=world.route,q=r.at(48454,-15.15),p=axis(q.x,world.contactGround(q.x,q.z,r.past(q.x,q.z,q.s)),q.z,q.h-.15);
+ const steel=0x6a7072,edge=0x818584,face=0xc4c7bf;
+ if(!Number.isFinite(p.y))return;
+ block(b,p,0,-.08,0,.64,.27,.68,0x95948c,'taltsy-board-foot');
+ b.metal.rod(at(p,0,-.12),at(p,0,4.03),.123,steel,8,.112);
+ b.physical?.circle(...at(p,0,-.12),.123,4.15,'taltsy-board-post');
+ // Column and head each get matching local contact; there is no solid wall
+ // between the column and the ends of the high signboard.
+ b.solid.box(p,0,2.38,0,.148,2.54,5.48,edge);
+ b.physical?.box(...at(p,0,2.38),p.h,.148,5.48,2.54,'taltsy-board-head',0);
+ for(const sign of [-1,1]){
+  const d=sign*.078;
+  b.solid.box(p,d,2.48,0,.008,2.34,5.28,sign>0?face:0x9ca3a0);
+  for(const z of [-1.76,0,1.76])b.metal.box(p,d+sign*.006,2.49,z,.012,2.32,.014,sign>0?0xb7bbb4:0x737a78);
+  for(const z of [-2.7,2.7])b.metal.box(p,d,2.38,z,.027,2.54,.065,steel)
+ }
+ if(winter)b.snow.box(p,0,4.92,0,.155,.05,5.48,0xeaf0f3)
+}
 function taltsy(r,b,winter){
  pocket(r,b,48462,48478,-1,3.43,winter);
  ribbon(r,b.road,48450,48482,-10.22,-7.59,.102,winter?white:0xb0b1ad);
@@ -426,7 +449,7 @@ export function localDetails(world,b,g,i,physical){
  if(i<=37)city(r,draw,g,i,winter);
  mappedDetails(world,draw,g,i);
  if(i===64)service(r,draw,winter);
- if(i===193)taltsy(r,draw,winter);
+ if(i===193){taltsy(r,draw,winter);taltsyBoard(world,draw,winter)}
  if(i===220)rechka(r,draw,winter);
  if(i>=269)shore(r,draw,i,winter);
  physical?.triangles(b.road,3,roadBegin);

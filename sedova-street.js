@@ -4,6 +4,7 @@ import {sideLine,directionArrow,streetFrame,crossing} from './city-markings.js';
 import {ShapeUtils,Vector2} from 'three';
 import {axis,at,quadRoad} from './mesh.js';
 import {sedovaProfile} from './sedova-profile.js';
+import {desktopTier} from './desktop-quality.js';
 const alignments={"107839501":[[-16389.16,-12772.09],[-16380.94,-12766.06]],"107839502":[[-16346.5,-12770.16],[-16363.15,-12767.09],[-16365.95,-12766.83],[-16368.91,-12766.82],[-16372.17,-12767.12],[-16375.52,-12767.44],[-16378.22,-12767.92],[-16381.08,-12768.67],[-16389.16,-12772.09]],"137827351":[[-16346.5,-12770.16],[-16349.5,-12766.69],[-16350.57,-12764.96],[-16351.61,-12763.21],[-16352.58,-12760.19],[-16353.06,-12756.78],[-16352.98,-12753.54],[-16352.27,-12749.74],[-16351.48,-12747.5],[-16350.12,-12744.93],[-16344.86,-12736.59]],"137827855":[[-16344.86,-12736.59],[-16281.88,-12682.2]],"176910392":[[-16281.88,-12682.2],[-16290.48,-12672.8],[-16302.65,-12653.44],[-16303.48,-12652.4],[-16326.62,-12628.21],[-16407,-12532.11],[-16411.84,-12526.59]],"369253415":[[-16271.89,-12691.31],[-16280.77,-12697.9],[-16283.48,-12700.1],[-16286.73,-12703.08],[-16288.77,-12705.41],[-16291.03,-12708.45],[-16293.55,-12711.92],[-16295.85,-12715.59],[-16298.16,-12719.74],[-16300.97,-12725.17],[-16303.09,-12730.01],[-16304.99,-12734.52],[-16310.25,-12748.04],[-16314.41,-12759.42],[-16315.24,-12761.04],[-16316.19,-12762.28],[-16317.75,-12763.98],[-16319.42,-12765.66],[-16321.88,-12767.2],[-16330.43,-12771.87],[-16338.89,-12771.29],[-16343.08,-12770.7],[-16346.5,-12770.16]],"1155972208":[[-16414.91,-12790.78],[-16389.16,-12772.09]],"1157826997":[[-16380.94,-12766.06],[-16344.86,-12736.59]]};
 export function sedovaVerge(x,z){
  // Keep only the pool and its mapped paved apron clear of random trunks.
@@ -166,9 +167,10 @@ function inside(points,x,z){
 function inPlaza(x,z){return inside(apron,x+16380,z+12824)}
 function square(world,b){
  const S=b.solid,snow=world.winter,X=-16380,Z=-12824;
- const floor=(batch,points,verts,color)=>{
+ const floor=(batch,points,verts,color,voids=[])=>{
   const uv=([x,y,z])=>[(x-X)*.25,(z-Z)*.25];
-  for(const [i,j,k] of ShapeUtils.triangulateShape(points.map(([x,z])=>new Vector2(x,z)),[])){
+  const path=ring=>ring.map(([x,z])=>new Vector2(x,z));
+  for(const [i,j,k] of ShapeUtils.triangulateShape(path(points),voids.map(path))){
    const a=verts[i],c=verts[k],d=verts[j];
    batch.tri(a,c,d,color,[...uv(a),...uv(c),...uv(d)])
   }
@@ -177,9 +179,13 @@ function square(world,b){
  // level horizontal even where adjacent surfaces have different grades.
  const height=world.route.at(5028).y+.24;
  const positions=apron.map(([x,z])=>[X+x,world.paving(X+x,Z+z)+.086,Z+z]);
- floor(b.sidewalk,apron,positions,snow?0xe1e5eb:0xd7c2ae);
+ // The kerb separates the dry apron from the pool. Without a real
+ // hole, the plaza's inclined pavement also ran straight under/through the
+ // level pool. Align the dry inner edge with the existing kerb lip.
+ const poolEdge=basin.map(([x,z])=>[X+x,height+.135,Z+z]);
+ floor(b.sidewalk,apron,positions.concat(poolEdge),snow?0xe1e5eb:0xd7c2ae,[basin]);
  const point=([x,z])=>[X+x,height,Z+z];
- floor(snow?b.snow:b.glass,basin,basin.map(point),snow?0xe5ebf0:0x5399a3);
+ floor(snow?b.snow:b.glass,basin,basin.map(point),snow?0xe5ebf0:0x536e76);
  const top=height+.19;
  for(let i=0;i<basin.length;i++){
   const [x,z]=basin[i],[u,v]=basin[(i+1)%basin.length],L=Math.hypot(u-x,v-z);
@@ -256,8 +262,20 @@ function square(world,b){
   }
  };
  jet(.73,-.25,13.98,.184);
+ // The installer photos show a central nozzle plus a ring of inclined
+ // outlets. The outer vertical lines remain; the centre now reads as a
+ // crown rather than a second ring of straight luminous poles. Arc
+ // dimensions approximate a photographed operating pattern, not a survey.
+ const segments=world.mobile||desktopTier>0?4:6;
  for(let i=0;i<15;i++){
-  const t=i*2*Math.PI/15;jet(.73+3.49*Math.cos(t),-.25+3.49*Math.sin(t),4.65+1.53*Math.cos(t*3),.094)
+  const t=i*2*Math.PI/15,dx=Math.cos(t),dz=Math.sin(t);
+  const reach=2.19+.23*Math.cos(t*3),rise=2.45+.32*Math.cos(t*3);
+  const vertex=(k,side)=>{
+   const u=k/segments,radius=1.48+u*reach,w=.037+.043*u;
+   return [X+.73+dx*radius-side*dz*w,height+.024+4*rise*u*(1-u),Z-.25+dz*radius+side*dx*w]
+  };
+  for(let k=0;k<segments;k++)b.lit.quad(vertex(k,-1),vertex(k,1),vertex(k+1,1),vertex(k+1,-1),
+   k*2<segments?0x9cafb9:0xc2d0d5);
  }
  for(let i=0;i<16;i++){
   const t=(i+.5)/16;

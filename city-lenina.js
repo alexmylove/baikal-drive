@@ -94,6 +94,15 @@ function frontSide(world,b,g,o,c,e){
  const S=b.solid;
  storey(b,p,l,-.081,Math.min(cut,H)+.086,mass,tint(ground,1.14),.66);
  if(cut<H)storey(b,p,l,cut,H-cut,mass,tint(wall,1.133),.814);
+ // Only the three street sides of Sverdlova 14 use the dedicated elevation.
+ // Keep both wall courses, the surveyed hip and the existing history anchor.
+ if(id===794343140&&j>=4&&j<=6){
+  if(main){
+   roofHip(b,p,0,H,6.292,l+.23,12.88,1.829,o.snow?0xf0f3f5:0x635858);
+   pin(world,g,...addresses[id],e.s,p,0,H-.066,-.432)
+  }
+  return
+ }
  if(l<1.6)return;
  lines(b,p,l,plinth,H,low,f,trim,base,grand);
  if(grand&&f.rust){
