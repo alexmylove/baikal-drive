@@ -4,6 +4,32 @@
 import {axis,at,roadSign,boardTexture} from './mesh.js';
 import {centre,halfWidth,portLevel} from './port-road.js';
 
+// OSM 878611761, ground link behind Partizanskaya 1. Shared nodes
+// 8173595852 on the service fork and 957146316 at the street junction.
+// Show the worn surface only. Its width is estimated from the adjoining
+// forest fork, with the closest mapped building 2.2 m off the axis.
+function groundLink(world,G){
+ const x=23038.78,z=34304.77,dx=23100.39-x,dz=34277.8-z;
+ const length=Math.hypot(dx,dz),n=Math.ceil(length/2);
+ const cuts=[-1.91,-.97,-.61,.61,.97,1.91];
+ const coat=world.winter?[0xd8dfe3,0xbfcad1,0xd2d9dd]:[0x948471,0xb49d84,0x9e9079];
+ let last;
+ for(let i=0;i<=n;i++){
+  const t=i/n;
+  const row=cuts.map(k=>{
+   const X=x+t*dx-k*dz/length,Z=z+t*dz+k*dx/length;
+   // This shelf is flat. Keep the two ends below the intersecting
+   // surfaces (+.052 and +.047) to avoid coplanar triangles.
+   return [X,world.contactGround(X,Z,world.route.past(X,Z))+.027,Z]
+  });
+  if(last)for(let j=0;j<cuts.length-1;j++){
+   const uv=[cuts[j]/4,(i-1)*length/n/4,cuts[j+1]/4,t*length/4];
+   G.quad(last[j],last[j+1],row[j+1],row[j],coat[Math.min(j,4-j)],uv,[0,1,0])
+  }
+  last=row
+ }
+}
+
 export function overlook(world,b){
  const snow=world.winter,G=b.gravel,M=b.metal,S=b.solid;
  const y=world.contactGround(23070,34325,world.route.past(23070,34325))+.087;
@@ -30,6 +56,7 @@ export function overlook(world,b){
   for(let i=base+1;i<end;i++)G.idx.push(base,i,i+1<end?i+1:base+1);
  };
  fan(west,60,32.4);fan(east,74.9,19.2);
+ groundLink(world,G);
  // Low weathered rectangular steel railing visible in the July 2024 viewpoint photo. Leave a gate over
  // the path from the hotel, and the head of the concrete stairs open.
  const rail=(a,c)=>{

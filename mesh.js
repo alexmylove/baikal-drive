@@ -3,6 +3,10 @@ import * as T from 'three';
 import {clamp} from './route.js';
 const rgb=new T.Color(),up=[0,1,0];
 let lastHex=NaN;
+// Read mutable colours on every face, reuse the last numeric sRGB conversion.
+function linearColor(c){
+ return typeof c==='number'?(c===lastHex?rgb:(lastHex=c,rgb.setHex(c))):c
+}
 const rodStart=new T.Vector3(),rodEnd=new T.Vector3(),rodDir=new T.Vector3(),rodX=new T.Vector3(),rodZ=new T.Vector3(),rodV=new T.Vector3(),rodUp=new T.Vector3(0,1,0),rodRight=new T.Vector3(1,0,0),rings=new Map();
 // quad copies coordinates into the batch synchronously. Keep only the
 // previous and current edge of a rod, alongside the existing vector scratch.
@@ -19,15 +23,17 @@ export class Batch{
  constructor(){this.pos=[];this.idx=[];this.nor=[];this.uv=[];this.color=[]}
  vertex(p,n,c,u,v,level=1){
   this.pos.push(p[0],p[1],p[2]);this.nor.push(n[0],n[1],n[2]);this.uv.push(u,v);
-  // Every face repeats a colour for 3–4 vertices. Avoid re-running the
-  // sRGB conversion each time; mutable colour objects are always read directly.
-  const color=typeof c==='number'?(c===lastHex?rgb:(lastHex=c,rgb.setHex(c))):c;
+  const color=linearColor(c);
   this.color.push(color.r*level,color.g*level,color.b*level)
  }
  quad(a,b,c,d,col=0xffffff,uv=[0,0,1,1],n=null,shade=1){
   const k=this.pos.length/3,nn=n||normal(a,b,c);
-  this.vertex(a,nn,col,uv[0],uv[1],shade);this.vertex(b,nn,col,uv[2],uv[1],shade);
-  this.vertex(c,nn,col,uv[2],uv[3]);this.vertex(d,nn,col,uv[0],uv[3]);
+  // Append each attribute once per face. Only the first edge is shaded.
+  const {r,g,b:blue}=linearColor(col),sr=r*shade,sg=g*shade,sb=blue*shade;
+  this.pos.push(a[0],a[1],a[2],b[0],b[1],b[2],c[0],c[1],c[2],d[0],d[1],d[2]);
+  this.nor.push(nn[0],nn[1],nn[2],nn[0],nn[1],nn[2],nn[0],nn[1],nn[2],nn[0],nn[1],nn[2]);
+  this.uv.push(uv[0],uv[1],uv[2],uv[1],uv[2],uv[3],uv[0],uv[3]);
+  this.color.push(sr,sg,sb,sr,sg,sb,r,g,blue,r,g,blue);
   this.idx.push(k,k+1,k+2,k,k+2,k+3)
  }
  tri(a,b,c,col,uv=[0,0,1,0,.5,1],n=up){

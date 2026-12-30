@@ -159,6 +159,67 @@ function ticketArch(b,w,d){
     for(const s of sides)b.box(a+s*4.608,3.971,z,.063,2.211,.045,aluminium);
   }
 }
+// OSM 1290220766, east end seen past the Mayak benches (Jan 2025).
+// Local X runs from the water to the street. Keep the existing retail
+// perimeter and the closed entrance. The return onto the flat roof is inferred.
+function promenadeEnd(b,d){
+  const edge=d/2,split=1.354,left=-edge+.176,span=split-left;
+  const honey=0xad7742,sill=0x936135,roof=sheet(0x463738),cap=b.winter?snow:roof;
+  const middle=(split+edge)/2;
+  // Timber skirt under a single wide glazed front. Use the same three
+  // glazing samples as the previous window bays for stable adjacent plots.
+  b.panel(0,.072,.008,d,3.267,.018,honey);
+  const step=span/3;
+  for(let i=0;i<3;i++){
+    const x=left+(i+.5)*step;
+    b.panel(x,.939,.029,step-.056,1.774,.012,glass(0x555856),.88+.23*b.random());
+    b.panel(x-step/2,.912,.031,.068,1.845,.03,oak);
+  }
+  b.panel((left+split)/2,.064,.03,span,.836,.012,sill);
+  for(let j=1;j<28;j++)b.panel(left+j*span/28,.075,.043,.012,.821,0,oak);
+  for(const y of [.851,2.702])b.panel((left+split)/2,y,.042,span,.098,.026,wood);
+  for(const x of [left,split])b.panel(x-.035,.06,.036,.132,2.973,.037,wood);
+  // Pale framed entrance with amber transoms and side panels.
+  const w=(edge-split)/3;
+  for(let j=0;j<3;j++){
+    const x=split+(j+.5)*w;
+    b.panel(x,.105,.028,w-.07,2.575,.012,j===1?shadow:glass(0x795034));
+    b.panel(x,2.716,.031,w-.046,.303,.014,0x9b5d24);
+    if(j!==1)b.panel(x,.105,.044,w-.07,.601,.007,honey);
+  }
+  for(let j=0;j<=3;j++)b.panel(split+w*j,.066,.049,.066,3,.032,white);
+  for(const y of [.076,2.666,3.012])b.panel(middle,y,.05,3*w,.072,.037,white);
+  for(const side of sides)b.panel(middle+side*w,.687,.053,w,.065,.031,white);
+  b.panel(middle+w*.385,1.02,.049,.037,.28,.047,aluminium);
+  // Short pitched edge over the window. Keep its ridge below the entrance peak.
+  const l=-edge-.23,r=split+.19;
+  b.face([l,3.08,.574],[r,3.08,.574],[r,3.884,.008],[l,3.884,.008],cap);
+  b.face([l,3.884,.008],[r,3.884,.008],[r,3.498,-.34],[l,3.498,-.34],cap);
+  b.box((l+r)/2,3.014,.55,r-l,.115,.126,roof);
+  for(let j=0;j<=21;j++){
+    const x=l+(r-l)*j/21;
+    b.rod([x,3.091,.579],[x,3.894,.012],.018,cap,4);
+  }
+  for(const x of [l,r]){
+    const a=[x,3.08,.574],k=[x,3.884,.008],t=[x,3.498,-.34],v=[x,3.08,-.34];
+    if(x===l)b.face(a,k,t,v,roof);
+    else b.face(v,t,k,a,roof);
+  }
+  const peak=4.674,half=1.5*w+.138;
+  for(const side of sides){
+    const x=middle+side*half;
+    const A=[x,3.09,.469],B=[middle,peak,.469],C=[x,3.09,-1.074],D=[middle,peak,-1.074];
+    if(side<0)b.face(A,B,D,C,cap);
+    else b.face(B,A,C,D,cap);
+    b.strip(x,3.09,middle,peak,.461,.079,.046,roof);
+  }
+  for(const z of [.452,-1.074]){
+    const a=[middle-half,3.073,z],k=[middle+half,3.073,z],t=[middle,peak,z];
+    if(z>0)b.face(a,k,t,null,roof);
+    else b.face(k,a,t,null,roof);
+  }
+  b.box(middle,3.064,.361,half*2,.08,.257,roof);
+}
 function coffeeHouse(b,w,d){
   const front=d/2;
   b.box(0,-4.091,0,w,4.157,d,0x867869);
@@ -202,10 +263,7 @@ function coffeeHouse(b,w,d){
     for(let i=0;i<11;i++)b.box(w*(i/10-.5),.136,1.129,.052,1.066,.051,black);
     for(const y of [.613,1.18])b.box(0,y,1.129,w+.051,.054,.052,black);
   });
-  b.at(-w*.5,0,0,-PI/2,()=>{
-    for(const x of [-2.698,0,2.698])pane(b,x,.982,.026,1.796,1.598,2,wood);
-    b.panel(0,2.922,.048,d,.191,.209,wood);
-  });
+  b.at(-w*.5,0,0,-PI/2,()=>promenadeEnd(b,d));
   b.at(8.579,0,2.715,0,()=>{
     block(b,'station-stall',0,-.047,0,2.721,2.867,4.184,wood);
     b.roof(0,2.815,0,3.017,1.167,4.306,b.winter?snow:black,.021);

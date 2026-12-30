@@ -418,20 +418,71 @@ export function westFrontages(kit){
     }
     rect(b.letter,low,-5.796,14.61,-.924,35.713,1.182,0xffffff,[u,v,mix(u,U1,4/6),V1]);
     label(b,low,signX,5.211,-.514,12.581,8.433,'mall');
-    // The second centre is seen behind the hotel from Krasnykh Madyar.
-    const other=plot(w,3920.46,-44.71,.015);
-    const width=55.369,depth=115.027;
-    trim(b,other,0,-2,depth*.5,width,23.052,depth,0xe5d6b0);
-    for(const q of [other,face(other,width/2,0,depth/2,-PI/2)]){
-      const span=q===other?width:depth;
-      for(let j=0;j<4;j++){
-        trim(b,q,0,4.173+5.366*j,-.083,span,.879,.186,0xa6332e);
-        for(let i=0;i<Math.floor(span/5);i++){
-          const u=-span/2+3.2+i*4.99;
-          if(j===0||Math.abs(u)>17)window(b,q,u,1.346+5.322*j,1.913,1.646,1,false);
+    // Sovietskaya 58, bldg 2. The low market behind the Europa hotel
+    // is separate from the six-storey glazed centre across the aisle.
+    // Sector 007, OSM 120282076. Match the existing house() perimeter
+    // and roof datum. Order starts at the corner on Krasnykh Madyar.
+    const plan=[[-16667.5,-13848.5],[-16558.2,-13887.4],
+      [-16576.8,-13940.1],[-16686.2,-13901.1]];
+    const floor=w.ground(-16622.175,-13894.275),roof=3*3.05+.52;
+    const S=b.solid,clay=0xd9cdb5,stone=0x82665c,metal=0x918f89;
+    const level=(i,y)=>[plan[i][0],floor+y,plan[i][1]];
+    S.quad(...plan.map((_,i)=>level(i,roof)),roofTone(b,0x83827b));
+    for(let i=0;i<4;i++){
+      const j=(i+1)%4,[x,z]=plan[i],[u,v]=plan[j];
+      const L=Math.hypot(u-x,v-z),q=axis(x,floor,z,Math.atan2(v-z,u-x));
+      const band=(y,h,c)=>S.quad(level(i,y),level(j,y),level(j,h),level(i,h),c);
+      band(-6,1.51,stone);
+      band(1.51,roof-.36,clay);
+      band(roof-.36,roof-.21,0xa79d8c);
+      band(roof-.21,roof,roofTone(b,0x625c57));
+      if(i!==0)continue;
+
+      // Southern elevation, from the hotel towards the east. Tall steel
+      // windows in two groups, with an uninterrupted wall between them.
+      const panel=(a,y,width,h,tint,d=.034)=>wall(b,q,a,y,-d,width,h,tint);
+      const glass=(a,y,width,h,index)=>rect(b.glass,q,a,y,-.026,width,h,
+        0x8397ae,paneUV(index),.84);
+      const bay=(a,index,overDoor=false)=>{
+        const bottom=overDoor?4.11:2.49,rows=overDoor?2:3;
+        panel(a,bottom-.101,3.481,7.43-bottom,0x554f47,.015);
+        glass(a,bottom,3.265,7.228-bottom,index);
+        panel(a,bottom,.093,7.228-bottom,metal,.048);
+        for(let n=1;n<rows;n++)panel(a,bottom+n*(7.228-bottom)/rows,3.27,.092,metal,.044);
+      };
+      for(let k=0;k<4;k++)bay(3.62+6.18*k,4+k,k===2);
+      for(let k=0;k<5;k++)bay(L-34.76+6.18*k,8+k);
+      for(let k=1;k<19;k++)panel(L*k/19,1.52,.031,roof-1.91,0xbdb09a,.009);
+      for(const h of [1.54,7.966])panel(L/2,h,L,.041,0xb2a896,.011);
+
+      // Recessed light frames and blue folded valances. Keep the doors
+      // closed on the existing wall contact. No free-standing obstructions.
+      const door=a=>{
+        const [x,,z]=at(q,a,0,0);
+        const y=w.ground(x,z)-floor+.054;
+        panel(a,y-.084,4.43,2.9,0x675e55,.017);
+        glass(a,y,4.184,2.565,3);
+        for(const dx of [-2.087,-1.154,0,1.154,2.087])panel(a+dx,y,.097,2.615,0xe3ddd0,.048);
+        for(const h of [0,2.135,2.556])panel(a,y+h,4.226,.088,0xe3ddd0,.047);
+        const top=y+3.257,base=y+2.659;
+        const e=(s,h,d)=>at(q,a+s*2.659,h,-d);
+        S.quad(e(-1,base,.945),e(1,base,.945),e(1,top,.945),e(-1,top,.945),0x354d82);
+        S.quad(e(-1,top,.945),e(1,top,.945),e(1,top,0),e(-1,top,0),roofTone(b,0x506390));
+        S.quad(e(-1,base,0),e(1,base,0),e(1,base,.945),e(-1,base,.945),0x293651);
+        for(const s of [-1,1]){
+          const d=s>0?.945:0;
+          S.quad(e(s,base,d),e(s,base,.945-d),e(s,top,.945-d),e(s,top,d),0x2a4172);
         }
+        if(!w.mobile)for(let n=-12;n<=12;n++)panel(a+n*.21,base,.032,top-base,0x6277aa,.964);
+      };
+      door(3.62+6.18*2);
+      door(L-40.94);
+      // Two vertically stacked service units on the plain central span.
+      for(const y of [2.24,3.31]){
+        const a=L-53.25;
+        panel(a,y,1.225,.914,0xa6a6a0,.041);
+        panel(a-.148,y+.087,.765,.739,0x636461,.052);
       }
-      for(let i=0;i<5;i++)curtain(b,q,0,5.145+i*3.057,-.211,31.293,2.951,13,0xb4bdcb);
     }
   }
   function europe(w,b){

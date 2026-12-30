@@ -139,6 +139,14 @@ export function mobileControls({action,keys,getState,getStage,getSim,stereo,pref
  dash.addEventListener('click',sync);
  // A second finger or a recent pinch can suppress native click. Forward only
  // a completed tap, never a cancelled pointer, a drag or a scrolling gesture.
+ // Manual takeover can change a pilot toggle from "off" to "on" while
+ // the finger is still down. Read the simulation, not the delayed HUD.
+ const pilotButtons=new Set(['pilot','irkPilot','mobilePilot','mobileIrk','hintPilot','hintIrk']);
+ const pilotMode=b=>{
+  if(!pilotButtons.has(b.id))return;
+  const sim=getSim();
+  return sim?.irkutsk?2:sim?.automatic?1:0
+ };
  const taps=new Map();
  const forwarded=[];
  // A touch belongs to the UI that received its down. If another finger,
@@ -191,7 +199,7 @@ export function mobileControls({action,keys,getState,getStage,getSim,stereo,pref
   taps.delete(e.pointerId);
   if(!keys.active())return;
   const b=e.target.closest('#tools button,#hud button,#dash button,#walkUi button');
-  if(b&&!b.disabled&&!b.dataset.control)taps.set(e.pointerId,{b,x:e.clientX,y:e.clientY,state:getState()})
+  if(b&&!b.disabled&&!b.dataset.control)taps.set(e.pointerId,{b,x:e.clientX,y:e.clientY,state:getState(),pilot:pilotMode(b)})
  });
  // The release point alone cannot distinguish a tap from an out-and-back drag.
  document.addEventListener('pointermove',e=>{
@@ -207,7 +215,7 @@ export function mobileControls({action,keys,getState,getStage,getSim,stereo,pref
   // click; synthesize one action only for a valid tap on the original UI.
   const valid=!tap.invalid&&!tap.dragged&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<12&&
    keys.active()&&tap.state===getState()&&!document.hidden&&tap.b.isConnected&&!tap.b.disabled&&
-   tap.b.contains(document.elementFromPoint(e.clientX,e.clientY));
+   tap.pilot===pilotMode(tap.b)&&tap.b.contains(document.elementFromPoint(e.clientX,e.clientY));
   consumeClick(e);
   if(valid)tap.b.click()
  });

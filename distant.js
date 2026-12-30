@@ -23,6 +23,7 @@ const roof=[0,0x545b5e,0x6b7f85,0x8e5247,0x624c40,0x425a48,0x748ba0,0xa1937e,0xa
 const paint=[0xf1e3d1,0xe5e1dc,0xf5ebca,0xd3cfc5,0xe5ccc1,0xd1dde4,0xcacdd1,0xebd2a3];
 const names=['modern','old','wood'];
 const unit=[0,1,0];
+const MASK_SIZE=17*17,MASK_SLOTS=512; // 7×7 candidate regions of at most 9 tiles, plus neighbours
 let dataset;
 function expand(data,at,length,mask){
  if(length===mask.length){mask.set(new Uint8Array(data.buffer,at,length));return}
@@ -32,6 +33,18 @@ function expand(data,at,length,mask){
   mask.fill(data.getUint8(at+j+1),n,n+len);n+=len
  }
  if(n!==mask.length)throw Error('distant.bin coverage')
+}
+// Keep encoded coverage in the existing file. Only cover() and classify()
+// read these bytes synchronously; neither stores a reference in a mesh.
+function coverage(source,t){
+ if(t.mask)return t.mask;
+ const slot=source.nextMask,old=source.masks[slot];
+ const mask=old?old.mask:new Uint8Array(MASK_SIZE);
+ if(old)old.mask=null;
+ expand(source.data,t.start-t.patchSize-t.maskSize,t.maskSize,mask);
+ source.masks[slot]=t;
+ source.nextMask=(slot+1)%MASK_SLOTS;
+ return t.mask=mask
 }
 function decode(bytes){
  const data=new DataView(bytes),tiles=new Map(),regions=new Map();
@@ -44,10 +57,14 @@ function decode(bytes){
   const length=data.getUint16(at+4,true),count=data.getUint16(at+6,true);
   const patchSize=version===0x42474932?data.getUint16(at+8,true):0;
   at+=version===0x42474932?10:8;
-  const mask=new Uint8Array(289);
-  expand(data,at,length,mask);
+  // Reject incomplete runs at load time, even for tiles never visited.
+  if(length!==MASK_SIZE){
+   let pixels=0;
+   for(let j=0;j<length;j+=2)pixels+=data.getUint8(at+j);
+   if(length%2||pixels!==MASK_SIZE)throw Error('distant.bin coverage')
+  }
   at+=length+patchSize;
-  const tile={ix,iz,x:ix*TILE,z:iz*TILE,mask,count,start:at,patchSize};
+  const tile={ix,iz,x:ix*TILE,z:iz*TILE,mask:null,maskSize:length,count,start:at,patchSize};
   tiles.set(key(ix,iz),tile);
   const id=region(ix,iz);
   if(!regions.has(id))regions.set(id,[]);
@@ -58,7 +75,7 @@ function decode(bytes){
   }
  }
  if(at!==bytes.byteLength)throw Error('distant.bin end');
- return {data,tiles,regions}
+ return {data,tiles,regions,masks:[],nextMask:0}
 }
 function load(){
  return dataset??=fetch(new URL('geo/distant.bin',import.meta.url)).then(r=>{
@@ -201,9 +218,10 @@ function crown(batch,x,y,z,height,index,rand){
 }
 function cover(layer,b,t){
  const {world}=layer,r=world.route;
+ const mask=coverage(layer.data,t);
  const rand=rng(key(t.ix,t.iz)*1337+456);
  for(let i=0;i<16;i++)for(let j=0;j<16;j++){
-  const m=j*17+i,flag=t.mask[m],type=flag&15;
+  const m=j*17+i,flag=mask[m],type=flag&15;
   if(flag&16)continue;
   const x=t.x+10*i,z=t.z+10*j;
   if(water(flag)){
@@ -218,7 +236,7 @@ function cover(layer,b,t){
   const forest=type<=2;
   if(!forest&&rand()>(type===3?.53:type===9?.58:.28))continue;
   if(forest&&rand()<.09)continue;
-  if([m+1,m+17,m+18].some(k=>water(t.mask[k])))continue;
+  if([m+1,m+17,m+18].some(k=>water(mask[k])))continue;
   const tx=x+rand()*10,tz=z+rand()*10;
   const mark=layer.mark(tx,tz);
   if(mark>144||(layer.classify(tx,tz)&15)===8)continue;
@@ -327,7 +345,7 @@ export class Distant{
  classify(x,z){
   const t=this.data.tiles.get(key(Math.floor(x/TILE),Math.floor(z/TILE)));
   if(!t)return 0;
-  return t.mask[Math.round((z-t.z)*.1)*17+Math.round((x-t.x)*.1)]
+  return coverage(this.data,t)[Math.round((z-t.z)*.1)*17+Math.round((x-t.x)*.1)]
  }
  bare(x,z,code){
   const h=this.world.route.terrain(x,z),type=code&15;

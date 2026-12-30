@@ -35,6 +35,23 @@ function scrape(ctx,h,x,y,length,angle,strength){
  }
  ctx.restore()
 }
+// The breakaway extractor clones the painted shell material. A clone
+// keeps the atlas from that impact until its fragment leaves the scene.
+const readers=new WeakMap();
+class ShellPaint extends T.MeshPhysicalMaterial{
+ clone(){
+  const owner=this,atlas=this.map,part=new T.MeshPhysicalMaterial().copy(this);
+  readers.set(atlas,(readers.get(atlas)||0)+1);
+  function release(){
+   part.removeEventListener('dispose',release);
+   const left=readers.get(atlas)-1;
+   readers.set(atlas,left);
+   if(!left&&owner.map!==atlas)atlas.dispose()
+  }
+  part.addEventListener('dispose',release);
+  return part
+ }
+}
 export function scratches(entry,hits){
  if(!hits.length){
   if(!entry.scuffs)return;
@@ -44,17 +61,21 @@ export function scratches(entry,hits){
   entry.scuffs.dispose();entry.scuffs=null;entry.paintedHits=null;return
  }
  let map=entry.scuffs;
- if(!map){
+ const prev=entry.paintedHits;
+ const start=prev&&prev.length<=hits.length&&prev.every((h,i)=>h===hits[i])?prev.length:0;
+ // Fork only on a later write while a detached bumper is still alive.
+ // Its old texture is already uploaded. No copies on render ticks.
+ if(!map||start<hits.length&&readers.get(map)){
   const c=document.createElement('canvas');
   c.width=document.documentElement.hasAttribute('data-mobile')?512:768;
   c.height=c.width*1.75;
+  if(map&&start)c.getContext('2d').drawImage(map.image,0,0);
   map=entry.scuffs=new T.CanvasTexture(c);map.anisotropy=2;
+  if(prev)for(const l of entry.layers)if(l.clean)l.o.material.map=map
  }
  // Stored contacts are replaced rather than mutated when hits merge.
  // Append only new strokes. On replacement/eviction repaint from scratch,
  // keeping a restored car identical to the car before saving.
- const prev=entry.paintedHits;
- const start=prev&&prev.length<=hits.length&&prev.every((h,i)=>h===hits[i])?prev.length:0;
  if(start<hits.length){
   const canvas=map.image,ctx=canvas.getContext('2d'),p={};
   ctx.setTransform(canvas.width/spanX,0,0,-canvas.height/spanZ,0,canvas.height);
@@ -84,6 +105,9 @@ export function scratches(entry,hits){
   map.needsUpdate=true;
  }
  for(const l of entry.layers)if(l.paint&&l.dirty&&!l.clean){
-  l.clean=l.o.material;l.o.material=l.clean.clone();l.o.material.map=map
+  l.clean=l.o.material;
+  l.o.material=l.o.name==='Frame_CandyWhite'&&l.clean.isMeshPhysicalMaterial?
+   new ShellPaint().copy(l.clean):l.clean.clone();
+  l.o.material.map=map
  }
 }
