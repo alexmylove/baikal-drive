@@ -19,7 +19,7 @@ export function geometrySpec(g){
  return {g,parts,bytes:parts.reduce((s,p)=>s+p.bytes,0),groups:g.groups.map(x=>({start:x.start,count:x.count,materialIndex:x.materialIndex??0})),drawRange:{...g.drawRange},relative:g.morphTargetsRelative}
 }
 export const stillGeometry=s=>s.parts.every(p=>p.get()===p.a&&arr(p.a)===p.raw&&revision(p.a)===p.version);
-export const sameGeometry=(a,b)=>a.g===b.g&&a.parts.length===b.parts.length&&a.parts.every((p,i)=>{const q=b.parts[i];return p.key===q.key&&p.a===q.a&&p.raw===q.raw&&p.version===q.version&&p.count===q.count});
+export const sameGeometry=(a,b)=>a.g===b.g&&a.relative===b.relative&&a.drawRange.start===b.drawRange.start&&a.drawRange.count===b.drawRange.count&&JSON.stringify(a.groups)===JSON.stringify(b.groups)&&a.parts.length===b.parts.length&&a.parts.every((p,i)=>{const q=b.parts[i];return p.key===q.key&&p.a===q.a&&p.raw===q.raw&&p.version===q.version&&p.count===q.count});
 export function descriptor(s){
  return {parts:s.parts.map(({key,type,count,itemSize,normalized})=>({key,type,count,itemSize,normalized})),groups:s.groups,drawRange:s.drawRange,relative:s.relative}
 }

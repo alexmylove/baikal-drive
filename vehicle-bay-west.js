@@ -102,7 +102,7 @@ function letterSheet(c){
     if(bg)fill(bg,0,0,w,h);
     text(name,w/2,h*.536,sz,w-13,fg,style);
   });
-  label('puppet',594,88,'ТЕАТР КУКОЛ',null,'#b7392d',77);
+  label('puppet',594,88,'ИРКУТСКИЙ ОБЛАСТНОЙ ТЕАТР КУКОЛ',null,'#138b98',51);
   label('restaurant',371,88,'Ресторан',null,'#fff2e7',73,'italic 700');
   label('coffee',412,88,'КОФЕ   •   БАР','#332925','#fbf3e8',46);
   label('market',557,88,'ПЯТЁРОЧКА','#a32f26','#f6f7ed',59);
@@ -246,17 +246,62 @@ export function westFrontages(kit){
     // The portico faces the little fir square, at right angles to Sovetskaya.
     frontWalk(w,b,q,0,-5.451,13.245,11.38);
     for(let j=0;j<4;j++)trim(b,q,0,-.726+.183*j,-1.88+j*.158,14.313-j*.223,.939,4.27-j*.31,roofTone(b,0x9b9792));
-    for(let j of [-1,0,1]){
-      const x=j*3.438;
-      trim(b,q,x,.723,-.174,2.412,3.225,.339,cream);
-      trim(b,q,x,.736,-.365,2.064,3.056,.094,0x834724);
-      for(let k of [-1,1])frame(b,q,x+.511*k,1.576,-.429,.681,1.708,2);
-      frame(b,q,x,4.75,-.086,2.02,1.76,3);
+    // Baikalskaya 32, festival in the square on 31 May 2026.
+    // The three upper lights sit over one framed timber entrance
+    // flanked by tall white-framed glazing. Keep the landing intact.
+    const white=0xf0eee6,ochre=0xc89640,shadow=0x53718a;
+    const pane=(x,y,width,height)=>{
+      wall(b,q,x,y,-.122,width+.212,height+.197,white);
+      rect(b.glass,q,x,y+.098,-.172,width,height,0xb5c8d0,paneUV(1));
+      wall(b,q,x,y+.08,-.196,.067,height+.05,white);
+      wall(b,q,x,y+height-.264,-.201,width,.059,white);
+      trim(b,q,x,y-.021,-.138,width+.323,.093,.289,white);
+    };
+    for(const k of [-1,1]){
+      pane(k*3.438,1.159,1.558,2.145);
+      pane(k*3.438,4.638,1.541,1.942);
     }
+    pane(0,4.593,2.249,2.019);
+    trim(b,q,0,.723,-.174,2.674,3.558,.339,white);
+    wall(b,q,0,.742,-.365,2.36,2.869,ochre);
+    wall(b,q,0,.745,-.381,2.156,2.741,white);
+    for(const k of [-1,1]){
+      const x=.49*k;
+      wall(b,q,x,.753,-.398,.964,2.626,0x926037);
+      for(const [y,h] of [[.954,.772],[1.936,1.207]]){
+        wall(b,q,x,y,-.415,.696,h,0x714625);
+        wall(b,q,x,y+.063,-.428,.582,h-.127,0x9e683b);
+      }
+      wall(b,q,k*1.156,3.617,-.354,.103,.591,ochre);
+      wall(b,q,k*1.287,3.627,-.355,.082,.644,white);
+    }
+    wall(b,q,0,3.66,-.359,2.196,.479,shadow);
+    wall(b,q,0,3.726,-.376,2.008,.347,white);
+    trim(b,q,0,4.177,-.297,2.739,.117,.328,white);
+    trim(b,q,0,4.291,-.249,2.898,.088,.488,white);
     for(let j of [-1.5,-.5,.5,1.5])classicalColumn(b,q,j*3.438,.765,-2.296,.518,6.536);
-    for(let k of [-1,1])screen(b,q,k*6.912,1.111,-.212,1.317,4.234,k<0?'lake':'premiere');
-    trim(b,q,0,7.307,-1.51,13.176,1.039,3.2,0xe6e1d3);
-    label(b,q,0,7.448,-3.124,7.528,.71,'puppet');
+    for(const k of [-1,1]){
+      // Square outer piers jacket the old cylindrical cores. The
+      // two central shafts remain round. No new collision bodies.
+      const x=k*5.157;
+      trim(b,q,x,1.178,-2.296,1.057,5.801,1.057,white);
+      for(const u of [x,k*1.719])trim(b,q,u,6.967,-2.296,1.381,.087,1.381,ochre);
+      wall(b,q,k*7.984,.805,-.127,.397,6.684,white);
+      const a=k*6.912;
+      screen(b,q,a,1.111,-.212,1.317,4.234,k<0?'lake':'premiere');
+      wall(b,q,a,5.666,-.103,1.694,1.461,0x405c77);
+      // Plain circular bosses, without reproducing the relief figures.
+      const ring=(i,r,d)=>at(q,a+r*Math.cos(i*TAU/20),6.381+r*Math.sin(i*TAU/20),d);
+      const centre=at(q,a,6.381,-.251);
+      for(let i=0;i<20;i++){
+        b.solid.quad(ring(i,.497,-.11),ring(i+1,.497,-.11),ring(i+1,.463,-.201),ring(i,.463,-.201),0xd6d8d4);
+        b.solid.tri(centre,ring(i,.463,-.201),ring(i+1,.463,-.201),white,undefined,[-q.fx,0,-q.fz]);
+      }
+    }
+    trim(b,q,0,7.307,-1.51,13.176,1.039,3.2,white);
+    trim(b,q,0,7.334,-3.132,9.312,.834,.112,0xe3e6e0);
+    label(b,q,0,7.358,-3.206,9.138,.799,'puppet');
+    trim(b,q,0,8.188,-1.59,13.743,.144,3.351,white);
     const gable=(x,y)=>at(q,x,y,-3.204);
     b.solid.tri(gable(-7,8.312),gable(7,8.312),gable(0,10.802),stone,undefined,[-q.fx,0,-q.fz]);
     for(let k of [-1,1]){

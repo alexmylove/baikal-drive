@@ -193,8 +193,9 @@ export class Drive{
    return {steer:0,throttle:0,brake:1,handbrake:1}
   }
   if(this.irkutsk){
-   const {gap,speed}=this.traffic.lead(car,p,this.time,false); // Arcade: disregard signal colour only.
-   const command=this._irkutsk.drive(car,p,dt,this.traffic.renderCars,gap,speed);
+   // Keep crossing traffic and trams. The arcade pilot checks each actual lane.
+   const gap=this.traffic.side.gate(p.s,1,4.61);
+   const command=this._irkutsk.drive(car,p,dt,this.traffic.renderCars,gap,0,this.traffic.trams);
    if(command)return command;
    this.auto(false);
    return {steer:0,throttle:0,brake:0,handbrake:0}
@@ -284,6 +285,7 @@ export class Drive{
   let controls=this.pedals(dt,keys);controls.winter=r.winter;
   const before=car.distance;
   car.step(dt,controls,r.surface);
+  if(this.irkutsk)this._irkutsk.slideStep(car,dt);
   this.travel+=car.distance-before;
   this.p=r.past(car.x,car.z,r.station);
   if(car.overturned)this.engine=this.automatic=false;

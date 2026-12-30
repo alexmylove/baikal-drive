@@ -106,9 +106,12 @@ function ferryLanding(b,winter){
 function landing(r,b,row,winter){
  if(row[0]===263775273)return ferryLanding(b,winter);
  const [id,s,d,t,e,width,h,mode]=row,[p,len]=alignment(r,s,d,t,e);
- // Primitive hull of the visible pier; the projected span never extends inland.
+ // OSM867218625 is an open, timber deck on separate rendered posts.
+ // Its former full underwater hull stopped the Jetta in actual empty
+ // water. Other berth types and their contact ownership are unchanged.
+ const openTimber=id===867218625;
  const [cx,,cz]=at(p,0,0,len*.5);
- b.solid.contact?.box(cx,-1.34,cz,p.h,width,len,h+1.35,'pier-'+id);
+ if(!openTimber)b.solid.contact?.box(cx,-1.34,cz,p.h,width,len,h+1.35,'pier-'+id);
  if(id===263772997&&mode==='branch'&&len>24){
   // Retain the four existing benches. Place them lengthwise at the land
   // rail facing the lake. The middle of the spur remains walkable.
@@ -123,6 +126,12 @@ function landing(r,b,row,winter){
  const deck=ice||(floating?0x558192:wood?timber:solid?0x918c84:steel);
  const lip=solid?.36:.15,half=width*.5;
  b.solid.box(p,0,h-lip,len*.5,width,lip,len,deck);
+ if(openTimber){
+  // Only the visible .15 m slab, without generic basement padding.
+  // Existing structural post/bracing contacts below the slab stay intact.
+  b.solid.contact?.box(cx,h-lip,cz,p.h,width,len,lip,'pier-'+id,0);
+  b.solid.contact?.stepTop(b.solid);
+ }
  if(solid){
   for(const side of [-1,1]){
    const x=side*half;
@@ -134,7 +143,12 @@ function landing(r,b,row,winter){
   }
   for(const z of [0,len])b.solid.box(p,0,-.8,z,width,h+.59,.21,steel)
  }else if(wood){
-  for(let i=.08;i<len;i+=.237)b.solid.box(p,0,h-.006,i,width+.044,.026,.214,winter?0xe6e6e3:i%1.3<.5?0x92816d:0x887662)
+  for(let i=.08;i<len;i+=.237){
+   b.solid.box(p,0,h-.006,i,width+.044,.026,.214,winter?0xe6e6e3:i%1.3<.5?0x92816d:0x887662);
+   // Actual plank surfaces, with the stock TREAD reference-height gate;
+   // no terrain or underwater support is changed.
+   if(openTimber)b.solid.contact?.stepTop(b.solid)
+  }
  }
  for(let side of [-1,1]){
   const x=side*(half-.105);

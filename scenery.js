@@ -328,9 +328,15 @@ function scatter(b,r,world,seg,roads){
   }
  }
 }
+// All detailed tiles start from the same horizontal grid. Never attach the
+// template to the scene: every tile owns and disposes its own attributes.
+let groundGrid;
 function groundMesh(world,cx,cz,size,n){
- const mesh=new T.PlaneGeometry(size,size,n,n);mesh.rotateX(-Math.PI/2);
- const pos=mesh.attributes.position,uv=mesh.attributes.uv,colors=[];
+ if(!groundGrid||groundGrid.parameters.width!==size||groundGrid.parameters.widthSegments!==n){
+  groundGrid=new T.PlaneGeometry(size,size,n,n).rotateX(-Math.PI/2)
+ }
+ const mesh=groundGrid.clone();
+ const pos=mesh.attributes.position,uv=mesh.attributes.uv,colors=new T.Float32BufferAttribute(pos.count*3,3);
  for(let i=0;i<pos.count;i++){
   const x=pos.getX(i)+cx,z=pos.getZ(i)+cz;
   const p=world.route.past(x,z);
@@ -338,9 +344,9 @@ function groundMesh(world,cx,cz,size,n){
   pos.setXYZ(i,x,p.s>68200?shoreVisual(p,h):h,z);uv.setXY(i,x/9,z/9);
   const c=landTone(x,z,world.winter,isTown(p.s)?1-smooth(p.dist,7,23):0);
   if(p.s>72300&&h<6.7&&!world.winter)portTone(c,p.s,p.d,h);
-  colors.push(c.r,c.g,c.b)
+  colors.setXYZ(i,c.r,c.g,c.b)
  }
- mesh.setAttribute('color',new T.Float32BufferAttribute(colors,3));mesh.computeVertexNormals();
+ mesh.setAttribute('color',colors);mesh.computeVertexNormals();
  const obj=new T.Mesh(mesh,world.distant.groundMaterial(cx,cz));
  obj.receiveShadow=true;return obj
 }

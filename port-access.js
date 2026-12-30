@@ -187,6 +187,37 @@ function forestFork(world,g,terrain){
  strip.emit(g,world.mats.gravel).name='188627222'
 }
 
+// OSM 505070547 shares node 957146316 with Gorkogo (59933172).
+// Continue the local street between Partizanskaya 7, 6 and 9. The map
+// gives one lane but no width or surface. Match the existing approach
+// at the seam and narrow before the corner of building 326525342.
+function partizanskaya(gravel,terrain,snow){
+ const road=links[2],first=road.at(-1);
+ const path=[road.at(-2),first,[23110.92,34252.92],[23124.54,34230]];
+ const color=snow?0xcbd1d7:0xad9073;
+ let last,chain=0;
+ for(let j=1;j<path.length-1;j++){
+  const [x,z]=path[j],[a,c]=path[j+1],dx=a-x,dz=c-z;
+  const len=Math.hypot(dx,dz),count=Math.ceil(len/1.4);
+  for(let i=last?1:0;i<=count;i++){
+   const t=i/count,m=chain+t*len;
+   const half=1.7+1.07*Math.max(0,1-m/10);
+   // Share the incoming cross-section at each join, including the
+   // original 5.54 m end of Gorkogo. Neither end moves the game goal.
+   const u=i?dx:x-path[j-1][0],v=i?dz:z-path[j-1][1],n=Math.hypot(u,v);
+   const row=[-half,0,half].map(k=>{
+    const X=x+t*dx-v/n*k,Z=z+t*dz+u/n*k;
+    return [X,terrain(X,Z)+.047,Z]
+   });
+   if(last)for(let k=0;k<2;k++)
+    gravel.quad(last[k],last[k+1],row[k+1],row[k],color,
+     [(m-len/count)/2.4,(k-1)*half,m/2.4,k*half],[0,1,0]);
+   last=row
+  }
+  chain+=len
+ }
+}
+
 function portAccess(b,world,g){
  const S=b.solid,M=b.metal,snow=world.winter;
  const q=axis(start[0],17.734,start[1],direction);
@@ -385,6 +416,7 @@ function portAccess(b,world,g){
   for(let i=0;i<count;i++)for(let k=-half;k<half-.01;k+=half)
    gravel.quad(piece(i,k),piece(i,k+half),piece(i+1,k+half),piece(i+1,k),wide&&!snow?0xad9073:color,[i*.23,k,(i+1)*.23,k+half],[0,1,0])
  }
+ partizanskaya(gravel,terrain,snow);
 }
 
 // The municipal notice describes a rocky beach. The pebble clusters are

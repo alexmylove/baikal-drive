@@ -3,7 +3,7 @@ import {PORT,approach,progress} from './port-road.js';
 import {twoLaneTract} from './road-edge.js';
 
 const MAX=200/3.6;
-const laneD=(w,i)=>w.drive-Math.min(i*3.48,Math.max(0,w.fw-3.63));
+const laneD=(w,i)=>w.drive-Math.min(i*Math.min(3.48,Math.max(0,w.fw-3.63)/Math.max(1,w.n-1)),Math.max(0,w.fw-3.63));
 
 // Only the arcade mode owns this state. All timers use simulation seconds.
 export class IrkutskPilot{
@@ -18,20 +18,74 @@ export class IrkutskPilot{
  }
  constructor(route,p,path){
   this.path=path;this.wait=0;
+  this.drift=this.grip=this.arc=this.entry=0;
   this.route=route;
   const w=width(p.s);
   this.lane=clamp(Math.round((w.drive-p.d)/3.48),0,w.n-1);
   this.borrow=null;this.blocked=this.honk=this.flash=false;this.beat=this.cooldown=0;
   this.gaps=[0,0,0,0];
-  this.scan=this.hold=this.lock=this.pulse=this.bend=0;
+  this.scan=this.hold=this.lock=this.bend=0;
   this.stalled=this.lost=this.stale=0;
   this.best=progress(p)
  }
- // Sample neighbouring traffic with the same 8 Hz timer as the corner preview.
+ // Project the actual occupied lane onto the NPC's station. The normal
+ // pilot deliberately queues across several lanes in a shared taper.
+ // Here only reserve a merge where these two paths really meet.
+ corridor(car,p,w,cars,limit,speed){
+  let gap=limit,front=speed,nearby=false;
+  const lateral=w.drive-p.d;
+  for(const tram of this.trams){
+   if(!tram.active)continue;
+   const ds=tram.s-p.s;
+   if(ds< -12||ds>142)continue;
+   const aw=width(tram.s),q=this.route.at(tram.s),rot=tram.h-q.h;
+   const len=(tram.len??tram.length??15)*.5,half=(tram.wid??tram.width??2.55)*.5;
+   const side=Math.abs(tram.d-(aw.drive-clamp(lateral,0,aw.fw-3.63)));
+   const reach=half*Math.abs(Math.cos(rot))+len*Math.abs(Math.sin(rot));
+   if(ds<17&&side<reach+3.15)nearby=true;
+   // A long tram swings across the inside of a bend. Test its rear
+   // overhang in its own frame even if the rail centre is a lane away.
+   if(ds>0&&ds<19&&Math.cos(rot)>0&&Math.abs(Math.sin(tram.h-p.h))>.105){
+    const x=tram.x-car.x,z=tram.z-car.z,s=Math.sin(tram.h),c=Math.cos(tram.h);
+    const end=x*s-z*c-len;
+    if(end>1&&Math.abs(x*c+z*s)<half+1.63&&end-2.31<gap){
+     gap=Math.max(0,end-2.31);front=tram.speed;nearby=true
+    }
+   }
+   if(ds<=0||side>reach+1.08)continue;
+   const space=Math.max(0,ds-len-2.31);
+   if(space<gap){gap=space;front=Math.cos(rot)>0?tram.speed:0}
+  }
+  for(const a of cars){
+   if(!a.active||a.street)continue;
+   const ds=a.s-p.s;
+   if(ds< -7||ds>190||a.dir<0&&!a.dynamic&&!this.borrow)continue;
+   const aw=width(a.s);
+   const line=aw.drive-clamp(lateral,0,Math.max(0,aw.fw-3.63));
+   const offset=w.n===1&&this.borrow?p.d:line;
+   const delta=Math.abs(a.d-offset);
+   const clearance=1.25+a.wid*.5+(a.dynamic?Math.abs(Math.sin(a.h-car.heading))*a.len*.5:0);
+   if(ds<6.5&&delta<4.35)nearby=true;
+   if(ds<=0)continue;
+   const changing=a.pass&&Math.abs(laneD(aw,a.pass.to)-offset)<2.25;
+   if(delta>clearance&&!changing)continue;
+   // While creeping out of a queue, finish crossing the stripe once
+   // both bodies clear. Otherwise a nearly parallel NPC can re-latch
+   // the brake while we are already steering away into an empty lane.
+   const destination=laneD(aw,Math.min(this.lane,aw.n-1));
+   if(!changing&&!a.dynamic&&car.speed<8&&ds>7&&delta>1.03+a.wid*.5&&
+      Math.abs(a.d-destination)>clearance+.32&&(destination-offset)*(a.d-offset)<0)continue;
+   const room=ds<18?Math.min(ds,Math.hypot(car.x-a.x,car.z-a.z)):ds;
+   const available=room-2.31-a.len*.5-(a.type==='trolley'?1.5:0);
+   if(available<gap){gap=Math.max(0,available);front=a.dir>0?Math.max(0,a.speed):0}
+  }
+  this.gap=gap;this.front=front;this.nearby=nearby
+ }
+ // Sample neighbouring traffic with the same 10 Hz timer as the corner preview.
  // Reserve both lanes for a changing NPC and the rear quarter for a faster one.
  chooseLane(p,w,v,cars,gap,front){
   this.lane=Math.min(this.lane,w.n-1);
-  const i=this.lane,near=14+v*.76;
+  const i=this.lane,near=21+v*.99;
   const blocked=gap<near+Math.max(0,v-front)*2&&front<Math.min(this.curve,MAX)-.6;
   if(this.borrow){
    const a=this.borrow,ds=a.s-p.s;
@@ -45,8 +99,8 @@ export class IrkutskPilot{
    return false
   }
   if(this.hold>0)return false;
-  if(Math.abs(p.d-laneD(w,i))>.92)return blocked&&v<.5&&gap<3.1;
-  if(this.curve<18||gap<7.8&&v<1)return blocked;
+  if(Math.abs(p.d-laneD(w,i))>1.02)return blocked&&v<.5&&gap<3.1;
+  if(this.grip>.25||gap<5.9&&v<1)return blocked;
   if(w.n===1){
    if(blocked&&twoLaneTract(p.s)&&!this.route.winter&&v>=front-.5)
     this.borrow=this.clearPass(p,v,cars,gap);
@@ -68,18 +122,29 @@ export class IrkutskPilot{
     else if(room<4)gaps[n]=-Infinity
    }
   }
-  // A shared taper, tram or junction gate is not a passable lead car.
+  for(const tram of this.trams){
+   if(!tram.active)continue;
+   const ds=tram.s-p.s;
+   if(ds< -23||ds>134)continue;
+   const local=width(tram.s),rot=tram.h-this.route.at(tram.s).h;
+   const len=(tram.len??tram.length??15)*.5,half=(tram.wid??tram.width??2.55)*.5;
+   const reach=half*Math.abs(Math.cos(rot))+len*Math.abs(Math.sin(rot));
+   for(let n=0;n<w.n;n++)if(Math.abs(tram.d-laneD(local,n))<reach+1.36)
+    gaps[n]=Math.min(gaps[n],ds-len-2.45-Math.max(0,v-Math.cos(rot)*tram.speed)*2)
+  }
+  // A junction gate is not a passable lead car.
   if(blocked&&gaps[i]>=near)return true;
   const ahead=width(p.s+Math.max(22,v*2));
-  const clear=n=>n>=0&&n<w.n&&n<ahead.n&&gaps[n]>near&&
+  const clear=n=>n>=0&&n<w.n&&n<ahead.n&&gaps[n]>9+v*.5&&
+   (gaps[n]>near||gaps[n]>gaps[i]+6)&&
    Math.abs(laneD(w,n)-laneD(w,i))>2.65;
   let next=i;
   if(blocked){
    if(clear(i+1))next=i+1;
    if(clear(i-1)&&(next===i||gaps[i-1]>gaps[next]))next=i-1
-  }else if(clear(i-1)&&gaps[i-1]>near+12)next=i-1;
+  }else if(clear(i-1)&&gaps[i-1]>near+7)next=i-1;
   if(i===next)return blocked;
-  this.lane=next;this.hold=1.35;
+  this.lane=next;this.hold=.95;
   return false
  }
  // Only borrow the other half of an undivided two-lane stretch. The game's
@@ -122,7 +187,7 @@ export class IrkutskPilot{
   const i=clamp(Math.floor(m*.5),0,x.length-2);
   const wet=this.route.wetness||0;
   const grip=this.route.winter?.47:1-.22*wet;
-  const horizon=clamp(30+v*v/(7*grip),65,380);
+  const horizon=clamp(38+v*v/(10*grip),70,400);
   const reserve=1.8+v*.43;
   let limit2=Infinity;
   for(let j=i;j<x.length-1;j+=2){
@@ -134,93 +199,114 @@ export class IrkutskPilot{
    if(area<.0001)continue;
    const chord2=(ax+bx)**2+(az+bz)**2;
    const radius=Math.sqrt((ax*ax+az*az)*(bx*bx+bz*bz)*chord2)/area;
-   const cap2=Math.max(10,4.8*radius)+8*Math.max(0,ahead-reserve);
+   const cap2=Math.max(m<PORT?164:10,(m<PORT?9.5:4.8)*radius)+11*Math.max(0,ahead-reserve);
    if(cap2<limit2)limit2=cap2
   }
   this.curve=Math.sqrt(grip*limit2)
  }
- drive(car,p,dt,cars,gap=Infinity,lead=0){
-  const v=Math.max(0,car.speed),port=p.s>=PORT,m=port?progress(p):p.s;
+ // Use a signed route arc, not one handbrake tick at the apex. Keep
+ // the slide alive across the curve, then unwind into the following arc.
+ readArc(p,v){
+  const s=p.s,h=p.h;
+  const reach=clamp(10+.76*v,15,31);
+  const ahead=this.route.at(s+reach).h,near=this.route.at(s+reach*.46).h;
+  const behind=this.route.at(Math.max(0,s-8)).h;
+  const lead=angle(ahead-h),now=angle(near-behind);
+  const turn=Math.abs(now)>Math.abs(lead)?now:lead;
+  this.arc=Math.abs(turn)>(this.arc?.085:.133)?turn:0
+ }
+ drive(car,p,dt,cars,gap=Infinity,lead=0,trams=[]){
+  this.trams=trams;
+  const v=Math.hypot(car.speed,car.lateralSpeed),port=p.s>=PORT,m=port?progress(p):p.s;
   if(m>=FINISH-16)return null;
+  const w=port?null:width(m);
+  if(w){
+   this.corridor(car,p,w,cars,gap,lead);
+   gap=this.gap;lead=this.front
+  }
   if(m>=this.best+2){this.best=m;this.stale=0}
   this.stale+=dt;
   this.stalled=v<.7?this.stalled+dt:0;
-  // A queue or crossing tram can outlast the wheelspin watchdog.
-  // Traffic.lead follows the nominal forward lane even across the centre.
-  // Release only this matched bumper after clearing it sideways, never a gate.
-  const a=this.borrow;
-  if(a?.active&&a.s>=p.s&&Math.abs(a.d-p.d)>2.55&&
-     Math.abs(Math.max(0,a.s-p.s-2.31-a.len*.5)-gap)<.1&&lead===a.speed)gap=Infinity;
   if(gap<10&&v<1.5){
    this.wait+=dt;this.stale=this.stalled=0;
    if(this.wait>75)return null
   }else this.wait=0;
   if(this.stalled>3.5||this.stale>6)return null;
-  // Use the actual lead query (including occupied junctions and trams).
-  // A shrinking gap must be able to pull us below the speed of the leader.
-  const front=Math.max(0,lead);
-  // Leave space to steer around a stopped queue as soon as a lane opens.
-  const room=gap-(this.blocked&&front<1?8.3:2.5)-.42*v;
-  const approachSpeed=Math.sqrt(front*front+(this.route.winter?3.6:8)*Math.max(0,room));
-  const traffic=Math.max(0,Math.min(front+room/1.1,approachSpeed));
-  this.hold-=dt;this.lock-=dt;this.pulse-=dt;this.scan-=dt;
+  this.hold-=dt;this.scan-=dt;this.entry-=dt;this.lock-=dt;
   if(this.scan<=0){
-   this.scan+=.125;
-   const here=port?approach(this.route,m):p,w=port?null:width(m);
+   this.scan+=.1;
+   const here=port?approach(this.route,m):p;
    const outside=port?Math.hypot(car.x-here.x,car.z-here.z)>8:p.d<w.l-2||p.d>w.edge+2;
    this.lost=outside||Math.cos(car.heading-here.h)<-.1?this.lost+1:0;
    if(this.lost>=5)return null;
    this.preview(m,v);
-   this.blocked=!port&&this.chooseLane(p,w,v,cars,gap,front);
-   const s=m+clamp(5+v*.54,6,32);
-   const ahead=s>=PORT?approach(this.route,s):this.route.at(s,0);
-   const turn=angle(ahead.h-here.h);
-   if(Math.abs(turn)<.036)this.bend=0;
-   // One short flick per bend, with a fresh entry on the other half of an S.
-   const clear=gap>v*.65+1.5&&traffic>=v;
-   // On a compressed inside arc the normal entry window closes before
-   // turn-in. Give the rear tyres a shorter tug without dropping foot brake.
-   const tight=this.curve<6&&v>5.3&&v<9&&Math.abs(turn)>.36;
-   if(clear&&!car._flight&&(tight||v>7&&v<Math.min(this.curve+.6,14))&&
-      Math.abs(turn)>.225&&this.lock<=0&&Math.sign(turn)!==this.bend){
-    this.bend=Math.sign(turn);
-    // Let the virtual steering column load up before releasing the rear tyres.
-    // Shorten the pulse at speed and on snow. Never inject yaw or velocity.
-    this.trim=tight;
-    const duration=tight?.15:Math.min(.363,.292+Math.abs(turn)*.30);
-    this.duration=this.pulse=duration*Math.min((14/v)**1.42,1.05)*(this.route.winter?.68:1);
-    this.lock=1.02
-   }
+   if(!port)this.readArc(p,v);else this.arc=0;
+   this.blocked=!port&&this.chooseLane(p,w,v,cars,gap,lead)
   }
-  this.signal(this.blocked&&gap<14+v*.76+Math.max(0,v-front)*2,dt);
-  // Aim along the lane in arc length, including the compressed inside arc.
+  const room=gap-(this.blocked&&lead<1?8.3:2.5)-.35*v;
+  const closing=Math.sqrt(lead*lead+(this.route.winter?5:12)*Math.max(0,room));
+  const traffic=Math.max(0,Math.min(lead+room/.93,closing));
+  const target=Math.min(MAX,this.curve,traffic);
+  this.signal(this.blocked&&gap<21+v*.99+Math.max(0,v-lead)*2,dt);
+  const open=!port&&v>7&&!car._flight&&gap>(lead>v-4?2.5+.18*v:4+.54*v)&&!this.borrow;
+  if(!this.arc)this.bend=0;
+  if(open&&this.arc&&this.lock<=0&&Math.sign(this.arc)!==this.bend){
+   this.bend=Math.sign(this.arc);this.entry=.36;this.lock=.86
+  }
+  const want=open&&this.arc?Math.sign(this.arc)*clamp(.32+.44*Math.abs(this.arc),.37,.59):0;
+  const yaw=want*(this.nearby?.77:1)*(this.route.winter?.73:1);
+  this.drift+=clamp(yaw-this.drift,-1.42*dt,1.42*dt);
+  this.grip+=clamp((open&&this.arc?1:0)-this.grip,-2.15*dt,5*dt);
+  const slide=this.grip;
+  const handbrake=open&&this.entry>0?clamp(Math.min(.36-this.entry+dt,this.entry)/.09,0,1):0;
   const dist=this.path.distance;
   const i=clamp(Math.floor(m*.5),0,dist.length-2);
-  const look=dist[i]+(dist[i+1]-dist[i])*(m*.5-i)+1.4+v*.62;
+  const look=dist[i]+(dist[i+1]-dist[i])*(m*.5-i)+1.4+v*(.62-.19*slide);
   let j=i;
   while(j<dist.length-2&&dist[j+1]<look)j++;
   const s=2*(j+clamp((look-dist[j])/Math.max(.01,dist[j+1]-dist[j]),0,1));
-  const w=s>=PORT?null:width(s);
-  const q=w?this.route.at(s,this.borrow?w.opposite:laneD(w,Math.min(this.lane,w.n-1))):approach(this.route,s);
+  const dest=s>=PORT?null:width(s);
+  let q;
+  if(!dest)q=approach(this.route,s);
+  else{
+   let d=this.borrow?dest.opposite:laneD(dest,Math.min(this.lane,dest.n-1));
+   if(slide&&!this.nearby&&!this.borrow){
+    d+=slide*(clamp(d+Math.sign(this.arc)*.84,dest.c+1.63,dest.r-1.63)-d)
+   }
+   q=this.route.at(s,d)
+  }
   const sn=Math.sin(car.heading),cs=Math.cos(car.heading);
-  const dx=q.x-car.x+1.3255*sn,dz=q.z-car.z-1.3255*cs;
-  const slip=Math.atan2(car.lateralSpeed,Math.max(4,v));
-  const travel=car.heading+slip*.4;
-  const k=2*(dx*Math.cos(travel)+dz*Math.sin(travel))/Math.max(1,dx*dx+dz*dz);
+  const dx=q.x-car.x+(1-slide)*1.3255*sn,dz=q.z-car.z-(1-slide)*1.3255*cs;
+  const slip=Math.atan2(car.lateralSpeed,Math.max(.5,car.speed));
+  const travel=car.heading+slip;
+  const steerAxis=travel-slip*.6*(1-slide);
+  const k=2*(dx*Math.cos(steerAxis)+dz*Math.sin(steerAxis))/Math.max(1,dx*dx+dz*dz);
   const aim=Math.atan((2.651+.0032*v*v)*k)/Math.max(.01,car.steerLimit);
-  // Ease both ends of the pull. End it early once the car is sliding;
-  // steering returns to the existing slip correction and route target.
-  const ramp=.055;
-  if(traffic<v||car._flight||v<5||Math.abs(slip)>.26||Math.abs(car.yawRate)>1.55)this.pulse=0;
-  else if(!this.bend||Math.abs(slip)>.19||Math.abs(car.yawRate)>1.3)this.pulse=Math.min(this.pulse,ramp);
-  const handbrake=this.pulse>0?Math.min(1,(this.duration-this.pulse+dt)/ramp,this.pulse/ramp):0;
-  const flick=this.bend*.4*handbrake;
-  const catchSlide=clamp(slip*1.8-car.yawRate*.2,-.52,.52);
-  const target=Math.min(MAX,this.curve,traffic);
-  const hold=front<.2&&(gap<2.7||this.blocked&&gap<8.7&&v<.45);
-  // The parked hold is a minimum, never a reduction of an existing stop.
-  const brake=Math.max(hold?.65:0,handbrake>0&&!this.trim?0:clamp((v-target)*.29,0,1));
-  const throttle=brake||!target?0:clamp((target-v)*.75+.12,0,1);
-  return {steer:clamp(aim+flick+catchSlide,-1,1),throttle,brake,handbrake,reverse:false}
+  const counter=clamp(slip*1.8-car.yawRate*.2,-.72,.72);
+  const steer=clamp(aim*(1-.67*slide)+counter+this.bend*.5*handbrake,-1,1);
+  const hold=lead<.2&&(gap<2.7||this.blocked&&gap<8.7&&v<.45);
+  const brake=Math.max(hold?.65:0,clamp((v-target)*.29,0,1));
+  const throttle=brake||!target?0:clamp((target-v)*.75+.12+.56*slide,0,1);
+  this.speed=v;
+  this.vector=travel;
+  this.rate=clamp(k*v,-2.25,2.25);
+  this.go=throttle;
+  return {steer,throttle,brake,handbrake,reverse:false}
+ }
+ // Fictional arcade handling. Steer the momentum and body yaw separately
+ // during a slide. Bounded changes only; the physics integrator still owns
+ // position and heading, and all contacts run *after* this step.
+ slideStep(car,dt){
+  const mix=this.grip;
+  if(!mix||car._flight||car.overturned||car.wheelMask||car.speed<4)return;
+  const speed=Math.hypot(car.vx,car.vz),travel=Math.atan2(car.vx,-car.vz);
+  const turn=angle(this.vector+this.rate*dt-travel);
+  const direction=travel+clamp(turn*mix,-32*dt/speed,32*dt/speed);
+  const velocity=speed+clamp(this.speed+this.go*1.9*dt-speed,0,7.4*dt)*this.go*mix;
+  const goal=this.rate+clamp(angle(direction+this.drift-car.heading)*9,-1.95,1.95);
+  car.yawRate+=clamp((goal-car.yawRate)*mix,-12*dt,12*dt);
+  car.vx=velocity*Math.sin(direction);car.vz=-velocity*Math.cos(direction);
+  car.speed=velocity*Math.cos(direction-car.heading);
+  car.lateralSpeed=velocity*Math.sin(direction-car.heading)
  }
 }

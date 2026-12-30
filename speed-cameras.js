@@ -7,7 +7,7 @@ import {sites} from './speed-camera-data.js';
 import {visualOnly} from './road-camera-markers.js';
 const mountedSites=[...sites,...visualOnly];
 import {Gate} from './speed-camera-gate.js';
-import {TicketWorkerClient} from './ticket-worker-client.js';
+import {TicketWorkerClient,MAX_PHOTO_LATE} from './ticket-worker-client.js';
 import {workerSizes} from './ticket-worker-data.js';
 
 const temp=new T.Object3D(),white=new T.Color();
@@ -63,7 +63,7 @@ export class SpeedCameras{
     job.workerPending=true;
     job.workerMode=this.workerPhotos.capture(e,m=>this.workerFrame(job,m),m=>this.workerDone(job,m));
     if(job.workerMode)job.sizes=workerSizes(this.stage);
-    else{job.workerPending=false;if(frameHealth(this.gap,this.good,this.lastGap,0)){try{job.shot=snapshot(this.stage,e)}catch{}}}
+    else{job.workerPending=false;try{job.shot=snapshot(this.stage,e)}catch{}}
    }
    const q=boundedItems(this.active,this.pending,job);this.active=q.active;this.pending=q.pending;if(this.active===job)activate(job,now);if(q.overflow)this.overflow={event:q.overflow,created:now};
   }
@@ -96,6 +96,10 @@ export class SpeedCameras{
  present(now){
   const n=this.notices[0];
   if(now-this.lastShown<1600)return;
+  // Keep at most the existing active gallery until its actual frames arrive
+  // or its bounded photo lifetime ends; don't cancel it with the next toast.
+  if(this.shown?.workerPending&&now<this.shown.created+MAX_PHOTO_LATE+300)return;
+  if(this.shown?.readyAt&&now-this.shown.readyAt<2000)return;
   if(n&&now>=n.created+NOTICE_DELAY){
    this.notices.shift();this.lastShown=now;
    this.recordNotice(n,now);
@@ -150,11 +154,14 @@ export class SpeedCameras{
  workerFrame(j,m){
   if(j.serial!==this.serial||j.released){m.bitmap.close?.();return}
   j.photos[m.index]?.close?.();j.photos[m.index]=m.bitmap;if(m.index===0)j.crop=m.crop;
-  this.frames++;j.workerFrameMs??=[];j.workerFrameMs.push(m.elapsed)
+  this.frames++;j.workerFrameMs??=[];j.workerFrameMs.push(m.elapsed);
+  if(this.shown===j&&this.ui&&!this.ui.card.hidden&&document.body.dataset.state==='play'){
+   display(this.ui,j,j.event);this.recordNotice(j,performance.now(),this.lastCapture?.elapsed)
+  }
  }
  workerDone(j,m){
   if(j.serial!==this.serial||j.released)return;
-  j.workerPending=false;j.workerResult=m;j.sceneCount=m.sceneCount??j.sceneCount;
+  j.workerPending=false;j.workerResult=m;j.sceneCount=m.sceneCount??j.sceneCount;j.readyAt=performance.now();
   // A late completed gallery updates only its already-visible notice, never
   // issues a second fine, shutter, flash, charge or achievement event.
   if(this.shown===j&&this.ui&&!this.ui.card.hidden&&document.body.dataset.state==='play'){
@@ -165,7 +172,7 @@ export class SpeedCameras{
   const m=j.workerResult;
   this.lastCapture={elapsed:firstElapsed??now-j.created,submitMs:j.submitMs.slice(),readMs:j.readMs.slice(),maxPixelMs:j.pixelMs,maxBuildMs:j.buildMs,
    photos:j.photos.filter(Boolean).length,slow:j.slow,sceneCount:j.sceneCount,worker:!!j.workerMode,workerPending:!!j.workerPending,
-   workerReason:m?.reason??(j.workerMode?null:this.workerPhotos.reason),workerElapsed:m?.elapsed??null,workerShotMs:j.workerFrameMs??[],mainRecordMs:m?.recordMs??null,mainMaxSliceMs:m?.maxSliceMs??null,mainMaxSliceBytes:m?.maxSliceBytes??null,photoReadyElapsed:m?.elapsed??null}
+   workerReason:m?.reason??(j.workerMode?null:this.workerPhotos.captureReason??this.workerPhotos.reason),workerAttempts:m?.attempts??null,workerElapsed:m?.elapsed??null,workerShotMs:j.workerFrameMs??[],mainRecordMs:m?.recordMs??null,mainMaxSliceMs:m?.maxSliceMs??null,mainMaxSliceBytes:m?.maxSliceBytes??null,photoReadyElapsed:m?.elapsed??null}
  }
  armHide(j,ms){
   clearTimeout(this.timer);this.timer=setTimeout(()=>{if(this.shown!==j)return;this.ui.card.hidden=true;this.ui.card.classList.remove('bd-ticket-flash');this.releaseJob(j);this.shown=null},ms)
@@ -177,7 +184,7 @@ export class SpeedCameras{
   const serial=this.serial;
   requestAnimationFrame(()=>{if(serial===this.serial&&!ui.card.hidden)ui.card.classList.add('bd-ticket-flash')});
   try{this.shutter()}catch{}
-  this.armHide(j,j.workerPending?Math.max(8500,18500-(performance.now()-j.created)):8500)
+  this.armHide(j,j.workerPending?Math.max(8500,MAX_PHOTO_LATE+500-(performance.now()-j.created)):8500)
  }
  dispose(){this.discontinuity();this.workerPhotos.stop();disposeWarm(this.stage);this.stage.renderer.domElement.removeEventListener('webglcontextlost',this.onLoss);document.removeEventListener('visibilitychange',this.onHide);for(const n of this.nodes.values()){n.removeFromParent();n.dispose()}this.geo.dispose();this.mat.dispose();this.ui?.card.remove()}
 }

@@ -1,6 +1,6 @@
 // Dedicated module worker; import maps in the game document do not apply here.
 import * as T from './vendor/three.module.min.js';
-import {TYPES} from './ticket-worker-data.js?v=r26-rc1';
+import {TYPES} from './ticket-worker-data.js?v=r33-rc2';
 const MAX_BYTES=72*1024*1024,MAX_TEXTURE_BYTES=18*1024*1024;
 const geometry=new Map(),textures=new Map(),cancelled=new Set();
 let bytes=0,texBytes=0,renderer=null,canvas=null,rendering=false;
@@ -65,9 +65,9 @@ function monochrome(bitmap,w,h){
  const gray=new OffscreenCanvas(w,h),ctx=gray.getContext('2d',{willReadFrequently:true});
  if(!ctx){bitmap.close?.();throw Error('photo 2d unavailable')}
  ctx.drawImage(bitmap,0,0,w,h);bitmap.close?.();const image=ctx.getImageData(0,0,w,h),a=image.data;
- let light=0;
- for(let i=0;i<a.length;i+=4){const k=(54*a[i]+183*a[i+1]+19*a[i+2]+128)>>8;a[i]=a[i+1]=a[i+2]=k;a[i+3]=255;if(k>4)light++}
- if(light<100)throw Error('empty evidence render');ctx.putImageData(image,0,0);return gray.transferToImageBitmap()
+ let light=0,lo=255,hi=0;
+ for(let i=0;i<a.length;i+=4){const k=(54*a[i]+183*a[i+1]+19*a[i+2]+128)>>8;a[i]=a[i+1]=a[i+2]=k;a[i+3]=255;if(k>4)light++;lo=Math.min(lo,k);hi=Math.max(hi,k)}
+ if(light<100||hi-lo<12)throw Error('empty evidence render');ctx.putImageData(image,0,0);return gray.transferToImageBitmap()
 }
 function photoScene(j){
  const scene=new T.Scene();scene.background=new T.Color(0xc3d6e5);scene.fog=new T.FogExp2(0xc5d5de,2.1/j.range);
@@ -95,7 +95,7 @@ async function render(j){
  try{
   if(cancelled.has(j.id))return;
   build=photoScene(j);const cams=cameras(j);
-  for(let i=0;i<3;i++){
+  for(const i of (j.indices??[0,1,2]).filter(i=>Number.isInteger(i)&&i>=0&&i<3)){
    // Yield between GPU submissions; no concurrent shots for multiple fines.
    await sleep(i?220:0);if(cancelled.has(j.id))break;
    const [w,h]=j.sizes[i],start=performance.now();

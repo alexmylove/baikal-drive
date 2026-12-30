@@ -1,28 +1,51 @@
 import * as T from 'three';
 import {geometrySpec,descriptor,copyChunk,stillGeometry,sameGeometry,workerSizes,CHUNK_BYTES} from './ticket-worker-data.js';
-const MAX_CAR_MESH=280,MAX_CAR_TRI=680000,MAX_CAR_BYTES=46*1024*1024,MAX_WORLD_MESH=90,MAX_WORLD_TRI=145000,MAX_WORLD_BYTES=12*1024*1024,MAX_SCAN=1800,MAX_LATE=17500;
+const MAX_CAR_MESH=280,MAX_CAR_TRI=680000,MAX_CAR_BYTES=46*1024*1024,MAX_WORLD_MESH=90,MAX_WORLD_TRI=145000,MAX_WORLD_BYTES=12*1024*1024,MAX_SCAN=1800;
+export const MAX_PHOTO_LATE=28000;
+const ACTIVE_LIMIT=19000,RETRY_MIN=2500;
 const sleep=ms=>new Promise(ok=>setTimeout(ok,ms));
-const damage=stage=>JSON.stringify(stage.jet.snapshotDamage?.()?.hits??[]);
+// A captured shot owns exact geometry revisions and transform records. Later
+// damage/world streaming is not a reason to discard already saved evidence.
+const supported=()=>typeof Worker!=='undefined'&&typeof OffscreenCanvas!=='undefined'&&typeof createImageBitmap==='function';
+const remaining=j=>Math.min(j.start+MAX_PHOTO_LATE,j.activeAt+ACTIVE_LIMIT)-performance.now();
+const alive=j=>!j.cancelled&&remaining(j)>0;
+const yieldTask=()=>globalThis.scheduler?.postTask?scheduler.postTask(()=>{},{priority:'background'}):sleep(0);
 const mesh=n=>n.isMesh&&!n.isSkinnedMesh&&!n.isBatchedMesh&&!!n.geometry?.attributes.position;
 const triangles=n=>{const g=n.geometry,a=g.index?.count??g.attributes.position.count;return Math.ceil(Math.min(a,g.drawRange.count)/3)*(n.isInstancedMesh?n.count:1)};
-const materials=n=>(Array.isArray(n.material)?n.material:[n.material]).map(m=>({color:m?.color?.toArray()??[.55,.55,.55],map:m?.map??null,opacity:m?.opacity??1,vertexColors:!!m?.vertexColors,transparent:!!m?.transparent,alphaTest:m?.alphaTest?Math.min(.6,m.alphaTest):0}));
+const materials=n=>(Array.isArray(n.material)?n.material:[n.material]).map(m=>({color:m?.color?.toArray()??[.55,.55,.55],map:m?.map??null,mapVersion:m?.map?.version??null,opacity:m?.opacity??1,vertexColors:!!m?.vertexColors,transparent:!!m?.transparent,alphaTest:m?.alphaTest?Math.min(.6,m.alphaTest):0}));
 function meshRecord(n){
  let instances=null;
  if(n.isInstancedMesh){if(n.count>72||n.morphTexture)return null;instances={count:n.count,matrix:Array.from(n.instanceMatrix.array.subarray(0,n.count*16)),color:n.instanceColor?Array.from(n.instanceColor.array.subarray(0,n.count*3)):null}}
  return {name:n.name,spec:geometrySpec(n.geometry),matrix:n.matrixWorld.toArray(),weights:n.morphTargetInfluences?.slice()??null,materials:materials(n),instances,tri:triangles(n)}
 }
 function recordCar(stage){
- const jet=stage.jet,body=jet.root,inside=stage.view.cockpit,nodes=[];let tri=0,plate=null,bad=false;
+ const jet=stage.jet,body=jet.root,inside=stage.view.cockpit,nodes=[],optional=[];let tri=0,plate=null,bad=false;
  if(inside)jet.setCockpit(false);
  try{
   // Stage.tick just rendered this same physical pose. No world traversal,
   // geometry copy or renderer call occurs at the violation.
   body.traverseVisible(n=>{
    if(bad||!mesh(n))return;
+   // Interior-only gauges/buttons and the camera-visible auxiliary shadow
+   // are optional; never lose the real exterior or plate over their budget.
+   let driver=false,head=false,hands=false;
+   for(let p=n.parent;p&&p!==body;p=p.parent){driver||=p.name==='Driver';head||=p.name==='Head';hands||=/hands|Left hand|Right hand|Bare hand/i.test(p.name)}
+   const cockpit=/^(VDO_|Frame_(Clima|Gauge|Dial|Button|DashSkin))/.test(n.name),shadow=/contact shadow/i.test(n.name);
+   // Preserve the exact body/wheels/glass/plate first, then the actual
+   // visible driver's head and torso. Detailed hand geometry alone can
+   // exceed 150k triangles in the real .70 rig; it is not essential to
+   // a roadside exterior photograph. Do not reject the whole violation.
+   if(driver||cockpit||shadow){optional.push({n,rank:driver?(head?0:hands?3:1):shadow?4:2});return}
    if(nodes.length>=MAX_CAR_MESH||(tri+=triangles(n))>MAX_CAR_TRI){bad=true;return}
+   // A separately hidden headrest can become visible on the external shot.
+   n.updateWorldMatrix(true,false);
    const r=meshRecord(n);if(!r){bad=true;return}nodes.push(r);
    if(n.name==='OwnerPlate_F')plate=n.matrixWorld.toArray()
-  })
+  });
+  for(const {n} of optional.sort((a,b)=>a.rank-b.rank)){
+   const tr=triangles(n);if(nodes.length>=MAX_CAR_MESH||tri+tr>MAX_CAR_TRI)continue;
+   n.updateWorldMatrix(true,false);const r=meshRecord(n);if(r){nodes.push(r);tri+=tr}
+  }
  }finally{if(inside)jet.setCockpit(true)}
  if(bad||!plate||!nodes.length)return null;
  const car=new T.Vector3().setFromMatrixPosition(body.matrixWorld),nose=new T.Vector3(0,0,-1).transformDirection(body.matrixWorld);nose.y=0;nose.normalize();
@@ -30,10 +53,10 @@ function recordCar(stage){
 }
 function rootsNear(world,s,pos,range){
  const roots=[];
- for(const q of world?.cells?.values()??[])if(Math.hypot(q.ix*160+80-pos.x,q.iz*160+80-pos.z)<range+119)roots.push({root:q.obj,terrain:true});
- for(const [i,q] of world?.segments??[])if(Math.abs(i*250+125-s)<range+255)roots.push({root:q.g,road:true});
- for(const q of world?.poi?.values()??[])if(Math.abs(q.s-s)<range+65)roots.push({root:q.g});
- return roots
+ for(const q of world?.cells?.values()??[]){const distance=Math.hypot(q.ix*160+80-pos.x,q.iz*160+80-pos.z);if(distance<range+119)roots.push({root:q.obj,terrain:true,distance})}
+ for(const [i,q] of world?.segments??[]){const distance=Math.abs(i*250+125-s);if(distance<range+255)roots.push({root:q.g,road:true,distance})}
+ for(const q of world?.poi?.values()??[]){const distance=Math.abs(q.s-s);if(distance<range+65)roots.push({root:q.g,distance})}
+ return roots.sort((a,b)=>a.distance-b.distance)
 }
 function frusta(shot){
  const specs=[[7.8,1.05,2.25,28,.76],[13.3,-4.4,4.6,35,.58],[-8.3,4.6,2.7,34,.72]],car=shot.car,nose=shot.nose,side=new T.Vector3(-nose.z,0,nose.x);
@@ -43,33 +66,84 @@ function frusta(shot){
   return new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))
  })
 }
-function shotOf(stage,event){
- const t=performance.now(),car=recordCar(stage);if(!car)return null;
- const range=stage.compact||stage.eco||stage.style==='low'?76:106;
- return {...car,range,sizes:workerSizes(stage),world:stage.world,kind:stage.jet.kind,winter:stage.sim.winter,damage:damage(stage),roots:rootsNear(stage.world,event.at,car.car,range),recordMs:performance.now()-t}
+// Record the *resident actual* scenery at the crossing, before streaming or
+// camera visibility can change. No vertex arrays copied, no render, no entire
+// scene retained. Prioritize ground and actual road material over optional art.
+function recordWorld(stage,event,shot){
+ const world=stage.world,fs=frusta(shot),sphere=new T.Sphere(),roots=rootsNear(world,event.at,shot.car,shot.range);
+ const candidates=[],candidateNodes=new Set(),stack=roots.slice().reverse().map(tag=>({n:tag.root,tag})),roadMat=world?.mats?.road;
+ let visited=0;
+ const isRoad=(n,tag)=>!!(tag.road&&(roadMat?(Array.isArray(n.material)?n.material.includes(roadMat):n.material===roadMat):n===tag.root));
+ function consider(n,tag){
+  if(!n||candidateNodes.has(n)||!mesh(n)||n.isInstancedMesh&&(n.count>72||n.morphTexture))return;
+  const tr=triangles(n),road=isRoad(n,tag),essential=tag.terrain||road;
+  if(tr>48000)return;
+  // Real terrain tiles may not have been frustum-tested yet; Three computes
+  // bounds lazily. Only bounded essential mesh data is allowed to calculate
+  // its own CPU sphere here, never a new geometry or a renderer call.
+  let bound=n.isInstancedMesh?n.boundingSphere:n.geometry?.boundingSphere;
+  if(!bound&&essential){if(n.isInstancedMesh)n.computeBoundingSphere();else n.geometry.computeBoundingSphere();bound=n.isInstancedMesh?n.boundingSphere:n.geometry.boundingSphere}
+  if(!bound)return;
+  sphere.copy(bound).applyMatrix4(n.matrixWorld);
+  if(!essential&&!fs.some(f=>f.intersectsSphere(sphere)))return;
+  candidateNodes.add(n);candidates.push({n,tr,terrain:!!tag.terrain,road,distance:Math.max(0,sphere.center.distanceTo(shot.car)-sphere.radius),priority:tag.terrain?0:road?1:2});
+ }
+ // Sector road batches and terrain tiles are direct production meshes.
+ // Protect their selection even if a complex facade exhausts MAX_SCAN.
+ for(const tag of roots){if(tag.terrain)consider(tag.root,tag);else if(tag.road){if(isRoad(tag.root,tag))consider(tag.root,tag);for(const n of tag.root.children.slice(0,160))if(isRoad(n,tag))consider(n,tag)}}
+ while(stack.length&&visited++<MAX_SCAN){
+  const {n,tag}=stack.pop();
+  // A streamed root may have been camera-culled; it is still real resident
+  // scenery. Respect hidden child LODs, but not the whole sector's view cull.
+  if(!n||(!n.visible&&n!==tag.root))continue;
+  const cap=Math.min(n.children.length,160,MAX_SCAN-stack.length);for(let i=cap-1;i>=0;i--)stack.push({n:n.children[i],tag});
+  consider(n,tag);
+ }
+ // Always reserve an actual terrain AND road mesh before optional urban
+ // geometry can exhaust the cap. Use nearest relevant actual geometry first.
+ candidates.sort((a,b)=>a.priority-b.priority||a.distance-b.distance);
+ const selected=[],seen=new Set();let bytes=0,tri=0,terrain=false,road=false;
+ function take(c){
+  if(!c||seen.has(c)||selected.length>=MAX_WORLD_MESH||tri+c.tr>MAX_WORLD_TRI)return;
+  c.n.updateWorldMatrix(true,false);const record=meshRecord(c.n);
+  if(!record||bytes+record.spec.bytes>MAX_WORLD_BYTES)return;
+  seen.add(c);selected.push({...record,terrain:c.terrain,road:c.road});bytes+=record.spec.bytes;tri+=c.tr;
+  terrain||=c.terrain;road||=c.road
+ }
+ // Select first budget-admissible representatives, then a balanced context.
+ for(const c of candidates)if(c.terrain&&!terrain)take(c);
+ for(const c of candidates)if(c.road&&!road)take(c);
+ if(!terrain||!road)throw Error('actual violation road/ground not resident');
+ for(const c of candidates)take(c);
+ return {selected,tri,bytes,visited}
 }
-function checkShot(stage,job){const s=job.shot;return !!s&&!job.cancelled&&performance.now()-job.start<MAX_LATE&&stage.world===s.world&&stage.jet.kind===s.kind&&stage.sim.winter===s.winter&&damage(stage)===s.damage}
+function shotOf(stage,event){
+ const t=performance.now(),car=recordCar(stage);if(!car)throw Error('actual violation car/plate outside snapshot budget or unavailable');
+ const range=stage.compact||stage.eco||stage.style==='low'?76:106;
+ const shot={...car,range,sizes:workerSizes(stage)};
+ shot.world=recordWorld(stage,event,shot);shot.recordMs=performance.now()-t;return shot
+}
 const meta=t=>({colorSpace:t.colorSpace,wrapS:t.wrapS,wrapT:t.wrapT,repeat:t.repeat.toArray(),offset:t.offset.toArray(),center:t.center.toArray(),rotation:t.rotation});
 function dimensions(image){return [image?.videoWidth||image?.naturalWidth||image?.width||0,image?.videoHeight||image?.naturalHeight||image?.height||0]}
 export class TicketWorkerClient{
- constructor(stage){this.stage=stage;this.epoch=0;this.next=0;this.worker=null;this.ready=false;this.reason='not prepared';this.jobs=new Map();this.chain=Promise.resolve();this.geos=new Map();this.tex=new Map();this.carBytes=0;this.carTexBytes=0;this.recordMaxMs=0;this.acks=0;this.prepReason=null}
+ constructor(stage){this.stage=stage;this.epoch=0;this.next=0;this.worker=null;this.ready=false;this.reason='not prepared';this.jobs=new Map();this.chain=Promise.resolve();this.geos=new Map();this.tex=new Map();this.carBytes=0;this.carTexBytes=0;this.recordMaxMs=0;this.acks=0;this.prepReason=null;this.captureReason=null;this.failedAssets=new Map();this.restarts=0}
  available(){return !!this.worker&&this.reason===null}
  stop(){
   this.cancelAll();this.epoch++;
   const old=this.worker;this.worker=null;this.ready=false;if(old)old.terminate();
-  this.geos.clear();this.tex.clear();this.carBytes=this.carTexBytes=0;this.chain=Promise.resolve()
+  this.geos.clear();this.tex.clear();this.failedAssets.clear();this.carBytes=this.carTexBytes=0;this.chain=Promise.resolve()
  }
  fail(reason){
   this.reason=String(reason||'worker failed');this.ready=false;
-  for(const j of this.jobs.values()){j.cancelled=true;j.resolve?.({reason:this.reason});j.done?.({reason:this.reason})}
-  this.jobs.clear();this.worker?.terminate();this.worker=null
+  for(const j of this.jobs.values())j.resolve?.({reason:this.reason,frames:0});
+  const old=this.worker;this.worker=null;old?.terminate();
+  this.geos.clear();this.tex.clear();this.failedAssets.clear();this.carBytes=this.carTexBytes=0
  }
- async prepare(){
-  this.stop();this.reason='OffscreenCanvas worker unsupported';this.prepReason=null;
-  if(typeof Worker==='undefined'||typeof OffscreenCanvas==='undefined'||typeof createImageBitmap!=='function')return false;
-  const epoch=this.epoch;
+ async boot(epoch){
+  if(!supported()){this.reason='OffscreenCanvas worker unsupported';return false}
+  if(this.epoch!==epoch)return false;
   try{
-   this.worker=new Worker(new URL('./ticket-photo-worker.js?v=r26-rc1',import.meta.url),{type:'module',name:'baikal-photo'});this.reason=null;
+   this.worker=new Worker(new URL('./ticket-photo-worker.js?v=r33-rc2',import.meta.url),{type:'module',name:'baikal-photo'});this.reason=null;
    const instance=this.worker,init=new Promise(ok=>{
     instance.onmessage=e=>{if(this.epoch!==epoch||this.worker!==instance){e.data.bitmap?.close?.();return}const m=e.data;
      if(m.kind==='ready'){this.ready=true;ok(true)}
@@ -78,22 +152,25 @@ export class TicketWorkerClient{
     instance.onerror=e=>{if(this.worker===instance)this.fail(e.message||'photo worker module error');ok(false)}
    });
    const ready=await Promise.race([init,sleep(850).then(()=>null)]);
-   if(ready===false||!this.worker)return false;
-   // Enqueue and return: the only loading wait above is initialization.
-   // Shared car geometry is prepared once in small tasks, not in the gate RAF.
-   const car=recordCar(this.stage);
-   if(car)this.chain=this.chain.then(()=>this.preload(car,epoch)).catch(e=>{if(this.epoch===epoch)this.prepReason=String(e?.message||e)});
-   return true
+   return ready!==false&&!!this.worker&&this.epoch===epoch
   }catch(e){this.fail(e?.message);return false}
+ }
+ async prepare(){
+  this.stop();this.prepReason=null;this.captureReason=null;const epoch=this.epoch;
+  if(!await this.boot(epoch))return false;
+  // Shared car geometry preparation remains small asynchronous slices.
+  const car=recordCar(this.stage);
+  if(car)this.chain=this.chain.then(()=>this.preload(car,epoch)).catch(e=>{if(this.epoch===epoch)this.prepReason=String(e?.message||e)});
+  return true
  }
  message(m){
   if(m.kind==='ack'){this.acks++;return}
-  if(m.kind==='error'){this.prepReason=m.reason;return}
+  if(m.kind==='error'){this.prepReason=m.reason;if(m.id&&this.failedAssets.size<512)this.failedAssets.set(m.id,m.reason);return}
   const j=this.jobs.get(m.id);
   if(!j||j.cancelled){m.bitmap?.close?.();return}
   if(m.kind==='frame'){
-   if(!m.bitmap||m.index<0||m.index>2){m.bitmap?.close?.();return}
-   j.frame?.(m)
+   if(!m.bitmap||m.index<0||m.index>2||j.received.has(m.index)){m.bitmap?.close?.();return}
+   j.received.add(m.index);j.frame?.(m)
   }else if(m.kind==='done')j.resolve?.(m)
  }
  cancelAll(){
@@ -105,14 +182,14 @@ export class TicketWorkerClient{
   j.cancelled=true;this.jobs.delete(id);try{this.worker?.postMessage({kind:'cancel',id})}catch{}j.resolve?.({reason:'cancelled'})
  }
  guard(epoch,job=null){
-  if(this.epoch!==epoch||!this.worker||this.reason!==null||job&&(job.cancelled||performance.now()-job.start>=MAX_LATE))throw Error('photo transfer cancelled')
+  if(this.epoch!==epoch||!this.worker||this.reason!==null||job&&!alive(job))throw Error(this.reason??'photo transfer cancelled/expired')
  }
  clock(){return {t:performance.now(),bytes:0,maxMs:0,maxBytes:0}}
  async checkpoint(clock,bytes,epoch,job=null){
   clock.bytes+=bytes;
   const elapsed=performance.now()-clock.t;clock.maxMs=Math.max(clock.maxMs,elapsed);clock.maxBytes=Math.max(clock.maxBytes,clock.bytes);
   if(clock.bytes>=CHUNK_BYTES||elapsed>=1.2){
-   await sleep(0);this.guard(epoch,job);clock.t=performance.now();clock.bytes=0
+   await yieldTask();this.guard(epoch,job);clock.t=performance.now();clock.bytes=0
   }
  }
  async waitReady(epoch,job=null){for(let i=0;i<100&&!this.ready;i++){await sleep(30);this.guard(epoch,job)}if(!this.ready)throw Error('photo worker initialization timeout')}
@@ -120,7 +197,7 @@ export class TicketWorkerClient{
  async geom(spec,persist,epoch,j,clock){
   this.guard(epoch,j);
   const cache=persist?this.geos:j.geos,old=cache.get(spec.g);
-  if(old&&sameGeometry(old.spec,spec))return old.id;
+  if(old&&sameGeometry(old.spec,spec)&&!this.failedAssets.has(old.id))return old.id;
   if(!stillGeometry(spec))throw Error('violation mesh changed before transfer');
   const bytes=persist?this.carBytes:j.worldBytes,cap=persist?MAX_CAR_BYTES:MAX_WORLD_BYTES;
   if(bytes-(old?.spec.bytes??0)+spec.bytes>cap)throw Error('photo vertex budget');
@@ -141,17 +218,27 @@ export class TicketWorkerClient{
  }
  async texture(t,persist,mandatory,epoch,j,clock){
   this.guard(epoch,j);if(!t||t.isVideoTexture||(t.channel??0)!==0)return null;
-  const cache=persist?this.tex:j.tex,old=cache.get(t);if(old&&old.version===t.version)return old.id;
+  const cache=persist?this.tex:j.tex,old=cache.get(t);if(old&&old.version===t.version&&!this.failedAssets.has(old.id))return old.id;
   if(old){this.send({kind:'free',ids:[old.id]});cache.delete(t);if(persist)this.carTexBytes-=old.bytes;else j.texBytes-=old.bytes}
   if(!mandatory&&cache.size>=(persist?10:6))return null;
   const image=t.image,[w,h]=dimensions(image);if(!w||!h||!mandatory&&!persist&&Math.max(w,h)>2048)return null;
   const max=mandatory?1248:512,k=Math.min(1,max/Math.max(w,h)),rw=Math.max(1,Math.round(w*k)),rh=Math.max(1,Math.round(h*k)),n=rw*rh*4;
   if((persist?this.carTexBytes:j.texBytes)+n>(persist?11*1024*1024:6*1024*1024))return null;
   let bitmap;
-  try{const request=createImageBitmap(image,{resizeWidth:rw,resizeHeight:rh,resizeQuality:'medium',imageOrientation:t.flipY?'flipY':'none'});bitmap=await Promise.race([request,sleep(1000).then(()=>null)]);if(!bitmap){request.then(b=>b.close?.()).catch(()=>{});return null}clock.t=performance.now();clock.bytes=0}
-  catch{return null}
+  const make=async options=>{
+   const request=createImageBitmap(image,options);
+   const value=await Promise.race([request,sleep(1200).then(()=>null)]);
+   if(!value)request.then(b=>b.close?.()).catch(()=>{});
+   return value
+  };
+  try{bitmap=await make({resizeWidth:rw,resizeHeight:rh,resizeQuality:'medium',imageOrientation:t.flipY?'flipY':'none'})}catch{}
+  // Plate uses its actual original canvas if the resize option failed.
+  // No replacement number, generated picture or texture swatch.
+  if(!bitmap&&mandatory)try{bitmap=await make({imageOrientation:t.flipY?'flipY':'none'})}catch{}
+  if(!bitmap)return null;
+  clock.t=performance.now();clock.bytes=0
   try{
-   this.guard(epoch,j);const id='t'+(++this.next),bytes=bitmap.width*bitmap.height*4;
+   this.guard(epoch,j);const bytes=bitmap.width*bitmap.height*4;if((persist?this.carTexBytes:j.texBytes)+bytes>(persist?11*1024*1024:6*1024*1024)){bitmap.close?.();return null}const id='t'+(++this.next);
    if(!persist)j.tempIds.add(id);
    this.send({kind:'texture',id,bitmap,meta:meta(t)},[bitmap]);cache.set(t,{id,version:t.version,bytes});
    if(persist)this.carTexBytes+=bytes;else j.texBytes+=bytes;
@@ -170,62 +257,77 @@ export class TicketWorkerClient{
   this.prepMetrics={maxSliceMs:clock.maxMs,maxSliceBytes:clock.maxBytes,carBytes:this.carBytes,texBytes:this.carTexBytes}
  }
  capture(event,frame,done){
-  if(!this.available()||this.jobs.size>=2)return false;
-  let shot;try{shot=shotOf(this.stage,event)}catch{return false}if(!shot)return false;
-  const j={id:event.eventId,start:performance.now(),shot,frame,done,cancelled:false,geos:new Map(),tex:new Map(),tempIds:new Set(),worldBytes:0,texBytes:0,resolve:null};
+  this.captureReason=null;
+  if(!supported()||this.jobs.size>=2){this.captureReason=!supported()?'photo worker unavailable':'photo queue full';return false}
+  let shot;try{shot=shotOf(this.stage,event)}catch(e){this.captureReason=String(e?.message||e);return false}
+  const j={id:event.eventId,start:performance.now(),activeAt:Infinity,shot,frame,done,cancelled:false,received:new Set(),geos:new Map(),tex:new Map(),tempIds:new Set(),worldBytes:0,texBytes:0,resolve:null};
   this.jobs.set(j.id,j);const epoch=this.epoch;this.recordMaxMs=Math.max(this.recordMaxMs,shot.recordMs);
   this.chain=this.chain.catch(()=>{}).then(()=>this.run(j,epoch));
   return true
  }
  async describe(n,persist,epoch,j,clock){
   const geometry=await this.geom(n.spec,persist,epoch,j,clock),mats=[];
-  for(const m of n.materials){const map=await this.texture(m.map,persist,n.name==='OwnerPlate_F',epoch,j,clock);if(n.name==='OwnerPlate_F'&&!map)throw Error('actual game plate texture unavailable');
+  for(const m of n.materials){const source=m.map?.version===m.mapVersion?m.map:null;const map=await this.texture(source,persist,n.name==='OwnerPlate_F',epoch,j,clock);if(n.name==='OwnerPlate_F'&&!map)throw Error('actual game plate texture unavailable');
    mats.push({...m,map})}
   return {name:n.name,geometry,matrix:n.matrix,weights:n.weights,materials:mats,instances:n.instances}
  }
  async collectWorld(j,epoch,clock,meshes){
-  const s=j.shot,fs=frusta(s),sphere=new T.Sphere(),stack=s.roots.slice().reverse().map(tag=>({n:tag.root,tag}));
-  let scan=0,count=0,tri=0,terrain=false,road=false;
-  while(stack.length&&scan++<MAX_SCAN&&count<MAX_WORLD_MESH&&tri<MAX_WORLD_TRI){
-   this.guard(epoch,j);const {n,tag}=stack.pop();
-   if(n?.visible){
-    const cap=Math.min(n.children.length,160,MAX_SCAN-stack.length);for(let i=cap-1;i>=0;i--)stack.push({n:n.children[i],tag});
-    const bound=n.isInstancedMesh?n.boundingSphere:n.geometry?.boundingSphere;
-    if(mesh(n)&&bound&&(!n.isInstancedMesh||n.count<=72&&!n.morphTexture)){
-     sphere.copy(bound).applyMatrix4(n.matrixWorld);const tr=triangles(n);
-     if(tr<=48000&&tri+tr<=MAX_WORLD_TRI&&fs.some(f=>f.intersectsSphere(sphere))){
-      const n0=meshRecord(n);
-      try{if(n0){meshes.push(await this.describe(n0,false,epoch,j,clock));count++;tri+=tr;if(tag.terrain)terrain=true;if(tag.road)road=true}}
-      catch(e){this.guard(epoch,j);/* skip unready/oversized background; never invent it */}
-     }
-    }
-   }
-   await this.checkpoint(clock,0,epoch,j)
+  const s=j.shot;let count=0,tri=0,terrain=false,road=false;
+  for(const n of s.world.selected){
+   this.guard(epoch,j);
+   try{
+    meshes.push(await this.describe(n,false,epoch,j,clock));count++;tri+=n.tri;terrain||=n.terrain;road||=n.road
+   }catch(e){this.guard(epoch,j);/* Optional context may fail; never invent it. */}
   }
-  if(!terrain||!road)throw Error('actual nearby road/ground unavailable');
+  if(!terrain||!road)throw Error('recorded actual nearby road/ground unavailable')
   return {car:s.nodes.length,world:count,tri:s.tri+tri}
  }
+ clearJobAssets(j,epoch){
+  if(this.epoch===epoch&&this.worker){try{this.send({kind:'free',ids:[...j.tempIds]})}catch{}}
+  j.tempIds.clear();j.geos.clear();j.tex.clear();j.worldBytes=j.texBytes=0;j.resolve=null
+ }
+ async attempt(j,epoch,clock){
+  if(!this.available()){if(!await this.boot(epoch))throw Error(this.reason||'photo worker unavailable')}
+  this.guard(epoch,j);await this.waitReady(epoch,j);clock.t=performance.now();
+  const meshes=[];
+  // Preserve the saved violation pose. The geometry revision check prevents
+  // recollecting a later crumpled frame if an exact cached asset is missing.
+  for(const n of j.shot.nodes){this.guard(epoch,j);meshes.push(await this.describe(n,true,epoch,j,clock))}
+  const sceneCount=await this.collectWorld(j,epoch,clock,meshes);
+  this.guard(epoch,j);
+  // Let pending asset errors be observed before sending the render request.
+  await yieldTask();this.guard(epoch,j);
+  for(const n of meshes){
+   if(this.failedAssets.has(n.geometry))throw Error(this.failedAssets.get(n.geometry));
+   for(const m of n.materials)if(m.map&&this.failedAssets.has(m.map))throw Error(this.failedAssets.get(m.map))
+  }
+  const completion=new Promise(ok=>j.resolve=ok);
+  this.send({kind:'render',job:{id:j.id,car:j.shot.car.toArray(),nose:j.shot.nose.toArray(),plate:j.shot.plate,sizes:j.shot.sizes,range:j.shot.range,meshes,indices:[0,1,2].filter(i=>!j.received.has(i))}});
+  const left=Math.max(1,remaining(j)),result=await Promise.race([completion,sleep(left).then(()=>({reason:'photo worker deadline',frames:0}))]);
+  j.resolve=null;if(result.reason==='photo worker deadline')this.fail(result.reason);
+  return {result,sceneCount}
+ }
  async run(j,epoch){
-  const clock=this.clock();let result={reason:'photo worker cancelled',frames:0},sceneCount=null;
+  j.activeAt=performance.now();const clock=this.clock();
+  let result={reason:'photo worker cancelled',frames:0},sceneCount=null,attempts=0;
   try{
-   this.guard(epoch,j);await this.waitReady(epoch,j);clock.t=performance.now();
-   if(!checkShot(this.stage,j))throw Error('violation state changed/expired');
-   const meshes=[];
-   for(const n of j.shot.nodes){this.guard(epoch,j);if(!checkShot(this.stage,j))throw Error('violation state changed/expired');meshes.push(await this.describe(n,true,epoch,j,clock))}
-   sceneCount=await this.collectWorld(j,epoch,clock,meshes);
-   if(!checkShot(this.stage,j))throw Error('violation state changed/expired');
-   // FIFO transfer protocol: all geometry chunks/done and texture messages
-   // precede the one render command on the same worker.
-   const completion=new Promise(ok=>j.resolve=ok);
-   this.send({kind:'render',job:{id:j.id,car:j.shot.car.toArray(),nose:j.shot.nose.toArray(),plate:j.shot.plate,sizes:j.shot.sizes,range:j.shot.range,meshes}});
-   const left=Math.max(1,MAX_LATE-(performance.now()-j.start));
-   result=await Promise.race([completion,sleep(left).then(()=>({reason:'photo worker deadline',frames:0}))]);
-   if(result.reason==='photo worker deadline'){this.fail(result.reason)}
-  }catch(e){result={reason:String(e?.message||e),frames:0}}
-  finally{
-   if(this.epoch===epoch&&this.worker){try{this.send({kind:'free',ids:[...j.tempIds]})}catch{}}
+   while(alive(j)&&this.epoch===epoch&&attempts<2&&j.received.size<3){
+    attempts++;
+    try{const r=await this.attempt(j,epoch,clock);result=r.result;sceneCount=r.sceneCount??sceneCount}
+    catch(e){result={reason:String(e?.message||e),frames:j.received.size}}
+    this.clearJobAssets(j,epoch);
+    if(j.received.size===3||!result.reason||remaining(j)<RETRY_MIN||j.cancelled||this.epoch!==epoch)break;
+    // One bounded recovery, off the gameplay renderer. Retain captured
+    // matrices and exact cached geometry revisions, retry only missing views.
+    // A lost worker/cache may no longer own a changed mesh; report that
+    // honestly rather than photographing current/later damage.
+    if(/mesh changed|recorded actual nearby road\/ground|vertex budget|cancelled\/expired/.test(result.reason))break;
+    this.restarts++;this.fail(result.reason);await sleep(180)
+   }
+  }finally{
+   this.clearJobAssets(j,epoch);
    if(this.jobs.get(j.id)===j)this.jobs.delete(j.id);
-   if(!j.cancelled)j.done?.({...result,sceneCount,recordMs:j.shot.recordMs,maxSliceMs:clock.maxMs,maxSliceBytes:clock.maxBytes,elapsed:performance.now()-j.start})
+   if(!j.cancelled)j.done?.({...result,frames:j.received.size,reason:j.received.size===3?null:result.reason??'incomplete actual evidence',sceneCount,attempts,recordMs:j.shot.recordMs,maxSliceMs:clock.maxMs,maxSliceBytes:clock.maxBytes,elapsed:performance.now()-j.start})
   }
  }
 }
