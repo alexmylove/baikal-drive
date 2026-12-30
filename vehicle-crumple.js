@@ -457,8 +457,10 @@ export function createCrumple(){
     if(Math.abs(h.z)>1.385){
       h.bounds.min.x=-1.071;h.bounds.max.x=1.071;
       h.bounds.min.y=.09;h.bounds.max.y=1.126;
-      if(h.z<0){h.bounds.max.z=-.736;h.bounds.min.z=-2.461}
-      else{h.bounds.min.z=1.306;h.bounds.max.z=2.561}
+      // Extend the contact box for the whole end assembly without cutting
+      // off the side dent at the arch. Restore evaluates the full field.
+      if(h.z<0){h.bounds.max.z=Math.max(h.bounds.max.z,-.736);h.bounds.min.z=-2.461}
+      else{h.bounds.min.z=Math.min(h.bounds.min.z,1.306);h.bounds.max.z=2.561}
     }
     // A side strike can fold the whole near wing up to the headlight.
     if(h.z<-.827&&h.z>=-1.385&&Math.abs(h.x)>.059&&impact>4.7){

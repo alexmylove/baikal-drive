@@ -6,7 +6,11 @@ import * as T from 'three';
 import {Quay} from './landmarks-quay-tools.js';
 
 function filterIndices(g){
-  const keep=[[],[]],p=g.attributes.position.array,id=g.index.array;
+  const p=g.attributes.position.array,id=g.index.array;
+  // The far test is stricter on both measures. One byte per triangle
+  // records the last visible level without growing two JS index lists.
+  const level=new Uint8Array(id.length/3);
+  let midCount=0,farCount=0,midWide=false,farWide=false;
   for(let i=0;i<id.length;i+=3){
     const a=3*id[i],b=3*id[i+1],c=3*id[i+2];
     const x=p[b]-p[a],y=p[b+1]-p[a+1],z=p[b+2]-p[a+2];
@@ -14,10 +18,28 @@ function filterIndices(g){
     const lx=y*w-z*v,ly=z*u-x*w,lz=x*v-y*u;
     const area2=lx*lx+ly*ly+lz*lz;
     const span2=Math.max(x*x+y*y+z*z,u*u+v*v+w*w,(x-u)**2+(y-v)**2+(z-w)**2);
-    if(area2>.003&&area2>span2*.0064)keep[0].push(id[i],id[i+1],id[i+2]);
-    if(area2>.212&&area2>span2*.043)keep[1].push(id[i],id[i+1],id[i+2]);
+    if(!(area2>.003&&area2>span2*.0064))continue;
+    const far=area2>.212&&area2>span2*.043;
+    level[i/3]=far?2:1;
+    midCount+=3;
+    if(far)farCount+=3;
+    // Match BufferGeometry.setIndex's primitive restart threshold for
+    // each level independently, even if the source has 32-bit indices.
+    if(id[i]>=65535||id[i+1]>=65535||id[i+2]>=65535){
+      midWide=true;
+      if(far)farWide=true;
+    }
   }
-  return keep;
+  if(!midCount)return [];
+  const mid=new (midWide?T.Uint32BufferAttribute:T.Uint16BufferAttribute)(midCount,1);
+  const far=farCount?new (farWide?T.Uint32BufferAttribute:T.Uint16BufferAttribute)(farCount,1):null;
+  const m=mid.array,f=far?.array;
+  for(let t=0,i=0,j=0,k=0;t<level.length;t++,i+=3){
+    if(!level[t])continue;
+    m[j++]=id[i];m[j++]=id[i+1];m[j++]=id[i+2];
+    if(level[t]===2){f[k++]=id[i];f[k++]=id[i+1];f[k++]=id[i+2]}
+  }
+  return far?[mid,far]:[mid];
 }
 
 export function quarter(route,winter,index,mats,focus,houses,world=null){
@@ -38,12 +60,12 @@ export function quarter(route,winter,index,mats,focus,houses,world=null){
   for(const m of scope.children){
     const source=m.geometry;
     const sets=filterIndices(source);
-    sets.forEach((v,i)=>{
-      if(!v.length)return;
+    sets.forEach((index,i)=>{
+      const v=index.array;
       const g=new T.BufferGeometry();
       for(const [k,a] of Object.entries(source.attributes))g.setAttribute(k,a);
       g.boundingSphere=source.boundingSphere;
-      g.setIndex(v);
+      g.setIndex(index);
       // Filters preserve triangle order; masonry allocates fresh vertices per face.
       // Remap index spans with binary search instead of touching every triangle.
       if(source.userData.hRanges){

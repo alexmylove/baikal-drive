@@ -136,7 +136,7 @@ export function portApproaches(world,b,g){
   S.tri(u,v,at(q,0,2.63,-.239),i<=2||i>=13?0xaec6ce:i===3||i===12?0x6a766a:0x636a6b,undefined,[-q.fx,0,-q.fz]);
   S.tri(rim(i+1,.466,.001),rim(i,.466,.001),at(q,0,2.63,.044),0xb94727)
  }
- // Unclassified drive 879815084, gate 8184398480. The two leaves
+ // Private access 879815084, gate 8184398480. The two leaves
  // stand at the mapped entrance, outside the through lane and mirror.
  const gate=axis(22796.44,world.ground(22796.44,34279.39),34279.39,-.39);
  const grey=0x60675f,green=0x48685c;
@@ -148,7 +148,21 @@ export function portApproaches(world,b,g){
   M.rod(at(gate,d*.023,.156),at(gate,d*2.29,1.416),.035,green,5);
   for(let i=0;i<12;i++)M.box(gate,d*(i+.45)*.19,.14,0,.034,1.291,.038,green)
  }
- const [X,,Z]=at(gate,0,0,4.);
- const drive=axis(X,world.ground(X,Z)+.157,Z,gate.h);
- b.gravel.quad(at(gate,-2.41,.084),at(gate,2.41,.084),at(drive,2.41),at(drive,-2.41),snow?0xe5e8ea:0xb0a590,[0,0,1.1,1],[0,1,0])
+ // Node 8184398481 is shared with Gorkogo (59933172). The mapped
+ // centreline meets the road obliquely, not at right angles to the gate.
+ // Clip to each real shoulder chord. Reuse the gate width at the mouth
+ // as an estimate and keep the surface entirely on the private side.
+ const driveX=gate.x-22793.2,driveZ=gate.z-34267.04,half=2.41;
+ const cross=p=>(p[0]-gate.x)*driveZ-(p[2]-gate.z)*driveX;
+ return (a,c)=>{
+  const length=Math.hypot(c[0]-a[0],c[2]-a[2]);
+  const delta=cross(c)-cross(a);
+  if(delta<=0)return;
+  const start=cross(a)*length/delta,end=start+length;
+  const left=Math.max(-half,start),right=Math.min(half,end);
+  if(left>=right)return;
+  const edge=u=>a.map((v,i)=>v+(c[i]-v)*((u-start)/length));
+  b.gravel.quad(at(gate,left,.084),at(gate,right,.084),edge(right),edge(left),
+   snow?0xe5e8ea:0xb0a590,[(left+half)/4.4,0,(right+half)/4.4,1.45],[0,1,0])
+ }
 }

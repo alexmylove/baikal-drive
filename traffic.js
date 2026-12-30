@@ -425,7 +425,7 @@ export class Traffic{
  spawn(v,s,inner,street=null){
   const w=width(s);
   v.active=false;v.street=street;
-  if(!this.density||!street&&(s< -72||s>LENGTH+98||v.dir<0&&w.back<3.12&&!ringReturn(s)||!eligible(v,s)||
+  if(!this.density||this.canSpawnFleet&&!this.canSpawnFleet(v.variantId??v.id)||!street&&(s< -72||s>LENGTH+98||v.dir<0&&w.back<3.12&&!ringReturn(s)||!eligible(v,s)||
      !this.side.canSpawn(s,v.dir)))return;
   v.member=null;
   v.s=s;v.inner=passenger(v)?v.dir<0:!!inner;v.service=Math.floor(s/277)+v.id;

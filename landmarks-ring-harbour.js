@@ -33,16 +33,44 @@ function shed(b,x,z,w,d,height,wall,cap,id){
   b.roof(x,height,z,w+.447,Math.min(w,d)*.209,d+.379,b.winter?snow:cap,w*.831);
   b.box(x,height-.173,z,w+.451,.186,d+.397,frame);
 }
-function display(b,w,z,text,tone=cherry,id){
+// Gorkogo 111/1, Irkedition, 22 April 2025. Counter service, with the
+// fascia at the outer edge of the existing awning. Keep both window
+// calls so later shops receive the same seeded glazing as before.
+function coffeeCounter(b,w,z,text){
+  const coffee=sheet(0x53372e),oak=sheet(0xae662e),cream=sheet(0xf3ede3);
+  b.panel(0,.178,z,w-.23,2.438,.032,coffee);
+  for(let i=0;i<8;i++)
+    b.panel(0,.207+i*.108,z+.032,w-.31,.081,.042,i%2?oak:sheet(0xc68042));
+  for(const s of sides){
+    const x=s*w*.247;
+    b.pane(x,1.099,z+.041,w*.474-.126,1.391,
+      {frame:cream,trim:.068,sill:false,panes:2,detail:false,lintel:.734});
+    // Thin braces between the dark transom and the underside of the roof.
+    b.rod([x,2.51,z+.026],[x,3.257,z+.961],.024,frame,5);
+  }
+  b.box(0,1.045,z+.257,w-.274,.086,.524,oak);
+  b.panel(0,1.044,z+.517,w-.27,.034,.012,coffee);
+  // Merchandise behind the service glass, drawn as flat unbranded shapes.
+  const drinks=[0x745139,0x526e73,0x985b44,0x617663];
+  for(let j=0;j<7;j++){
+    const x=.343+j*.15,h=.213+(j%3)*.037;
+    b.panel(x,1.201,z+.083,.111,h,0,drinks[j%4]);
+    b.panel(x,1.196+h,z+.083,.047,.055,0,drinks[j%4]);
+    b.panel(x,1.267,z+.09,.108,.068,0,0xdac498);
+  }
+  sign(b,2.541,z+1.143,w-.322,.719,text,coffee);
+}
+function display(b,w,z,text,tone=cherry,id,counter=false){
   const n=Math.max(2,Math.floor(w/2.42));
-  for(let j=0;j<n;j++){
+  if(counter)coffeeCounter(b,w,z,text);
+  else for(let j=0;j<n;j++){
     const x=w*((j+.5)/n-.5),door=j===Math.floor(n/2);
     b.pane(x,door?.204:.852,z,w/n-.254,door?2.232:1.524,
       {frame:chalk,trim:.076,sill:false,panes:door?2:1,detail:false,lintel:door?.782:0});
     if(!door)b.panel(x,.393,z,w/n-.258,.364,.16,tone);
   }
   marketBox(b,id,0,-.469,z+.465,w,.654,.951,stone);
-  if(text)sign(b,2.463,z+.101,w-.246,.723,text,tone);
+  if(text&&!counter)sign(b,2.463,z+.101,w-.246,.723,text,tone);
   b.box(0,3.257,z+.559,w+.201,.083,1.455,b.winter?snow:tone);
   for(const s of sides)marketBox(b,id,s*(w/2-.133),.126,z+1.191,.091,3.172,.108,frame);
 }
@@ -75,7 +103,7 @@ function rows(b){
         const n=suffix===346||suffix===351||suffix===352?2:1;
         for(let l=0;l<n;l++)b.at(w*((l+.5)/n-.5),0,front,0,()=>{
           const second=suffix===346?'СУВЕНИРЫ':suffix===352?'КАФЕ':'БАЙКАЛ';
-          display(b,w/n-.109,.007,l?second:label,roof,id);
+          display(b,w/n-.109,.007,l?second:label,roof,id,suffix===346&&l===0);
           if(h>5.841){
             const bays=Math.floor(w/n/2.587);
             for(let j=0;j<bays;j++)b.pane(w/n*((j+.5)/bays-.5),4.038,.017,1.702,1.841,

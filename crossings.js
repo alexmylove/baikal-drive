@@ -15,10 +15,10 @@ export function exitNear(s,side,offset=0,padding=2.2){
  return list.some(([k,sign,half,t])=>side===sign&&Math.abs(s-k-clamp(t/Math.sqrt(1-t*t),-2.2,2.2)*offset)<half+padding);
 }
 
-const loaded=new Map();
+const loaded=new Map(),streetWindow=6;
 export async function streetFile(i){
  if(!loaded.has(i)){
-  if(globalThis.document?.documentElement?.hasAttribute?.('data-mobile')&&loaded.size>=6)loaded.delete(loaded.keys().next().value);
+  if(globalThis.document?.documentElement?.hasAttribute?.('data-mobile')&&loaded.size>=streetWindow)loaded.delete(loaded.keys().next().value);
   const src=new URL('geo/streets/'+String(i).padStart(3,'0')+'.bin',import.meta.url);
   if(i===15)src.search='?v=r14';
   const task=fetch(src).then(res=>{if(!res.ok)throw Error('Не загружены улицы '+i);return res.arrayBuffer()});
@@ -94,6 +94,11 @@ function tractMouths(world,b,cx,cz,station){
  }
 }
 
+// A dropped sector may be rebuilt while its immutable street file is still
+// warm. Reuse only the static grades, scoped to this scenery and exact file.
+// Tokens avoid retaining evicted file buffers. Never retain meshes or batches.
+const streetKeys=new WeakMap(),streetGrades=new WeakMap();
+
 // Geometry derived from OSM. Each downloaded block carries unique quantized
 // vertices for the paved areas and short polylines for rail tracks and curbs.
 export function layOut(world,b,bin){
@@ -103,13 +108,19 @@ export function layOut(world,b,bin){
  const cx=fl(),cz=fl(),pieces=int(),lines=int();
  const station=world.route.past(cx,cz).s,shoreCell=station>67400;
  tractMouths(world,b,cx,cz,station);
+ let key=streetKeys.get(bin),grades=streetGrades.get(world);
+ if(!key)streetKeys.set(bin,key={});
+ if(!grades)streetGrades.set(world,grades=new Map());
+ const cached=grades.get(key),levels=cached||[];
+ let vertex=0;
  const quay=(x,z)=>{
   const p=world.route.past(x,z);
   return p.d>3.3&&p.d<11&&isRetained(p.s,p.bank)
  };
  const position=kind=>{
-  const x=cx+sgn()/40,z=cz+sgn()/40,p=world.route.past(x,z);
-  const y=pavingLevel(world,x,z,p);
+  const x=cx+sgn()/40,z=cz+sgn()/40;
+  const y=cached?cached[vertex]:(levels[vertex]=pavingLevel(world,x,z));
+  vertex++;
   return [x,y+(kind===2?.103:kind===1?.018:0),z]
  };
  for(let i=0;i<pieces;i++){
@@ -166,6 +177,11 @@ export function layOut(world,b,bin){
    }
    a=q
   }
+ }
+ // Commit only a complete decode. Double precision preserves contact geometry.
+ if(!cached&&vertex){
+  if(grades.size>=streetWindow)grades.delete(grades.keys().next().value);
+  grades.set(key,new Float64Array(levels))
  }
 }
 

@@ -48,7 +48,7 @@ function terminal(world,b,g){
  }
  // The through route bends behind the hotels (way 59933172), while the
  // spur continues to the wheel. Subdivide by arc length for the climb.
- portApproaches(world,b,g);
+ const tieGate=portApproaches(world,b,g);
  overlook(world,b);
  const path=villageRoad;
  const ease=v=>{v=Math.max(0,Math.min(1,v));return v*v*(3-2*v)};
@@ -101,7 +101,10 @@ function terminal(world,b,g){
       edge?0xa29a88:track?0xaa9e87:k===3?0xb6ab94:0xb2a690;
      const depth=i=>loose&&(i===0||i===7)?-.116:0;
      const tile=loose?3.89:6.4;
-     (loose||edge?b.gravel:b.road).quad(roadway(prev,x,depth(k)),roadway(prev,y,depth(k+1)),roadway(q,right[k+1],depth(k+1)),roadway(q,right[k],depth(k)),color,[x/tile,arc/tile,y/tile,l/tile],[0,1,0])
+     const outerA=roadway(prev,y,depth(k+1)),outerB=roadway(q,right[k+1],depth(k+1));
+     (loose||edge?b.gravel:b.road).quad(roadway(prev,x,depth(k)),outerA,outerB,roadway(q,right[k],depth(k)),color,[x/tile,arc/tile,y/tile,l/tile],[0,1,0]);
+     // Only the lake-side edge by OSM gate 8184398480.
+     if(k===6&&q.chain>72323&&prev.chain<72335)tieGate(outerA,outerB)
     }
     arc=l
    }

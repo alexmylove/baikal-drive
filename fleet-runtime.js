@@ -75,38 +75,72 @@ function borrow(id,k){
  if(!e){
   e={name,refs:0};
   e.promise=new Promise((resolve,reject)=>{e.resolve=resolve;e.reject=reject});
-  if(k===1)queue.unshift(e);else queue.push(e)
+  if(k===1||String(id)==='19'&&k===0)queue.unshift(e);else queue.push(e)
  }
  e.refs++;residents.delete(name);residents.set(name,e);pump();
  return {promise:e.promise,release(){if(!--e.refs)trimFleet()}}
 }
 const desktopQueue=[];let desktopLoads=0;
+async function fetchDesktopModel(name,urgent){
+ if(!urgent)return loader.loadAsync(name);
+ const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),15000);
+ try{
+  const response=await fetch(name,{signal:abort.signal});
+  if(!response.ok)throw Error('HTTP '+response.status);
+  return await loader.parseAsync(await response.arrayBuffer(),new URL('./',name).href)
+ }finally{clearTimeout(timer)}
+}
 function pumpDesktop(){while(desktopLoads<2&&desktopQueue.length){const job=desktopQueue.shift();desktopLoads++;
- loader.loadAsync(job.name).then(job.resolve,job.reject).finally(()=>{desktopLoads--;pumpDesktop()})}}
-function fetchDesktop(name){if(!desktopTier)return loader.loadAsync(name);
- return new Promise((resolve,reject)=>{desktopQueue.push({name,resolve,reject});pumpDesktop()})}
+ fetchDesktopModel(job.name,job.urgent).then(job.resolve,job.reject).finally(()=>{desktopLoads--;pumpDesktop()})}}
+function fetchDesktop(name,urgent){if(!desktopTier)return fetchDesktopModel(name,urgent);
+ return new Promise((resolve,reject)=>{const job={name,urgent,resolve,reject};if(urgent)desktopQueue.unshift(job);else desktopQueue.push(job);pumpDesktop()})}
 function load(id,k){
- const name=url(id,k);if(!cache.has(name))cache.set(name,fetchDesktop(name).then(g=>{g.scene.updateMatrixWorld(true);return g.scene}).catch(e=>{cache.delete(name);throw e}));return cache.get(name)
+ const name=url(id,k);if(!cache.has(name))cache.set(name,fetchDesktop(name,String(id)==='19'&&k===(promotedImpreza()?0:1)).then(g=>{g.scene.updateMatrixWorld(true);return g.scene}).catch(e=>{cache.delete(name);throw e}));return cache.get(name)
 }
-// The licensed Impreza has a recognisable intake, wing and wheels. Request its
-// one shared high mesh during setup, rather than starting the download at 200 m.
-// Low and budget Auto keep their own traffic draw/LOD limits. Other IDs are unchanged.
-let fleetStyle='auto',phoneImpreza=null;
+// One decoded first-view template, shared with the ordinary loader/cache. Do not
+// interpret a warm HTTP response as a drawable mesh. Auto uses the startup GPU
+// hint, not transient frame-pressure changes, to choose this one hero traffic car.
+let fleetStyle='auto',fleetHint=0,imprezaPin=null,imprezaRetryAt=0;
 function promotedImpreza(){
- return mobile?fleetStyle==='high':desktopTier===0||desktopTier===1&&fleetStyle==='medium';
+ return mobile?fleetStyle==='high':fleetStyle==='high'||fleetStyle==='medium'||fleetStyle==='auto'&&fleetHint===0;
 }
-export function setFleetDetail(style){
- fleetStyle=style;
- if(!mobile){if(promotedImpreza())load('19',0).catch(()=>{});return}
- if(!promotedImpreza()){phoneImpreza?.release();phoneImpreza=null;return}
- if(phoneImpreza)return;
- const lease=phoneImpreza=borrow('19',0);
- lease.promise.catch(()=>{if(phoneImpreza===lease){phoneImpreza=null;lease.release()}});
+function primeImpreza(){
+ const k=promotedImpreza()?0:1;
+ if(imprezaPin?.k===k)return imprezaPin;
+ if(performance.now()<imprezaRetryAt)return null;
+ const prev=imprezaPin,lease=mobile?borrow('19',k):null;
+ const p=imprezaPin={k,lease,model:null,promise:null};
+ prev?.lease?.release();
+ p.promise=(lease?.promise??load('19',k)).then(model=>{
+  if(imprezaPin===p)p.model=model;
+  return model
+ }).catch(()=>{
+  if(imprezaPin===p){p.lease?.release();imprezaPin=null;imprezaRetryAt=performance.now()+8000}
+  return null
+ });
+ return p
 }
-// Approach at 240 m, hold until 270 m on exit: no thrashing around 200 m.
+export function setFleetDetail(style,hint=desktopTier){
+ fleetStyle=style;fleetHint=hint??desktopTier;primeImpreza()
+}
+// Wait for ONE model behind the loading screen, in parallel with the world,
+// never during driving. On timeout admit this optional actor at its next normal
+// spawn only; never place an invisible collider, move, or hide a live actor.
+export function waitFirstImpreza(ms=1600){
+ const p=primeImpreza();if(!p||p.model)return Promise.resolve(!!p?.model);
+ let timer;return Promise.race([p.promise.then(Boolean),new Promise(ok=>timer=setTimeout(()=>ok(false),ms))]).finally(()=>clearTimeout(timer))
+}
+export function canSpawnFleet(id){
+ return id!==19&&id!=='19'||!!primeImpreza()?.model
+}
 function imprezaLevel(d,prior){
- if(d<=(prior===0?270:240))return 0;
- return d<=(prior===1?365:330)?1:2;
+ if(promotedImpreza()){
+  if(d<=(prior===0?270:240))return 0;
+  return d<=(prior===1?365:330)?1:2
+ }
+ // On constrained profiles retain a real middle mesh at normal city distances;
+ // no additional high meshes, and outside this one envelope keep the far LOD.
+ return d<=(prior===1?93:75)?1:2
 }
 // Three's normal scene update walks hidden traffic and every inactive LOD.
 // A hidden branch cannot cast a shadow or enter a reflection; when re-enabled,
@@ -282,14 +316,19 @@ export function attachFleet(root,id,{wire=false}={}){
  }
  function distance(d){
   const promoted=id==='19'&&promotedImpreza();
-  const k=promoted?imprezaLevel(d,wanted):desktopTier===2?(d<(wanted===1?20:14)?1:2):desktopTier===1?(d<(wanted===1?39:28)?1:2):wanted===0&&d<26?0:wanted===1&&d>21&&d<79?1:wanted===2&&d>69?2:d<24?0:d<75?1:2;
+  const k=id==='19'?imprezaLevel(d,wanted):desktopTier===2?(d<(wanted===1?20:14)?1:2):desktopTier===1?(d<(wanted===1?39:28)?1:2):wanted===0&&d<26?0:wanted===1&&d>21&&d<79?1:wanted===2&&d>69?2:d<24?0:d<75?1:2;
   // Begin the next mesh download before crossing an LOD boundary.
   // Keep the outgoing car and its marks until the correctly posed mesh exists.
   if(promoted&&k===2&&d<390&&!versions[1]&&!pending.has(1))load(id,1).catch(()=>{});
-  if(!promoted&&!desktopTier&&k===2&&d<94&&!versions[1]&&!pending.has(1))load(id,1).catch(()=>{});
-  if(!promoted&&!desktopTier&&k===1&&d<34&&!versions[0]&&!pending.has(0))load(id,0).catch(()=>{});
-  wanted=k;if(versions[k]){show(k);return}if(pending.has(k))return;
+  if(id!=='19'&&!desktopTier&&k===2&&d<94&&!versions[1]&&!pending.has(1))load(id,1).catch(()=>{});
+  if(id!=='19'&&!desktopTier&&k===1&&d<34&&!versions[0]&&!pending.has(0))load(id,0).catch(()=>{});
+  wanted=k;if(versions[k]){show(k);return}
+  if(id==='19'&&imprezaPin?.k===k&&imprezaPin.model){
+   const v=instantiate(imprezaPin.model,id);versions[k]=v;v.body.name='fleet-r4/'+id+'/LOD'+k;root.add(v.body);show(k);return
+  }
+  if(pending.has(k))return;
   pending.set(k,load(id,k).then(template=>{
+   if(versions[k])return; // shared warm slot can mount before this promise callback
    const v=instantiate(template,id);if(wire)for(const o of v.collectors)o.visible=false;
    versions[k]=v;v.body.name='fleet-r4/'+id+'/LOD'+k;v.body.visible=false;root.add(v.body);show(k)
   }).catch(e=>{if(wanted===k)data.fleetLoading=false;console.warn('Traffic model unavailable',id,k,e.message)}));
@@ -321,18 +360,20 @@ export function attachFleet(root,id,{wire=false}={}){
   };
   data.setDistance=d=>{
    if(!live)hooks.setDistance?.(d);
-   const k=id==='19'&&promotedImpreza()?imprezaLevel(d,wanted):d<(wanted===1?43:36)?1:2;
+   const k=id==='19'?imprezaLevel(d,wanted):d<(wanted===1?43:36)?1:2;
    if(wanted!==k){request?.release();request=null;pending.clear();wanted=k;retryAt=0}
    if(request||data.fleetLOD===k||performance.now()<retryAt)return;
    const lease=request=borrow(id,k);
-   pending.set(k,lease.promise.then(model=>{
+   const mount=model=>{
     if(request!==lease)return;
     const v=instantiate(model,id);
     if(wire)for(const o of v.collectors)o.visible=false;
     discard(true);hooks.setDents?.(null);
     versions[k]=v;v.lease=lease;v.body.name='fleet-r4/'+id+'/LOD'+k;
     root.add(v.body);show(k);request=null;pending.clear()
-   }).catch(error=>{
+   };
+   if(id==='19'&&imprezaPin?.k===k&&imprezaPin.model){mount(imprezaPin.model);return}
+   pending.set(k,lease.promise.then(mount).catch(error=>{
     if(request!==lease)return;
     lease.release();request=null;pending.clear();data.fleetLoading=false;
     retryAt=performance.now()+8000;

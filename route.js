@@ -114,6 +114,75 @@ export function islandInset(s,d){
  return -1
 }
 export function zone(s){return roads.findLast(v=>s>=v[0])?.[1]||roads[0][1]}
+// Foreground terrain samples the same 80 m bin repeatedly. Reuse only
+// the ordered references to the nine immutable route-grid lists. Direct
+// replacement keeps the cache strictly bounded at 64 entries per Route.
+function nearGridLists(route,k){
+ const grid=route.grid;
+ let cache=route.nearGridLists;
+ if(!cache||cache.grid!==grid||cache.size!==grid.size)
+  route.nearGridLists=cache={grid,size:grid.size,slots:new Array(64)};
+ const slot=k&63,stored=cache.slots[slot];
+ if(stored&&stored.key===k)return stored.lists;
+ const lists=[];
+ for(let u=-1;u<=1;u++)for(let v=-1;v<=1;v++){
+  const a=grid.get(k+u*10000+v);if(a)lists.push(a)
+ }
+ cache.slots[slot]={key:k,lists};return lists
+}
+// The original distant cell uses every 24th source sample. Group consecutive
+// samples into conservative envelopes; this changes neither the sample set
+// nor the order in which the final candidates are consumed.
+const farStep=24,farBlock=farStep*16;
+function routeEnvelopes(data,count){
+ const boxes=[];
+ for(let start=0;start<count;start+=farBlock){
+  const end=Math.min(start+farBlock,count);let minX=Infinity,minZ=Infinity,maxX=-Infinity,maxZ=-Infinity;
+  for(let i=start;i<end;i+=farStep){
+   const x=data[i*4],z=data[i*4+1];if(!Number.isFinite(x)||!Number.isFinite(z))return null;
+   minX=Math.min(minX,x);minZ=Math.min(minZ,z);maxX=Math.max(maxX,x);maxZ=Math.max(maxZ,z)
+  }
+  boxes.push({start,end,minX,minZ,maxX,maxZ})
+ }
+ return boxes
+}
+function envelopeDistance(box,x,z){
+ const dx=x<box.minX?box.minX-x:x>box.maxX?x-box.maxX:0;
+ const dz=z<box.minZ?box.minZ-z:z>box.maxZ?z-box.maxZ:0;
+ return dx**2+dz**2
+}
+function distantRouteIndices(route,b,X,Z){
+ let cache=route.farEnvelopes;
+ if(!cache||cache.data!==b||cache.count!==route.count)
+  route.farEnvelopes=cache={data:b,count:route.count,boxes:routeEnvelopes(b,route.count)};
+ const boxes=cache.boxes;
+ if(!boxes?.length||!Number.isFinite(X)||!Number.isFinite(Z))return null;
+ // Start with the closest envelope, then prove the minimum by checking
+ // every envelope that could improve it. All tested sample distances use
+ // the original arithmetic, not an approximate lower bound.
+ let closest=null,minBox=Infinity;
+ for(const box of boxes){const d=envelopeDistance(box,X,Z);if(d<minBox){closest=box;minBox=d}}
+ if(!closest)return null;
+ let min=Infinity;
+ for(let i=closest.start;i<closest.end;i+=farStep){
+  const d=(b[i*4]-X)**2+(b[i*4+1]-Z)**2;if(d<min)min=d
+ }
+ for(const box of boxes){
+  if(box===closest||envelopeDistance(box,X,Z)>min)continue;
+  for(let i=box.start;i<box.end;i+=farStep){
+   const d=(b[i*4]-X)**2+(b[i*4+1]-Z)**2;if(d<min)min=d
+  }
+ }
+ const m=(Math.sqrt(min)+164)**2,indices=[];
+ // The old first-pass growing list, followed by final filtering, is
+ // exactly the ascending set of samples within this final threshold.
+ for(const box of boxes){
+  if(envelopeDistance(box,X,Z)>m)continue;
+  for(let i=box.start;i<box.end;i+=farStep)
+   if((b[i*4]-X)**2+(b[i*4+1]-Z)**2<=m)indices.push(i)
+ }
+ return indices
+}
 export class Route{
  static async load(){
   const [meta,bin,dem]=await Promise.all(['road.json','road.bin','dem.bin'].map((f,i)=>fetch(new URL('geo/'+f,import.meta.url)).then(r=>{if(!r.ok)throw Error(f);return i?r.arrayBuffer():r.json()})));
@@ -148,21 +217,23 @@ export class Route{
     for(let i=Math.max(0,centre-12);i<=Math.min(this.count-1,centre+12);i+=3)consider(i)
   }else{
     const k=Math.floor(x/80)*10000+Math.floor(z/80);
-    for(let u=-1;u<=1;u++)for(let v=-1;v<=1;v++){
-     const a=this.grid.get(k+u*10000+v);if(a)for(let i of a)consider(i);
-    }
+    for(const a of nearGridLists(this,k))for(const i of a)consider(i);
     if(best>6000){
      let indices=this.far.get(k);
      if(!indices){
       const X=Math.floor(x/80)*80+40,Z=Math.floor(z/80)*80+40;
-      let min=Infinity,idx=[];
-      for(let i=0;i<this.count;i+=24){
-       const d=(b[i*4]-X)**2+(b[i*4+1]-Z)**2;
-       if(d<min)min=d;
-       if(d<=(Math.sqrt(min)+164)**2)idx.push(i)
+      indices=distantRouteIndices(this,b,X,Z);
+      if(indices===null){
+       // Preserve the original path for degenerate/non-finite data.
+       let min=Infinity,idx=[];
+       for(let i=0;i<this.count;i+=24){
+        const d=(b[i*4]-X)**2+(b[i*4+1]-Z)**2;
+        if(d<min)min=d;
+        if(d<=(Math.sqrt(min)+164)**2)idx.push(i)
+       }
+       const m=(Math.sqrt(min)+164)**2;
+       indices=idx.filter(i=>(b[i*4]-X)**2+(b[i*4+1]-Z)**2<=m);
       }
-      const m=(Math.sqrt(min)+164)**2;
-      indices=idx.filter(i=>(b[i*4]-X)**2+(b[i*4+1]-Z)**2<=m);
       this.far.set(k,indices);
      }
      for(const i of indices)consider(i);
@@ -170,8 +241,30 @@ export class Route{
   }
   const span=seed===undefined?24:6,lo=Math.max(0,j-span),hi=Math.min(this.count-1,j+span);
   for(let i=lo;i<=hi;i++)consider(i);
-  const a=this.at(j*2);
-  const s=j*2+(x-a.x)*a.fx+(z-a.z)*a.fz;
+  let s;
+  if(this.at===builtinAt&&this.raw===builtinRaw){
+   // at(j*2) is used only for its four horizontal basis values here.
+   // Each j is an exact integer source sample. Reuse its double-precision
+   // basis in a fixed 256-slot cache; never quantize the station or position.
+   let basis=this.pastBasis;
+   if(!basis||basis.data!==b||basis.count!==this.count)
+    this.pastBasis=basis={data:b,count:this.count,keys:new Uint32Array(256),values:new Float64Array(256*4)};
+   const slot=j&255,offset=slot*4,values=basis.values;
+   if(basis.keys[slot]!==j+1){
+    const station=j*2,x0=this.raw(station),z0=this.raw(station,1);
+    const base=clamp(station,0,LENGTH);
+    const ax=this.raw(base+2)-this.raw(base-2),az=this.raw(base+2,1)-this.raw(base-2,1),len=Math.hypot(ax,az)||1;
+    const fx=ax/len,fz=az/len,extra=station-clamp(station,0,LENGTH);
+    // Exact at(station,0) arithmetic, including its endpoint extension.
+    values[offset]=x0+fx*extra-fz*0;values[offset+1]=z0+fz*extra+fx*0;
+    values[offset+2]=fx;values[offset+3]=fz;basis.keys[slot]=j+1
+   }
+   s=j*2+(x-values[offset])*values[offset+2]+(z-values[offset+1])*values[offset+3]
+  }else{
+   // Preserve callers that supply their own sampling implementation.
+   const a=this.at(j*2);
+   s=j*2+(x-a.x)*a.fx+(z-a.z)*a.fz
+  }
   const t=this.at(s);
   t.d=(x-t.x)*t.rx+(z-t.z)*t.rz;t.dist=Math.hypot(x-t.x,z-t.z);
   return t
@@ -204,4 +297,5 @@ export class Route{
   return this.contacts?this.contacts.surface(x,z,p,w,base,referenceY):base
  }
 }
-
+// Retain the actual unmodified implementations for the projection guard.
+const builtinAt=Route.prototype.at,builtinRaw=Route.prototype.raw;

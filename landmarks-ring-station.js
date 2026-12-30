@@ -397,13 +397,23 @@ function gabledAwning(b,z,y){
   }
   b.face([-1.916,y,z+2.241],[1.916,y,z+2.241],[0,y+.808,z+2.241],null,green);
 }
+// These masonry/iron contacts use the exact visible box/panel transform.
+// No .18 m generic basement pad: in particular the gate lacks a plinth.
+// Each fence bar/rail has its real narrow volume, not an invisible closure.
+function foresterSolid(b,id,x,y,z,w,h,d){
+  if(!b.base)return;
+  solidAt(b,id,w,h,d,x,y,z);
+  b.fixtures.at(-1).push(0);
+}
 function masonry(b,s0,s1,d){
   const N=Math.ceil((s1-s0)/2.819),length=(s1-s0)/N;
   for(let i=0;i<N;i++){
     const s=s0+length*(i+.5),p=b.r.at(s,d);
     b.site([p.x,p.z],-p.h-PI/2,()=>{
       b.box(0,-.429,0,length+.031,2.362,.295,0x938e84);
+      foresterSolid(b,'forester-wall',0,-.429,0,length+.031,2.362,.295);
       b.box(0,1.896,0,length+.043,.107,.416,b.winter?snow:0xbbb5a3);
+      foresterSolid(b,'forester-wall-cap',0,1.896,0,length+.043,.107,.416);
       for(let j=0;j<7;j++){
         const count=3+(j%2);
         for(let k=0;k<count;k++){
@@ -434,16 +444,26 @@ function forester(b){
     const x=marks[i],p=b.r.at(x,6.387),h=p.y-.092;
     b.site([p.x,p.z],-p.h-PI/2,()=>{
       b.box(0,-.229,0,.371,2.256,.373,0x9e6648);
+      foresterSolid(b,'forester-pillar',0,-.229,0,.371,2.256,.373);
       for(let j=0;j<14;j++)b.panel(0,.062+j*.144,.191,.371,.018,.002,0xb68b68);
       b.box(0,2.047,0,.461,.107,.462,b.winter?snow:black);
+      foresterSolid(b,'forester-pillar-cap',0,2.047,0,.461,.107,.462);
       b.roof(0,2.154,0,.451,.16,.445,b.winter?snow:black);
       if(!i)return;
       const w=x-marks[i-1];
-      if(i!==5)b.box(w/2,-.357,0,w,.614,.256,0x81796a);
-      for(const y of [.271,1.627,1.815])b.box(w/2,y,0,w,.053,.064,black);
+      if(i!==5){
+        b.box(w/2,-.357,0,w,.614,.256,0x81796a);
+        foresterSolid(b,'forester-plinth',w/2,-.357,0,w,.614,.256);
+      }
+      for(const y of [.271,1.627,1.815]){
+        b.box(w/2,y,0,w,.053,.064,black);
+        foresterSolid(b,'forester-rail',w/2,y,0,w,.053,.064);
+      }
       for(let j=1;j<=12;j++){
         const u=(w-.325)*j/13+.168;
         b.panel(u,.232,-.018,.034,1.677,.049,black);
+        // panel uses z..z+d, the contact box uses the centre.
+        foresterSolid(b,'forester-bar',u,.232,.0065,.034,1.677,.049);
       }
       if(i===5)label(b,w*.319,1.318,.086,.454,.293,'2',green);
     },h,true);

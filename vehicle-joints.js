@@ -126,6 +126,13 @@ export function bend(x,y,z,part,states,D){
     D.y=Math.min(.364,D.y+kink*(buckle+shoulder+.047*smooth(.292,1,t)));
     D.z+=kink*((.102+.124*force)*smooth(.257,.996,t)+(.031+.056*force)*crest);
     D.x-=kink*.017*h.x*t;
+    // When the crushed leading edge reaches the top of the engine bay,
+    // let the lip and its bonded seal ride over it together. Fade in
+    // ahead of the support, keeping the hinge and primary crease free.
+    if(t>.735&&D.z>0&&h.impact>15){
+      const lip=smooth(.735,.914,t)*smooth(15,19,h.impact);
+      D.y=Math.min(.364,D.y+lip*Math.min(.136,.222*D.z))
+    }
     return .144*kink*crest;
   }
   if(part===WING){

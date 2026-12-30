@@ -307,14 +307,14 @@ function bin(b,p,x,z){
 // The central block and most of Baikalskaya use different generations of
 // bus shelters. Individual profiles come from the panorama notes in QA.
 const roundStops=[3750,3912,4120,4202,4872,4950,5804,6536,7164];
-function canopy(b,p,depth,half,frame,dark,winter){
+function canopy(b,p,depth,half,frame,dark,winter,bayPark){
   const count=10,z=half+.224,R=depth+.27;
   const roof=(j,t,dy=0)=>{
     const x=2*j/count-1;
     return at(p,-.046+x*R,2.389+.578*Math.sqrt(1-.957*x*x)+dy,t);
   };
   const top=winter?b.snow:b.metal;
-  const tint=winter?0xe5eaee:dark?0x65483c:0x9ca5a5;
+  const tint=winter?0xe5eaee:bayPark?0xb5a487:dark?0x65483c:0x9ca5a5;
   for(let i=0;i<count;i++){
     top.quad(roof(i,-z),roof(i+1,-z),roof(i+1,z),roof(i,z),tint);
     for(let n=0;n<=(half>4?4:2);n++){
@@ -326,6 +326,38 @@ function canopy(b,p,depth,half,frame,dark,winter){
     b.metal.box(p,-.046+k*R,2.362,0,.071,.157,z*2+.064,frame);
     b.metal.box(p,-.046,2.337,k*z,2*R,.125,.061,frame);
     b.metal.box(p,-.046+k*.615,2.383,0,.051,.451,.055,frame);
+  }
+  // Baykalsky microdistrict, outbound beside Tsvetnoy Park. The two
+  // June 2026 views show dark fan ribs and a triangulated leading edge.
+  // These flat steel ties live entirely above the existing head rail.
+  if(bayPark){
+    const tie=(a,c,dx,dy,dz)=>{
+      const shift=(q,k)=>[q[0]+k*(p.rx*dx+p.fx*dz),q[1]+k*dy,q[2]+k*(p.rz*dx+p.fz*dz)];
+      b.metal.quad(shift(a,-1),shift(c,-1),shift(c,1),shift(a,1),frame);
+    };
+    for(const i of [2,8]){
+      // Purlins join the five transverse ribs below the curved cover.
+      tie(roof(i,-z,-.067),roof(i,z,-.067),0,.027,0);
+      tie(roof(i,-z,-.052),roof(i,z,-.052),.026,0,0);
+    }
+    for(let n=0;n<=4;n++){
+      const t=z*(n/2-1),centre=at(p,-.046,n===0||n===4?2.457:2.429,t);
+      if(n>0&&n<4)tie(at(p,-.046-R,2.429,t),at(p,-.046+R,2.429,t),0,.026,0);
+      for(const j of [1,3,7,9]){
+        const end=roof(j,t,-.047);
+        tie(centre,end,.024,0,0);
+        tie(centre,end,0,0,.018);
+      }
+      if(n===4)continue;
+      // Four short triangular bays per roof module on the road side.
+      for(let j=0;j<4;j++){
+        const u=t+j*z/8;
+        const foot=at(p,-.046-R,2.434,u),tip=roof(2,u+z/16,-.065);
+        const next=at(p,-.046-R,2.434,u+z/8);
+        tie(foot,tip,0,.031,0);
+        tie(tip,next,0,.031,0);
+      }
+    }
   }
   b.metal.box(p,-.046,2.907,0,.055,.061,z*2+.083,frame);
 }
@@ -398,7 +430,7 @@ function stop(route,item,b,winter){
   const y=Math.max(point.y,route.at(s-3).y,route.at(s+3).y)+(town?.139:.081);
   const p=axis(point.x,y,point.z,point.h+(side<0?PI:0));
   const taltsy=key===48474||key===48446,taltsyWest=taltsy&&side<0;
-  const frame=taltsy?0x9ca5a7:round?0x57382e:city?0x34434f:0x335273;
+  const frame=taltsy?0x9ca5a7:long?0x33343a:round?0x57382e:city?0x34434f:0x335273;
   const roof=taltsy?0xd4d6ce:city?0x323d46:0x285892;
   const depth=city?.863:.77,half=long?4.7:city?2.206:1.75;
   // Level concrete platform, with a short paved walk to the kerb where
@@ -481,7 +513,7 @@ function stop(route,item,b,winter){
   }
   bin(b,p,-.651,half+.582);
   // Shallow roof overhangs, painted front fascia, two rain gutters.
-  if(round)canopy(b,p,depth,half,frame,[4120,5804,6536,7164].includes(key),winter);
+  if(round)canopy(b,p,depth,half,frame,[4120,5804,6536,7164].includes(key),winter,long);
   else{
     b.metal.box(p,-.042,2.357,0,2*depth+.542,.129,2*half+.427,roof);
     if(winter)b.snow.box(p,-.042,2.488,0,2*depth+.555,.093,2*half+.429,0xe9eff5);

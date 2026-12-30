@@ -250,6 +250,44 @@ function crossDome(b,x,z,base,r,h) {
   b.top(x,base+h+.371+r*1.48,z,r*.293,r*.487,sapphire,r*.732);
 }
 
+// Sedova, southern elevation. The September 2025 view from the
+// southeast shows pale pointed hoods with red stepped crosses, and
+// narrow projecting shafts between the three upper windows.
+function crossSouthWindow(b,x,p){
+  const stucco={...p,paint:lime},ochre=0xc36b54;
+  b.window(x,9.042,.057,1.617,3.91,stucco,'angle');
+  for(const dir of sides){
+    // Second pale shoulder with a shallow return at the outer edge.
+    b.strip(x,14.213,x+dir*1.083,13.469,.084,.103,.238,lime);
+    b.panel(x+dir*1.165,13.399,.08,.239,.117,.248,lime);
+    b.panel(x+dir*.971,14.395,.035,.142,.693,.122,terracotta);
+    b.panel(x+dir*.971,14.479,.159,.072,.462,0,ochre);
+    b.panel(x+dir*1.117,14.396,.029,.148,.157,.116,terracotta);
+  }
+  b.panel(x,14.235,.032,2.023,.288,.148,terracotta);
+  b.panel(x,14.273,.181,1.957,.168,0,ochre);
+  b.panel(x,14.506,.041,.286,.659,.145,terracotta);
+  b.panel(x,14.493,.189,.154,.642,0,ochre);
+  b.panel(x,15.168,.031,.475,.132,.164,terracotta);
+}
+function crossSouthPiers(b){
+  for(const dir of sides){
+    const x=dir*1.92;
+    b.panel(x,8.643,.048,.323,5.388,.226,terracotta);
+    b.panel(x,8.84,.282,.138,4.833,0,0x95352b);
+    for(const y of [8.728,13.573,13.925])
+      b.panel(x,y,.18,.505,.187,.219,terracotta);
+    b.panel(x,14.071,.063,.371,.396,.238,terracotta);
+    b.panel(x,14.412,.054,.195,.217,.188,terracotta);
+    b.panel(x,14.61,.033,.124,.136,.167,terracotta);
+  }
+  // Blind arcade at the foot of the centre light.
+  for(const x of [-.747,0,.747]){
+    b.arch(x,8.447,.156,0,.334,0,0xb9b4a8,7);
+    b.arch(x,8.447,.242,.309,.371,.096,lime,7);
+  }
+}
+
 export function makeCross(winter) {
   const b=new Church(winter),p=CROSS;
   const roof=winter?snow:green;
@@ -324,16 +362,20 @@ export function makeCross(winter) {
   b.roof(4.541,16.598,4.38,14.16,1.331,15.88,roof);
   for(const s of sides)b.at(4.541,0,4.38+s*7.42,s===1?0:PI,()=>{
     b.cornice(13.089,15.92,.013,p);
+    if(s===1)crossSouthPiers(b);
     for(let i=-1;i<=1;i++){
       const x=i*3.841;
       b.window(x,3.1,.071,1.51,3.783,p,'corbel');
-      b.window(x,9.042,.057,1.617,3.91,p,'angle');
-      b.ornament(x,14.323,.024,1.531,1.191,p);
+      if(s===1)crossSouthWindow(b,x,p);
+      else{
+        b.window(x,9.042,.057,1.617,3.91,p,'angle');
+        b.ornament(x,14.323,.024,1.531,1.191,p);
+      }
       for(const dir of sides){
         const xx=x+dir*1.663;
         b.panel(xx,1.052,.053,.154,14.38,.118,terracotta);
         b.ornament(xx,6.801,.191,.834,1.427,p);
-        b.ornament(xx,11.47,.182,.733,1.282,p);
+        if(s<0||Math.abs(xx)>4)b.ornament(xx,11.47,.182,.733,1.282,p);
       }
     }
   });

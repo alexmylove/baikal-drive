@@ -189,9 +189,8 @@ export function lakeFurniture(world,b,g,index){
     }
    }
   }
-  // Existing brick and iron perimeter in landmarks-ring-station.js
-  const points=[71190.896,71205.34,71207.619,71210.098,71212.538,71213.783,71216.361,71218.683,71221.227,71223.814,71226.183];
-  for(let i=1;i<points.length;i++)b.metal.contact?.edge(at(r.at(points[i-1]),6.387,-.1),at(r.at(points[i]),6.387,-.1),.106,2,'forester');
+  // The forestry boundary registers its own real masonry and iron fixtures
+  // in stationPlots(). Do not keep an obsolete thin route-space chain here.
   const q=r.at(71202.31,13.917);
   b.solid.contact?.box(q.x,q.y-.24,q.z,q.h+Math.PI/2,8.073,6.672,3.3,'garage')
  }
