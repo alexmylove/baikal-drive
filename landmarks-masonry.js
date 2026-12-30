@@ -241,8 +241,15 @@ export class Builder {
       if(!batch.positions.length)return;
       const g=new THREE.BufferGeometry();
       g.setAttribute('position',new THREE.Float32BufferAttribute(batch.positions,3));
-      g.setAttribute('normal',new THREE.Int16BufferAttribute(batch.normals.map(v=>Math.round(v*32767)),3,true));
-      g.setAttribute('color',new THREE.Uint8BufferAttribute(batch.colors.map(v=>Math.min(255,Math.round(v*255))),3,true));
+      // Pack directly into the final normalized attributes. Large facades
+      // otherwise need two extra JS arrays of three numbers per vertex.
+      const {normals,colors}=batch;
+      const normalAttr=new THREE.Int16BufferAttribute(normals.length,3,true);
+      const colorAttr=new THREE.Uint8BufferAttribute(colors.length,3,true);
+      for(let j=0;j<normals.length;j++)normalAttr.array[j]=Math.round(normals[j]*32767);
+      for(let j=0;j<colors.length;j++)colorAttr.array[j]=Math.min(255,Math.round(colors[j]*255));
+      g.setAttribute('normal',normalAttr);
+      g.setAttribute('color',colorAttr);
       if(batch.uv.length)g.setAttribute('uv',new THREE.Float32BufferAttribute(batch.uv,2));
       g.setIndex(batch.indices);tagGeometry(g,batch);
       g.computeBoundingSphere();

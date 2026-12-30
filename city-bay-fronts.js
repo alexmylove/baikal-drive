@@ -239,8 +239,57 @@ export function bayApartments(world,b,id,a,c,h,end){
 // the photographed end of No.198, August 2024. The central painted
 // artwork is deliberately not copied; only architectural components.
 // Other colours are conservative approximations rather than a survey.
-const panelRowColours={80579586:0xd0c8b9,80579598:0xc9c9bf,80579591:0xcfc5bb,80579624:0xcac0bf};
+const panelRowColours={80579586:0xd0c8b9,80579598:0xc9c9bf,80579591:0xcfc5bb,80579624:0xcac0bf,101005053:0xc6c9c9};
 export const panelRowTone=id=>panelRowColours[id];
+
+// Baikalskaya 207, opposite Tsvetnoy Park. June 2026 street views
+// show two close central axes over a low shop band, unlike the wider
+// window spacing on the short ends at Lisikha. Keep the surveyed shell.
+function end207(S,face,Q,w,h,detail,winter){
+ const edge=w*.5,base=3.24,rise=(h-base-.29)/5;
+ const frame=0xe2e4de,shadow=0x767e83;
+ face(0,.43,w,h-.43,0,0xc6c9c9);
+ // Street-level glazing and fascia only. The foreground kiosks are
+ // separate footprints. No guessed shop name or extra entrance.
+ face(0,.43,w,base-.43,.022,0x646565);
+ for(let i=0;i<6;i++)face((i-2.5)*w/6,.57,w/6-.102,1.791,.037,i%2?0x484d51:0x394249);
+ face(0,2.359,w,.754,.063,0xe5dfd2);
+ face(0,2.344,w,.067,.092,0x62534a);
+ face(0,3.103,w,.137,.096,winter?0xe3e7e8:0x817b71);
+ for(let k=1;k<5;k++)face(0,base+rise*k-.023,w,.046,.013,0xa4a9aa);
+ for(const sign of [-1,1]){
+  const x=sign*w*.105;
+  face(sign*(edge-.116),base,.11,h-base-.207,.035,0x8b9295);
+  for(let row=0;row<5;row++){
+   const y=base+rise*(row+.261),W=w*.111,H=rise*.504;
+   const l=x-W/2,r=x+W/2;
+   face(x,y-.074,W+.184,H+.149,.029,shadow);
+   face(x,y,W,H,.044,frame);
+   face(x,y+.086,W-.142,H-.172,.057,[0x63727b,0x859195,0x5f686d,0x70797f,0x505e68][(row+(sign>0?1:0))%5]);
+   face(x-sign*.123,y+.045,.057,H-.095,.073,frame);
+   if(detail){
+    // Light catches one return, the opposite reveal stays shaded.
+    for(const u of [l,r]){
+     const t=u+(u<x?-.099:.099);
+     const v=[Q(t,y-.063,.098),Q(u,y,.041),Q(u,y+H,.041),Q(t,y+H+.084,.098)];
+     S.quad(...(u<x?v.reverse():v),u<x?0xd1d4d2:0x878d90);
+    }
+    face(x,y+H+.027,W+.194,.083,.102,0xd8dcd9);
+    S.quad(Q(l-.141,y-.053,.059),Q(r+.141,y-.053,.059),Q(r+.141,y-.091,.222),Q(l-.141,y-.091,.222),winter?0xf0f1f1:0x929999,undefined,[0,1,0]);
+   }
+   face(x,y-.156,W+.282,.071,detail ? .222 : .097,winter?0xdfe6eb:0xd6dcde);
+  }
+ }
+ // Retain the original roof level and close both ends of the overhang.
+ const e=edge+.095,t=h+.08;
+ S.quad(Q(-edge,h-.281,0),Q(-e,h-.106,.356),Q(e,h-.106,.356),Q(edge,h-.281,0),0x727677);
+ S.quad(Q(-edge,h,0),Q(edge,h,0),Q(e,t,.356),Q(-e,t,.356),winter?0xe8edef:0x747a79,undefined,[0,1,0]);
+ for(const k of [-1,1]){
+  const v=[Q(k*edge,h-.281,0),Q(k*edge,h,0),Q(k*e,t,.356),Q(k*e,h-.106,.356)];
+  S.quad(...(k>0?v.reverse():v),0x7a8182);
+ }
+ face(0,h-.106,2*e,.186,.356,winter?0xe7eced:0x585f60);
+}
 
 export function panelRowEnd(world,b,a,c,h,tone,road,id){
  const S=b.solid,wide=Math.hypot(c[0]-a[0],c[2]-a[2]);
@@ -255,6 +304,7 @@ export function panelRowEnd(world,b,a,c,h,tone,road,id){
   const l=x-w/2,r=x+w/2;
   S.quad(Q(l,y,d),Q(l,y+H,d),Q(r,y+H,d),Q(r,y,d),col,undefined,[p.fx,0,p.fz])
  };
+ if(id===101005053)return end207(S,face,Q,wide,h,detail,world.winter);
  const pitch=(h-.43)/5,trim=0x9b9691,frame=0xe1e3e1;
  face(0,.43,wide,h-.43,0,tone);
  // Structural panel joints remain visible on every graphics preset.

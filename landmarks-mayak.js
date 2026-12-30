@@ -7,28 +7,52 @@ import {black, heading} from './landmarks-ring-tools.js';
 import {bin} from './landmarks-square.js';
 const wood=0x805037,dark=0x583b2b,iron=sheet(0x343331),silver=sheet(0xb1b4b4);
 
-function scroll(b,x,y,z,r,angle,sweep,n=7){
- const at=t=>[x,y+r*Math.sin(angle+t*sweep),z+r*Math.cos(angle+t*sweep)];
- for(let i=0;i<n;i++)b.rod(at(i/n),at((i+1)/n),.016,iron,4);
+// Pier opposite Mayak, views published 2019-11-07 and 2025-01-08.
+// The seat dips before the back rises. Pairs are [height, depth] along
+// the underside of the slats, from the lake towards the street.
+const saddle=[[.43,.26],[.407,.173],[.392,.087],[.387,0],[.389,-.085],
+ [.404,-.158],[.446,-.217],[.522,-.243],[.619,-.253],[.715,-.269],
+ [.809,-.292],[.896,-.322]];
+function slat(b,i){
+ const [y,z]=saddle[i],[v,w]=saddle[i+1],dy=v-y,dz=w-z;
+ const len=Math.hypot(dy,dz),gap=.011/len;
+ const pt=(x,t,h)=>[x,y+t*dy-h*dz/len,z+t*dz+h*dy/len];
+ const board=(x,h)=>[pt(x,gap,h),pt(x,1-gap,h)];
+ const [a,c]=board(-1.0165,0),[d,e]=board(1.0165,0);
+ const [A,C]=board(-1.0165,.034),[D,E]=board(1.0165,.034);
+ const m=i%2?wood:dark;
+ b.face(a,c,e,d,m,.68);
+ b.face(a,d,D,A,m);
+ b.face(e,c,C,E,m);
+ b.face(a,A,C,c,m);
+ b.face(d,e,E,D,m);
+ b.face(A,D,E,C,b.winter&&i<6?snow:m);
 }
 function seat(b){
  solidAt(b,'mayak-seat',2.036,.974,.696,0,-.01,-.013);
+ for(let i=0;i<saddle.length-1;i++)slat(b,i);
+ // Continuous forged side frames, with the feet curling inwards.
  for(const side of sides){
   const x=side*.922;
-  b.rod([x,.029,.286],[x,.461,.15],.025,iron,4);
-  b.rod([x,.026,-.278],[x,.46,-.124],.025,iron,4);
-  b.rod([x,.381,.234],[x,.414,-.21],.031,iron,4);
-  b.rod([x,.414,-.21],[x,.972,-.345],.024,iron,4);
-  b.rod([x,.699,-.281],[x,.705,.111],.017,iron,4);
-  scroll(b,x,.58,.119,.124,PI*.52,-PI*1.67);
-  scroll(b,x,.072,.274,.074,-.39,PI*1.37,5);
-  scroll(b,x,.072,-.271,.074,3.48,-PI*1.39,5);
+  const bow=(r,...points)=>{
+   for(let i=1;i<points.length;i++)b.rod([x,...points[i-1]],[x,...points[i]],r,iron,3);
+  };
+  bow(.019,[.423,.254],[.376,.071],[.375,-.097],[.406,-.197],
+   [.514,-.252],[.704,-.279],[.89,-.335]);
+  bow(.015,[.105,.303],[.051,.314],[.012,.296],[.013,.248],
+   [.077,.215],[.22,.241],[.313,.222],[.398,.141]);
+  bow(.016,[.402,.201],[.334,.031],[.236,-.113],[.109,-.201],
+   [.027,-.212],[.013,-.17],[.044,-.143],[.078,-.154]);
+  bow(.015,[.42,-.205],[.312,-.269],[.159,-.31],[.01,-.327],[.027,-.212]);
+  bow(.016,[.432,-.214],[.561,-.121],[.657,-.003],[.688,.117],
+   [.661,.206],[.589,.243],[.532,.217],[.523,.158],[.565,.137]);
+  // Upper return curls across the back in the plane of the long slats.
+  const loop=[[0,.879],[.063,.942],[.159,.951],[.225,.912],[.218,.863],[.16,.847]];
+  const pt=([u,y])=>[x-side*u,y,-.334+Math.max(.89-y,0)*.52];
+  for(let i=1;i<loop.length;i++)b.rod(pt(loop[i-1]),pt(loop[i]),.012,iron,3);
  }
- for(let i=0;i<4;i++){
-  b.box(0,.41,.192-.113*i,2.033,.043,.101,i%2?dark:wood);
-  b.box(0,.51+.126*i,-.241-.03*i,2.033,.093,.041,i%2?wood:dark);
- }
- if(b.winter)b.box(0,.45,.022,2.012,.034,.419,snow);
+ b.rod([0,.469,-.234],[0,.7,-.276],.016,iron,4);
+ b.rod([0,.7,-.276],[0,.89,-.33],.016,iron,4);
 }
 function planter(b){
  postAt(b,'mayak-stand',.413,1.22);

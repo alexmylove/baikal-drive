@@ -1,4 +1,4 @@
-import {axis,at} from './mesh.js';
+import {axis,at,normal} from './mesh.js';
 import {rng} from './route.js';
 import {birch} from './verge.js';
 import {sign,band} from './city-parts.js';
@@ -25,12 +25,74 @@ function footpath(b,q,start,run,left,right,coat){
  }
 }
 
+// Paired timber leaves seen open in the 2026 view. Keep the non-enterable
+// shell closed and fit all relief inside the existing door contact.
+function altanDoor(B,p,r){
+ const oak=0xa46632,light=0xd89d57,shadow=0x663b20;
+ B.box(p,0,.04,-r,1.33,2.15,.242,oak);
+ B.box(p,0,.102,-r-.133,1.16,2.003,.056,shadow);
+ const panel=(x,y)=>{
+  // Recessed field, two sloping bevels and a small original lozenge.
+  const ring=(w,h,z)=>[[-w,-h],[w,-h],[w,h],[-w,h]].map(([u,v])=>at(p,x+u,y+v,-r-z));
+  const rim=(a,b,tint)=>{
+   for(let j=0;j<4;j++){
+    const k=(j+1)%4;
+    B.quad(a[j],a[k],b[k],b[j],tint[j]);
+   }
+  };
+  const a=ring(.225,.267,.185),b=ring(.201,.243,.212),c=ring(.175,.217,.193);
+  rim(a,b,[0x784925,oak,light,0xb67836]);
+  rim(b,c,[light,0xb67836,0x764422,oak]);
+  B.quad(...c,0xa76b36);
+  const points=[[0,-.158],[.117,0],[0,.158],[-.117,0]].map(([u,v])=>at(p,x+u,y+v,-r-.193));
+  const peak=at(p,x,y,-r-.219);
+  for(let j=0;j<4;j++){
+   const u=points[j],v=points[(j+1)%4];
+   B.tri(u,v,peak,[oak,light,0xc18343,0x82502c][j],undefined,normal(u,v,peak));
+  }
+ };
+ for(const side of [-1,1]){
+  const x=side*.288;
+  B.box(p,x,.122,-r-.166,.554,1.96,.038,0xbd8141);
+  for(let row=0;row<3;row++)panel(x,.487+row*.617);
+  B.box(p,side*.066,.761,-r-.207,.044,.064,.056,0x493728);
+  B.box(p,side*.066,.772,-r-.246,.036,.038,.034,0xdcb375);
+ }
+}
+
+// The entry portal has two overhanging lintels with a short cove at each end.
+function altanGate(B,p,x){
+ const z=-6.02;
+ for(const [y,w,h] of [[2.478,3.27,.196],[2.931,3.51,.226]]){
+  const inner=w/2-.161;
+  B.box(p,x,y,z,inner*2,h,.19,0xb17a48);
+  for(const side of [-1,1]){
+   const point=(u,v,d)=>at(p,x+side*(inner+u),y+v,z+d);
+   const curve=[[0,0],[.009,.054],[.037,.093],[.081,.112],[.161,.112]];
+   for(let i=1;i<curve.length;i++){
+    const [a,b]=curve[i-1],[c,d]=curve[i];
+    const [l,f,r,k]=side>0?[a,b,c,d]:[c,d,a,b];
+    const A=point(l,f,-.095),C=point(r,k,-.095),D=point(r,k,.095),E=point(l,f,.095);
+    const u=point(l,h,-.095),v=point(r,h,-.095),s=point(r,h,.095),t=point(l,h,.095);
+    B.quad(A,C,v,u,0xb17a48);
+    B.quad(D,E,t,s,0xa16a3b);
+    B.quad(E,D,C,A,0x785033);
+    B.quad(u,v,s,t,0xc99357);
+    if(i===curve.length-1){
+     if(side>0)B.quad(C,D,s,v,0x946238);
+     else B.quad(E,A,u,t,0x946238);
+    }
+   }
+  }
+ }
+}
+
 // Altan. OSM footprint. Front and lantern based on Voltmetro's
 // 13 Sep 2026 photograph (Commons, CC BY 4.0). No image pixels used.
 // The entrance depth, rear wall and step count are approximations.
 function altan(b,g,poly,p,y,winter){
  const B=b.solid,q=axis(p.x+p.rx*p.d,y,p.z+p.rz*p.d,p.h-Math.PI/2);
- const n=36,cloth=0xe6e5de,rope=0x5d5650,wood=0xb17a48,dark=0x684938;
+ const n=36,cloth=0xe6e5de,rope=0x5d5650,wood=0xb17a48;
  const radius=poly.reduce((v,[x,z])=>v+Math.hypot(x-q.x,z-q.z)/poly.length,0);
  const pt=(i,r,h)=>at(q,Math.sin(i*2*Math.PI/n)*r,h,-Math.cos(i*2*Math.PI/n)*r);
  // Own the same 36-gon as the visible cloth at bumper height.
@@ -51,10 +113,7 @@ function altan(b,g,poly,p,y,winter){
  B.rod(at(q,0,4.19),at(q,0,4.26),.69,0xb7b9b8,12,.64);
  B.rod(at(q,0,4.24),at(q,0,4.39),.37,0x838981,12,.34);
  const door=axis(q.x,y,q.z,q.h-.34);
- B.box(door,0,.026,-radius,1.33,2.19,.25,wood);
- B.box(door,0,.105,-radius-.141,1.06,2.035,.068,dark);
- for(const h of [.235,1.11])B.box(door,0,h,-radius-.194,.849,.761,.048,0x92552c);
- B.box(door,.404,.96,-radius-.24,.058,.24,.079,0xcfab66);
+ altanDoor(B,door,radius);
  B.contact?.box(...at(door,0,.04,-radius-.12),door.h,1.33,.293,2.15,'altan-door');
  // A low landing, stair flight and upper threshold all share tread tops.
  const top=(x,z,h,w,l,color)=>{
@@ -76,7 +135,7 @@ function altan(b,g,poly,p,y,winter){
   for(let j=1;j<=2;j++)B.box(q,ox+side*(1.48+l*j/2),-.238,-6.04,.138,1.838,.154,0x624638);
   B.contact?.box(...at(q,mid,-.041,-6.006),q.h,l,.113,1.568,'altan-fence')
  }
- for(const h of [2.478,2.931])B.box(q,ox,h,-6.02,3.51,.203,.19,wood);
+ altanGate(B,q,ox);
  sign(g,q,ox-2.37,1.123,-6.086,1.316,.362,'АЛТАН','#ffedcf','#564336');
  const a=at(q,5.19,.021,-4.14);
  birch(b,a,5.73,4,rng(907753043),true,winter);

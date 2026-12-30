@@ -99,38 +99,66 @@ function tower(b){
     return [s*(1.413-1.287*t),y,d*(1.042-.433*t)];
   };
   const top=30.993,base=5.847;
+  const satin=sheet(0xd4d7d6),joint=sheet(0x737877),edge=metal(0xe4e5df);
   for(const s of sides){
-    // Wide tapering faces carry the brass diagonal grooves.
-    const bottomLeft=corner(-s,s,base),bottomRight=corner(s,s,base);
-    b.face(bottomLeft,bottomRight,corner(s,s,top),corner(-s,s,top),goldGrey);
+    // Split the wide face at the diagonal joints. The strips share their
+    // boundary vertices with the warm reflective sheets on both sides.
+    const band=(lo,hi,tone)=>{
+      b.face(corner(-s,s,lo[0]),corner(s,s,lo[1]),
+        corner(s,s,hi[1]),corner(-s,s,hi[0]),tone);
+    };
+    let last=[base,base];
     for(let k=0;k<16;k++){
       const y=9.635+.519*k;
-      const a=corner(-s,s,y+2.274),c=corner(s,s,y);
-      a[2]+=.022*s;c[2]+=.022*s;
-      b.rod(a,c,.055,bronzeDark,4);
-      b.rod([a[0],a[1]+.094,a[2]],[c[0],c[1]+.094,c[2]],.036,pale,4);
+      const cut=[y+2.274,y],lip=[cut[0]+.041,y+.041],next=[cut[0]+.104,y+.104];
+      band(last,cut,goldGrey);
+      band(cut,lip,bronzeDark);
+      band(lip,next,edge);
+      last=next;
     }
-    const a=corner(s,s,base),c=corner(s,-s,base),d=corner(s,-s,top),e=corner(s,s,top);
-    b.face(a,c,d,e,pale);
-    for(let k=1;k<22;k++){
-      const y=base+(top-base)*k/22;
-      const a=corner(s,s,y),c=corner(s,-s,y);
-      a[0]+=.019*s;c[0]+=.019*s;
-      b.rod(a,c,.033,bronzeDark,4);
+    band(last,[top,top],goldGrey);
+
+    // Slim folded borders run past the horizontal joints uninterrupted.
+    const rim=(d,y)=>{
+      const p=corner(s,d*s,y);
+      p[0]+=.026*s;
+      return p;
+    };
+    b.face(corner(s,s,base),rim(.82,base),rim(.82,top),corner(s,s,top),edge);
+    b.face(rim(-.82,base),corner(s,-s,base),corner(s,-s,top),rim(-.82,top),edge);
+    const course=(lo,hi,tone)=>b.face(rim(.82,lo),rim(-.82,lo),rim(-.82,hi),rim(.82,hi),tone);
+    let bottom=base;
+    for(let i=1;i<21;i++){
+      const y=base+(top-base)*i/21;
+      course(bottom,y-.017,satin);
+      course(y-.017,y+.017,joint);
+      bottom=y+.017;
     }
-    for(const d of sides)b.rod(corner(s,d,base),corner(s,d,top),.057,silver,5);
-    // Emblem and the short inscription, on the narrow faces.
-    b.at(s*1.243,9.733,0,PI*s/2,()=>{
-      b.panel(0,-1.147,.082,1.354,2.684,.091,pale);
-      b.sign(0,-1.114,.193,1.333,1.736,['УКАЗ','ПРЕЗИДЕНТА РОССИЙСКОЙ ФЕДЕРАЦИИ','','ГОРОД ТРУДОВОЙ ДОБЛЕСТИ','','г. ИРКУТСК','02.07.2020'],'#42352d','','Georgia',.524);
-      for(const side of sides){
-        b.strip(0,.801,side*.353,1.182,.187,.109,.024,cast);
-        b.strip(0,.756,side*.292,.854,.187,.089,.018,cast);
-        b.strip(0,.783,side*.208,.631,.187,.051,.041,cast);
-      }
-      b.panel(0,.743,.213,.231,.441,.021,bronzeDark);
-    });
+    course(bottom,top,satin);
+    b.face(corner(s,s,top),rim(.82,top),rim(-.82,top),corner(s,-s,top),silver);
   }
+  b.face(corner(-1,-1,top),corner(-1,1,top),corner(1,1,top),corner(1,-1,top),silver);
+
+  // Only the +X face looks along Marshal Zhukov Avenue. Lay the shortened
+  // decree on the inclined steel itself, without a vertical backing board.
+  const onSteel=(u,y,lift)=>[corner(1,0,y)[0]+.026+lift,y,-u];
+  const ink=(u,y)=>b.transform(...onSteel(u,y,.018));
+  const w=1.333,h=1.736,y=8.619;
+  b.signs.push({p:[ink(-w/2,y),ink(w/2,y),ink(w/2,y+h),ink(-w/2,y+h)],
+    w,h,lines:['УКАЗ','ПРЕЗИДЕНТА РОССИЙСКОЙ ФЕДЕРАЦИИ','','ГОРОД ТРУДОВОЙ ДОБЛЕСТИ','','г. ИРКУТСК','02.07.2020'],
+    ink:'#42352d',bg:'',face:'Georgia',size:.524});
+  // Keep the existing simplified mark parallel to the inscription.
+  const stroke=(u,v,x,z,width,lift,tone)=>{
+    const dx=x-u,dy=z-v,k=width/(2*Math.hypot(dx,dy));
+    const p=(a,c,d)=>onSteel(a+d*dy*k,c-d*dx*k,lift);
+    b.face(p(u,v,1),p(x,z,1),p(x,z,-1),p(u,v,-1),tone);
+  };
+  for(const side of sides){
+    stroke(0,10.534,side*.353,10.915,.109,.022,cast);
+    stroke(0,10.489,side*.292,10.587,.089,.017,cast);
+    stroke(0,10.516,side*.208,10.364,.051,.012,cast);
+  }
+  stroke(0,10.476,0,10.917,.231,.033,bronzeDark);
 }
 function standard(b){
   postAt(b,'ring-standard',.346,.489);

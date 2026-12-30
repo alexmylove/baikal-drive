@@ -314,7 +314,7 @@ export function villageYards(b,world,tree){
   [242.1,249.8,-5.48,0x607673,1.61,true],[271,278.4,-5.51,0x734e3d,1.19,false],
   [305.6,319,-5.61,0x607a68,1.56,true],[335.8,348,-5.76,0x7a6252,1.33,false],
   [352.2,365.67,-5.99,0x5e6353,1.37,false],[382,399,-6.15,0x805d47,1.61,true],
-  [268,288.56,6.273,0x717b78,1.412,true],[309,331.25,6.519,0x7e6651,1.39,true]
+  [268,288.56,6.273,0x717b78,1.412,true]
  ]){
   const n=Math.ceil((c-a)/2.618);
   for(let j=0;j<=n;j++){
@@ -344,14 +344,14 @@ export function villageYards(b,world,tree){
   [[197.7,5.6],[206,4.49],[246,4.56],[260.1,4.8]],
   [[342.8,4.8],[373.2,4.56],[382.5,4.49]]
  ];
- for(const run of runs){
-  let a=point(...run[0]);
+ const fence=(run,sample=point,joinsGate=false)=>{
+  let a=sample(...run[0]);
   S.box(a,0,-.28,0,.126,1.617,.126,oak);
   for(let j=1;j<run.length;j++){
    const [m,d]=run[j-1],[u,v]=run[j],n=Math.ceil(Math.hypot(m-u,d-v)/2.53);
    for(let k=1;k<=n;k++){
-    const t=point(m+(u-m)*k/n,d+(v-d)*k/n);
-    S.box(t,0,-.28,0,.126,1.617,.126,oak);
+    const t=sample(m+(u-m)*k/n,d+(v-d)*k/n);
+    if(!joinsGate||j<run.length-1||k<n)S.box(t,0,-.28,0,.126,1.617,.126,oak);
     S.contact?.edge(at(a),at(t),.062,1.246,'village-fence');
     // A pair of faces for the solid panel. Closed posts/coping on both sides.
     const A=at(a,0,-.148),B=at(t,0,-.148),C=at(t,0,1.234),D=at(a,0,1.234);
@@ -362,7 +362,14 @@ export function villageYards(b,world,tree){
     a=t
    }
   }
- }
+ };
+ for(const run of runs)fence(run);
+ // OSM 287000385 turns inland at 8184398465 beside the convex mirror.
+ // Join the existing left post of 8184398480 in port-overlook.js,
+ // leaving the mapped private driveway and the road shoulder open.
+ const [gateX,,gateZ]=at(axis(22796.44,0,34279.39,-.39),-2.35);
+ fence([[22766.64,34248.72],[22790.87,34271.65],[22792.38,34279.2],[gateX,gateZ]],
+  (x,z)=>axis(x,world.ground(x,z),z),true);
  // Drinking-water point 14093518661, same station. Place the standpipe
  // clear of the widened road surface instead of in the right wheel track.
  const tap=point(386.711,4.59),blue=0x3b6776;

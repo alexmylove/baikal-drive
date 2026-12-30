@@ -61,7 +61,11 @@ export function hinges(hits){
     const off=bumper?energy>.746&&h.impact>=(id===FRONT?21.4:20.8)-4.18*smooth(.207,.734,Math.abs(h.x)):
       id>=LEFT&&energy>.589;
     const prev=states[id];
-    if(energy>0&&(!prev||(prev.off===off?prev.energy<energy:off)))
+    // Joint engagement saturates before the crease and backing do.
+    // At equal engagement keep the deeper load, even on a second strike.
+    const deeper=prev&&prev.energy===energy&&(bumper||id===HOOD)&&
+      Math.min(30,h.impact)>prev.impact;
+    if(energy>0&&(!prev||(prev.off===off?prev.energy<energy||deeper:off)))
       states[id]={id,hit:h,x:h.x,z:h.z,energy,off,sign:Math.sign(h.x)||1,impact:h.impact};
   };
   // Keep a separate load on each front wing. A new strike on the other

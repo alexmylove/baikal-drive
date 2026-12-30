@@ -147,10 +147,32 @@ function profileFor(cache,lamp,cx,cz,h2,power,epoch){
  prev[0]=entry;
  return pixels
 }
+function outside(cx,cz){
+ return cx< -16||cz< -16||cx>side+16||cz>side+16
+}
+// Same conservative bounds as stamp, including the 24 m spill at every edge.
+function reachesField(bulbs,ox,oz){
+ for(const a of bulbs)if(!outside((a[0]-ox)/step-.5,(a[2]-oz)/step-.5))return true;
+ return false
+}
+function sameField(owners,segments,ox,oz){
+ // Committed bulb lists are immutable. Preserve order too: equal-strength
+ // lamps at different heights can write different receiver levels.
+ const previous=owners.values();
+ function next(){
+  let item;
+  while(!(item=previous.next()).done)if(reachesField(item.value,ox,oz))return item.value
+ }
+ for(const v of segments.values()){
+  if(!v.g.visible||!v.bulbs?.length||!reachesField(v.bulbs,ox,oz))continue;
+  if(next()!==v.bulbs)return false
+ }
+ return !next()
+}
 function stamp(data,lamp,ox,oy,oz,cache,epoch){
  const [x,y,z,old]=lamp;
  const cx=(x-ox)/step-.5,cz=(z-oz)/step-.5;
- if(cx< -16||cz< -16||cx>side+16||cz>side+16)return;
+ if(outside(cx,cz))return;
  const h=lamp.mount-.22,h2=h*h,power=(old?42:148)*h/Math.PI;
  const ground=Math.min(255,Math.max(0,Math.round((y-lamp.mount-oy)*2+128)));
  const l=Math.max(0,Math.ceil(cx-16)),r=Math.min(side-1,Math.floor(cx+16));
@@ -233,6 +255,14 @@ export function streetField(materials){
   }
   if(!n){profiles.clear();return}
   if(changed||n!==owners.size){
+   // A distant sector can appear or retire without touching this texture.
+   // Only test on invalidation. Keep distant glow and per-frame mix live.
+   if(ox===x&&oz===z&&oy===Math.round(p.y)&&sameField(owners,world.segments,x,z)){
+    owners.clear();
+    for(const [index,v] of world.segments)if(v.g.visible&&v.bulbs?.length)owners.set(index,v.bulbs);
+    amount.value=k*.84;
+    return
+   }
    if(!data){
     data=new Uint8Array(side*side*4);
     const map=tex.value=new T.DataTexture(data,side,side);

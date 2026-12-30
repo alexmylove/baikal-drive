@@ -26,7 +26,9 @@ export function roadEdges(b,primary=roadLimits(b),secondary=primary,regions=[]){
  return [...step.value]
 }
 function* collectRoadEdges(b,primary,secondary,regions){
- const edges=new Map(),key=p=>Math.round(p[0]*1000)+'/'+Math.round(p[1]*1000)+'/'+Math.round(p[2]*1000);
+ // Share millimetre identities across layers, but keep the original points
+ // for winding, lengths and contact geometry. All state belongs to this job.
+ const edges=new Map(),points=new Map();
  let count=0;
  // Broad phase only. The original strict midpoint test still selects each
  // individual edge, including on region boundaries and across two layers.
@@ -35,6 +37,14 @@ function* collectRoadEdges(b,primary,secondary,regions){
   const batch=b[layers[layer]];
   if(!batch)continue;const p=batch.pos,a=batch.idx;
   const get=i=>[p[i*3],p[i*3+1],p[i*3+2]];
+  const ids=[];
+  const pointId=i=>{
+   if(ids[i]!==undefined)return ids[i];
+   const j=i*3,k=Math.round(p[j]*1000)+'/'+Math.round(p[j+1]*1000)+'/'+Math.round(p[j+2]*1000);
+   let id=points.get(k);
+   if(id===undefined){id=points.size;points.set(k,id)}
+   return ids[i]=id
+  };
   const limit=regions.length?secondary[layer]:primary[layer];
   for(let i=0;i<limit;i+=3){
    if(++count===128){count=0;yield}
@@ -55,7 +65,11 @@ function* collectRoadEdges(b,primary,secondary,regions){
    for(let side=0;side<3;side++){
     const u=side===0?A:side===1?B:C,v=side===0?B:side===1?C:A;
     if(!main&&!regions.some(([x,z,r])=>Math.abs((u[0]+v[0])*.5-x)<r&&Math.abs((u[2]+v[2])*.5-z)<r))continue;
-    const l=key(u),r=key(v),id=l<r?l+'|'+r:r+'|'+l;
+    const l=pointId(a[i+side]),r=pointId(a[i+(side===2?0:side+1)]);
+    const lo=Math.min(l,r),hi=Math.max(l,r);
+    // Pack two 16-bit IDs. Larger jobs use a distinct string key instead
+    // of truncating either ID or changing cancellation across the boundary.
+    const id=hi<65536?(lo<<16)|hi:lo+'|'+hi;
     const prev=edges.get(id);if(prev){edges.delete(id);continue}
     const dx=v[0]-u[0],dz=v[2]-u[2],len=Math.hypot(dx,dz);if(len<.08)continue;
     edges.set(id,{a:u,b:v,nx:sign*dz/len,nz:-sign*dx/len,len,main})

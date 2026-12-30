@@ -303,6 +303,18 @@ function displace(layer,list,focus,states){
   }
 }
 function undo(layer){
+  // A roof strike can open the boot without touching the rear lights.
+  // The seam splitter reads cached geometry even for those untouched
+  // layers, so switching the visible mesh back to source is not enough.
+  if(layer.written){
+    const {geo,rest,norm,rgb}=layer;
+    const {position,normal,color}=geo.attributes;
+    position.array.set(rest);position.needsUpdate=true;
+    if(norm){normal.array.set(norm);normal.needsUpdate=true}
+    if(rgb){color.array.set(rgb);color.needsUpdate=true}
+    geo.boundingBox.copy(layer.restBox).getBoundingSphere(geo.boundingSphere);
+    layer.written=false;
+  }
   if(layer.mask){layer.geo.setIndex(layer.originalIndex);layer.mask=0}
   if(layer.dirty){layer.o.geometry=layer.source;layer.dirty=false}
 }
