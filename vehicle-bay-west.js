@@ -331,6 +331,15 @@ export function westFrontages(kit){
       directionArrow(b.paint,(s,d)=>mark(u-s,d-1.6),tint);
       directionArrow(b.paint,(s,d)=>mark(u+s,d+8.0),tint);
     }
+    // At the return turn the separately quantized edges of 616114011
+    // and 616114012 miss by up to 16 mm. Lap beneath both existing
+    // surfaces inside the lot, following their 18 mm level difference.
+    const apron=streetFrame(w,C,C,B,.014),aisle=streetFrame(w,C,C,B,-.004);
+    for(let j=0;j<3;j++){
+      const a=67.6+j*4,c=a+4;
+      b.road.quad(apron(a,-1.973),aisle(a,-1.886),aisle(c,-1.886),apron(c,-1.973),
+        w.winter?0xeef1f4:0xc4c5c6,[0,a/6.4,.087/6.4,c/6.4],[0,1,0]);
+    }
     // Continue footway 678876942 over the short gap in the verge.
     // Its asphalt follows the existing ground, below both raised edges.
     const pathPoint=(d,t)=>{

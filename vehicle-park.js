@@ -737,11 +737,15 @@ function lot(b,route,row,winter,world){
       b.solid.quad(pt(...a,-.774),pt(...d,-.774),pt(...d),pt(...a),0x6a6d6a);
     }
   }
-  if(striped)for(let i=0;i<=n;i++){
+  // Novy, far end of the one-way loop (operator plan, 12 Jun 2025).
+  // Reserve the final bay for turning. Keep the original row frame and
+  // seed so all other cars stay put and the P post follows the last stripe.
+  const end=way===616114011&&s===3851?n-1:n;
+  if(striped)for(let i=0;i<=end;i++){
     const z=(i-n*.5)*step;
     slab(b.solid,-deep+.197,deep-.194,z-.044,z+.044,way===120400100?.052:.012,winter?0xb7b8b0:0xc9cecb);
   }
-  for(let i=0;i<n;i++){
+  for(let i=0;i<end;i++){
     if(i===2&&n>=4&&random()<.58)continue;
     const z=(i+.5-n*.5)*step+(random()-.5)*.167;
     const offset=(random()-.5)*.21;
@@ -753,7 +757,7 @@ function lot(b,route,row,winter,world){
       f*(across?cross:slope),f*(across?-slope:cross),kind,c,Math.floor(random()*5),uv);
   }
   if(n>2&&board&&(way!==120400100||s===1080)&&(way!==616114011||s===3851)){
-    const base=axis(...pt(sign*(deep-.168),-sign*(half-.131)),p.h+(sign<0?PI:0));
+    const base=axis(...pt(sign*(deep-.168),-sign*(half-.131-(n-end)*step)),p.h+(sign<0?PI:0));
     b.metal.rod(at(base,0,-.238),at(base,0,2.644),.042,steel);
     trafficBoard(b,base,0,2.104,-.055,.565,.565,'park');
   }
