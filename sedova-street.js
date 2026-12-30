@@ -112,6 +112,21 @@ function junction(world,b){
  // Replace just the two old sidewalk ribbons in this fork. The opposite
  // Sedova pavement, the building-side walk and the underpass stay intact.
  const {pos,idx}=b.sidewalk;
+ // At the three-lane return, the mapped sidewalk overlaps the road
+ // by up to 1.18 m. Streets already builds the continuous walk and
+ // a 0.26 m kerb here. Tuck the second lip under that cap before
+ // TerrainContact indexes it. Leave the outside edge and exits alone.
+ for(let i=0;i<pos.length;i+=3){
+  const x=pos[i],z=pos[i+2];
+  if(x< -16292||x> -16270||z< -12731||z> -12695)continue;
+  const p=r.past(x,z);
+  if(p.s<5132||p.s>5180)continue;
+  const over=p.d-sedovaProfile(p.s).l;
+  if(over<.025||over>1.25)continue;
+  pos[i]-=p.rx*(over+.06);
+  pos[i+1]-=.018; // Below the existing walk, avoiding coplanar faces.
+  pos[i+2]-=p.rz*(over+.06)
+ }
  let n=0;
  for(let k=0;k<idx.length;k+=3){
   const a=idx[k]*3,c=idx[k+1]*3,d=idx[k+2]*3;
