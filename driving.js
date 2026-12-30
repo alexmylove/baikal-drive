@@ -135,7 +135,7 @@ export class Drive{
   if(this.irkutsk)this.automatic=false;
   this._irkutsk=null;
   if(state){
-   if(irkutsk)this._irkutsk=new IrkutskPilot(this.route,this.p);
+   if(irkutsk)this._irkutsk=new IrkutskPilot(this.route,this.p,this.pilot.path);
    else if(!this.pilot.prepare(this.car,this.p))return false
   }
   this.automatic=state;this.engine=this.fuel>0;this.reverse=false;
@@ -193,7 +193,8 @@ export class Drive{
    return {steer:0,throttle:0,brake:1,handbrake:1}
   }
   if(this.irkutsk){
-   const command=this._irkutsk.drive(car,p,dt,this.traffic.renderCars);
+   const {gap,speed}=this.traffic.lead(car,p,this.time);
+   const command=this._irkutsk.drive(car,p,dt,this.traffic.renderCars,gap,speed);
    if(command)return command;
    this.auto(false);
    return {steer:0,throttle:0,brake:0,handbrake:0}

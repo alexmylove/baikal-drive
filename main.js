@@ -37,7 +37,7 @@ let state='home',returnTo='home',sim,stage,maps,hud,road,loadingJob;
 let last=0,carry=0,saveAt=0,refills=0,autopause=false,endLook=false;
 let frameCount=0,frameSpan=0,fps=0;
 const keys=new Controls(action,()=>stage?.walk.active?stage.walk:stage?.view);
-const stereo=new Stereo(()=>state,prefs,a=>put('prefs',a),msg=>hud?.notify(msg,sim,1.9),cigarette,audio);
+const stereo=new Stereo(()=>state,prefs,a=>put('prefs',a),msg=>hud?.notify(msg,sim,1.9),cigarette,audio,()=>!!sim?.irkutsk);
 const mixer=new SoundMenu(prefs,()=>put('prefs',prefs),guide,audio,stereo);
 const achievements=new Achievements(()=>({sim,stage,state,prefs,stereo}));
 const click=(selector,fn)=>$(selector).addEventListener('click',e=>{e.currentTarget.blur();fn(e)});

@@ -34,7 +34,7 @@ function soles(root,limbs){
 // raised. With a custom ground sampler the footprint follows the tangent
 // plane of the pebbles (local metres), not the horizontal plane of the root.
 const heelPoint=new T.Vector3(),toePoint=new T.Vector3();
-function contactPose(f,terrain,dt,k,shared){
+function contactPose(f,terrain,dt,k,shared,turnBlend){
   const {leg,side}=f;
   const x=k?mix(f.x,f.stairX,k):f.x,z=k?mix(f.z,f.stairZ,k):f.z;
   const yaw=k?mix(f.yaw,f.stairYaw,k):f.yaw;
@@ -77,6 +77,15 @@ function contactPose(f,terrain,dt,k,shared){
   if(typeof at==='function'&&k){
     const floor=Number(at(ankle.x,ankle.z))||0;
     ankle.y=Math.max(ankle.y,floor+.0736);
+    // During a pivot blend, the toe or heel may cross a riser before its
+    // ankle centre does. Apply clearance smoothly while swapping solvers.
+    if(turnBlend){
+      heelPoint.set(0,-.073,.078).applyQuaternion(shoe.quaternion).add(ankle);
+      toePoint.set(0,-.065,-.19).applyQuaternion(shoe.quaternion).add(ankle);
+      const clearance=Math.max(0,(Number(at(heelPoint.x,heelPoint.z))||0)-heelPoint.y,
+        (Number(at(toePoint.x,toePoint.z))||0)-toePoint.y);
+      ankle.y+=turnBlend*clearance;
+    }
   }
   shoe.position.copy(ankle);
   const centre=-.052+.115*clamp(pitch/.44,-1,1);
@@ -154,7 +163,7 @@ export function footwork(root,limbs){
   const feet=limbs.map(footprint),origin=new T.Vector3(),motion=new T.Vector3();
   const gait={feet,travel:0,sway:0,turn:0,bob:0,ground:0,effort:0,tilt:0,step:0,run:0};
   let initial=true,yaw=0,age=0,phase=.08,speed=0,energy=0,weight=0,idle=0;
-  let settling=-1;
+  let settling=-1,stairBlend=0;
   for(const f of feet){f.take={};f.swing=false;f.q=0;f.stance=true}
   function liftOff(f){
     Object.assign(f.take,{x:f.x,z:f.z,yaw:f.yaw,pitch:f.pitch,lift:f.lift});
@@ -261,21 +270,38 @@ export function footwork(root,limbs){
       const twist=resting?0:angle(yaw-rotation)/pieces;
       for(let i=0;i<pieces;i++)tick(h,resting?0:lateral/dt,resting?0:forward/dt,twist);
     }
-    yaw=rotation;origin.copy(root.position);initial=false;
-
     const [left,right]=feet;
     const stairs=terrain?.stairs;
-    const k=stairs&&Number.isFinite(stairs.u)&&stairs.tread>.1&&stairs.count>0?
+    const target=stairs&&Number.isFinite(stairs.u)&&stairs.tread>.1&&stairs.count>0?
       smooth(-1.94,-.54,stairs.u)*smooth(stairs.count+1.93,stairs.count+.04,stairs.u):0;
-    if(k){
+    // Walk.camera drops the dedicated stair frame when the body pivots away
+    // from the flight. Match the new pose over a few steps, not one frame.
+    // While it is absent, carry the previous stair supports in world space
+    // so the feet do not rotate rigidly with the turning pelvis.
+    stairBlend=jump?target:stairBlend+clamp(target-stairBlend,-dt/.24,dt/.24);
+    const k=stairBlend;
+    if(target){
       for(const f of feet)stairFoot(f,stairs,terrain?.ground,dt,idle);
     }else{
       left.tread=right.tread=null;
+      if(k){
+        const twist=angle(yaw-rotation),c=cos(twist),s=sin(twist),dy=root.position.y-origin.y;
+        for(const f of feet){
+          const x=f.stairX;
+          // Recover a stance if the carried support would cross the body
+          // centreline before the ordinary pivot step takes its load.
+          f.stairX=f.side*clamp(f.side*(x*c+f.stairZ*s-lateral),.039,.266);
+          f.stairZ=-x*s+f.stairZ*c+forward;
+          f.stairY-=dy;f.stairYaw=angle(f.stairYaw+twist);
+        }
+      }
     }
+    yaw=rotation;origin.copy(root.position);initial=false;
     // When the promenade gait and the first stair have opposite phase,
     // the lower of the two shoes is always planted through the blend.
     const shared=k>0&&k<1?Math.min(mix(left.lift,left.stairLift,k),mix(right.lift,right.stairLift,k)):0;
-    for(const f of feet)contactPose(f,terrain,dt,k,shared);
+    const turnBlend=4*k*(1-k)*clamp(Math.abs(k-target)*8);
+    for(const f of feet)contactPose(f,terrain,dt,k,shared,turnBlend);
     gait.stairs=k;
     const loaded=k?mix(left.load,left.stairLoad/(left.stairLoad+right.stairLoad||1),k):left.load;
     gait.ground=left.y*loaded+right.y*(1-loaded);

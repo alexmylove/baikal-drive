@@ -94,6 +94,8 @@ function frontSide(world,b,g,o,c,e){
  const S=b.solid;
  storey(b,p,l,-.081,Math.min(cut,H)+.086,mass,tint(ground,1.14),.66);
  if(cut<H)storey(b,p,l,cut,H-cut,mass,tint(wall,1.133),.814);
+ // The two porticos, recessed wing and Chkalova end share one survey frame.
+ if(id===122211151&&[3,5,7,8].includes(j))return;
  // Only the three street sides of Sverdlova 14 use the dedicated elevation.
  // Keep both wall courses, the surveyed hip and the existing history anchor.
  if(id===794343140&&j>=4&&j<=6){

@@ -236,6 +236,25 @@ function portAccess(b,world,g){
  // grid under its exposed corner with a retaining face and a safety rail.
  // The cap and the stone face share their visual and physical coordinates.
  const edgeX=-4.39,top=.018;
+ // Three rows of flat iron hoops visible from the beach and the stairs
+ // (DS.Molotkov, Autotravel 36193 and the May 2025 repair report).
+ // Share each pair of vertices around a hoop on the double-sided metal
+ // batch. The ornaments sit inside the guard and add no contact shapes.
+ const segments=10;
+ const ring=Array.from({length:segments},(_,j)=>{
+  const a=j*2*Math.PI/segments;
+  return [Math.cos(a),Math.sin(a)]
+ });
+ const facing=[-q.fz,0,q.fx];
+ function hoop(center,height,radius){
+  const base=M.pos.length/3;
+  for(const [dx,dy] of ring){
+   const a=M.pos.length/3,c=a+2===base+2*segments?base:a+2;
+   M.vertex(at(q,edgeX,height+.094*dy,center+radius*dx),facing,iron,0,0);
+   M.vertex(at(q,edgeX,height+.079*dy,center+(radius-.015)*dx),facing,iron,0,0);
+   M.idx.push(a,c,c+1,a,c+1,a+1)
+  }
+ }
  for(let i=0;i<9;i++){
   const z=10.8+i*2.02,u=z+2.02;
   const p=(x,z,h)=>at(q,x,h,z);
@@ -250,12 +269,16 @@ function portAccess(b,world,g){
    M.rod(p(edgeX,a,1.08),p(edgeX,a,1.184),.069,0x939b9b,4,.006);
    S.box(q,edgeX+.033,h,a,.24,top-h,.124,0x8e897e)
   }
-  // Separate picket fence beside Partizanskaya 2. Infill stays inside
-  // the existing guard edge. Spacing is illustrative.
-  for(const y of [.44,1.04])M.rod(p(edgeX,z,y),p(edgeX,u,y),.043,iron,5);
+  // Fit the top row over the upper crossbar below the existing post caps.
+  for(const y of [.44,.84])M.rod(p(edgeX,z,y),p(edgeX,u,y),.043,iron,5);
   for(let j=1;j<10;j++){
    const a=z+(u-z)*j/10;
-   M.rod(p(edgeX,a,.11),p(edgeX,a,1.04),.019,iron,3)
+   M.rod(p(edgeX,a,.11),p(edgeX,a,1.094),.019,iron,3)
+  }
+  for(let j=0;j<10;j++){
+   const inset=j===0 ? .015 : j===9 ? -.015 : 0;
+   const center=z+(u-z)*(j+.5)/10+inset;
+   for(const y of [.216,.557,.958])hoop(center,y,.092-Math.abs(inset))
   }
   M.contact?.edge(p(edgeX,z,top),p(edgeX,u,top),.051,1.04,'port-guard');
   S.box(q,edgeX,.017,z+1.01,.36,.11,2.02,0xc0baac)

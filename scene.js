@@ -261,6 +261,12 @@ export class Stage{
  }
  resize(){
   const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight);
+  // The constructor and a resize during loading can precede graphicsHint.
+  // Keep the camera ready, but size the desktop buffer only once the
+  // selected profile is known. setEnvironment calls resize before prepare.
+  if(!phone&&!this.envConfigured){
+   this.camera.aspect=w/h;this.camera.updateProjectionMatrix();return
+  }
   const max=this.compact?1470:2520;
   let dpr=Math.max(.56,Math.min(devicePixelRatio||1,max/w,(this.compact?1000:1540)/h,1.8)*this.quality);
   if(phone){

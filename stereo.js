@@ -5,7 +5,7 @@ const $=q=>document.getElementById(q);
 const enable=(id,on)=>$(id).disabled=!on;
 const icon=(id,name)=>$(id).querySelector('use').setAttribute('href','#i-'+name);
 const base=new URL('./assets/radio/',import.meta.url);
-const programs={road:'Байкал FM',beat:'Чиллхоп',air:'Эмбиент',files:'Моя музыка'};
+const programs={road:'Байкал FM',beat:'Чиллхоп',air:'Эмбиент',files:'Моя музыка',irk:'Иркутский фонк'};
 const FADE=4.25;
 function newDeck(){
  const el=new Audio();
@@ -14,7 +14,8 @@ function newDeck(){
 }
 function display(t){return Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')}
 export class Stereo{
- constructor(state,prefs,store,toast,smoke,audio){
+ constructor(state,prefs,store,toast,smoke,audio,isIrkutsk=()=>false){
+  this.isIrkutsk=isIrkutsk;this.pilotRadio=null;this.pilotDeclined=false;
   this.state=state;this.prefs=prefs;this.store=store;this.toast=toast;this.drive=audio;
   this.local=[];this.list=[];this.index=0;this.side=0;this.mix=0;this.playing=false;
   this.decks=[newDeck(),newDeck()];
@@ -47,6 +48,7 @@ export class Stereo{
   for(const d of this.decks){
    d.el.onended=()=>{
     if(d===this.deck&&this.running){
+     if(this.pilotRadio){if(this.canPlay){d.el.currentTime=0;this.startDeck(d)}return}
      if(this.cross)this.advance();
      else this.jump(1,false)
     }
@@ -99,6 +101,8 @@ export class Stereo{
  }
  station(name,force){
   if(name!=='files'&&!this.catalog)return;
+  // An explicit station/file choice is honoured for the rest of this pilot session.
+  if(this.pilotRadio){this.pilotDeclined=true;this.leavePilotRadio()}
   this.program=name;
   this.list=name==='files'?this.local:this.catalog.filter(t=>
    name==='road'||(name==='air'?t.category==='ambient-lofi':['jazzhop','chillhop','late-night'].includes(t.category)));
@@ -112,7 +116,7 @@ export class Stereo{
   this.jump(last?.program===name&&Number.isInteger(last.index)&&last.index>=0&&last.index<this.list.length?last.index+1:1,force,last)
  }
  remember(){
-  if(this.list.length&&this.program!=='files'){
+  if(this.list.length&&this.program!=='files'&&!this.pilotRadio){
    // A silent or still-loading deck has a requested resume point, but its media clock is 0.
    // Preserve it until metadata exists; after that, intentional seeks (including 0) win.
    const seconds=this.element.readyState>=1?this.element.currentTime:(this.element.currentTime||this.deck.position||0);
@@ -165,6 +169,10 @@ export class Stereo{
    if(d===this.deck&&this.canPlay)this.startDeck(d)
   }catch(e){
    if(request.signal.aborted)return;
+   if(this.pilotRadio){
+    if(d===this.deck){this.pilotDeclined=true;this.leavePilotRadio();this.refresh()}
+    return
+   }
    if(d===this.deck){
     if(++this.attempt<3&&this.list.length>1)this.jump(1,false);
     else{this.running=false;$('source').textContent='Трек недоступен'}
@@ -172,12 +180,13 @@ export class Stereo{
   }finally{if(d.request===request)d.request=null}
  }
  cancelNext(){
+  if(this.pilotRadio)return; // spare deck holds the parked station and its exact playhead
   this.cross=false;
   if(this.next.track)this.stop(this.next);
   this.level(this.deck,1);this.level(this.next,0)
  }
  jump(step,force=true,last=null){
-  if(!this.list.length)return;
+  if(!this.list.length||this.pilotRadio)return;
   this.cancelNext();this.crossBlocked=null;
   this.index=(this.index+step+this.list.length)%this.list.length;
   this.cue(this.deck,this.list[this.index],last?.program===this.program?last.seconds:0);
@@ -187,7 +196,7 @@ export class Stereo{
  resetUI(){
   this.title=this.list[this.index].title;
   $('seek').value=0;
-  enable('seek',this.element.readyState>=1);enable('prev',true);enable('skip',true);
+  enable('seek',this.element.readyState>=1);enable('prev',!this.pilotRadio);enable('skip',!this.pilotRadio);
   this.paint();this.time()
  }
  level(d,g){
@@ -227,6 +236,7 @@ export class Stereo{
   const ticket=++d.ticket;
   d.el.play().catch(e=>{
    if(ticket!==d.ticket||e.name==='AbortError')return;
+   if(this.pilotRadio&&d===this.deck){this.pilotDeclined=true;this.leavePilotRadio();this.refresh();return}
    if(d!==this.deck){this.cancelNext();this.crossBlocked=this.index;return}
    if(e.name!=='NotAllowedError'&&this.list.length>1&&++this.attempt<3){
     this.jump(1,false);return
@@ -236,8 +246,40 @@ export class Stereo{
    this.toast(message);$('source').textContent=message;
   }).finally(()=>{if(ticket===d.ticket)d.waiting=false})
  }
+ // Reuse the two existing decks: the user's active deck is paused in place,
+ // including local files. No third player, per-frame media work, preferred station
+ // writes, or request until the running game actually enables this pilot.
+ syncPilotRadio(){
+  const pilot=!!this.isIrkutsk(),state=this.state();
+  if(!pilot||state==='home'||state==='loading'||state==='arrived'||state==='walk'){
+   this.pilotDeclined=false;
+   if(this.pilotRadio){this.leavePilotRadio();return true}
+   return false
+  }
+  if(this.pilotRadio||this.pilotDeclined||!this.list.length||!this.canPlay||(this.prefs.volume??.58)<=0)return false;
+  this.cancelNext();this.remember();
+  const old=this.deck;
+  this.pilotRadio={side:this.side,program:this.program,list:this.list,index:this.index,title:this.title};
+  old.ticket++;old.waiting=false;old.el.pause();this.level(old,0);
+  this.side=1-this.side;
+  const ext=this.element.canPlayType('audio/ogg; codecs="vorbis"')?'ogg':'m4a';
+  this.program='irk';this.list=[{title:'Косая колея',filename:'irkutsk-koleya.'+ext,seconds:40}];this.index=0;
+  this.element.loop=true;this.level(this.deck,1);this.cue(this.deck,this.list[0]);
+  for(const n of document.querySelectorAll('[data-mix]'))n.setAttribute('aria-pressed','false');
+  this.resetUI();return true
+ }
+ leavePilotRadio(){
+  const parked=this.pilotRadio;
+  if(!parked)return;
+  const transient=this.deck;transient.el.loop=false;
+  this.level(transient,0);this.stop(transient);
+  this.side=parked.side;this.program=parked.program;this.list=parked.list;this.index=parked.index;this.title=parked.title;
+  this.pilotRadio=null;this.cross=false;this.crossBlocked=null;this.level(this.deck,1);
+  for(const n of document.querySelectorAll('[data-mix]'))n.setAttribute('aria-pressed',String(n.dataset.mix===this.program));
+  this.resetUI()
+ }
  refresh(){
-  this.connect();this.volume();
+  this.syncPilotRadio();this.connect();this.volume();
   if(this.canPlay&&this.list.length){
    this.startDeck(this.deck);
    if(this.cross)this.startDeck(this.next)
@@ -255,6 +297,7 @@ export class Stereo{
   this.resetUI();this.remember()
  }
  tick(pack,speaking){
+  if(this.syncPilotRadio())this.refresh();
   if(this.duck!==speaking){this.duck=speaking;this.volume()}
   if(this.canPlay&&this.list.length>1){
    const el=this.element,remain=el.duration-el.currentTime;

@@ -110,3 +110,13 @@ Both published under Creative Commons Attribution 4.0 International, https://cre
 Changes by Baikal Drive: geometry-only adaptation of author's textured-free derivative (0 images, 0 textures); retained outer real sedan body and wheels; reduced dense geometry for 3 traffic LODs, separated front/rear pivots and assigned 4 named light channels, replaced PBR palette with silver metallic body/opaque tinted glazing, omitted detailed cabin and hidden hubs, removed visible manufacturer badge and numbered plate geometry; neutral blank plates substituted. Removed numerical low-LOD spikes using source material bounds, valid meshes confirmed.
 All three adapted GLB assets distributed under CC BY 4.0. Artist's license does not license Honda trademarks or imply manufacturer endorsement or approval; independent fan representation. No source website scripts/audio/images/other model assets copied into game.
 
+
+2005 BMW M3 E46 Competition Package — original authored model by MMC Works
+Original author and work: https://sketchfab.com/3d-models/bmw-m3-e46-f1b00ff37d504629b10031da32bc7497 (artist describes original Blender modelling practice).
+Original license: Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
+Derivative by shawwp (2005 BMW M3 Competition Package exterior and scale adaptation), author credit and CC BY 4.0: https://shawwp.com/cars/drive/
+Exact derivative asset as publicly mapped by that page: https://shawwp.com/img/turn/02c43d1a688a.glb?v=b91b594373
+Source GLB SHA-256: 02c43d1a688af47f8e8c80bc6b5c073a2d3f1455036489699613cd13b502459c
+Geometry-only stripped input SHA-256: d3af3499ad856fe9e993f72c611ad2c4f7fb5b18c18e0c8e109cce0d09bd71b6
+Changes by Baikal Drive: removed all source texture/image/sampler data and references before conversion; preserved real exterior, replaced palette with burgundy textureless PBR and opaque cabin glass, removed interior/hidden hubs, removed source plates and texture markings, neutral blank plates substituted; separate four original wheel pivots, independent front/rear lamp channels; decimated into three traffic LODs, replaced excessive small grille slats in mid/far LOD with simple recessed backing, removed degenerates and bounded numerical outliers. No imported website scripts/audio/other assets. No official manufacturer affiliation or endorsement implied, BMW name identifies depicted vehicle; artist's license concerns authored geometry and does not grant BMW trademarks or vehicle-design rights.
+All three adapted runtime GLB assets distributed under CC BY 4.0. Rare side-road sports coupe variant, not a claim of prevalence in Irkutsk.

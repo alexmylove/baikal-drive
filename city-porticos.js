@@ -224,39 +224,103 @@ function bazanovElevation(b,e,H,snow,edges){
  for(let i=0;i<6;i++)front(0,.927+i*.557,.023,l,.556,0xf5cda3);
  for(let i=0;i<6;i++)front(0,1.47+i*.557,.034,l,.023,shadow);
 }
+// Lenina 8A, building 122211151. Porticos face the square on edges
+// 3 and 7, the recessed centre is 5, the Chkalova return is 8.
+// 20 May 2021 removal and 23 Jan 2024 side view: flat lettered attics.
+function languageInstitute(b,g,o,H){
+ const S=b.solid,trim=0xfff1d9,stone=0xc8b699,cap=o.snow?0xe8edef:0x705356;
+ for(const {p,l,j} of o.edges){
+  const porch=j===3||j===7;
+  if(!porch&&j!==5&&j!==8)continue;
+  const n=porch?3:j===8?5:10,pitch=porch?l*.184:l/n;
+  const belt=H-5.55;
+  const ledge=(x,y,w,h,d,c)=>S.box(p,x,y,-d*.5+.003,w,h,d+.012,c);
+  ledge(0,-.096,l,.926,.119,0x8f7966);
+  if(porch){
+   const w=(l-2.21)*.5;
+   for(const s of [-1,1])ledge(s*(l-w)*.5,.83,w,.135,.156,stone)
+  }else ledge(0,.83,l,.135,.156,stone);
+  ledge(0,belt-.412,l,.548,.227,trim);
+  ledge(0,belt+.117,l+.092,.131,.367,stone);
+  ledge(0,belt+.232,l+.131,.142,.412,trim);
+  ledge(0,H-.782,l,.572,.134,trim);
+  ledge(0,H-.238,l+.101,.147,.312,stone);
+  ledge(0,H-.092,l+.184,.131,.414,o.snow?cap:trim);
+  // Keep the upper storey smooth above the broad horizontal band.
+  for(let i=0;i<=n;i++){
+   const x=(i-n*.5)*(porch?pitch:((l-(j===8?.708:.482))/n));
+   const w=porch?.656:j===8?.659:.421;
+   ledge(x,.962,w,belt-1.783,.135,trim);
+   ledge(x,belt-.831,w+.124,.182,.235,stone);
+   ledge(x,belt-.652,w+.209,.241,.291,trim)
+  }
+  for(let i=0;i<n;i++){
+   const x=(i-(n-1)/2)*pitch;
+   for(let k=0;k<4;k++){
+    if(porch&&k===0&&i===1){
+     band(S,p,x,.856,-.081,2.21,3.266,0x604438);
+     for(const s of [-1,1]){
+      band(S,p,x+s*.527,.923,-.116,.972,2.44,0x754736);
+      band(b.glass,p,x+s*.527,1.68,-.134,.762,1.54,0x3c4849);
+      band(S,p,x+s*.135,1.736,-.156,.061,.358,0xc4a787)
+     }
+     band(b.glass,p,x,3.477,-.119,2.01,.541,0x41494c);
+     continue
+    }
+    const y=1.609+k*4.981,w=porch?1.726:j===8?1.854:1.365,h=k===3?2.91:2.992;
+    const paneColor=[0x546069,0x435562,0x686865,0x495e68][(i*3+k+j)%4];
+    band(S,p,x,y-.08,-.039,w+.158,h+.151,0xb3a186);
+    band(S,p,x,y,-.057,w,h,0xfff8ec);
+    band(b.glass,p,x,y+.072,-.078,w-.145,h-.151,paneColor);
+    for(const side of [-1,1])band(S,p,x+side*w*.221,y+.032,-.098,.068,h-.079,trim);
+    band(S,p,x,y+h-.746,-.105,w,.091,0xfff6e5);
+    ledge(x,y-.128,w+.226,.118,.227,trim)
+   }
+  }
+  if(!porch){
+   if(j===5)roofHip(b,p,0,H+.014,5.67,l-.11,11.19,1.538,cap,.31);
+   if(j===8){
+    for(let i=0;i<=18;i++){
+     const x=(i/18-.5)*(l-.869);
+     S.rod(at(p,x,H,.369),at(p,x,H+.497,.369),.023,0x544f50,4)
+    }
+    for(const y of [.234,.493])S.rod(at(p,-l/2+.429,H+y,.369),at(p,l/2-.429,H+y,.369),.022,0x544f50,4)
+   }
+   continue
+  }
+  // Low hipped roofs behind the rectangular parapets, within each wing.
+  const depth=j===7?19.89:20.747;
+  roofHip(b,p,0,H+.014,depth/2+.109,l-(j===7?1.56:.373),depth,1.593,cap,.61);
+  const w=l*.69,ivory=0xfff5df;
+  ledge(0,H-.887,w+.139,1.064,2.823,trim);
+  ledge(0,H-.901,w+.343,.159,2.947,stone);
+  ledge(0,H+.066,w+.502,.209,3.076,ivory);
+  ledge(0,H+.275,w,1.521,2.651,ivory);
+  ledge(0,H+1.796,w+.181,.123,2.786,cap);
+  for(let i=-8;i<=8;i++)ledge(w*i/17,H-.173,.182,.261,2.943,stone);
+  sign(g,p,0,H+1.359,-2.684,w*.384,.524,'ИНСТИТУТ','#665546','','bold 94px Georgia',4);
+  sign(g,p,0,H+.731,-2.684,w*.818,.534,'ИНОСТРАННЫХ ЯЗЫКОВ','#665546','','bold 94px Georgia',4);
+  for(const i of [-1.5,-.5,.5,1.5]){
+   const x=pitch*i;
+   column(b,p,x,.856,-1.979,H-1.995,.621,ivory);
+   for(let k=0;k<8;k++){
+    const a=k*Math.PI/4,dx=Math.sin(a),dz=Math.cos(a);
+    S.rod(at(p,x+dx*.445,H-2.033,-1.979+dz*.445),at(p,x+dx*.706,H-1.314,-1.979+dz*.706),.095,bone,5,.18)
+   }
+   S.box(p,x,H-1.143,-1.979,1.604,.261,1.604,ivory)
+  }
+  // Preserve the old landing and all seven walking surfaces.
+  const landing=l-.8;
+  S.box(p,0,.074,-1.17,landing+1,.782,2.48,0xb7a58d);
+  steps(b,p,0,-.46,-4.413,landing+.691,2,1.3,7,o.snow)
+ }
+}
 export function accents(world,b,g,o,c){
  const {id,main:{p,l},snow}=o,[n,H,,tone,,type,f]=c;
  const S=b.solid,M=b.metal;
  if(f.cityHall)duma(b,g,o,H);
  if(f.theatre)youth(b,g,o,H);
- if(f.campus)for(let {p,l,front} of o.edges){
-  if(!front||l<13||l>22)continue;
-  const w=l-.8;
-  const north=p.z<-15424,ivory=0xfff5df;
-  S.box(p,0,H-1.64,-1.194,w+1,1.66,2.77,ivory);
-  for(const h of [H-1.71,H-.51,H-.14])S.box(p,0,h,-1.32,w+1.47,.19,3.04,bone);
-  sign(g,p,0,H-1.06,-2.61,w*.92,.618,'ИНСТИТУТ ИНОСТРАННЫХ ЯЗЫКОВ','#6b5032','','bold 94px Georgia',4);
-  for(let i=0;i<6;i++){
-   const x=(w-1.1)*(i/5-.5);
-   column(b,p,x,.83,-1.979,H-2.45,.533,ivory);
-   for(let j=0;j<8;j++){
-    const a=j*Math.PI/4,dx=Math.sin(a),dz=Math.cos(a);
-    S.rod(at(p,x+dx*.42,H-2.69,-1.979+dz*.42),at(p,x+dx*.62,H-1.99,-1.979+dz*.62),.095,bone,5,.164);
-   }
-   S.box(p,x,H-1.96,-1.979,1.48,.24,1.48,ivory);
-  }
-  S.box(p,0,.074,-1.17,w+1,.782,2.48,0xb7a58d);
-  steps(b,p,0,-.46,-4.413,w+.691,2,1.3,7,snow);
-  pediment(b,p,0,H,-2.636,w+1,3.14,0xf1c47e,ivory);
-  if(north){
-   const cy=H+1.39;
-   S.rod(at(p,0,cy,-2.65),at(p,0,cy,-2.79),1.25,0x685439,36);
-   S.rod(at(p,0,cy,-2.79),at(p,0,cy,-2.81),1.135,ivory,36);
-   const dial=(a,r)=>at(p,Math.sin(a)*r,cy+Math.cos(a)*r,-2.846);
-   for(let j=0;j<12;j++)S.rod(dial(j*Math.PI/6,.85),dial(j*Math.PI/6,1.05),.042,0x493729,4);
-   for(const [a,r] of [[-1,.64],[1.04,.91]])S.rod(dial(0,0),dial(a,r),.058,0x342c28,5);
-  }
- }
+ if(f.campus&&id===122211151)languageInstitute(b,g,o,H);
  if(f.university){
   const u=l*.5-5.48,middle=l*.077;
   for(let x of [-u,middle,u]){
