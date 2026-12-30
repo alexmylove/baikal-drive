@@ -10,6 +10,13 @@ export function phoneView({pause,clear,refresh}){
   html.webkitRequestFullscreen&&document.webkitFullscreenEnabled!==false?()=>html.webkitRequestFullscreen():null;
  const isFull=()=>!!(document.fullscreenElement||document.webkitFullscreenElement);
  let pending=false,scheduled=0,preferWindow=false,manualTurn=false,wasFull=isFull(),returningToSite=false;
+ // The orientation lock can outlive a rejected or unavailable fullscreen request.
+ let wantLandscape=false,locked=false,waitingForFull=false;
+ const releaseOrientation=(force=false)=>{
+  wantLandscape=false;
+  if(!locked&&!force)return;
+  try{api?.unlock?.();locked=false}catch{}
+ };
  const sync=()=>{
   const vertical=orient.matches,active=isFull();
   if(vertical!==!screenBox.hidden){
@@ -25,19 +32,27 @@ export function phoneView({pause,clear,refresh}){
   cancelAnimationFrame(scheduled);scheduled=requestAnimationFrame(refresh)
  };
  async function enter(){
+  wantLandscape=true;
   if(pending)return;
   pending=true;manualTurn=false;
   try{
    // Invoke directly in the trusted launch gesture (before route/WebGL loading).
-   if(request&&!isFull()){try{await request()}catch{manualTurn=true}}
+   if(request&&!isFull()){
+    waitingForFull=true;
+    try{await request()}catch{waitingForFull=false;manualTurn=true}
+   }
    // Some installed browsers can lock orientation independently of Element Fullscreen.
-   if(api?.lock){try{await api.lock('landscape')}catch{manualTurn=true}}
+   if(wantLandscape&&api?.lock){
+    try{
+     await api.lock('landscape');locked=true;
+     if(!wantLandscape)releaseOrientation()
+    }catch{if(wantLandscape)manualTurn=true}
+   }
   }finally{pending=false;sync()}
  }
  async function toggle(){
   if(!isFull()){preferWindow=false;return enter()}
-  preferWindow=true;
-  try{api?.unlock?.()}catch{}
+  preferWindow=true;releaseOrientation(true);
   try{if(document.exitFullscreen)await document.exitFullscreen();else await document.webkitExitFullscreen()}catch{}
   sync()
  }
@@ -53,22 +68,34 @@ export function phoneView({pause,clear,refresh}){
  },{capture:true});
  // A fullscreen child hides the website menu even when the Tilda parent unhides it.
  // Release it only on an explicit return to the embedded lobby; pause and direct play stay untouched.
+ function returnToSite(){
+  releaseOrientation(isFull());
+  if(!isFull())return;
+  returningToSite=true;
+  try{
+   const exit=document.exitFullscreen?document.exitFullscreen():document.webkitExitFullscreen();
+   Promise.resolve(exit).catch(()=>{returningToSite=false})
+  }catch{returningToSite=false}
+ }
  if(parent!==window){
-  const returnToSite=()=>{
-   if(!isFull())return;
-   returningToSite=true;
-   try{api?.unlock?.()}catch{}
-   try{
-    const exit=document.exitFullscreen?document.exitFullscreen():document.webkitExitFullscreen();
-    Promise.resolve(exit).catch(()=>{returningToSite=false})
-   }catch{returningToSite=false}
-  };
   // Pause-menu and arrival-screen buttons both call menuFromPlay.
   for(const id of ['toHome','again'])by(id).addEventListener('click',returnToSite,{capture:true})
  }
  for(const name of ['fullscreenchange','webkitfullscreenchange'])document.addEventListener(name,()=>{
-  const active=isFull();if(wasFull&&!active){if(!returningToSite)preferWindow=true;returningToSite=false}wasFull=active;sync()
+  const active=isFull(),entered=active&&!wasFull;
+  if((wasFull||returningToSite)&&!active){
+   if(!returningToSite)preferWindow=true;
+   returningToSite=false;releaseOrientation()
+  }
+  wasFull=active;
+  // WebKit can finish the launch request after the player has already left.
+  if(entered&&waitingForFull){
+   waitingForFull=false;
+   if(!returningToSite&&!wantLandscape&&parent!==window&&(document.fullscreenElement||document.webkitFullscreenElement)===html)returnToSite()
+  }
+  sync()
  });
+ document.addEventListener('webkitfullscreenerror',()=>{waitingForFull=false});
  window.addEventListener('resize',sync);
  window.visualViewport?.addEventListener('resize',sync);
  if(orient.addEventListener)orient.addEventListener('change',sync);else orient.addListener(sync);

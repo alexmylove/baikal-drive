@@ -41,7 +41,41 @@ function wallGrille(S,p,x,y){
  S.quad(a,b,c,d,0x12747e);S.quad(d,c,C,D,edge);
  S.quad(b,B,C,c,teal);S.quad(A,a,d,D,teal);S.quad(A,B,b,a,deep);
 }
-function wing(S,p,L,count,main,snow,start=0,side=2){
+// The upper ribbon spans the full Baikalskaya elevation independently
+// of the shopfront and piers below. Seven six-light openings are flanked
+// by solid turquoise returns. The vent pitch is about a third of a bay.
+function clinicGallery(S,p,L,snow,compact){
+ const pitch=L*.109,w=pitch*.77,half=w*.5,foot=5.12,head=6.71;
+ const trim=snow?0xcddeda:0x87cdd1;
+ for(let j=-3;j<=3;j++){
+  const x=j*pitch-L*.004;
+  const v=(s,y,d)=>at(p,x+s*half,y,d);
+  // The glass sits behind the face of the folded hoods. Close both
+  // reveals, the sill and the underside for views along the street.
+  glass(S,p,x,foot,-.18,w,head-foot,6,j+9);
+  S.quad(v(-1,foot,-.464),v(-1,foot,-.18),v(-1,head,-.18),v(-1,head,-.464),0x168c94);
+  S.quad(v(1,foot,-.18),v(1,foot,-.464),v(1,head,-.464),v(1,head,-.18),0x127c88);
+  S.quad(v(-1,foot-.052,-.485),v(1,foot-.052,-.485),v(1,foot,-.18),v(-1,foot,-.18),trim);
+  S.quad(v(-1,head,-.18),v(1,head,-.18),v(1,head,-.74),v(-1,head,-.74),0x146175);
+  upperHood(S,p,x,head,w,snow);
+  for(const s of [-1,1])band(S,p,x+s*(half+.044),4.97,-.464,.091,1.89,edge);
+ }
+ // Closed end bays and vertical joints run past the first and last lights.
+ for(let j=0;j<=7;j++){
+  const x=(j-3.5)*pitch-L*.004;
+  band(S,p,x,4.97,-.172,.041,1.87,deep)
+ }
+ if(!compact)for(const s of [-1,1])for(let j=1;j<=6;j++){
+  band(S,p,s*(L*.5-j*.96),4.963,-.174,.029,1.87,0x1a9ca8)
+ }
+ band(S,p,0,7.32,-.461,L,.032,deep);
+ for(let j=0;j<24;j++)wallGrille(S,p,L*(.0465+.036*j-.5),7.67);
+ // Thin roof-edge guard visible against the sky. Flat strips in the
+ // existing opaque batch keep these off the pole collision pass.
+ for(const y of [8.738,9.016])band(S,p,0,y,.059,L-.31,.038,0x55727a);
+ for(let j=0;j<=27;j++)band(S,p,(L-.31)*(j/27-.5),8.461,.035,.053,.595,0x49666f)
+}
+function wing(S,p,L,count,main,snow,start=0,side=2,compact=false){
  const bay=L/count;
  band(S,p,0,-5,0,L,5.53,0x71706d);
  band(S,p,0,.53,0,L,7.78,0xf1f2ed);
@@ -50,6 +84,7 @@ function wing(S,p,L,count,main,snow,start=0,side=2){
  relief(S,p,0,4.94,-.035,L,1.91,.24,teal);
  relief(S,p,0,6.85,-.19,L,1.5,.52,teal);
  S.box(p,0,8.29,-.22,L+.25,.18,.69,snow?0xfaffff:edge);
+ if(side===0)clinicGallery(S,p,L,snow,compact);
  for(let k=0;k<count;k++){
   const x=bay*(k+.5-count/2);
   // The service elevation is screened from Baikalskaya by the clinic.
@@ -79,6 +114,7 @@ function wing(S,p,L,count,main,snow,start=0,side=2){
    relief(S,p,x-bay/2,-.23,-.27,.53,5.09,.73,chalk,7);
    relief(S,p,x-bay/2,4.41,-.32,.72,.43,.85,ice)
   }
+  if(side===0)continue;
   glass(S,p,x,5.12,-.18,bay-.67,1.59,5,k+6);
   band(S,p,x-bay/2,4.9,-.181,.082,2,deep);
   if(side!==2){
@@ -521,7 +557,7 @@ export function clinic(b,g,world,id,poly){
  S.box(p,0,8.1,D/2,W,.24,D,snow?0xd6e2e3:0x4ec3ca);
  for(let j=0;j<4;j++){
   const [q,L]=edgeFrame(poly[(4-j)%4],poly[(7-j)%4],p.y);
-  wing(S,q,L,j%2?10:8,j!==2,snow,j===0?3:0,j)
+  wing(S,q,L,j%2?10:8,j!==2,snow,j===0?3:0,j,world.mobile||desktopTier!==0)
  }
  portal(b,g,p,world);atrium(S,p,W,D,snow);
  roofFittings(S,p,D,snow,world.mobile||desktopTier!==0);

@@ -116,7 +116,7 @@ export class Maps{
  region(s){
   return s<4670?'city':s<25500?'road':s>=64000?'lake':'forest'
  }
- chart(s=0,highlight=this.highlight??-1,region=this.area||'all'){
+ chart(s=0,highlight=this.highlight??-1,region=this.area||'all',completed=false){
   this.area=region;this.highlight=highlight;this.hits=[];
   const ctx=this.overview,el=ctx.canvas;
   const scale=Math.min(2,devicePixelRatio||1.5);
@@ -214,6 +214,6 @@ export class Maps{
    }
   }
   this.hits=foci;
-  document.querySelector('#mapCaption').textContent=s>=FINISH-3?'Листвянка · Хранитель Байкала':s>5?'До финиша '+dist(FINISH-s):km(FINISH)
+  document.querySelector('#mapCaption').textContent=completed?'Свободная поездка':s>=FINISH-3?'Листвянка · Хранитель Байкала':s>5?'До финиша '+dist(FINISH-s):km(FINISH)
  }
 }

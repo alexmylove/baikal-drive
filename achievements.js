@@ -1,6 +1,8 @@
 // R21 BD-056. Local achievements; no player data is sent anywhere.
 // Trip streaks are session-local; unlocks and the fine milestone survive reloads.
-import {width,FINISH} from './route.js';
+import {width,FINISH,limit} from './route.js';
+import {sites} from './speed-camera-data.js';
+import {nominalFine} from './speed-camera-gate.js';
 import {TURN,GRAVEL,uphill,villagePoint} from './port-road.js';
 import {signalState,stopOffset} from './traffic.js';
 
@@ -9,7 +11,7 @@ export const badges=[
  ['oligarch','Олигарх, да не тот','Капитал накопил. Только он со знаком минус.','Набери 50 000 ₽ штрафов с камер за все поездки.'],
  ['photoalbum','Фотогеничный','Три камеры. И ни одной фотографии на паспорт.','Получи штрафы за скорость на трёх разных камерах.'],
  ['smoke','Куряга','Дым из салона. Двигатель ни при чём.','Докури три сигареты подряд на одной остановке.'],
- ['ring','Байкальский летун','С кольца съехал. Вопрос только в какой плоскости.','Вылети за внешний край Байкальского кольца и проведи в воздухе хотя бы 0,7 с.'],
+ ['ring','Байкальский летун','С кольца съехал. Вопрос только в какой плоскости.','Вылети за внешний край Байкальского кольца и проведи в воздухе хотя бы 0,3 с.'],
  ['red','Красная волна','Иркутск заметил, что ты торопишься.','На трёх светофорах подряд остановись на красный и дождись зелёного.'],
  ['babr','Бабр в естественной среде','Зверь не убежал. Удачный кадр.','Остановись у Бабра и держи его в центре своего взгляда 3 с.'],
  ['cinema','Режиссёрская версия','Три плана. Оскара ждём.','На одной остановке посмотри на машину снаружи, с места водителя и пассажира.'],
@@ -103,48 +105,97 @@ const earnedDate=t=>new Intl.DateTimeFormat('ru-RU',{year:'numeric',month:'short
 class FineProgress{
  constructor(){
   this.ids=new Set();this.total=0;
-  try{for(let i=0;i<localStorage.length&&this.total<fineGoal;i++){
+  try{for(let i=0;i<localStorage.length;i++){
    const k=localStorage.key(i);if(k?.startsWith(finePrefix))this.fromStorage(k,localStorage.getItem(k))
   }}catch{} // Storage can be denied in private browsing or an iframe.
  }
  add(id,amount){
-  if(this.total>=fineGoal||!validFineId(id)||!fineAmounts.has(amount)||this.ids.has(id))return false;
-  this.ids.add(id);this.total=Math.min(fineGoal,this.total+amount);return true
+  if(!validFineId(id)||!fineAmounts.has(amount)||this.ids.has(id))return false;
+  this.ids.add(id);this.total+=amount;return true
  }
  fromStorage(k,v){
   if(typeof k!=='string'||!k.startsWith(finePrefix)||typeof v!=='string')return false;
   const amount=Number(v);return String(amount)===v&&this.add(k.slice(finePrefix.length),amount)
  }
  record(id,amount){
-  if(!this.add(id,amount))return false;
+  if(this.total>=fineGoal||!this.add(id,amount))return false;
   try{localStorage.setItem(finePrefix+id,String(amount))}catch{}return true
+ }
+}
+// Photo album: record one durable receipt per registered physical camera.
+// A legacy aggregate is preserved for earlier clients. Independent keys avoid
+// lost sites when two tabs cross different cameras before storage callbacks.
+const albumKey='baikal:photoalbum:sites:v1',albumPrefix='baikal:photoalbum:site:v1:';
+const cameraSites=new Map(sites.map(s=>[s.id,s]));
+function validFineEvent(d){
+ const site=cameraSites.get(d?.site);
+ return !!site&&validFineId(d.eventId)&&fineAmounts.has(d.amount)&&Number.isInteger(d.kph)&&
+  Number.isInteger(d.posted)&&Number.isInteger(d.excess)&&d.excess===d.kph-d.posted&&
+  nominalFine(d.kph,d.posted)===d.amount&&site.dirs.some(dir=>limit(site.s-dir*15)===d.posted)
+}
+const validAlbumReceipt=v=>v==='legacy'||validFineId(v);
+function legacySites(raw){
+ try{const x=JSON.parse(raw||'[]');return Array.isArray(x)?x.filter(id=>cameraSites.has(id)):[]}catch{return []}
+}
+class PhotoAlbum{
+ constructor(){this.receipts=new Map();this.sync()}
+ get size(){return this.receipts.size}
+ hasEvent(id){return [...this.receipts.values()].includes(id)}
+ keep(site,receipt){
+  if(!cameraSites.has(site)||!validAlbumReceipt(receipt))return false;
+  const old=this.receipts.get(site);
+  if(old===receipt||old&&old!=='legacy'||receipt!=='legacy'&&this.hasEvent(receipt))return false;
+  this.receipts.set(site,receipt);return true
+ }
+ sync(eventKey=null,eventValue=null){
+  // Merge payloads as well as current storage so a subsequent legacy write
+  // cannot erase a site before the storage callback is delivered.
+  try{
+   for(const site of cameraSites.keys())this.keep(site,localStorage.getItem(albumPrefix+site));
+   if(eventKey?.startsWith(albumPrefix))this.keep(eventKey.slice(albumPrefix.length),eventValue);
+   for(const site of legacySites(localStorage.getItem(albumKey)))this.keep(site,'legacy');
+   if(eventKey===albumKey)for(const site of legacySites(eventValue))this.keep(site,'legacy');
+   for(const [site,receipt] of this.receipts){
+    const k=albumPrefix+site,prior=localStorage.getItem(k);
+    if(!validAlbumReceipt(prior)||prior==='legacy'&&receipt!=='legacy')localStorage.setItem(k,receipt)
+   }
+   const aggregate=JSON.stringify([...cameraSites.keys()].filter(id=>this.receipts.has(id)).slice(0,3));
+   if(aggregate!==localStorage.getItem(albumKey))localStorage.setItem(albumKey,aggregate)
+  }catch{}
+ }
+ record(site,id){
+  this.sync();if(this.size>=3||!this.keep(site,id))return false;
+  this.sync();return true
+ }
+ fromStorage(k,v){
+  if(typeof k!=='string'||v===null||!(k===albumKey||k.startsWith(albumPrefix)))return false;
+  this.sync(k,v);return true
  }
 }
 export class Achievements{
  constructor(context){
   this.context=context;this.unlocked=load();saveBadges(this.unlocked);this.pending=[];this.timer=0;this.currentToast=null;this.toastSuppressed=false;this.damageReady=document.body.dataset.damageAchievements==='true';
-  this.filter='earned';this.fines=new FineProgress();this.resetTrip(false);this.mount();
+  this.filter='earned';this.fines=new FineProgress();this.album=new PhotoAlbum();this.resetTrip(false);this.mount();
   if(this.fines.total>=fineGoal)this.unlock('oligarch');
-  const albumKey='baikal:photoalbum:sites:v1';
-  const sitesRead=()=>{try{const a=JSON.parse(localStorage.getItem(albumKey)||'[]');
-   return Array.isArray(a)?a.filter(id=>typeof id==='string'&&id.length>0&&id.length<=80).slice(0,3):[]}catch{return []}};
-  const album=new Set(sitesRead());
-  if(album.size>=3)this.unlock('photoalbum');
+  if(this.album.size>=3)this.unlock('photoalbum');
   window.addEventListener('baikal:speed-fine',e=>{
-   const detail=e.detail,id=detail?.site;
-   if(this.context().state!=='play'||typeof id!=='string'||!id||id.length>80)return;
+   const detail=e.detail;
+   if(this.context().state!=='play'||!validFineEvent(detail))return;
+   const duplicateFine=this.fines.ids.has(detail.eventId);
    if(!this.unlocked.has('oligarch')&&this.fines.record(detail.eventId,detail.amount)){
     if(this.fines.total>=fineGoal)this.unlock('oligarch');
     else if(this.dialog.open)this.refresh()
    }
-   if(this.unlocked.has('photoalbum'))return;
-   for(const prior of sitesRead())album.add(prior);
-   if(!album.has(id)&&album.size<3)album.add(id);else if(album.size<3)return;
-   try{localStorage.setItem(albumKey,JSON.stringify([...album].slice(0,3)))}catch{}
-   if(album.size>=3)this.unlock('photoalbum')
+   if(!this.unlocked.has('photoalbum')&&!duplicateFine){
+    this.album.record(detail.site,detail.eventId);
+    if(this.album.size>=3)this.unlock('photoalbum')
+   }
   });
   window.addEventListener('baikal:damage-achievement',e=>this.onDamage(e.detail?.kind));
   window.addEventListener('storage',e=>{
+   if(this.album.fromStorage(e.key,e.newValue)){
+    if(this.album.size>=3)this.unlock('photoalbum');return
+   }
    if(this.fines.fromStorage(e.key,e.newValue)){
     if(this.fines.total>=fineGoal)this.unlock('oligarch');
     else if(this.dialog.open)this.refresh();
@@ -210,9 +261,9 @@ export class Achievements{
    if(done){
     const t=this.unlocked.get(id);body.append(element('small',null,Number.isFinite(new Date(t).getTime())?'Получено: '+earnedDate(t):'Получено'))
    }else if(id==='oligarch'){
-    const progress=element('progress','ach-progress');progress.max=fineGoal;progress.value=this.fines.total;
+    const progress=element('progress','ach-progress');progress.max=fineGoal;progress.value=Math.min(fineGoal,this.fines.total);
     progress.setAttribute('aria-label','Прогресс достижения «Олигарх, да не тот»');
-    body.append(progress,element('small',null,rubles(this.fines.total)+' из '+rubles(fineGoal)))
+    body.append(progress,element('small',null,rubles(Math.min(fineGoal,this.fines.total))+' из '+rubles(fineGoal)))
    }
    else if(blocked)body.append(element('small',null,hold==='BD-057'?'После обновления повреждений':hold));
    li.append(mark,body);return li
@@ -362,12 +413,19 @@ export class Achievements{
    this.smokePhase=phase
   }
   if(!this.unlocked.has('ring')&&state==='play'&&p.s>=7536&&p.s<=7830){
-   const w=width(p.s),air=!!c._flight&&c.normalLoads.every(n=>n<1)&&!c.overturned;
-   if(!air&&p.d>=w.c&&p.d<=w.r+.2){this.ringArmed=true;this.ringTime=0}
+   const w=width(p.s),flight=!!c._flight&&c.normalLoads.every(n=>n<1)&&!c.overturned;
+   // The free-chassis solver also handles hull contact. Zero tyre load
+   // alone is not a jump: require the lowest body point to clear the
+   // sampled road/ground plane by 3.5 cm beyond the outer road edge.
+   const air=flight&&Number.isFinite(c.contactBase)&&Number.isFinite(c.height)&&c.contactBase-c.height>.035;
+   if(!flight&&p.d>=w.c&&p.d<=w.r+.2){this.ringArmed=true;this.ringTime=0}
    if(this.ringArmed&&air&&p.d>w.r+.2){
-    this.ringTime+=dt;if(this.ringTime>=.7)this.unlock('ring')
+    this.ringTime+=dt;if(this.ringTime+1e-9>=.30)this.unlock('ring')
    }else this.ringTime=0;
-   if(!air&&(p.d>w.r+.2||p.d<w.c))this.ringArmed=false
+   // A takeoff may have a brief hull/curb contact in the flight solver.
+   // It may continue collecting only after real clearance, but a grounded
+   // departure disarms until the player actually re-enters the ring road.
+   if(!flight&&(p.d>w.r+.2||p.d<w.c))this.ringArmed=false
   }else{this.ringArmed=false;this.ringTime=0}
   this.acc+=dt;if(this.acc<.10){this.present();return}
   const elapsed=this.acc;this.acc=0;

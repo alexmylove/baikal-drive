@@ -326,9 +326,10 @@ function toggleMap(quick=false){
  $('#modalHeading').textContent=quick===true?'Быстрое перемещение':'Иркутск → Листвянка';
  $('#placesTitle').textContent=prev==='home'?'Выбери место старта':quick===true?'Куда переместиться?':'Нажми на место для перемещения';
  setMode('map');$('.panel').scrollTop=0;
- const s=prev==='home'?0:sim.progress;
+ const s=prev==='home'?0:sim.progress,completed=prev!=='home'&&sim.completed;
  const buttons=$('#places');buttons.replaceChildren();
- const focus=CHAPTERS.findLastIndex(c=>c[0]<=s+2);
+ // Manual arrival can be on the apron before the route endpoint. Keep s at the car.
+ const focus=completed&&sim.parking?CHAPTERS.length-1:CHAPTERS.findLastIndex(c=>c[0]<=s+2);
  CHAPTERS.forEach(([station,title,sub],i)=>{
   const b=document.createElement('button');b.title=sub;
   if(title.startsWith('АЗС'))b.classList.add('fuel');
@@ -340,7 +341,7 @@ function toggleMap(quick=false){
   b.onclick=()=>start(station,{keep:prev!=='home'});
   b.onmouseenter=b.onfocus=()=>{
    if(!maps||state!=='map')return;
-   maps.chart(s,i,maps.area==='all'?'all':maps.region(station))
+   maps.chart(s,i,maps.area==='all'?'all':maps.region(station),completed)
   };
   buttons.appendChild(b)
  });
@@ -353,7 +354,7 @@ function toggleMap(quick=false){
   if(state!=='map')return;
   const canvas=$('#overview');
   const hit=ev=>maps.hits?.map(a=>({...a,d:Math.hypot(ev.offsetX-a.x,ev.offsetY-a.y)})).filter(a=>a.d<=Math.max(14,a.r+5)).sort((a,b)=>a.d-b.d)[0];
-  const chart=(i,region)=>maps.chart(s,i,region);
+  const chart=(i,region)=>maps.chart(s,i,region,completed);
   const local=(i,region)=>{
    if(region!=='all')scroll(i);
    chart(i,region)
@@ -665,7 +666,7 @@ $('#season').onchange=e=>{
 function refreshSize(){
  if(contextLost)return;
  stage?.resize();
- if(state==='map')maps?.chart(returnTo==='home'?0:sim.progress);
+ if(state==='map')maps?.chart(returnTo==='home'?0:sim.progress,undefined,undefined,returnTo!=='home'&&sim.completed);
  if(stage&&sim&&!['home','play','arrived','loading','history'].includes(state))stage.tick(.001)
 }
 if(!mobile)addEventListener('resize',refreshSize);

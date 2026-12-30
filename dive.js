@@ -23,10 +23,11 @@ export class Dive {
   this.target=this.screen=this.flat=this.pass=this.world=null
  }
  scatter(stage,x,z){
-  const world=stage.world,g=this.group,rand=rng(Math.floor(x/20)*31+Math.floor(z/20));
+  const world=stage.world,g=this.group;
   const transform=new T.Object3D();
   const floor=(x,z)=>world.contacts.earth(x,z,world.route.past(x,z));
-  this.x=x;this.z=z;
+  const cell=44/5,cx=Math.floor(x/cell),cz=Math.floor(z/cell);
+  this.x=(cx+.5)*cell;this.z=(cz+.5)*cell;
   const n=world.mobile?430:860;
   // Reuse the same bounded buffers when the eye crosses a tile border.
   // Rebuilding stone geometry/material every 13m was unnecessary churn.
@@ -49,17 +50,26 @@ export class Dive {
    anchors.push(r.at(s-slope*normal,bank+normal))
   }
   const local=anchors.filter(p=>Math.hypot(x-p.x,z-p.z)<=32&&floor(p.x,p.z)<=-.35&&floor(p.x+.54,p.z)<=-.35);
-  for(let i=0;i<n;i++){
-   const u=x+rand()*44-22,v=z+rand()*44-22,h=floor(u,v),r=.068+.54*rand()**3;
-   transform.position.set(u,h-.022,v);transform.rotation.set(rand()*.57,rand()*6.28,rand()*.41);
-   transform.scale.set(r,r*.62,r*(.58+rand()));transform.updateMatrix();
-   const hue=.06+rand()*.12,sat=.07+rand()*.18,lum=.23+rand()*.26;
-   const seed=i<100?rand():Math.abs(Math.sin(u*23.17+v*9.51));
-   if(h>-.09||local.some(p=>Math.hypot(u-p.x,v-p.z)<.43+r||Math.hypot(u-p.x-.54,v-p.z)<.14+r))continue;
-   const j=stones.count++;
-   stones.setMatrixAt(j,transform.matrix);
-   stones.setColorAt(j,color.setHSL(hue,sat,lum));
-   growTuft(algae,transform,u,h,v,r,seed)
+  // Keep the 44 m window anchored to the bed. Switching cameras or
+  // resurfacing must not move every rock. Each of the 25 cells owns four
+  // tuft slots so distant cells cannot evict plants beside the driver.
+  for(let a=cx-2;a<=cx+2;a++)for(let b=cz-2;b<=cz+2;b++){
+   const rand=rng(Math.imul(a,73856093)^Math.imul(b,19349663));
+   const limit=algae.count+4;
+   // Five columns share exactly 172 samples per row (86 on phones).
+   const count=Math.floor((a+1)*n/25)-Math.floor(a*n/25);
+   for(let i=0;i<count;i++){
+    const u=(a+rand())*cell,v=(b+rand())*cell,h=floor(u,v),r=.068+.54*rand()**3;
+    transform.position.set(u,h-.022,v);transform.rotation.set(rand()*.57,rand()*6.28,rand()*.41);
+    transform.scale.set(r,r*.62,r*(.58+rand()));transform.updateMatrix();
+    const hue=.06+rand()*.12,sat=.07+rand()*.18,lum=.23+rand()*.26;
+    const seed=rand();
+    if(h>-.09||local.some(p=>Math.hypot(u-p.x,v-p.z)<.43+r||Math.hypot(u-p.x-.54,v-p.z)<.14+r))continue;
+    const j=stones.count++;
+    stones.setMatrixAt(j,transform.matrix);
+    stones.setColorAt(j,color.setHSL(hue,sat,lum));
+    if(algae.count<limit)growTuft(algae,transform,u,h,v,r,seed)
+   }
   }
   for(const mesh of [stones,algae]){
    mesh.instanceMatrix.needsUpdate=true;

@@ -2,6 +2,8 @@
 // renderer string, probe other adapters, change saved prefs or send telemetry.
 const phone=typeof document!=='undefined'&&document.documentElement.hasAttribute('data-mobile');
 export let desktopTier=0,desktopEco=false;
+const recoveryWindows=11;
+let requiredWindows=recoveryWindows,trialWindows=0;
 
 export function graphicsHint(renderer,compact=false){
  if(phone)return 0;
@@ -18,6 +20,8 @@ export function graphicsHint(renderer,compact=false){
  return shared||compact||cores<=4||ram<=4?1:0
 }
 export function initialDesktopTier(mode,compact=false,hint){
+ // Stage starts each explicit profile selection with a fresh controller.
+ requiredWindows=recoveryWindows;trialWindows=0;
  if(phone||mode==='high')return 0;
  if(mode==='low')return 2;
  if(mode==='medium')return 1;
@@ -43,9 +47,22 @@ export function adjustDesktop(q,fps){
   else scale=Math.max(.65,scale-(fps<18?.12:.075))
  }else if(q.badWindows>=2&&tier<2)tier++;
  else if(q.room>=5&&scale<1)scale=Math.min(1,scale+.055);
- else if(q.goodWindows>=11&&tier>q.graphicsHint){
+ else if(q.goodWindows>=requiredWindows&&tier>q.graphicsHint){
   if(eco)eco=false;
   else tier--
+ }
+ // A cheap tier can sustain a high rate while its neighbour immediately
+ // stalls. Back off only if the first two samples undo a promotion.
+ // Keep fast downgrades and resolution recovery independent of this delay.
+ const current=desktopEco?3:desktopTier,next=eco?3:tier;
+ if(next<current)trialWindows=2;
+ else if(next>current){
+  requiredWindows=trialWindows&&next===current+1?
+   Math.min(requiredWindows*2,4*recoveryWindows):recoveryWindows;
+  trialWindows=0
+ }else if(trialWindows>0){
+  trialWindows--;
+  if(!trialWindows)requiredWindows=recoveryWindows
  }
  if(tier===desktopTier&&eco===desktopEco&&Math.abs(scale-q.quality)<.0001)return null;
  q.stalled=q.goodWindows=q.room=q.badWindows=0;
