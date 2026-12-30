@@ -68,7 +68,11 @@ export function lakeSteps(world,b){
  }
  for(const s of [71632.5,TOP,...Array.from({length:6},(_,i)=>TOP+(i+1)*STEP*4)]){
   const t=s<TOP?TOP:Math.min(BOTTOM,s+STEP*4);
-  k.quad(pos(s,OUT,-.45),pos(t,OUT,-.45),pos(t,OUT,outerY(t)),pos(s,OUT,outerY(s)),0x848078);
+  const a=pos(s,OUT,-.45),q=pos(t,OUT,-.45);
+  k.quad(a,q,pos(t,OUT,outerY(t)),pos(s,OUT,outerY(s)),0x848078);
+  // The sloped handrails and the short final span miss the automatic rod
+  // filter. Match the solid outside face up to its rail, leaving both ends open.
+  if(s>=TOP)m.contact?.edge(a,q,.038,outerY(s)-a[1]+1,'lake-steps-outer');
   k.quad(pos(s,OUT-.073,outerY(s)),pos(s,OUT+.073,outerY(s)),pos(t,OUT+.073,outerY(t)),pos(t,OUT-.073,outerY(t)),0x95948c)
  }
  k.quad(pos(71632.5,WALL,-.32),pos(71632.5,WALL,outerY(TOP)),pos(71632.5,OUT,outerY(TOP)),pos(71632.5,OUT,-.32),0x77766f);

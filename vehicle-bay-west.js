@@ -111,7 +111,11 @@ function letterSheet(c){
   label('rent',428,97,'А Р Е Н Д А','#ad5235','#f8f3e4',64);
   label('bank',549,97,'АТБ','#dc5628','#f4f4eb',76);
   label('film',783,118,'Баргузин',null,'#ff2825',119,'italic 900');
-  label('court',856,115,'ИРКУТСКИЙ ОБЛАСТНОЙ СУД','#2c383f','#e8d6a5',75);
+  cell('court',856,115,(w,h)=>{
+    const name='ИРКУТСКИЙ ОБЛАСТНОЙ СУД';
+    text(name,w/2+3,h*.567,77,w-22,'#503d2a','bold','Georgia');
+    text(name,w/2,h*.536,77,w-22,'#98703d','bold','Georgia');
+  });
   label('number',182,112,'103','#14599a','#fcfcf7',84);
   label('catering',466,99,'ЗакуCity',null,'#d8702a',89,'italic 900');
   label('archive',818,99,'ГОСУДАРСТВЕННЫЙ АРХИВ','#233e5d','#edd59f',58);
@@ -980,6 +984,81 @@ export function westFrontages(kit){
     label(b,p,0,3.664,-.193,5.816,1.291,'catering');
   }
 
+  // Baikalskaya 121, four-storey block 101150629. The taller extension
+  // behind it is a separate building. May 2026 published winter view.
+  function courtFront(b,p,W,h){
+    const cx=3.344,pitch=3.096,half=4.5*pitch,left=cx-half,right=cx+half;
+    const ivory=0xe5e3dc,ash=0xb0aca5,stone=0xd0b996,slate=0x364f55;
+    const S=b.solid,front=(x,y,d,w,t,c)=>wall(b,p,x,y,-d,w,t,c);
+    // Shallow cladding in the existing solid batch. Returns close the
+    // recesses without registering a new row of columns on the walkway.
+    function pier(x,y,w,t,d,c){
+      front(x,y,d,w,t,c);
+      const a=x-w/2,u=x+w/2;
+      for(const s of [-1,1]){
+        const edge=s<0?a:u,z=s<0?0:-d,v=s<0?-d:0;
+        S.quad(at(p,edge,y,z),at(p,edge,y,v),at(p,edge,y+t,v),at(p,edge,y+t,z),ash);
+      }
+      S.quad(at(p,a,y+t,-d),at(p,u,y+t,-d),at(p,u,y+t,0),at(p,a,y+t,0),roofTone(b,c));
+      S.quad(at(p,a,y,0),at(p,u,y,0),at(p,u,y,-d),at(p,a,y,-d),0x858889);
+    }
+    // Cell 1 has no baked mullion. Add the white T only once.
+    const glassUV=paneUV(1),tones=[0xaeb8b8,0x99a9ae,0xbbc0b7,0x879aa2];
+    function sash(x,row,i){
+      const y=1.923+row*3.887,w=1.819,t=2.024;
+      front(x,y-.068,.119,w+.143,t+.121,ash);
+      rect(b.glass,p,x,y,-.139,w,t,tones[(i+row*3)%4],glassUV);
+      for(const s of [-1,1])front(x+s*(w/2-.041),y,.159,.083,t,ivory);
+      for(const dy of [0,t-.085,t-.506])front(x,y+dy,.16,w,.084,ivory);
+      front(x,y,.163,.082,t-.477,ivory);
+    }
+    // Five warm panels framed by two pairs of graphite bands.
+    front(cx,.294,.084,2*half,4.826,slate);
+    front(cx,5.12,.084,2*half,h-5.12,ivory);
+    for(let i=-4;i<=4;i++){
+      const x=cx+i*pitch,pair=Math.abs(i)>2;
+      if(Math.abs(i)>1)sash(x,0,i+4);
+      front(x,5.12,.096,pair?pitch:2.092,10.674,pair?slate:stone);
+      for(let k=1;k<4;k++)sash(x,k,i+4);
+      if(!pair)for(const y of [8.771,12.658])front(x,y,.107,2.092,.031,0x947e68);
+    }
+    for(let i=-5;i<=4;i++){
+      const x=cx+(i+.5)*pitch;
+      if(Math.abs(i+.5)===3.5){
+        for(let k=1;k<4;k++)pier(x,1.858+k*3.887,.833,2.209,.249,ivory);
+      }else pier(x,4.991,.989,10.813,.283,ivory);
+    }
+    pier(cx,15.69,2*half+.989,h-15.69+.211,.295,ivory);
+    for(let i=-8;i<=8;i++)front(cx+i*pitch/2,15.696,.309,.019,h-15.501,ash);
+    for(const y of [16.434,17.163])front(cx,y,.311,2*half+.98,.022,ash);
+    // Simplified bronze crest in relief below the flagstaff.
+    const pt=(x,y)=>at(p,cx+x,16.732+y,-.362);
+    const tri=(a,c,d,col)=>b.metal.tri(pt(...a),pt(...c),pt(...d),col,undefined,[-p.fx,0,-p.fz]);
+    for(const s of [-1,1]){
+      for(let k=0;k<4;k++){
+        const y=.193-k*.154;
+        const a=[s*.062,y-.216],u=[s*(.702-k*.062),y+.497],v=[s*.097,y+.147];
+        tri(s<0?v:a,u,s<0?a:v,0x917144)
+      }
+    }
+    tri([0,-.741],[.321,.33],[-.321,.33],0x745939);
+    // The original left glazed end stops at -W/2+8.4645.
+    for(const s of [-1,1]){
+      const a=s<0?-W/2+8.465:right+.4945,u=s<0?left-.4945:W/2;
+      const span=u-a,n=s<0?5:6,x=(a+u)/2;
+      front(x,.407,.091,span,4.169,slate);
+      for(let i=0;i<n;i++){
+        const pos=a+span*(i+.5)/n;
+        for(let row=0;row<4;row++)sash(pos,row,i);
+      }
+      for(let i=1;i<2*n;i++)front(a+span*i/(2*n),4.581,.033,.021,11.726,0xa99479);
+      for(let j=0;j<9;j++)front(x,4.656+1.297*j,.034,span,.019,0xa89173);
+      pier(x,16.322,span,1.348,.456,ivory);
+      const pipe=s<0?u-span/n:a+span/n;
+      pier(pipe,.239,.133,16.085,.262,0xd7d4c7);
+    }
+  }
+
   function court(w,b){
     const p=plot(w,5156.394,-46.458,.289),W=71.921,D=18.962,H=17.945;
     const green=0x465b61,sand=0xcab58c;
@@ -991,6 +1070,10 @@ export function westFrontages(kit){
       for(let [x,z,span,theta]of[[0,0,W,0],[-W*.5,D*.5,D,PI/2],[W*.5,D*.5,D,-PI/2]]){
         const base=face(q,x,0,z,theta),n=Math.floor(span/3.545);
         if(!rear&&theta>0)continue;
+        if(!rear&&theta===0){
+          courtFront(b,base,W,h);
+          continue;
+        }
         for(let j=0;j<n;j++){
           const a=span*((j+.5)/n-.5);
           for(let k=0;k<levels;k++){
@@ -1010,7 +1093,9 @@ export function westFrontages(kit){
     frontWalk(w,b,p,3.38,-4.346,13.532,9.942);
     frontWalk(w,b,p,3.38,-15.733,4.718,13.773);
     for(let k of [-1,1])entry(w,b,p,3.344+k*1.729,.784,-.268,3.139);
-    trim(b,p,3.364,4.033,-1.261,9.242,1.561,3.116,green);
+    trim(b,p,3.364,4.033,-1.261,9.242,1.561,3.116,0xe2e0d9);
+    for(let i=-3;i<=3;i++)wall(b,p,3.364+i*1.155,4.04,-2.828,.019,1.535,0xb4afa3);
+    wall(b,p,3.364,5.505,-2.833,9.242,.089,roofTone(b,0xbabcb6));
     label(b,p,3.342,4.285,-2.847,8.677,1.097,'court');
     flag(b,p,3.36,H-.093,.641);
     for(let k of [-1,1]){

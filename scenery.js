@@ -148,6 +148,8 @@ function house(b,r,world,d,detail,g){
  if(id===838952470){novaKiosk(world,b,g,poly);return}
  // The Altan yurt builder owns the exact visible circular shell.
  if(s>68000&&id===907753043&&shorePlace(b,g,id,poly,point,y,world.winter))return;
+ // This mapped cafe owns the actual one-storey walls and pitched roof.
+ if(s>68000&&id===519206520&&lakeHouse(world,b,g,id,point,poly))return;
  b.solid.contact?.house(id,poly,y-drop,drop+h);
  if(s>5700&&s<5885&&tsimlyanskayaPlot(world,b,g,id,poly))return;
  if(s>71900&&hillsideLot(b,world,id,poly))return;

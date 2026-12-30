@@ -82,7 +82,72 @@ function arcade(b,p,x,y,w,h,top,trim){
  b.solid.box(p,x,y+h+w*.36-.182,-.22,.55,.586,.263,trim);
  for(let k of [-1,1])b.solid.box(p,x+k*w*.31,y-.16,-.216,.223,1.05,.219,0x494948)
 }
+// Lenina 1, former provincial treasury: the street sees a BLIND west gable,
+// not the primary doorway. Opposite Kirov Square the two south-facing wings
+// have eight and three bays (2017 heritage register, photo elevations 3–12).
+// Reuse the existing polygon, batch atlases, ground and material palette.
+function treasurySide(b,o,c,e){
+ const [levels,H,,wall,ground,,f]=c, {j,p,l}=e, trim=f.trim, S=b.solid, M=b.metal;
+ const cut=4.7, facade=[3,4,5,6].includes(j);
+ storey(b,p,l,-.081,cut+.081,'lime',tint(ground,1.14),.66);
+ storey(b,p,l,cut,H-cut,'lime',tint(wall,1.133),.81);
+ lines(b,p,l,.64,H,cut,f,trim,0x94877c,false);
+ const win=(x,upper,arch=true,ornate=true)=>{
+  windowBay(b,p,x,upper?5.39:1.02,-.041,upper?1.48:1.28,upper?3.3:2.64,
+    upper&&arch?'arch':'flat',(Math.round((x+l)*2)+j)%9,trim,ornate,.91);
+ };
+ if(j===4||j===6){
+  const n=j===4?8:3, step=l/n, mid=j===4;
+  for(let k=0;k<n;k++){
+   const x=(k+.5-n/2)*step;
+   if(!mid||k!==3&&k!==4)win(x,false);
+   win(x,true);
+  }
+  for(const s of [-1,1])pilaster(b,p,s*(l*.5-.28),.35,H,trim);
+  if(mid){
+   // Paired central fanlights above a single opening; entrance canopy and
+   // brackets stay on the existing forecourt rather than creating a road pad.
+   for(const s of [-1,1])pilaster(b,p,s*(step+.15),.32,H,trim);
+   const width=3.0,bronze=0x514a42;
+   S.box(p,0,.12,-.089,2.04,2.72,.13,0x54483d);
+   for(const s of [-1,1])band(b.glass,p,s*.47,.67,-.16,.72,1.87,0x52646a);
+   ogee(S,p,0,2.84,-.18,1.02,.58,.135,trim,9,true);
+   S.box(p,0,3.29,-.78,width,.115,1.42,o.snow?0xe3e6e6:0x585b59);
+   for(const s of [-1,1]){
+    const x=s*(width*.5-.06);
+    M.rod(at(p,x,2.54,-.13),at(p,x,3.27,-1.44),.048,bronze,5);
+    M.rod(at(p,x,3.26,-.1),at(p,x,3.26,-1.46),.045,bronze,5);
+   }
+   S.box(p,0,H-.09,-.055,2*step+.61,.73,.4,wall);
+   S.box(p,0,H+.61,-.09,2*step+.75,.13,.47,trim);
+   // Roof follows the long west volume, NOT the generic road-facing end wall.
+   roofHip(b,p,0,H,6.09,l+.1,12.18,1.80,o.snow?0xe9edf0:0x666966);
+  }else{
+   for(let k=0;k<=3;k++)S.box(p,(k/3-.5)*(l-.3),H-.09,-.04,.28,.61,.33,trim);
+   M.box(p,0,H+.39,-.039,l-.22,.064,.09,0x5d615e);
+   roofHip(b,p,0,H,10.2,l+.08,20.4,1.56,o.snow?0xe9edf0:0x666966);
+  }
+ }else if(j===5){
+  // The short return presents a masonry blind arch in its middle upper bay.
+  for(let k=-1;k<=1;k++){
+   const x=k*l*.30;win(x,false);
+   if(k)win(x,true);else{
+    const y=5.39; band(S,p,0,y,-.038,1.41,2.60,tint(wall,.84));
+    ogee(S,p,0,y+2.60,-.065,.705,.65,.119,trim,9,true);
+    for(const s of [-1,1])band(S,p,s*.768,y,-.074,.117,2.62,trim);
+   }
+  }
+ }else if(j!==3&&l>5){
+  // Back and service sides: tightly bounded geometry and the existing atlas.
+  const n=j===2?11:Math.max(1,Math.round(l/4.1));
+  for(let k=0;k<n;k++){const x=(k+.5-n*.5)*l/n;win(x,false,false,false);win(x,true,true,false)}
+ }
+ if(facade)for(const y of [1.0,4.48,5.22,8.26])
+   band(S,p,0,y,-.062,l,.062,trim);
+}
+
 function frontSide(world,b,g,o,c,e){
+ if(o.id===80927151)return treasurySide(b,o,c,e);
  const [levels,H,pitch,wall,ground,glass,f]=c;
  const {p,l,front,alignment,setback,j}=e,main=o.main===e;
  const grand=(front||alignment>-.36&&setback<34)&&l>2.45;

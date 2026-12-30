@@ -30,10 +30,57 @@ export const badges=[
  ['pristine','Как забрал, так и вернул','От Московских ворот до Байкала. Даже царапины не добавил.','Проедь весь маршрут от старта без новых повреждений, починки и телепорта.']
 ];
 const ids=new Set(badges.map(b=>b[0])),byId=new Map(badges.map(b=>[b[0],b]));
+// The original aggregate is retained for existing saves and old clients.
+// One durable key per known badge prevents two independently running tabs
+// from replacing each other's unlocks with last-writer aggregate snapshots.
+const badgePrefix='baikal:achievements:badge:v1:';
+const validTime=t=>typeof t==='number'&&Number.isFinite(t)&&t>0;
+function keepEarliest(map,id,time){
+ if(!ids.has(id)||!validTime(time)||map.has(id)&&map.get(id)<=time)return false;
+ map.set(id,time);return true
+}
+function mergeBadges(map,entries){
+ let changed=false;
+ for(const [id,time] of entries)changed=keepEarliest(map,id,time)||changed;
+ return changed
+}
+function legacyBadges(raw){
+ const map=new Map();
+ try{const x=JSON.parse(raw||'{}');
+  if(x&&typeof x==='object'&&!Array.isArray(x))for(const id of ids)keepEarliest(map,id,x[id])
+ }catch{}
+ return map
+}
+function badgeTime(raw){
+ if(typeof raw!=='string')return null;
+ const t=Number(raw);return validTime(t)&&String(t)===raw?t:null
+}
 function load(){
- try{const x=JSON.parse(localStorage.getItem(key)||'{}');
-  return new Map(Object.entries(x).filter(([id,time])=>ids.has(id)&&typeof time==='number'&&Number.isFinite(time)&&time>0))
- }catch{return new Map()}
+ const map=new Map();
+ try{
+  mergeBadges(map,legacyBadges(localStorage.getItem(key)));
+  for(const id of ids)keepEarliest(map,id,badgeTime(localStorage.getItem(badgePrefix+id)))
+ }catch{}return map
+}
+function retainBadge(map,id){
+ try{
+  const storageKey=badgePrefix+id,prior=badgeTime(localStorage.getItem(storageKey));
+  keepEarliest(map,id,prior);
+  const time=map.get(id);
+  if(prior!==time)localStorage.setItem(storageKey,String(time));
+  return prior!==null
+ }catch{return false}
+}
+function saveBadges(map){
+ // Merge all known records before writing the compatibility aggregate.
+ // Migrate only absent receipts or earlier valid dates; never clear saves.
+ mergeBadges(map,load());
+ for(const [id] of map)retainBadge(map,id);
+ try{
+  const prior=legacyBadges(localStorage.getItem(key));
+  if(mergeBadges(map,prior))for(const [id] of map)retainBadge(map,id);
+  if([...map].some(([id,t])=>prior.get(id)!==t))localStorage.setItem(key,JSON.stringify(Object.fromEntries(map)))
+ }catch{}
 }
 const element=(tag,cls,text)=>{const a=document.createElement(tag);if(cls)a.className=cls;if(text)a.textContent=text;return a};
 const stationary=sim=>Math.abs(sim.car.speed)<.35&&Math.hypot(sim.car.vx,sim.car.vz)<.4&&!sim.automatic;
@@ -75,7 +122,7 @@ class FineProgress{
 }
 export class Achievements{
  constructor(context){
-  this.context=context;this.unlocked=load();this.pending=[];this.timer=0;this.toastSuppressed=false;this.damageReady=document.body.dataset.damageAchievements==='true';
+  this.context=context;this.unlocked=load();saveBadges(this.unlocked);this.pending=[];this.timer=0;this.toastSuppressed=false;this.damageReady=document.body.dataset.damageAchievements==='true';
   this.filter='earned';this.fines=new FineProgress();this.resetTrip(false);this.mount();
   if(this.fines.total>=fineGoal)this.unlock('oligarch');
   const albumKey='baikal:photoalbum:sites:v1';
@@ -103,9 +150,15 @@ export class Achievements{
     else if(this.dialog.open)this.refresh();
     return
    }
-   if(e.key!==key)return;
-   for(const [id,t] of load())if(!this.unlocked.has(id))this.unlocked.set(id,t);
-   this.refresh();
+   if(e.newValue===null)return;
+   if(e.key===key)mergeBadges(this.unlocked,legacyBadges(e.newValue));
+   else if(typeof e.key==='string'&&e.key.startsWith(badgePrefix)){
+    const id=e.key.slice(badgePrefix.length);if(!ids.has(id))return;
+    keepEarliest(this.unlocked,id,badgeTime(e.newValue))
+   }else return;
+   // Use the event payload too: its aggregate may already have been
+   // overwritten by a concurrent tab before this callback is delivered.
+   saveBadges(this.unlocked);this.refresh();
   });
  }
  mount(){
@@ -168,10 +221,14 @@ export class Achievements{
  }
  unlock(id){
   if(!ids.has(id)||this.unlocked.has(id))return false;
-  this.unlocked.set(id,Date.now());
-  try{for(const [k,t] of load())if(!this.unlocked.has(k))this.unlocked.set(k,t);
-   localStorage.setItem(key,JSON.stringify(Object.fromEntries(this.unlocked)))
-  }catch{}
+  // Storage events can be delayed. Avoid showing an already earned badge
+  // as new while waiting for another tab's notification.
+  mergeBadges(this.unlocked,load());
+  if(this.unlocked.has(id)){saveBadges(this.unlocked);this.refresh();return false}
+  const time=Date.now();this.unlocked.set(id,time);
+  const observed=retainBadge(this.unlocked,id);
+  saveBadges(this.unlocked);
+  if(observed||this.unlocked.get(id)<time){this.refresh();return false}
   this.pending.push(id);this.refresh();this.present();return true
  }
  present(){
@@ -184,7 +241,12 @@ export class Achievements{
   this.toastSuppressed=!['play','walk','arrived'].includes(next);
   if(next==='history'&&['play','walk'].includes(previous)){
    const {stage,sim}=this.context(),entry=stage?.historyGuide?.entry;
-   if(entry?.bind&&sim&&stationary(sim)&&Math.abs(entry.routeM-sim.p.s)<100){
+   // A world card opened on foot belongs to the stopped walker, not
+   // the parked car (which may be hundreds of metres behind them).
+   const onFoot=previous==='walk',walk=stage?.walk;
+   const position=onFoot?walk?.p:sim?.p;
+   const stopped=onFoot?walk?.active&&walk.mode==='walk'&&Math.abs(walk.speed)<.04:sim&&stationary(sim);
+   if(entry?.bind&&sim&&stopped&&Number.isFinite(position?.s)&&Math.abs(entry.routeM-position.s)<100){
     this.history.add(entry.id);if(this.history.size>=3)this.unlock('history')
    }
   }

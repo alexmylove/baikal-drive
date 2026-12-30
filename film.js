@@ -195,8 +195,11 @@ export class Film{
   u.summer.value=+!light.winter;u.dusk.value=+light.dusk;
   u.aperture.value=cockpit?1.075:.978;
   u.velocity.value=smooth(Math.abs(speed),5,27)*scale;
-  if(root&&car){
-   root.updateMatrixWorld(true);
+  // Only motion blur reads these uniforms. Keep small positive velocities
+  // for the shader's own threshold. The renderer updates the full scene
+  // immediately below, so only the chassis matrix is needed here.
+  if(root&&car&&u.budget.value<.5&&u.velocity.value>0){
+   root.updateWorldMatrix(false,false);
    u.cameraToCar.value.copy(root.matrixWorld).invert().multiply(cam.matrixWorld);
    // Transform road normal into chassis coordinates. During a tumble
    // the tyre plane no longer describes the ground beneath the vehicle.

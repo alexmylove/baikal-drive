@@ -969,8 +969,9 @@ export class Traffic{
    }
   }
  }
- lead(car,p,time){
-  const light=Math.min(redAhead(this.route,p.s,1,4.61,car.speed,time),this.side.gate(p.s,1,4.61));
+ lead(car,p,time,obeySignals=true){
+  const signalGap=obeySignals?redAhead(this.route,p.s,1,4.61,car.speed,time):Infinity;
+  const light=Math.min(signalGap,this.side.gate(p.s,1,4.61));
   // At manual handover the driver can be in a different forward lane.
   // Watch the actual swept lane until the normal guidance path is reached.
   const lateral=width(p.s).drive-p.d;

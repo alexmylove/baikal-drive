@@ -120,3 +120,15 @@ Source GLB SHA-256: 02c43d1a688af47f8e8c80bc6b5c073a2d3f1455036489699613cd13b502
 Geometry-only stripped input SHA-256: d3af3499ad856fe9e993f72c611ad2c4f7fb5b18c18e0c8e109cce0d09bd71b6
 Changes by Baikal Drive: removed all source texture/image/sampler data and references before conversion; preserved real exterior, replaced palette with burgundy textureless PBR and opaque cabin glass, removed interior/hidden hubs, removed source plates and texture markings, neutral blank plates substituted; separate four original wheel pivots, independent front/rear lamp channels; decimated into three traffic LODs, replaced excessive small grille slats in mid/far LOD with simple recessed backing, removed degenerates and bounded numerical outliers. No imported website scripts/audio/other assets. No official manufacturer affiliation or endorsement implied, BMW name identifies depicted vehicle; artist's license concerns authored geometry and does not grant BMW trademarks or vehicle-design rights.
 All three adapted runtime GLB assets distributed under CC BY 4.0. Rare side-road sports coupe variant, not a claim of prevalence in Irkutsk.
+
+Honda Odyssey — fifth-generation JDM-style minivan depiction (exact trim not asserted)
+Original model: "Honda Odessey" by MattDoesBlender (https://sketchfab.com/MattDoesBlender)
+Model source: https://sketchfab.com/3d-models/honda-odessey-175ce6fbbb11469ab068965ce4854554
+Original official API license: Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
+Pinned authorized redistribution and modifications: OSDSOnline/OSDS, https://github.com/OSDSOnline/osds/tree/c08b3e84203c1a5d94100c3b3d37318ffbfd1566/data/art/traffic/odyssey-175ce6fb
+Per-model license: https://github.com/OSDSOnline/osds/blob/c08b3e84203c1a5d94100c3b3d37318ffbfd1566/data/art/traffic/odyssey-175ce6fb/license.txt
+Source glTF SHA256: fd80b853e53fc8332d7e5f5c2d2c1c095e7926d294f5501da1f20e878403f1bd
+Source BIN SHA256: 0f7f3ee94245cd8a1c94ca85fa60234816c95d54c37e8ded0fbcbb0a0fca5220
+OSDS credits document: https://github.com/OSDSOnline/osds/blob/c08b3e84203c1a5d94100c3b3d37318ffbfd1566/licenses/Traffic%20models.txt
+Changes by Baikal Drive: no downloaded or reused source texture files; stripped texture/image/sampler references and external material maps; normalized metric exterior while preserving original shell and glass, silver/pearl painted PBR, opaque glazing, removed front/rear emblem geometry, rear lettering and original plates, added blank neutral plates; created original generic unbranded wheels from measured tyre/axle geometry, independent pivots and four lamp channels, three decimated traffic LODs, low-detail recessed grille backing; valid meshes.
+Derived GLB distributed under CC BY 4.0. No official Honda affiliation or endorsement implied. Artist's license does not grant trademarks or manufacturer vehicle-design rights. No claims of exact trim, manufacturer approval, or measured model-specific local traffic prevalence.

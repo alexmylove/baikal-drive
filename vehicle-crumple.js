@@ -395,6 +395,7 @@ export function createCrumple(){
   }
   function record(h,same){
     // Evaluate the actual velocity before merging nearby cosmetic contacts.
+    const roofStrike=h.roof?h:null;
     const hard=!h.roof&&h.impact>=27;
     const old=hits[same];
     let full=false;
@@ -415,7 +416,10 @@ export function createCrumple(){
       if(index<0||hits[index].impact>=h.impact)return false;
       hits[index]=h;full=true
     }
-    openings.hit(h);refresh(full?null:h,false,null,hard?h:null);return true
+    // Roof latches already accumulate strain per strike. Only the shell
+    // and direct panel latches need the merged deformation.
+    openings.hit(roofStrike||h);
+    refresh(full?null:h,false,null,hard?h:null);return true
   }
   function damage({x,y=.522,z,impact,nx=0,nz=0,roof=false}={}){
     if(!current||![x,y,z,impact,nx,nz].every(Number.isFinite)||impact<threshold)return false;

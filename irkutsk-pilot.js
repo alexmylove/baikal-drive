@@ -80,13 +80,13 @@ export class IrkutskPilot{
   if(m>=this.best+2){this.best=m;this.stale=0}
   this.stale+=dt;
   this.stalled=v<.7?this.stalled+dt:0;
-  // A queue, tram or red light can outlast the wheelspin watchdog.
+  // A queue or crossing tram can outlast the wheelspin watchdog.
   if(gap<9&&v<1.5){
    this.wait+=dt;this.stale=this.stalled=0;
    if(this.wait>75)return null
   }else this.wait=0;
   if(this.stalled>3.5||this.stale>6)return null;
-  // Use the actual lead query (including signals, junctions and trams).
+  // Use the actual lead query (including occupied junctions and trams).
   // A shrinking gap must be able to pull us below the speed of the leader.
   const front=Math.max(0,lead),room=gap-2.5-.42*v;
   const approachSpeed=Math.sqrt(front*front+(this.route.winter?3.6:8)*Math.max(0,room));

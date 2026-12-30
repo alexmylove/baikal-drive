@@ -269,6 +269,12 @@ export function lakeHouse(world,b,g,id,point,poly){
  const o=survey(world,[id,point.s,point.d,cfg[4],path]),{main:{p,l},rnd,snow}=o;
  const base=(kind==='izba'?.446:.298)+rnd()*.164,story=kind==='obereg'?3.634:kind==='cafe'||kind==='inn'?3.738:3.027+rnd()*.255;
  const H=n*story+base+.259,coat=snow?0xe6ecf0:roof;
+ // OSM has no storeys for this particular cafe; inferred two-storey
+ // wall was up to 2 m above the actual front/side wall. Own exact body.
+ const ownsContact=id===519206520;
+ // Lower roof edge remains solid at the same perimeter; the .25 m
+ // cap is an eave allowance, not a second storey.
+ if(ownsContact)b.solid.contact?.house(id,poly,o.y-6,H+6+.25);
  footprint(world,b,o,H,coat);
  for(const e of o.edges)front(b,g,o,e,cfg,H,base,story);
  let left=-l*.5,right=l*.5,run=0;
@@ -280,6 +286,7 @@ export function lakeHouse(world,b,g,id,point,poly){
  const w=right-left,mid=(right+left)*.5;
  const rise=clamp(Math.min(w,run)*(.23+.125*rnd()),1.19,3.546);
  const fitted=!supported(o,p,mid,run*.5,w+.95,run+.896);
+ const roofStart=b.solid.idx.length;
  if(fitted)fitRoof(b,o,H,rise,coat);
  else if(o.edges.length===4&&kind!=='inn'&&kind!=='post'&&l<16&&l<run*1.52){
   peak(b,p,l,H,run,rise,wall,ivory,roof,snow,kind!=='workshop');
@@ -291,6 +298,9 @@ export function lakeHouse(world,b,g,id,point,poly){
   // Stepped footprint. Follow its original outline with a low parapet.
   for(const e of o.edges)b.solid.box(e.p,0,H,0,e.l+.041,.347,.205,coat)
  }
+ // TREAD (4) is selected only at the existing wheel/foot reference
+ // height; preserve real sloped roof support without a vertical phantom.
+ if(ownsContact)b.solid.contact?.triangles(b.solid,4,roofStart,b.solid.idx.length);
  if(!fitted&&l>5&&run>4&&o.edges.length<=6&&kind!=='workshop'){
   const x=mid-w*.267,h=H+rise*.961+.756,v=run*.512;
   b.solid.box(p,x,H-.41,v,.573,h-H+.41,.548,o.rnd()<.48?0x915442:0x928981);

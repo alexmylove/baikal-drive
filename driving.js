@@ -193,7 +193,7 @@ export class Drive{
    return {steer:0,throttle:0,brake:1,handbrake:1}
   }
   if(this.irkutsk){
-   const {gap,speed}=this.traffic.lead(car,p,this.time);
+   const {gap,speed}=this.traffic.lead(car,p,this.time,false); // Arcade: disregard signal colour only.
    const command=this._irkutsk.drive(car,p,dt,this.traffic.renderCars,gap,speed);
    if(command)return command;
    this.auto(false);

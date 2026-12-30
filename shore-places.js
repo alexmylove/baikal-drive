@@ -277,6 +277,32 @@ function hotel(b,g,q,w,d,winter){
     band(B,p,x,.68,z-.112,.146,11.74,beam);
     band(B,p,x-.043,.68,z-.117,.032,11.74,0xc58254);
    }
+   // Partizanskaya 1, parking-side photograph published 15 Jun 2026.
+   // Only the three openings below the triangular light have this trim.
+   const bay=W*.375;
+   for(const side of [-1,1]){
+    const edge=side<0?W*.25:W*.486;
+    for(let i=0;i<17;i++){
+     const h=3.56+i*.506,width=i%2 ? .206 : .352;
+     const x=edge-side*(.067+width/2);
+     band(B,p,x,h,z-.102,width,.269,0x85472e);
+     band(B,p,x,h+.046,z-.108,width,.223,i%2?0xc68057:0xd79668);
+    }
+   }
+   for(let floor=1;floor<=3;floor++){
+    const head=.99+2.95*floor+1.84,half=floor===3 ? .775 : .645;
+    for(const side of [-1,1]){
+     const shoulder=bay+side*(half+.123);
+     band(B,p,shoulder,head-.421,z-.103,.158,.461,0x803c27);
+     band(B,p,shoulder,head-.235,z-.11,.29,.349,0xa45c3d);
+     band(B,p,shoulder+side*.079,head-.036,z-.121,.334,.243,0xc08058);
+    }
+    // Tapered centre block projects above the stepped brick lintel.
+    band(B,p,bay,head+.112,z-.106,2*half+.5,.137,0xa75f3f);
+    B.quad(at(p,bay-.116,head+.044,z-.132),at(p,bay+.116,head+.044,z-.132),
+     at(p,bay+.175,head+.375,z-.132),at(p,bay-.175,head+.375,z-.132),0x683524);
+    band(B,p,bay,head+.326,z-.137,.341,.071,0xbe7c53);
+   }
   }
   if(side===3)gable(p,0,z-.014,7.24);
   if(side===0||side===2)for(const k of [-1,1])gable(p,k*W*.31,z-.014,6.34)
