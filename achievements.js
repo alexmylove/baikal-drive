@@ -122,7 +122,7 @@ class FineProgress{
 }
 export class Achievements{
  constructor(context){
-  this.context=context;this.unlocked=load();saveBadges(this.unlocked);this.pending=[];this.timer=0;this.toastSuppressed=false;this.damageReady=document.body.dataset.damageAchievements==='true';
+  this.context=context;this.unlocked=load();saveBadges(this.unlocked);this.pending=[];this.timer=0;this.currentToast=null;this.toastSuppressed=false;this.damageReady=document.body.dataset.damageAchievements==='true';
   this.filter='earned';this.fines=new FineProgress();this.resetTrip(false);this.mount();
   if(this.fines.total>=fineGoal)this.unlock('oligarch');
   const albumKey='baikal:photoalbum:sites:v1';
@@ -189,6 +189,9 @@ export class Achievements{
   close.autofocus=true;this.dialog=dialog;this.closeButton=close;this.count=count;this.list=list;
   this.toast=element('aside','ach-toast');this.toast.hidden=true;this.toast.setAttribute('role','status');this.toast.setAttribute('aria-live','polite');this.toast.setAttribute('aria-atomic','true');
   this.toast.append(element('small',null,'Достижение получено'),element('strong'),element('span'));document.body.append(this.toast);
+  document.addEventListener?.('visibilitychange',()=>{
+   if(document.hidden)this.suspendToast();else this.present()
+  });
   this.refresh();
  }
  refresh(){
@@ -232,10 +235,33 @@ export class Achievements{
   this.pending.push(id);this.refresh();this.present();return true
  }
  present(){
-  if(this.toastSuppressed||this.timer||!this.pending.length||!['play','walk','arrived'].includes(this.context().state)||document.hidden)return;
-  const [id,name,joke]=byId.get(this.pending.shift());
-  this.toast.dataset.achievement=id;this.toast.children[1].textContent=name;this.toast.children[2].textContent=joke;this.toast.hidden=false;
-  this.timer=setTimeout(()=>{this.toast.hidden=true;this.timer=0;this.present()},3600)
+  if(this.toastSuppressed||this.timer||!['play','walk','arrived'].includes(this.context().state)||document.hidden)return;
+  if(!this.currentToast){
+   if(!this.pending.length)return;
+   const [id,name,joke]=byId.get(this.pending.shift());
+   this.currentToast={id,remaining:3600,startedAt:null};
+   this.toast.dataset.achievement=id;this.toast.children[1].textContent=name;this.toast.children[2].textContent=joke
+  }
+  // The notice's budget is visible gameplay time, not time inside a menu,
+  // history card or a hidden tab. Resume the same item before the queue.
+  const item=this.currentToast;
+  this.toast.hidden=false;item.startedAt=performance.now();
+  const timer=setTimeout(()=>{
+   if(this.timer!==timer||this.currentToast!==item)return;
+   this.toast.hidden=true;this.currentToast=null;this.timer=0;this.present()
+  },item.remaining);
+  this.timer=timer
+ }
+ suspendToast(){
+  this.toast.hidden=true;
+  if(!this.timer)return;
+  clearTimeout(this.timer);this.timer=0;
+  const item=this.currentToast;
+  if(item){
+   item.remaining=Math.max(0,item.remaining-Math.max(0,performance.now()-item.startedAt));
+   item.startedAt=null;
+   if(!item.remaining)this.currentToast=null
+  }
  }
  mode(next,previous){
   this.toastSuppressed=!['play','walk','arrived'].includes(next);
@@ -250,9 +276,7 @@ export class Achievements{
     this.history.add(entry.id);if(this.history.size>=3)this.unlock('history')
    }
   }
-  if(!['play','walk','arrived'].includes(next)){
-   this.toast.hidden=true;if(this.timer){clearTimeout(this.timer);this.timer=0}
-  }
+  if(this.toastSuppressed)this.suspendToast();
   if(next==='home')this.resetTrip(false);
   if(previous==='walk'&&next!=='walk'&&next!=='history')this.snowWalk=this.benchTime=0;
   if(next!=='history'&&previous!=='history'&&next!=='walk'){this.stairsSeen=false;this.stairStart=null}

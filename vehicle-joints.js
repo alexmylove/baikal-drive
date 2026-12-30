@@ -64,13 +64,27 @@ export function hinges(hits){
     if(energy>0&&(!prev||(prev.off===off?prev.energy<energy:off)))
       states[id]={id,hit:h,x:h.x,z:h.z,energy,off,sign:Math.sign(h.x)||1,impact:h.impact};
   };
+  // Keep a separate load on each front wing. A new strike on the other
+  // side must not replace an existing fold when the saved hits are replayed.
+  const wings=states.wings=[null,null];
   for(const h of hits){
-      if(h.roof)continue;
+    if(h.roof)continue;
     const ax=Math.abs(h.x),front=smooth(-1.543,-1.933,h.z),rear=smooth(1.776,2.218,h.z);
     const nose=front*smooth(.127,.858,-h.nz);
     const end=rear*smooth(.24,.817,h.nz);
     choose(HOOD,h,nose*smooth(5.5,20.5,h.impact));
-    choose(WING,h,smooth(4.7,17.4,h.impact)*smooth(-.827,-1.453,h.z)*smooth(.059,.564,ax));
+    const wing=smooth(4.7,17.4,h.impact)*smooth(-.827,-1.453,h.z)*smooth(.059,.564,ax);
+    if(wing>0){
+      for(let i=0;i<2;i++){
+        const direct=i===+(h.x>0);
+        // Only a full-width nose strike can load the far wing.
+        if(!direct&&h.z>=-1.385)continue;
+        const energy=direct?wing:wing*.089;
+        if(wings[i]&&wings[i].energy>=energy)continue;
+        const load=wings[i]={id:WING,hit:h,x:h.x,z:h.z,energy,off:false,sign:Math.sign(h.x),impact:h.impact};
+        if(!states[WING]||energy>states[WING].energy)states[WING]=load
+      }
+    }
     choose(FRONT,h,nose*smooth(3.88,17.8,h.impact));
     choose(REAR,h,end*smooth(4.6,18.55,h.impact));
     if(ax>.641&&Math.abs(h.z+.641)<.603&&Math.abs(h.nx)>.494)
@@ -92,7 +106,7 @@ export function hinges(hits){
 // The bonnet buckles along a skewed line normal to the load. Its hinges stay
 // put at the windshield while the grille-side lip rises off the broken latch.
 export function bend(x,y,z,part,states,D){
-  const h=states[part];
+  const h=part===WING?states.wings[+(x>0)]:states[part];
   if(!h)return 0;
   const energy=h.energy;
   if(part===HOOD){
@@ -115,8 +129,7 @@ export function bend(x,y,z,part,states,D){
     return .144*kink*crest;
   }
   if(part===WING){
-    const t=smooth(-.874,-1.788,z),side=x*h.sign>0?1:.089;
-    const sideLoad=energy*side*t*smooth(.321,.778,y);
+    const sideLoad=energy*smooth(-.874,-1.788,z)*smooth(.321,.778,y);
     D.x+=h.sign*sideLoad*(.073+.032*Math.sin(16*(y-.346)));
     D.y+=sideLoad*(.041+.034*Math.sin(11*z));
     D.z+=sideLoad*(.032+.117*smooth(11,28,h.impact));

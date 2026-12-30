@@ -1,0 +1,11 @@
+2015 Hyundai Tucson — original model by razor24
+Author: razor24 (https://sketchfab.com/razor24)
+Source: https://sketchfab.com/3d-models/2015-hyundai-tucson-7674a3bd168a451daf73fc0a33d39589 — artist states made in Blender 2.79.
+Original asset license: Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
+Public authorized redistribution: Allen Institute for AI, Objaverse 1.0; database license ODC Attribution 1.0, https://opendatacommons.org/licenses/by/1-0/; each object retains its own license under the original author.
+Official dataset: https://huggingface.co/datasets/allenai/objaverse
+Public index: https://huggingface.co/datasets/allenai/objaverse/resolve/main/object-paths.json.gz
+Verified exact asset: https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-037/7674a3bd168a451daf73fc0a33d39589.glb
+Source GLB SHA-256: 4011dfd49efe2735387b66d131975488b936a4f241c1bbfb621a685ec8fa16f7
+Changes by Baikal Drive: geometry-only adaptation (source contains zero images/textures); normalized from centimetres to metres, steel-blue textureless PBR, opaque tinted windows and omitted cabin; removed front/rear emblem components, retained plate carriers and added blank neutral plates; retained original tire and rim geometry with four independent wheel pivots and original distinct front, rear and turn lamp meshes; three simplified LODs, retained smooth window surfaces and round tires; new basic undertray plate, no cosmetic text or external texture.
+All three derived runtime GLB assets distributed under CC BY 4.0. No Hyundai affiliation or endorsement implied. Artist's license does not grant Hyundai trademarks or manufacturer vehicle-design rights. Unrelated assets not included.

@@ -474,43 +474,94 @@ export function westFrontages(kit){
   }
 
   function waterTower(w,b){
-    // Eight brick bays under a timber tank. The footprint is the outer tank,
-    // with an inset base and two stepped corbelled ledges at the shoulder.
+    // Baikalskaya 38. Sandstone on two storeys, then brick. Repaired
+    // glazing and cornice seen in the regional heritage photo, Feb 2026.
     const p=plot(w,3940.133,22.473,.12);
-    const R=4.254,upper=5.117,base=0xae7350,wood=0x9b4732;
+    const R=4.254,upper=5.117,sand=0xb59368,brick=0xaa563a,iron=0x483e39;
     const n=8,t=PI/n;
-    const ring=(y,h,r,col,rt=r,brick=false)=>{
+    const vertex=(i,r,y)=>at(p,r*Math.sin(i*TAU/n-t),y,-r*Math.cos(i*TAU/n-t));
+    // The shared procedural sheet has 16 units per row and 48 courses.
+    const ring=(y,h,r,col,rt=r,units=0,rows=0)=>{
+      const batch=units?b.masonry:b.solid;
+      const uv=units?[0,0,units/16,rows/48]:undefined;
       for(let j=0;j<n;j++){
-        const v=(i,k)=>at(p,(k?rt:r)*Math.sin(i*TAU/n-t),y+k*h,-(k?rt:r)*Math.cos(i*TAU/n-t));
-        const batch=brick?b.masonry:b.solid;
-        batch.quad(v(j,0),v(j+1,0),v(j+1,1),v(j,1),col,[0,0,r*.156,h*.166],null,.682);
+        batch.quad(vertex(j,r,y),vertex(j+1,r,y),vertex(j+1,rt,y+h),vertex(j,rt,y+h),col,uv,null,.788);
       }
     };
-    ring(-2.482,3.541,R+.141,0x755543,R+.141,true);
-    ring(1.047,9.727,R,base,R,true);
-    for(let i=0;i<5;i++)ring(10.773+.173*i,.175,R+.169*i,base,R+.169*(i+1));
-    ring(11.629,.36,upper+.091,0x592e27);
-    ring(11.982,4.528,upper,wood);
-    for(let i=0;i<n;i++){
-      const a=i*TAU/n,dir=(r)=>face(p,r*Math.sin(a),0,-r*Math.cos(a),-a);
-      const q=dir(R*Math.cos(t));
-      for(let dy of [1.73,6.87]){
-        frame(b,q,0,dy,-.037,1.066,1.693,3);
-        halfMoon(b,q,0,dy+1.696,-.074,.527,0x2d3539,.263,0x9c5e40);
-        trim(b,q,0,dy-.187,-.132,1.397,.144,.279,0x723e2e);
+    // Close the shoulders and eaves without a disc through the windows.
+    const returnBand=(y,inner,outer,c,down=false)=>{
+      for(let j=0;j<n;j++){
+        const a=vertex(j,inner,y),u=vertex(j,outer,y),v=vertex(j+1,outer,y),d=vertex(j+1,inner,y);
+        if(down)b.solid.quad(d,v,u,a,c);
+        else b.solid.quad(a,u,v,d,c);
       }
-      const top=dir(upper*Math.cos(t));
-      for(let j=0;j<16;j++){
-        const x=(j-7.5)*.242;
-        if(Math.abs(x)>.991)trim(b,top,x,11.99,-.021,.038,4.383,.057,0x763729);
+    };
+    ring(-2.482,3.541,R+.141,0x896d4e,R+.141,4,10);
+    returnBand(1.059,R,R+.141,0xbd9a74);
+    ring(1.047,9.727,R,sand,R,5,37);
+    for(let i=0;i<5;i++)ring(10.773+.173*i,.175,R+.169*i,0x967650,R+.169*(i+1));
+    const rim=upper+.091;
+    returnBand(11.629,R+.664,rim,0x69503a,true);
+    ring(11.629,.36,rim,0x875038);
+    returnBand(11.989,upper,rim,roofTone(b,0x887f75));
+    ring(11.982,4.528,upper,brick,upper,14,51);
+    const glass=paneUV(1);
+    function arch(q,y){
+      const h=1.307,spring=y+h,r=.527,normal=[-q.fx,0,-q.fz];
+      wall(b,q,0,y-.055,-.039,1.164,h+.055,iron);
+      rect(b.glass,q,0,y,-.056,1.054,h,0xbec5c9,glass);
+      // A plain glazed fanlight, separate from the rectangular sash.
+      // Seven wedges, with a larger faceted keystone at the crown.
+      const pos=(a,r,d)=>at(q,r*Math.cos(a),spring+r*Math.sin(a),-d);
+      for(let k=0;k<7;k++){
+        const a=PI*k/7,u=PI*(k+1)/7,outer=k===3?.874:.792;
+        b.solid.tri(at(q,0,spring,-.057),pos(a,r,.057),pos(u,r,.057),0x51606b,undefined,normal);
+        b.solid.quad(pos(a,r,.069),pos(a,r+.058,.069),pos(u,r+.058,.069),pos(u,r,.069),iron);
+        const A=pos(a+.009,r+.059,.031),B=pos(a+.009,outer,.031);
+        const C=pos(u-.009,outer,.031),D=pos(u-.009,r+.059,.031);
+        if(k===3){
+          const m=at(q,0,spring+.726,-.096);
+          b.solid.tri(A,B,m,0xb69a72,undefined,normal);
+          b.solid.tri(B,C,m,0xc8ab83,undefined,normal);
+          b.solid.tri(C,D,m,0x94724d,undefined,normal);
+          b.solid.tri(D,A,m,0x816242,undefined,normal);
+        }else b.solid.quad(A,B,C,D,k%2?0xa88962:0xae8f69);
       }
-      frame(b,top,0,13.153,-.049,1.554,1.681,1);
-      trim(b,top,0,13.035,-.086,.092,1.876,.163,0x824133);
-      for(let k of [-1,1])trim(b,top,k*.881,13.01,-.057,.115,1.994,.159,0x623324);
-      for(let j=-1;j<2;j++)trim(b,q,j*.93,10.268,-.206,.315,.553,.442,0x8f5639);
+      wall(b,q,0,spring-.064,-.082,1.167,.095,iron);
+      wall(b,q,0,y-.297,-.036,1.17,.258,0x967750);
+      trim(b,q,0,y-.121,-.088,1.294,.081,.217,roofTone(b,0xc3a37e));
     }
-    ring(16.501,.228,upper+.43,0x442d28);
-    ring(16.714,1.129,upper+.504,roofTone(b,0x613e37),.002);
+    for(let i=0;i<n;i++){
+      const a=i*TAU/n,dir=r=>face(p,r*Math.sin(a),0,-r*Math.cos(a),-a);
+      const q=dir(R*Math.cos(t)),top=dir(upper*Math.cos(t));
+      for(const y of [1.73,6.87])arch(q,y);
+      // Corner brick pilasters, a double opening and a recessed frieze.
+      wall(b,top,0,12.062,-.016,3.901,.177,0x763f31);
+      wall(b,top,0,12.269,-.013,3.891,.064,0xc47855);
+      wall(b,top,0,12.983,-.039,1.924,1.741,0x783c2a);
+      wall(b,top,0,13.124,-.065,1.676,1.495,0x382b28);
+      for(const side of [-1,1]){
+        rect(b.glass,top,side*.402,13.195,-.081,.727,1.342,0xe1e8ef,glass);
+        wall(b,top,side*.885,13.041,-.089,.105,1.593,0xb86746);
+        trim(b,top,side*1.66,12.337,-.044,.287,3.189,.104,0x8f402b);
+        wall(b,top,side*1.654,12.464,-.113,.122,2.874,0xb46343);
+        wall(b,top,side*1.465,12.347,-.032,.061,3.114,0xca7654);
+      }
+      trim(b,top,0,13.006,-.087,1.92,.094,.255,roofTone(b,0x603e31));
+      trim(b,top,0,14.644,-.051,1.993,.112,.162,0xbc6c46);
+      wall(b,top,0,15.526,-.025,3.887,.274,0x743a29);
+      for(let j=-3;j<=3;j++){
+        trim(b,top,j*.528,15.799,-.073,.257,.248,.214,0xbf6a41);
+        trim(b,top,j*.528,16.299,-.201,.143,.198,.437,0x584039);
+      }
+    }
+    ring(16.043,.128,upper+.182,0xba9271);
+    returnBand(16.043,upper,upper+.182,0x734b35,true);
+    returnBand(16.171,upper,upper+.182,0x986549);
+    returnBand(16.501,upper,upper+.43,0x513a30,true);
+    ring(16.501,.228,upper+.43,iron);
+    returnBand(16.714,upper+.43,upper+.504,iron,true);
+    ring(16.714,1.129,upper+.504,roofTone(b,0x5a5151),.002);
     const fence=plot(w,3940,12.926);
     trim(b,fence,0,-1.52,0,22.646,2.416,.171,0x926348);
     trim(b,fence,0,.892,0,22.646,1.507,.146,0xc6cdc9);

@@ -21,13 +21,21 @@ export function pixelStep(p){
 function missing(g,x,y,w,h,pending=false){
  g.fillStyle='#252525';g.fillRect(x,y,w,h);g.fillStyle='#c9c9c9';g.font=Math.min(16,w/12)+'px system-ui';g.textAlign='center';g.fillText(pending?'Кадр готовится…':'Кадр недоступен',x+w/2,y+h/2);g.textAlign='left'
 }
+// Keep the supplementary camera images whole and undistorted inside their
+// existing cells. The black margins are deliberate; no source crop or render.
+function sideFrame(g,image,x,y,w,h,pending){
+ const iw=image?.width,ih=image?.height;
+ if(!Number.isFinite(iw)||!Number.isFinite(ih)||iw<=0||ih<=0)return missing(g,x,y,w,h,pending);
+ const scale=Math.min(w/iw,h/ih),pw=iw*scale,ph=ih*scale;
+ g.drawImage(image,x+(w-pw)/2,y+(h-ph)/2,pw,ph)
+}
 export function display(ui,roll,event){
  const [main,a,b]=roll.photos,c=ui.photo,g=c.getContext('2d');const gap=4,[W,H]=roll.sizes[0],x=W+gap,side=roll.sizes[1][0];
  c.width=x+side;c.height=H;g.fillStyle='#202020';g.fillRect(0,0,c.width,c.height);
  if(main)g.drawImage(main,0,0,W,H);else missing(g,0,0,W,H,roll.workerPending);
  const sh=Math.min(roll.sizes[1][1],Math.floor(c.height*.365)),last=2*(sh+gap);
- if(a)g.drawImage(a,x,0,side,sh);else missing(g,x,0,side,sh,roll.workerPending);
- if(b)g.drawImage(b,x,sh+gap,side,sh);else missing(g,x,sh+gap,side,sh,roll.workerPending);
+ sideFrame(g,a,x,0,side,sh,roll.workerPending);
+ sideFrame(g,b,x,sh+gap,side,sh,roll.workerPending);
  if(main&&roll.crop){const p=roll.crop,hh=c.height-last,scale=Math.min(side/p.w,hh/p.h),ww=p.w*scale,ht=p.h*scale;g.drawImage(main,p.x,p.y,p.w,p.h,x+(side-ww)/2,last+(hh-ht)/2,ww,ht)}
  else missing(g,x,last,side,c.height-last,roll.workerPending);
  ui.speed.textContent=event.kph+' км/ч при ограничении '+event.posted;

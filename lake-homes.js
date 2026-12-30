@@ -271,10 +271,13 @@ export function lakeHouse(world,b,g,id,point,poly){
  const H=n*story+base+.259,coat=snow?0xe6ecf0:roof;
  // OSM has no storeys for this particular cafe; inferred two-storey
  // wall was up to 2 m above the actual front/side wall. Own exact body.
- const ownsContact=id===519206520;
+ // Explicit two-storey school was inferred as one storey from OSM usage.
+ const ownsContact=id===519206520||id===418577797;
  // Lower roof edge remains solid at the same perimeter; the .25 m
  // cap is an eave allowance, not a second storey.
- if(ownsContact)b.solid.contact?.house(id,poly,o.y-6,H+6+.25);
+ // The school roof overhang floats above its wall edge: do not fill
+ // the visible gap with a vertical collider. Its sloped roof follows TREAD.
+ if(ownsContact)b.solid.contact?.house(id,poly,o.y-6,H+6+(id===418577797?.02:.25));
  footprint(world,b,o,H,coat);
  for(const e of o.edges)front(b,g,o,e,cfg,H,base,story);
  let left=-l*.5,right=l*.5,run=0;

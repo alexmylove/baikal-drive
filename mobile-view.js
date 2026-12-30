@@ -53,15 +53,19 @@ export function phoneView({pause,clear,refresh}){
  },{capture:true});
  // A fullscreen child hides the website menu even when the Tilda parent unhides it.
  // Release it only on an explicit return to the embedded lobby; pause and direct play stay untouched.
- if(parent!==window)by('toHome').addEventListener('click',()=>{
-  if(!isFull())return;
-  returningToSite=true;
-  try{api?.unlock?.()}catch{}
-  try{
-   const exit=document.exitFullscreen?document.exitFullscreen():document.webkitExitFullscreen();
-   Promise.resolve(exit).catch(()=>{returningToSite=false})
-  }catch{returningToSite=false}
- },{capture:true});
+ if(parent!==window){
+  const returnToSite=()=>{
+   if(!isFull())return;
+   returningToSite=true;
+   try{api?.unlock?.()}catch{}
+   try{
+    const exit=document.exitFullscreen?document.exitFullscreen():document.webkitExitFullscreen();
+    Promise.resolve(exit).catch(()=>{returningToSite=false})
+   }catch{returningToSite=false}
+  };
+  // Pause-menu and arrival-screen buttons both call menuFromPlay.
+  for(const id of ['toHome','again'])by(id).addEventListener('click',returnToSite,{capture:true})
+ }
  for(const name of ['fullscreenchange','webkitfullscreenchange'])document.addEventListener(name,()=>{
   const active=isFull();if(wasFull&&!active){if(!returningToSite)preferWindow=true;returningToSite=false}wasFull=active;sync()
  });

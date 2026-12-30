@@ -153,7 +153,7 @@ function podkova(b){
 // and glazed stair turret face the forecourt adjoining the wheel.
 function vera(b){
   const front=9.802,w=26.3;
-  const cedar=sheet(0x44332f),roof=sheet(0x763e36),dark=glass(0x363c41);
+  const cedar=sheet(0x44332f),roof=sheet(0x763e36),dark=glass(0x3f505e);
   b.site([22594.9,34102.05],-.884,()=>{
     b.box(0,-2.682,0,w,4.27,front*2,0x956043);
     // Rear ground climbs above the low lake-facing plinth.
@@ -200,22 +200,39 @@ function vera(b){
       b.panel(0,15.731,.274,front*2+.6,.541,.464,b.winter?snow:chalk);
     });
     b.at(w/2-.865,0,front-.633,PI*.25,()=>{
-      b.turn(0,-.213,0,dark,[[0,3.013],[17.013,3.013]],14);
+      // Vera Baikal, Gorkogo 8. Align the mullions with the actual corners
+      // of the glass facets. The broad floor bands are separate from the
+      // narrow transoms, with the deepest band just below the top two rows.
+      const facets=20,spandrel=sheet(0x332e34);
+      b.turn(0,-.213,0,dark,[[0,3.013],[17.013,3.013]],facets);
       postAt(b,'vera-tower',3.013,2.25,0,-.213,0);
-      for(let j=0;j<14;j++){
-        const a=j*PI/7;
-        b.rod([3.011*Math.sin(a),1.319,3.011*Math.cos(a)],[3.011*Math.sin(a),16.951,3.011*Math.cos(a)],.064,frame,4);
+      for(let j=0;j<facets;j++){
+        const a=(j-.5)*2*PI/facets;
+        const x=3.019*Math.sin(a),z=3.019*Math.cos(a);
+        b.rod([x,1.319,z],[x,16.793,z],.042,black,4);
       }
-      for(let k=0;k<5;k++){
-        const y=1.511+k*3.312;
-        b.turn(0,y,0,cedar,[[0,3.038],[.209,3.038]],14);
-        b.turn(0,y+1.663,0,black,[[0,3.036],[.086,3.036]],14);
-      }
-      b.turn(0,16.729,0,chalk,[[0,3.144],[.219,3.519],[.452,3.519]],10);
-      b.turn(0,17.146,0,b.winter?snow:roof,[[0,3.537],[.399,2.436],[1.408,.898],[2.614,.101]],10);
+      for(const [y,h] of [[1.511,.209],[4.905,.279],[7.979,.347],[10.724,.64],[13.871,.31]])
+        b.turn(0,y,0,spandrel,[[0,3.033],[h,3.033]],facets);
+      for(const y of [3.442,6.485,9.483,11.958,13.403,15.963])
+        b.turn(0,y,0,black,[[0,3.027],[.067,3.027]],facets);
+      // Octagonal overhang, dark drip edge and a smaller pyramidal crown.
+      b.turn(0,16.729,0,white,[[0,2.863],[.109,3.814],[.417,3.814]],8);
+      b.turn(0,17.146,0,frame,[[0,3.814],[.073,3.814]],8);
+      b.turn(0,17.219,0,b.winter?snow:roof,[[0,3.814],[.048,2.303],[2.541,.101]],8);
       b.rod([0,19.494,0],[0,20.644,0],.059,black,4);
-      b.box(0,4.823,3.886,7.468,.474,4.912,white);
-      b.sign(0,4.846,6.352,6.267,.411,'ОТЕЛЬ ВЕРА','#422f21');
+      // Chamfer the street corners without moving the posts, stair or deck.
+      const outline=[[-3.734,1.43],[-3.734,5.769],[-2.06,6.342],
+                     [2.06,6.342],[3.734,5.769],[3.734,1.43]];
+      for(let j=0;j<outline.length;j++){
+        const [x,z]=outline[j],[u,v]=outline[(j+1)%outline.length];
+        const a=h=>[x,h,z],c=h=>[u,h,v];
+        b.face(a(4.823),c(4.823),c(5.239),a(5.239),white);
+        b.face(a(5.239),c(5.239),c(5.297),a(5.297),black);
+        b.face([0,5.297,3.886],a(5.297),c(5.297),null,b.winter?snow:chalk);
+        b.face([0,4.823,3.886],c(4.823),a(4.823),null,white,.71);
+      }
+      b.box(0,4.68,5.77,6.748,.148,.166,black);
+      b.sign(0,4.849,6.358,3.246,.359,'ОТЕЛЬ ВЕРА','#282328');
       b.box(0,-.612,3.793,6.966,2.033,4.88,0x946849);
       padAt(b,6.966,4.88,0,1.421,3.793,'tread');
       for(const s of sides)solidAt(b,'vera-landing',.147,2.033,4.88,3.409*s,-.612,3.793);

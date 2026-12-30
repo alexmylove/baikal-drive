@@ -1,6 +1,6 @@
 // Baikalskaya 174A and 176. The former generic facade at 5358 m is
 // another property. Use the actual OSM outlines next to the outbound stop.
-import {ShapeUtils,Vector2} from 'three';
+import {ShapeUtils,Vector2,Vector3,Matrix4,Float32BufferAttribute} from 'three';
 import {at,axis,boardTexture,roadSign} from './mesh.js';
 const ivory=0xe5e5dc,grey=0xa7a9a3,steel=0x414c57,gold=0xd7bf7d;
 const pane=[0x657887,0x8398a1,0x6e828c,0x566878,0x879ca7,0x7e9092];
@@ -9,14 +9,58 @@ function panel(S,p,x,y,z,w,h,c){
  const a=x-w/2,l=x+w/2;
  S.quad(at(p,a,y,z),at(p,l,y,z),at(p,l,y+h,z),at(p,a,y+h,z),c)
 }
-function tag(g,p,x,y,z,w,h,c,ink,name,sub=''){
+function tag(g,p,x,y,z,w,h,c,ink,name,sub='',endCard=false){
  const tex=boardTexture(768,144,(ctx,W,H)=>{
   ctx.fillStyle=c;ctx.fillRect(0,0,W,H);
   ctx.textAlign='center';ctx.fillStyle=ink;ctx.font='bold '+(sub?'83px':'103px')+' Arial';
   ctx.fillText(name,W*.5,sub?85:108,W-42);
   if(sub){ctx.font='bold 33px Arial';ctx.fillText(sub,W*.5,127,W-50)}
+  if(endCard)lakeSlide(ctx)
  });
- roadSign(g,p,x,y,z,w,h,tex)
+ return roadSign(g,p,x,y,z,w,h,tex)
+}
+// A fictional, independently drawn civic slide; no operator logo or real ad.
+// The first 120 px of the existing shop texture contain only background.
+function lakeSlide(c){
+ c.save();c.translate(4,23);c.beginPath();c.rect(0,0,110,90);c.clip();
+ const sky=c.createLinearGradient(0,0,0,90);sky.addColorStop(0,'#223e67');sky.addColorStop(.63,'#e5a588');sky.addColorStop(1,'#8dbbc7');
+ c.fillStyle=sky;c.fillRect(0,0,110,90);
+ c.fillStyle='#ffe4b2';c.beginPath();c.arc(85,25,8,0,Math.PI*2);c.fill();
+ const shape=(pts,col)=>{c.fillStyle=col;c.beginPath();pts.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath();c.fill()};
+ shape([[0,45],[11,42],[23,46],[37,39],[52,42],[68,37],[78,40],[92,34],[110,41],[110,90],[0,90]],'#586b81');
+ shape([[0,48],[20,46],[39,47],[55,45],[76,46],[96,43],[110,44],[110,90],[0,90]],'#719ca7');
+ shape([[0,50],[15,48],[38,50],[61,49],[80,50],[110,47],[110,90],[0,90]],'#294b60');
+ c.fillStyle='#feefcf';c.textAlign='left';c.textBaseline='alphabetic';c.font='bold 19px Arial, sans-serif';c.fillText('БАЙКАЛ',8,72,94);
+ c.font='bold 7px Arial, sans-serif';c.fillText('БЕРЕГИТЕ ОЗЕРО',9,82,94);c.restore()
+}
+// Merge the end-wall display into the adjacent shop sign's existing material
+// and draw call. The old dark matrix remains visible when broadcasting stops.
+function fitEnd(g,shop,end){
+ const geo=shop.geometry,pos=[],norm=[],uv=[],idx=[];
+ const T=(u,v)=>[(u/768-.5)*7.315,(.5-v/144)*.942,0];
+ function quad(points,n,u0,v0,u1,v1){
+  const k=pos.length/3;for(const p of points){pos.push(...p);norm.push(...n)}
+  uv.push(u0/768,1-v0/144,u1/768,1-v0/144,u0/768,1-v1/144,u1/768,1-v1/144);
+  idx.push(k,k+2,k+1,k+2,k+3,k+1)
+ }
+ // Preserve the shop's uninterrupted flat backing; the title uses its original
+ // UVs and backing colour. Sample the blank gutter for the leftmost part.
+ quad([T(0,0),T(128,0),T(0,144),T(128,144)],[0,0,1],132,0,132,144);
+ quad([T(128,0),T(768,0),T(128,144),T(768,144)],[0,0,1],128,0,768,144);
+ shop.updateMatrix();
+ const inverse=new Matrix4().copy(shop.matrix).invert();
+ const corner=(u,h)=>new Vector3(...at(end,u,h,-.319)).applyMatrix4(inverse).toArray();
+ const n=new Vector3(-end.fx,0,-end.fz).transformDirection(inverse).toArray();
+ quad([corner(-5.25,11.71),corner(5.25,11.71),corner(-5.25,3.13),corner(5.25,3.13)],n,4.5,23.5,113.5,112.5);
+ for(const [name,a,n] of [['position',pos,3],['normal',norm,3],['uv',uv,2]])
+  geo.setAttribute(name,new Float32BufferAttribute(a,n));
+ geo.setIndex(idx);geo.computeBoundingSphere();geo.computeBoundingBox();
+ const prev=g.userData.clock;let last;
+ const set=minute=>{
+  const active=minute>=360&&minute<1380;
+  if(active!==last){geo.setDrawRange(0,active?18:12);last=active}
+ };
+ g.userData.clock=minute=>{prev?.(minute);set(minute)};set(615)
 }
 function classroom(S,p,x,y,w,h,i,detail){
  const tint=pane[i%6];
@@ -103,7 +147,7 @@ function facade(b,g,p,w,i,main,winter){
 }
 
 function retail(b,g,p,w,i,winter){
- const S=b.solid,front=i===0,dark=0x343b42;
+ const S=b.solid,front=i===0,dark=0x343b42;let shop;
  S.box(p,0,-2.34,.114,w+.068,6.813,.266,0xc7c3b7);
  S.box(p,0,-.82,.041,w+.153,1.23,.182,0x645e57);
  S.box(p,0,4.261,0,w+.339,.188,.38,winter?snow:0x687075);
@@ -127,7 +171,7 @@ function retail(b,g,p,w,i,winter){
    panel(S,p,X,3.252,-.331,w*.484,.799,0xb9b9b0);
    for(let k=-3;k<=3;k++)panel(S,p,X+k*w*.063,3.253,-.343,.021,.798,0x898e8e);
    tag(g,p,w*.5-1.43,3.625,-.355,2.185,.455,'#245682','#fffef9','БАЙКАЛЬСКАЯ  174А')
-  }else tag(g,p,X,3.668,-.342,7.315,.942,'#587469','#f5f4eb','ЗОО LOVE','ЗООТОВАРЫ');
+  }else shop=tag(g,p,X,3.668,-.342,7.315,.942,'#587469','#f5f4eb','ЗОО LOVE','ЗООТОВАРЫ',true);
   for(let j=-2;j<=2;j++){
    const x=X+j*(w/10-.027),entry=j===side;
    const h=entry?.118:.438;
@@ -155,7 +199,8 @@ function retail(b,g,p,w,i,winter){
    }
   }
  }
- for(let k of [-1,0,1])S.box(p,k*(w*.5-.11),.037,-.166,.211,4.198,.297,dark)
+ for(let k of [-1,0,1])S.box(p,k*(w*.5-.11),.037,-.166,.211,4.198,.297,dark);
+ return shop
 }
 // Baikalskaya 174A: Kineskop's current inventory lists the LED wall as
 // 10.56 x 8.64 m; DOOH S002A (26 June 2026) and T-19's reverse view show
@@ -205,12 +250,14 @@ export function tsimlyanskayaPlot(world,b,g,id,ps){
  if(!school&&id!==805927662)return false;
  const y=world.route.at(school?5843:5752).y+(school?.079:.03),S=b.solid;
  const points=ps.map(([x,z])=>new Vector2(x,z)),flip=ShapeUtils.area(points)>0?Math.PI:0;
+ let shop,end;
  for(let j=0;j<ps.length;j++){
   const [x,z]=ps[j],[u,v]=ps[(j+1)%ps.length],w=Math.hypot(x-u,v-z);
   const p=axis((x+u)/2,y,(z+v)/2,Math.atan2(v-z,u-x)+flip);
   if(school)facade(b,g,p,w,j,j<4,world.winter);
-  else {retail(b,g,p,w,j,world.winter);retailUpper(b,p,w,j,world.winter)}
+  else {const sign=retail(b,g,p,w,j,world.winter);if(sign)shop=sign;if(j===1)end=p;retailUpper(b,p,w,j,world.winter)}
  }
+ if(shop&&end)fitEnd(g,shop,end);
  const height=y+(school?11.923:retailTop);
  for(const t of ShapeUtils.triangulateShape(points,[])){
   const [a,c,d]=t.map(i=>[ps[i][0],height,ps[i][1]]);

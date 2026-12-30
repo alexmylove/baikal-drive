@@ -193,7 +193,7 @@ function flowerbeds(b,site,world){
  }
 }
 // Permanent fascia photographed at the clinic on 25 September 2026.
-// All three rows share the existing single sign plane and material.
+// Keep the original title pixels; the empty top corners also hold the plaque inscription.
 function clinicName(g,q){
  const map=boardTexture(896,192,(c,w,h)=>{
   c.textAlign='center';c.textBaseline='middle';c.lineJoin='round';
@@ -204,9 +204,39 @@ function clinicName(g,q){
    c.lineWidth=3.6;c.strokeStyle='#e3ece5';c.strokeText(text,w/2,y,max);
    c.fillStyle='#00766b';c.fillText(text,w/2,y,max)
   }
+  // Opening photograph, 25 Sep 2026: role and tenure over surname, then first
+  // name and patronymic. Original lettering, not a scan or a sculptural image.
+  c.fillStyle='#51372f';
+  for(const [text,x,y,size,max] of [
+   ['ПЕРВЫЙ ГЛАВНЫЙ ВРАЧ',112,15,19,196],
+   ['ИРКУТСКОГО ДИАГНОСТИЧЕСКОГО ЦЕНТРА',112,35,13,201],
+   ['С 1999 ГОДА ПО 2021 ГОД',112,51,13,193],
+   ['УШАКОВ',784,21,37,197],['ИГОРЬ ВАСИЛЬЕВИЧ',784,49,19,197]
+  ]){
+   c.font='bold '+size+'px Arial, "Liberation Sans", sans-serif';c.fillText(text,x,y,max)
+  }
  });
  const o=roadSign(g,q,0,4.501,-2.476,6.99,1.494,map);
- o.material.side=FrontSide;o.name='Иркутский диагностический центр им. И. В. Ушакова'
+ o.material.side=FrontSide;o.name='Иркутский диагностический центр им. И. В. Ушакова';
+ const pos=[],uv=[],norm=[],idx=[];
+ function rect(x0,y0,x1,y1,z,u0,v0,u1,v1){
+  const i=pos.length/3;
+  pos.push(x0,y1,z,x1,y1,z,x0,y0,z,x1,y0,z);
+  uv.push(u0/896,1-v0/192,u1/896,1-v0/192,u0/896,1-v1/192,u1/896,1-v1/192);
+  for(let j=0;j<4;j++)norm.push(0,0,1);
+  idx.push(i,i+2,i+1,i+2,i+3,i+1)
+ }
+ function title(u0,v0,u1,v1){
+  rect((u0/896-.5)*6.99,(.5-v1/192)*1.494,(u1/896-.5)*6.99,(.5-v0/192)*1.494,0,u0,v0,u1,v1)
+ }
+ title(224,0,672,68);title(0,68,896,192);
+ // Same face orientation, but recessed behind the canopy next to its door.
+ const x=-4.212,y=1.862-4.501,z=-2.476+.202;
+ rect(x-.344,y,x+.344,y+.189,z,6,2,218,62);
+ rect(x-.344,y-.189,x+.344,y,z,678,2,890,62);
+ for(const [key,a,n] of [['position',pos,3],['normal',norm,3],['uv',uv,2]])
+  o.geometry.setAttribute(key,new Float32BufferAttribute(a,n));
+ o.geometry.setIndex(idx);o.geometry.computeBoundingSphere()
 }
 // Both shop fronts use a single 128 px sign strip, preserving the original
 // lettering scale and the separate depths of the two panels.
@@ -307,13 +337,12 @@ function portal(b,g,p,world){
  // Abstract bronze inset only. The portrait and event banner are omitted.
  const plaque=-4.212;
  S.box(q,plaque,1.452,-.123,.832,1.36,.096,0x55595a);
- band(S,q,plaque,1.48,-.181,.774,1.294,0x777a76);
+ band(S,q,plaque,1.48,-.181,.774,1.294,0xb8b9b7);
  for(let j=0;j<12;j++){
   const t=j*Math.PI/6,u=t+Math.PI/6;
   const point=v=>at(q,plaque+.225*Math.cos(v),2.347+.288*Math.sin(v),-.199);
   S.tri(at(q,plaque,2.347,-.199),point(t),point(u),j<6?0x77583e:0x624730,undefined,[-q.fx,0,-q.fz])
  }
- for(const [h,l] of [[1.94,.548],[1.84,.439],[1.741,.514],[1.641,.329]])band(S,q,plaque,h,-.204,l,.038,0x47372c);
  S.box(q,0,5.256,-1.12,7.34,.086,2.64,snow?chalk:al);
  S.box(q,0,4.52,.28,10.84,1.24,1.21,chalk);
  clinicName(g,q);

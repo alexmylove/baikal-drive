@@ -3,7 +3,7 @@
 // are retained intact, including quantisation, normals and per-vertex colours.
 import * as T from 'three';
 import {clamp,smooth} from './vehicle-mesh.js';
-import {identify,hinges,bend,breakaway,LEFT} from './vehicle-joints.js';
+import {identify,hinges,bend,breakaway,LEFT,WING} from './vehicle-joints.js';
 import {intact,condition,brokenWheels} from './jetta-damage.js';
 import {scratches,paintUV} from './roof-scuffs.js';
 import {bootHinge,createOpenings} from './vehicle-latches.js';
@@ -246,7 +246,7 @@ function displace(layer,list,focus,states){
     const part=layer.tags[i/3];
     if(part>=LEFT||layer.door&&!layer.paint&&Math.abs(x)<.763)continue;
     if(focus&&!focus.roof){
-      const forced=states[part]?.hit===focus;
+      const forced=(part===WING?states.wings[+(x>0)]:states[part])?.hit===focus;
       const plate=Math.abs(z)>2.091&&Math.abs(x)<.49&&Math.abs(y-(z<0?.476:.7988))<.168;
       if(!forced&&!plate){
         const X=x-focus.x,Z=z-focus.z;
@@ -409,7 +409,8 @@ export function createCrumple(){
     }else if(hits.length<capacity)hits.push(h);
     else{
       // Do not discard the contacts that hold a broken joint or the roof.
-      const keep=new Set(hinges(hits).filter(Boolean).map(s=>s.hit));
+      const joints=hinges(hits);
+      const keep=new Set(joints.concat(joints.wings).filter(Boolean).map(s=>s.hit));
       let index=-1;
       for(let i=0;i<hits.length;i++)if(!keep.has(hits[i])&&!hits[i].roof&&
         (index<0||hits[i].impact<hits[index].impact))index=i;
@@ -458,6 +459,11 @@ export function createCrumple(){
       h.bounds.min.y=.09;h.bounds.max.y=1.126;
       if(h.z<0){h.bounds.max.z=-.736;h.bounds.min.z=-2.461}
       else{h.bounds.min.z=1.306;h.bounds.max.z=2.561}
+    }
+    // A side strike can fold the whole near wing up to the headlight.
+    if(h.z<-.827&&h.z>=-1.385&&Math.abs(h.x)>.059&&impact>4.7){
+      h.bounds.min.z=-2.22;
+      h.bounds.max.y=Math.max(h.bounds.max.y,.96)
     }
     if(Math.abs(h.z+.641)<.615)h.bounds.max.y=1.172;
     return h;

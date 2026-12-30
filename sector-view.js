@@ -106,6 +106,18 @@ export function nextStream(jobs,busy,camera){
 // or share a visibility decision between the eye, water, mirrors and shadows.
 // Boxes include every vertex, even on a triangle crossing a chunk boundary.
 const localClip=new T.Frustum(),mvp=new T.Matrix4();
+// Adjacent static batches use the same world coordinates. Reuse only
+// the six planes, never draw ranges or visibility. Cameras (including
+// shadow cameras) and transforms can change in place between draws.
+const lastProjection=new T.Matrix4(),lastView=new T.Matrix4(),lastModel=new T.Matrix4();
+let planesReady=false;
+function preparePlanes(camera,model){
+ const projection=camera.projectionMatrix,view=camera.matrixWorldInverse;
+ if(planesReady&&lastProjection.equals(projection)&&lastView.equals(view)&&lastModel.equals(model))return;
+ localClip.setFromProjectionMatrix(mvp.multiplyMatrices(projection,view).multiply(model));
+ lastProjection.copy(projection);lastView.copy(view);lastModel.copy(model);
+ planesReady=true
+}
 const ordinary=T.Object3D.prototype;
 export function clipStaticRanges(mesh){
  if(!mesh.isMesh||mesh.isSkinnedMesh||mesh.isInstancedMesh||mesh.isBatchedMesh||
@@ -145,7 +157,7 @@ export function clipStaticRanges(mesh){
  function clip(camera){
   if(mesh.geometry!==g||g.drawRange.start!==base||g.drawRange.count!==count||
      g.index!==ix||g.attributes.position!==p||p.version!==pv||ix.version!==iv)return;
-  localClip.setFromProjectionMatrix(mvp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(mesh.matrixWorld));
+  preparePlanes(camera,mesh.matrixWorld);
   let first=0,last=boxes.length-1;
   while(first<=last&&!localClip.intersectsBox(boxes[first]))first++;
   while(last>=first&&!localClip.intersectsBox(boxes[last]))last--;

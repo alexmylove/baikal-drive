@@ -141,7 +141,8 @@ export class IrkutskPilot{
   const catchSlide=clamp(slip*1.8-car.yawRate*.2,-.52,.52);
   const target=Math.min(this.curve,traffic);
   const hold=gap<2.7&&front<.2;
-  const brake=hold?.65:handbrake>0?0:clamp((v-target)*.29,0,1);
+  // The parked hold is a minimum, never a reduction of an existing stop.
+  const brake=Math.max(hold?.65:0,handbrake>0?0:clamp((v-target)*.29,0,1));
   const throttle=brake||!target?0:clamp((target-v)*.75+.12,0,1);
   return {steer:clamp(aim+flick+catchSlide,-1,1),throttle,brake,handbrake,reverse:false}
  }

@@ -45,6 +45,7 @@ void main(){
 }`;
 const warm=new T.Color(0xff9a62),lunar=new T.Color(0x9ebeff),darkFog=new T.Color(0x243454),twilight=new T.Color(0xe4a395);
 const neutral=new T.Color(0xe4efff),blue=new T.Color(0x95b5fe);
+const byLampDistance=(a,b)=>a.d-b.d;
 export class DayCycle{
  constructor(light){
   this.light=light;
@@ -101,17 +102,42 @@ export class DayCycle{
  street(world,p,k){
   if(!world)return;
   const list=this.lights;
-  const candidates=[];
+  // A streamed bulb list is immutable after Scenery.segment commits it.
+  // Preserve its insertion order (equal-distance lights must not trade slots).
+  const near=this.streetNear??={x:NaN,z:NaN,sources:[],lengths:[],bulbs:[],pool:[],sorted:[]};
+  const {sources,lengths,bulbs:local,pool,sorted:candidates}=near;
+  let changed=false,sourceCount=0;
   const size=this.light.renderer.domElement.height*2.85;
   for(const {bulbs,g,shine} of world.segments.values()){
    if(shine){shine.points.visible=k>.001;shine.u.intensity.value=k;shine.u.size.value=size}
-   if(k<=.001||!g.visible||!bulbs)continue;
-   for(const a of bulbs){
-    const d=(a[0]-p.x)**2+(a[2]-p.z)**2;
-    if(d<48*48)candidates.push({d,a})
+   if(k<=.001||!g.visible||!bulbs?.length)continue;
+   if(sources[sourceCount]!==bulbs||lengths[sourceCount]!==bulbs.length){
+    sources[sourceCount]=bulbs;lengths[sourceCount]=bulbs.length;changed=true
+   }
+   sourceCount++
+  }
+  if(sources.length!==sourceCount){
+   sources.length=lengths.length=sourceCount;changed=true
+  }
+  // Refit only when the live sector set changes or the viewer moves beyond
+  // the 16 m guard. The 64 m box contains every exact 48 m light below.
+  if(changed||!(Math.abs(p.x-near.x)<=16&&Math.abs(p.z-near.z)<=16)){
+   local.length=0;near.x=p.x;near.z=p.z;
+   for(const rows of sources)for(const a of rows){
+    if(Math.abs(a[0]-p.x)<=64&&Math.abs(a[2]-p.z)<=64)local.push(a)
    }
   }
-  candidates.sort((a,b)=>a.d-b.d);
+  let count=0;
+  for(const a of local){
+   const d=(a[0]-p.x)**2+(a[2]-p.z)**2;
+   if(d<48*48){
+    const pt=pool[count]??={a:null,d:0};
+    pt.a=a;pt.d=d;candidates[count++]=pt
+   }
+  }
+  for(let i=count;i<candidates.length;i++)pool[i].a=null;
+  candidates.length=count;
+  candidates.sort(byLampDistance);
   // A contested slot goes dark continuously at equal distance. The ground
   // field still covers both lights, even with a one-slot phone pool.
   // Along the road the closest slot may reverse in only 1.5 m. Give

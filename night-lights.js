@@ -95,7 +95,59 @@ export function monumentLight(poi,k){
 // segments can contribute. Re-centering shifts it by whole texels, so the
 // same road patch keeps the same samples in both directions of travel.
 const side=384,step=1.5,span=side*step;
-function stamp(data,lamp,ox,oy,oz){
+// Exact sub-texel profiles, at most two per mounted bulb and 160 bulbs
+// per field (696,960 bytes of samples). Prune untouched keys every rebuild;
+// evict the field on dispose. No quantized phase or visual approximation.
+const diameter=33,half=(diameter-1)/2,profileLimit=160;
+function profileFor(cache,lamp,cx,cz,h2,power,epoch){
+ const ax=Math.floor(cx),az=Math.floor(cz);
+ // For a coordinate in (-1,0), subtracting the integer anchor can
+ // round the fractional part. Don't generalize that rare boundary.
+ if(cx>-1&&cx<0||cz>-1&&cz<0)return;
+ const fx=cx-ax,fz=cz-az;
+ let box=cache.get(lamp);
+ if(box){
+  box.epoch=epoch;
+  const prev=box.items;
+  let hit=-1;
+  for(let i=0;i<prev.length;i++){
+   const v=prev[i];
+   if(v.fx===fx&&v.fz===fz&&v.h2===h2&&v.power===power){hit=i;break}
+  }
+  if(hit>=0){
+   if(hit>0){const item=prev[hit];prev[hit]=prev[0];prev[0]=item}
+   return prev[0].pixels
+  }
+ }
+ // Only well-defined lamps with h >= 1 m use this 16-bit profile;
+ // their maximum possible energy is < 12100, so each value is exact.
+ if(!(Number.isFinite(h2)&&h2>=1&&power>0&&power<=149*Math.sqrt(h2)/Math.PI))return;
+ // Avoid calculating a full stamp that is barely on the texture.
+ if(cx<0||cz<0||cx>=side||cz>=side)return;
+ if(!box){
+  if(cache.size>=profileLimit)return; // keep the original stamp path
+  cache.set(lamp,box={epoch,items:[]})
+ }
+ const prev=box.items;
+ // Reuse storage once the two exact phases are established.
+ const entry=prev.length===2?prev.pop():{pixels:new Uint16Array(diameter*diameter)};
+ const pixels=entry.pixels;
+ pixels.fill(0);
+ for(let j=az-half;j<=az+half;j++){
+  const dz=(j-cz)*step,row=(j-az+half)*diameter;
+  for(let i=ax-half;i<=ax+half;i++){
+   const dx=(i-cx)*step,d2=h2+dx*dx+dz*dz;
+   if(d2>=576)continue;
+   const fall=1-d2*d2/(576*576);
+   pixels[row+i-ax+half]=Math.round(255*power*fall*fall/Math.pow(d2,1.36))
+  }
+ }
+ entry.fx=fx;entry.fz=fz;entry.h2=h2;entry.power=power;
+ if(prev.length)prev[1]=prev[0];
+ prev[0]=entry;
+ return pixels
+}
+function stamp(data,lamp,ox,oy,oz,cache,epoch){
  const [x,y,z,old]=lamp;
  const cx=(x-ox)/step-.5,cz=(z-oz)/step-.5;
  if(cx< -16||cz< -16||cx>side+16||cz>side+16)return;
@@ -103,6 +155,24 @@ function stamp(data,lamp,ox,oy,oz){
  const ground=Math.min(255,Math.max(0,Math.round((y-lamp.mount-oy)*2+128)));
  const l=Math.max(0,Math.ceil(cx-16)),r=Math.min(side-1,Math.floor(cx+16));
  const a=Math.max(0,Math.ceil(cz-16)),b=Math.min(side-1,Math.floor(cz+16));
+ const ax=Math.floor(cx)-half,az=Math.floor(cz)-half;
+ const profile=l>=ax&&r<ax+diameter&&a>=az&&b<az+diameter?profileFor(cache,lamp,cx,cz,h2,power,epoch):null;
+ if(profile){
+  // Keep iteration and accumulation order; the byte that describes the
+  // strongest source uses the original un-clamped integer, too.
+  for(let j=a;j<=b;j++){
+   const row=j*side,k=(j-az)*diameter-ax;
+   for(let i=l;i<=r;i++){
+    const e=profile[k+i];
+    if(!e)continue;
+    const t=(row+i)*4;
+    if(e>data[t+3]){data[t+2]=ground;data[t+3]=e}
+    const channel=t+(old?1:0);
+    data[channel]=Math.min(255,data[channel]+e)
+   }
+  }
+  return
+ }
  for(let j=a;j<=b;j++){
   const dz=(j-cz)*step,row=j*side;
   for(let i=l;i<=r;i++){
@@ -125,7 +195,8 @@ function stamp(data,lamp,ox,oy,oz){
 // material. Separate levels of an interchange must not light one another.
 export function streetField(materials){
  const origin={value:new T.Vector3()},tex={value:null},amount={value:0};
- let data,ox,oz,oy;
+ let data,ox,oz,oy,epoch=0;
+ const profiles=new Map();
  const owners=new Map();
  for(const mat of materials){
   const before=mat.onBeforeCompile,key=mat.customProgramCacheKey();
@@ -149,10 +220,10 @@ export function streetField(materials){
   }
  }
  const road=materials[0];
- road.addEventListener('dispose',()=>{tex.value?.dispose();owners.clear()});
+ road.addEventListener('dispose',()=>{tex.value?.dispose();owners.clear();profiles.clear()});
  road.userData.streetField=(world,p,k)=>{
   amount.value=0;
-  if(k<=.001)return;
+  if(k<=.001)return
   const x=Math.round(p.x/48)*48-span/2,z=Math.round(p.z/48)*48-span/2;
   let changed=ox!==x||oz!==z||Math.abs(oy-p.y)>20,n=0;
   for(const [index,v] of world.segments){
@@ -160,7 +231,7 @@ export function streetField(materials){
    n++;
    if(owners.get(index)!==v.bulbs)changed=true
   }
-  if(!n)return;
+  if(!n){profiles.clear();return}
   if(changed||n!==owners.size){
    if(!data){
     data=new Uint8Array(side*side*4);
@@ -170,12 +241,13 @@ export function streetField(materials){
    }else data.fill(0);
    ox=x;oz=z;oy=Math.round(p.y);
    origin.value.set(ox,oy,oz);
-   owners.clear();
+   owners.clear();epoch++;
    for(const [index,v] of world.segments){
     if(!v.g.visible||!v.bulbs?.length)continue;
     owners.set(index,v.bulbs);
-    for(const a of v.bulbs)stamp(data,a,ox,oy,oz)
+    for(const a of v.bulbs)stamp(data,a,ox,oy,oz,profiles,epoch)
    }
+   for(const [lamp,box] of profiles)if(box.epoch!==epoch)profiles.delete(lamp);
    tex.value.needsUpdate=true
   }
   amount.value=k*.84
