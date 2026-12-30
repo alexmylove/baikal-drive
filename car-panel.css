@@ -1,0 +1,132 @@
+/* The one vehicle control panel. Keep the HUD and the radio/window controls
+   outside the scroll region. All original shared fonts and colors remain. */
+#hud #shortcuts{
+ --car-map:calc(clamp(130px,min(13.3vw,22svh),236px) + 31px);
+ position:absolute;left:calc(var(--pad) + env(safe-area-inset-left));top:calc(var(--pad) + env(safe-area-inset-top) + 52px);
+ bottom:calc(var(--pad) + env(safe-area-inset-bottom) + var(--car-map) + 6px);margin-top:0;
+ width:min(284px,calc(100vw - 2*var(--pad)));max-width:none;min-height:0;
+ display:flex;flex-direction:column;gap:6px;align-items:flex-start;
+ pointer-events:none;z-index:3
+}
+#hud:has(#next:not([hidden])) #shortcuts{margin-top:70px}
+body.cockpit #hud #shortcuts{bottom:calc(var(--pad) + env(safe-area-inset-bottom) + 12px);margin-top:0}
+body.touch #hud #shortcuts{bottom:calc(94px + env(safe-area-inset-bottom) + var(--car-map) + 8px)}
+body.cockpit.touch #hud #shortcuts{bottom:calc(94px + env(safe-area-inset-bottom) + 8px)}
+#hud #keyCard{
+ display:flex;flex-direction:column;min-height:0;overflow:hidden;width:100%;padding:0 10px;flex-shrink:1;
+ pointer-events:auto;background:#111a24e6;border-radius:15px;text-shadow:none;
+}
+#hud #keyFold{height:auto;min-height:40px;flex:none;font-size:14px;white-space:normal;text-align:left;gap:7px}
+#hud #keyFold[aria-expanded=false]{min-height:39px}
+#keyFold .fold-icon{margin-left:auto;flex:0 0 15px}
+#hud #keyList{
+ overflow-x:hidden;overflow-y:auto;min-height:0;flex:0 1 auto;overscroll-behavior:contain;touch-action:pan-y;
+ scrollbar-width:thin;scrollbar-color:#ffffff42 transparent;padding:4px 0 8px;pointer-events:auto;
+}
+#keyList>*{display:block;height:auto;gap:0;white-space:normal}
+.car-section + .car-section{border-top:1px solid #fff2}
+#keyList .car-group{
+ width:100%;display:flex;align-items:center;justify-content:space-between;text-align:left;gap:8px;
+ min-height:35px;padding:7px 4px;font:610 14px/1.2 var(--am-text);letter-spacing:0;flex:none
+}
+.car-group svg{width:14px;height:14px;flex:none}
+.car-group[aria-expanded=true] svg{transform:rotate(180deg)}
+.car-group[aria-expanded=true]{color:var(--lime)}
+.car-group-body{display:grid;gap:5px;padding:2px 0 10px;min-width:0}
+#keyList :is(.car-button,.lamp-grid button,.door-grid button,.cab-row button,#carService button){
+ min-height:34px;display:flex;align-items:center;justify-content:flex-start;text-align:left;gap:7px;
+ padding:7px 8px;border-radius:9px;width:100%;max-width:none;background:#ffffff0d;
+ font:540 13px/17px var(--am-text);letter-spacing:0;white-space:normal;overflow-wrap:anywhere
+}
+#keyList :is(.car-button,.lamp-grid button,.door-grid button,.cab-row button,#carService button):hover{background:#ffffff20}
+#keyList button[aria-pressed=true]{color:var(--lime);background:#b7f00017}
+#keyList button[aria-pressed=true] span{color:inherit}
+#keyList button[aria-pressed=true] kbd{color:var(--lime)}
+#keyList button:disabled{opacity:.43;cursor:default}
+#keyList .car-button span{margin-left:0;flex:1;min-width:0}
+#keyList button svg{width:17px;height:17px;flex:none}
+#keyList button kbd{flex:none;margin-left:auto}
+#keyList .lamp-grid,#keyList .door-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+#keyList .lamp-grid button,#keyList .door-grid button{justify-content:center;text-align:center;padding:7px 4px}
+#keyList .car-caption{font:540 12px/15px var(--am-text);color:#d4d7db;margin:5px 0 1px}
+#keyList .cab-row{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin:2px 0 4px}
+#keyList .cab-row b{grid-column:1/-1;color:#d4d7db;font:550 12px/17px var(--am-text)}
+#keyList .cab-row button{justify-content:center}
+#keyList :is(#action,#stepOutside){
+ position:static;inset:auto;transform:none;width:100%;z-index:auto;max-width:none;font:540 13px/17px var(--am-text);
+}
+#keyList #action{color:#172324;background:var(--lime)}
+#keyList #stepOutside{color:inherit}
+#keyList #carService{display:grid;grid-template-columns:1fr;gap:5px;margin:0}
+#keyList #carService button{border:0}
+#keyList #damageTools{display:none!important}
+#keyList .car-section:has(#damageTools:not([hidden])) .car-group{color:#ffd965}
+#keyList .car-options{min-width:0;pointer-events:auto}
+#keyList .car-options label{
+ display:flex;flex-wrap:wrap;gap:4px;align-items:center;justify-content:space-between;min-height:32px;
+ font:540 13px/17px var(--am-text);letter-spacing:0;padding:5px 4px;pointer-events:auto
+}
+#keyList .car-options select{max-width:100%;width:100%;min-height:34px;font:540 13px/17px var(--am-text);letter-spacing:0}
+#keyList .car-options .traffic-option{display:grid;gap:2px}
+#keyList .car-options .traffic-option span{margin:0;font:540 12px/16px var(--am-text)}
+#keyList .car-options .traffic-option input{width:100%;min-width:0;touch-action:none}
+#keyList .car-key-help{font:500 12px/20px var(--am-text);color:#d4d7db;gap:5px}
+#hud #jump{max-width:100%;min-height:34px;pointer-events:auto}
+#routeAction{
+ position:absolute;left:50%;transform:translateX(-50%);bottom:13%;white-space:normal;max-width:75vw;z-index:2;
+ font-size:16px;background:var(--lime);color:#1e2732
+}
+#keyCard:has(#keyList:not([hidden])){box-shadow:0 8px 24px #04091240}
+
+/* On small screens the collapsed entry still sits left; opening it uses the
+   map column temporarily, never touches either pedal or steering buttons. */
+html[data-mobile] [data-state=play] #hud #shortcuts{
+ display:flex;width:min(256px,calc(100vw - var(--ml) - var(--mr)));left:var(--ml);top:calc(var(--mt) + var(--mh) + 5px);
+ bottom:calc(var(--mb) + var(--ms) + 7px);margin-top:0;z-index:4
+}
+html[data-mobile] [data-state=play] #hud:has(#next:not([hidden])) #shortcuts{margin-top:53px}
+html[data-mobile] [data-state=play].cockpit #hud #shortcuts{margin-top:0}
+html[data-mobile] #hud #keyCard{max-width:100%;padding:0 8px;background:#131d29f7}
+html[data-mobile] #hud #keyFold{min-height:44px}
+html[data-mobile] #keyCard:has(#keyList[hidden]){width:max-content;max-width:100%}
+html[data-mobile] #hud #keyList .car-group{min-height:44px}
+html[data-mobile] #hud #keyList :is(.car-button,.lamp-grid button,.door-grid button,.cab-row button,#carService button){min-height:44px;font-size:13px;line-height:16px}
+html[data-mobile] #keyList kbd{display:none}
+html[data-mobile] #keyList #carService svg{display:inline-block}
+html[data-mobile] #hud:has(#keyList:not([hidden])) #map-box{visibility:hidden;pointer-events:none}
+html[data-mobile] #hud #jump{font-size:12px;min-height:36px;width:max-content}
+html[data-mobile] #hud #keyCard:has(#keyList:not([hidden]))+#jump{display:none}
+html[data-mobile] #tools{gap:4px}
+html[data-mobile] [data-state=play] #tools :is(#forecast,#sound,#full){display:flex}
+html[data-mobile] [data-state=play] #tools #stereo{width:var(--mh);font-size:21px}
+html[data-mobile] [data-state=play] #tools .round{min-width:var(--mh);flex-shrink:0}
+html[data-mobile] #hud #distance{max-width:calc(100dvw - var(--ml) - var(--mr) - 5*var(--mh) - 24px);font-size:13px}
+html[data-mobile] #dash{top:calc(var(--mt) + var(--mh) + 6px);max-height:calc(100dvh - var(--mt) - var(--mh) - var(--mb) - var(--ms) - 12px)}
+html[data-mobile] #dash .dash-head{position:static;font:650 20px/1.15 var(--am-display);padding:7px 0;margin:0 0 8px}
+html[data-mobile] #routeAction{font-size:13px;bottom:calc(var(--mb) + var(--ms) + 7px);min-height:38px;max-width:48vw}
+@media(max-height:680px) and (min-width:891px){
+ #hud #shortcuts{--car-map:calc(clamp(130px,min(13.3vw,22svh),236px) + 29px)}
+}
+@media (max-height:500px) and (orientation:landscape){
+ #hud #shortcuts{top:calc(var(--pad) + 43px);bottom:calc(var(--pad) + 10px + var(--car-map))}
+ #hud:has(#next:not([hidden])) #shortcuts{margin-top:50px}
+ #hud #keyCard{padding-inline:7px}
+ #hud #keyFold{min-height:36px}
+ #hud #keyList .car-group{min-height:31px}
+ body.touch #hud #shortcuts{bottom:calc(76px + env(safe-area-inset-bottom) + 6px)}
+ body.touch #hud:has(#keyList:not([hidden])) #map-box{visibility:hidden;pointer-events:none}
+ html[data-mobile] #hud #shortcuts{max-height:none}
+ html[data-mobile] [data-state=play] #hud #shortcuts{bottom:calc(var(--mb) + var(--ms) + 7px)}
+ html[data-mobile] #hud:has(#next:not([hidden])) #shortcuts{margin-top:48px}
+ html[data-mobile] #hud #keyCard:has(#keyList[hidden]){flex:none}
+}
+@media(max-width:620px){
+ html[data-mobile] #hud #shortcuts{width:min(242px,calc(100vw - var(--ml) - var(--mr)))}
+ html[data-mobile] [data-state=play] #tools{gap:3px}
+}
+#keyCard:has(#damageTools:not([hidden])) #keyFold{color:#ffd965}
+.car-section:has(#stepOutside:not(:disabled):not([hidden])) .car-group{color:var(--lime)}
+#hud #shortcuts #keyList[hidden]{display:none!important}
+html[data-mobile] #hud:has(#keyList:not([hidden])) #note{
+ left:auto;right:var(--mr);transform:none;max-width:calc(100vw - min(256px,100vw - var(--ml) - var(--mr)) - var(--ml) - var(--mr) - 12px);text-align:right
+}

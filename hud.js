@@ -8,7 +8,7 @@ const show=(el,t)=>{if(el.textContent!==t)el.textContent=t};
 export class Hud{
  constructor(maps,guide){
   this.maps=maps;this.guide=guide;
-  for(const name of ['distance','next','marker','speed','tach','gear','liters','odo','action','note'])this[name]=$('#'+name);
+  for(const name of ['distance','next','marker','speed','tach','gear','liters','odo','action','routeAction','note'])this[name]=$('#'+name);
   this.meters=this.distance.querySelector('span');this.title=this.next.querySelector('b');
   this.nextDistance=this.next.querySelector('small');this.arrow=this.next.querySelector('use');
   this.titlePOI=this.marker.querySelector('span');
@@ -39,7 +39,7 @@ export class Hud{
   const width=this.marker.offsetWidth,ht=this.marker.offsetHeight,limit=Math.min(width*.5+14,innerWidth*.5);
   const x=clamp(.5*(1+projected.x)*innerWidth,limit,innerWidth-limit);
   let y=clamp(.5*(1-projected.y)*innerHeight,ht+15,innerHeight*.63);
-  for(const name of ['.destination','#tools','#note','#shortcuts']){
+  for(const name of ['.destination','#tools','#note','#keyCard','#jump']){
    const panel=document.querySelector(name);
    if(panel.hidden)continue;
    const a=panel.getBoundingClientRect();
@@ -66,7 +66,7 @@ export class Hud{
   const port=sim.atPort;
   const m=sim.progress;
   show(this.meters,sim.completed?'Свободная поездка':dist(FINISH-m));
-  $('#stepOutside').hidden=!sim.canExit;
+  const exit=$('#stepOutside');exit.hidden=false;exit.disabled=!sim.canExit;exit.title=sim.canExit?'Выйти из машины':'Выход доступен у финиша на стоянке';
   const next=!sim.completed&&upcomingTurn(m);
   const delta=next?next[0]-m:Infinity;
   this.next.hidden=delta>(s>10745?630:244)||!next;
@@ -83,10 +83,23 @@ export class Hud{
   else if(sim.engine&&(sim.canExit&&port||(sim.totaled||sim.damageState.wheelMask)&&v<.35))action='Заглушить мотор';
   else if(!sim.engine)action=sim.fuel>0?'Завести мотор':'Вернуться на АЗС';
   else if(s>11489&&s<43389&&!sim.automatic&&v<.3)action='Перейти к Тальцам';
-  this.action.hidden=!action;
-  if(action)show(this.action,(document.body.classList.contains('touch')||sim.refueling?'':'E · ')+action);
-  const text=stage.smoke.phase==='idle'?(stage.smoke.count?'Закурить':'Пачка пуста'):'Затяжка';
-  show($('#keySmoke span'),text);
+  // Route-level actions stay separate, while the unique left control
+  // handles contextual refuelling. Engine/recovery have their own buttons.
+  const routeAction=action==='Завершить поездку'||action==='Перейти к Тальцам';
+  const carAction=action==='Заправить до полного'||action.startsWith('Заправляем')||action==='Вернуться на АЗС';
+  this.action.hidden=!carAction;this.routeAction.hidden=!routeAction;
+  if(carAction)show(this.action,action);if(routeAction)show(this.routeAction,(document.body.classList.contains('touch')?'':'E · ')+action);
+  const read=(id,text,pressed,disabled)=>{
+   const el=$('#'+id);show(el.querySelector('span'),text);
+   if(pressed!==undefined&&el.getAttribute('aria-pressed')!==String(pressed))el.setAttribute('aria-pressed',String(pressed));
+   if(disabled!==undefined&&el.disabled!==!!disabled)el.disabled=!!disabled
+  };
+  read('carEngine',sim.engine?'Заглушить мотор':'Завести мотор',sim.engine,sim.refueling||sim.flooded||sim.car.overturned||!sim.fuel||sim.engine&&v>.3);
+  const mode=stage.jet.wiperMode||'auto';
+  read('carWipers','Дворники · '+({auto:'авто',low:'медленно',high:'быстро',off:'выкл.'})[mode],mode!=='off');
+  const camera=!!stage.view.cockpit;read('camera',camera?'Вид снаружи':'Вид из салона',camera);
+  read('carSeat',stage.view.passenger?'На место водителя':'На место пассажира',!!stage.view.passenger);
+  read('carWindows','Все стёкла',stage.jet.state.windowTargets.every(Boolean));
   if(t>this.until||sim.car.overturned){
    let message='';
    if(sim.car.overturned)message='Машина перевернулась';

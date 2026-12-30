@@ -13,7 +13,7 @@ export function departure(prefs,save,change,mixer,sim,onPower){
   active($('standardDrive'),!prefs.sport);active($('sportDrive'),prefs.sport);
   $('powerText').textContent=value?'Stage 3 · 265 л.с.':'1.4 TSI · 125 л.с.';
   $('driveMode').value=value?'sport':'standard';
-  if(document.body.dataset.state==='menu')sim()?.setSport(value);
+  if(['menu','play'].includes(document.body.dataset.state))sim()?.setSport(value);
   onPower();save()
  };
  const showTime=()=>{

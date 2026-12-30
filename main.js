@@ -96,7 +96,7 @@ function cigarette(putOut){
   const fresh=pack.phase==='idle';
   if(pack.action()){
    if(!stage.view.cockpit)stage.view.set(true);
-   if(fresh)hud.notify('В пачке '+pack.count+(mobile?' · Сигарета в меню':' · G  Затяжка · X  Потушить'),sim,3.8)
+   if(fresh)hud.notify('В пачке '+pack.count+(mobile?' · Сигарета в панели управления':' · G  Затяжка · X  Потушить'),sim,3.8)
   }
  }
  write()
@@ -106,6 +106,26 @@ function write(){
  if(sim?.arrived&&sim.completed&&state==='walk')put('save',snapshot());
  if(sim&&sim.p.s>20&&!sim.arrived&&state!=='home'&&state!=='loading'&&returnTo!=='arrived')put('save',snapshot())
 }
+// These are the same controls in the travelling panel or the paused
+// settings, never duplicate form elements, values or click handlers.
+const carPanelFields=['driveMode','response','assist'];
+function mountCarPanel(mode){
+ const driving=mode==='play';
+ for(const id of carPanelFields){
+  const label=$('#'+id).closest('label'),parent=driving?$('#carSettingsHere'):$('#'+id+'Home');
+  if(label.parentElement!==parent)parent.append(label)
+ }
+ const service=$('#carService'),home=driving?$('#carServiceHere'):$('#carServiceHome');
+ if(service.parentElement!==home)home.append(service);
+ service.hidden=!driving&&mode!=='menu'
+}
+for(const toggle of document.querySelectorAll('.car-group'))toggle.onclick=()=>{
+ const section=$('#'+toggle.getAttribute('aria-controls')),open=section.hidden;
+ for(const other of document.querySelectorAll('.car-group')){
+  other.setAttribute('aria-expanded','false');$('#'+other.getAttribute('aria-controls')).hidden=true
+ }
+ if(open){section.hidden=false;toggle.setAttribute('aria-expanded','true');toggle.scrollIntoView({block:'nearest'})}
+};
 function setMode(mode){
  if(contextLost&&mode!=='loading')return;
  if(mode==='home')activity(false);
@@ -127,7 +147,7 @@ function setMode(mode){
  $('#mapPage').hidden=mode!=='map';$('#settings').hidden=mode==='map';
  $('#pause-row').hidden=mode!=='menu';
  $('#initialFuel').parentElement.hidden=mode==='menu';
- $('#toHome').hidden=mode==='help';$('#carService').hidden=mode!=='menu';
+ $('#toHome').hidden=mode==='help';mountCarPanel(mode);
  if(!visible){keys.clear();guide.pause()}
  if(mode==='play')guide.resume();
  if(mode!=='help'&&mode!=='menu')mixer.open(false);
@@ -176,7 +196,7 @@ function graphicsReadout(){
  $('#qualityHint').textContent=reducedMode?'После сбоя временно включено низкое качество. Выбери режим, чтобы сменить его.':tips[level]
 }
 function foldKeys(val){
- prefs.foldKeys=!!val;$('#showKeys').checked=!prefs.foldKeys;
+ prefs.foldKeys=val==null?mobile:!!val;$('#showKeys').checked=!prefs.foldKeys;
  $('#keyFold').setAttribute('aria-expanded',String(!prefs.foldKeys));
  $('#keyList').hidden=prefs.foldKeys
 }
@@ -583,9 +603,8 @@ function action(code){
   }
  }
 }
-for(const [id,code] of Object.entries({footBack:'KeyE',footCamera:'KeyC',footSmoke:'KeyG',footOut:'KeyX',footGo:'KeyP',beamCycle:'KeyL',fogCycle:'KeyZ',lensCycle:'KeyQ',keySmoke:'KeyG',keyCam:'KeyC',keyMap:'KeyM',jump:'KeyJ',pilot:'KeyP',forecast:'KeyT',hintPilot:'KeyP',camera:'KeyC',sound:'KeyV',full:'KeyF',pause:'Escape',action:'KeyE'}))click('#'+id,()=>action(code));
+for(const [id,code] of Object.entries({footBack:'KeyE',footCamera:'KeyC',footSmoke:'KeyG',footOut:'KeyX',footGo:'KeyP',beamCycle:'KeyL',fogCycle:'KeyZ',lensCycle:'KeyQ',jump:'KeyJ',pilot:'KeyP',forecast:'KeyT',camera:'KeyC',carEngine:'MobileEngine',carWipers:'Digit6',carHorn:'KeyH',carWindows:'KeyY',carSeat:'Digit7',sound:'KeyV',full:'KeyF',pause:'Escape',action:'KeyE',routeAction:'KeyE'}))click('#'+id,()=>action(code));
 click('#irkPilot',()=>action('Digit8'));
-click('#hintIrk',()=>action('Digit8'));
 click('#footDrive',()=>driveOn(false,true));
 for(const [id,fn] of Object.entries({summer:()=>snow(false),winter:()=>snow(true),start:()=>start(),continue:()=>{const v=saved();if(v)start(v.s,{resume:v})},retry:()=>location.reload(),
  homeHelp:help,homeSound:()=>help(true),menu:pause,homeMap:toggleMap,map:toggleMap,distance:toggleMap,routeBtn:toggleMap,close,resume:close,reset,repair,toHome:menuFromPlay,
@@ -602,7 +621,9 @@ $('#showKeys').onchange=e=>{foldKeys(!e.target.checked);put('prefs',prefs)};
 for(const id of ['soundSetting','assist','hands','quality','touchSetting','showTurns','showPlaces']){
  $('#'+id).addEventListener('change',async e=>{
   if(id==='quality')clearReducedMode();
-  prefs[id]=id==='quality'?e.target.value:e.target.checked;applySettings(true);
+  prefs[id]=id==='quality'?e.target.value:e.target.checked;
+  if(id==='assist'&&state==='play'&&sim){sim.assist=prefs.assist;put('prefs',prefs);return}
+  applySettings(true);
   if(id!=='quality'||!stage||state!=='menu')return;
   slowPeriods=stablePeriods=frameCount=submitMs=frameSpan=0;
   setMode('loading');progress(.12,'Настраиваем графику');
@@ -612,9 +633,9 @@ for(const id of ['soundSetting','assist','hands','quality','touchSetting','showT
  })
 }
 function cabinReadout(){
- if(!stage||!stereo.shown)return;
+ if(!stage||state!=='play'||$('#keyList').hidden)return;
  const q=stage.jet.state;
- for(const el of document.querySelectorAll('#dash .door-grid button')){
+ for(const el of document.querySelectorAll('#keyList .door-grid button')){
   const win=el.hasAttribute('data-win');
   const on=!!(win?q.windowTargets[el.dataset.win]:q.doorTargets[el.dataset.door]);
   if(el.getAttribute('aria-pressed')!==String(on))el.setAttribute('aria-pressed',String(on));
@@ -754,7 +775,7 @@ function tick(now){
  if(mobile)submitMs+=Math.min(50,performance.now()-submitStart);
  if(state==='walk'&&stage.walk.returned){driveOn(false,true);return}
  if(stage.dropped){hud.notify(mobile?'Сигарета выпала':'Сигарета выпала · R вернёт на дорогу',sim);stage.dropped=false}
- if(stereo.shown)cabinReadout();
+ if(state==='play'&&!$('#keyList').hidden)cabinReadout();
  if(state==='play'){hud.draw(sim,stage);stereo.tick(stage.smoke,guide.playing&&guide.gain>0)}
  const p=sim.p,c=sim.car,b=sim.traffic;
  audio.update(c,{dt,throttle:c.throttle,brake:c.brake,engine:sim.engine,cockpit:stage.view.cockpit,winter:sim.winter,

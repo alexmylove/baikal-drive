@@ -26,8 +26,8 @@ export class Stereo{
   this.bind('prev',()=>this.jump(-1));
   this.bind('skip',()=>this.jump(1));
   this.bind('listen',()=>this.toggle());
-  this.bind('lightUp',()=>{smoke(false);this.show(false)});
-  this.bind('out',()=>{smoke(true);this.show(false)});
+  this.bind('lightUp',()=>smoke(false));
+  this.bind('out',()=>smoke(true));
   $('files').onchange=e=>{this.files(e.target.files);e.target.value=''};
   $('volume').value=prefs.volume??.58;
   $('volume').oninput=e=>{
@@ -313,7 +313,7 @@ export class Stereo{
     }
    }
   }
-  if(!this.shown)return;
+  if(this.state()!=='play')return;
   const signature=pack.count+':'+pack.phase+':'+pack.canPuff;
   if(this.packState===signature)return;
   this.packState=signature;

@@ -22,7 +22,7 @@ const panel=(id,children)=>{
 
 export function mobileControls({action,keys,getState,getStage,getSim,stereo,prefs}){
  if(!document.documentElement.hasAttribute('data-mobile'))return;
- const dash=byId('dash'),tools=byId('tools'),more=byId('stereo');
+ const dash=byId('dash');
  const hold=(id,name,text,parent,first=false)=>{
   const b=button(id,text);b.dataset.control=name;
   if(first)parent.prepend(b);else parent.append(b);
@@ -32,116 +32,17 @@ export function mobileControls({action,keys,getState,getStage,getSim,stereo,pref
  hold('mobileHandbrake','handbrake','Ручник',document.querySelector('.pedal-pad'),true);
  hold('mobileRun','handbrake','Бег',byId('footMove'));
  byId('footCamera').textContent='Вид';byId('footOut').textContent='Потушить';
- byId('stepOutside').textContent='Выйти из машины';
  document.querySelector('#touch [data-control=brake]').setAttribute('aria-label','Тормоз, удерживать для заднего хода');
- const quick=(id,title,code,path)=>{
-  const b=icon(button(id,'',()=>action(code)),title,path);
-  b.className='round road-only';tools.insertBefore(b,byId('camera'));return b
- };
- const beam=quick('mobileBeam','Сменить свет фар','KeyL','M13 5Q22 6 22 12T13 19H11Q7 12 11 5ZM2 9l4-2m-4 7 4-2m-4 7 4-2');
- quick('mobileHorn','Сигнал','KeyH','M2 9h5l7-5v16l-7-5H2Zm5 6V9m10 0q3 3 0 6m3-9q5 6 0 12');
- more.title='Управление машиной';more.setAttribute('aria-label',more.title);
- more.textContent='Ещё';
- byId('dashClose').setAttribute('aria-label','Закрыть панель');
- dash.setAttribute('aria-label','Управление машиной');
- const control=(id,title,code,close=false)=>button(id,title,()=>{
-  if(close)stereo.show(false);
-  action(code);sync()
- });
- // The view switch and the exterior angle selector have different jobs.
- const view=byId('camera');
- const cabinView=control('mobileView','Вид из салона','KeyC',true);
- const cabinTabView=control('mobileCabinView','Вид из салона','KeyC',true);
- function syncView(){
-  const inside=document.body.classList.contains('cockpit');
-  label(view,inside?'Снаружи':'В салон');
-  view.title=inside?'Сейчас в салоне · Показать машину снаружи':'Сейчас снаружи · Сесть в салон';
-  view.setAttribute('aria-label',view.title);
-  for(const b of [cabinView,cabinTabView]){
-   label(b,inside?'Вид снаружи':'Вид из салона');
-   pressed(b,inside)
-  }
-  pressed(view,inside)
- }
- new MutationObserver(syncView).observe(document.body,{attributes:true,attributeFilter:['class']});
- syncView();
- const engine=control('mobileEngine','Мотор','MobileEngine',true);
- const wipers=control('mobileWipers','Дворники','Digit6');
- const windows=control('mobileWindows','Все стёкла','KeyY');
- const exit=control('mobileExit','Выйти у финиша','Digit5',true);
- const sound=control('mobileSound','Звук','KeyV');
- const full=control('mobileFull','Во весь экран','KeyF',true);
- full.hidden=byId('full').hidden;
- const [glass,doors]=dash.querySelectorAll('.door-grid');
- const drive=panel('mobileCar',[
-  cabinView,byId('lensCycle'),byId('beamCycle'),byId('fogCycle'),wipers,engine,
-  control('mobileForecast','Сменить погоду','KeyT',true),sound,full
- ]);
- drive.querySelector('#lensCycle').textContent='Внешний ракурс';
- const cabin=panel('mobileCabin',[cabinTabView,exit,control('mobileSeat','Сменить место','Digit7',true),glass,windows,doors,dash.querySelector('.cab-row')]);
-
- for(const [i,w] of Array.from(glass.children).entries())w.textContent=['Окно водителя','Окно пассажира','Заднее левое','Заднее правое'][i];
- const [driver,passenger]=cabin.querySelectorAll('[data-door]');
- driver.textContent='Дверь водителя';passenger.textContent='Дверь пассажира';
- const music=panel('mobileMusic',['.mix-tabs','.media-screen','.station-title','.stations'].map(q=>dash.querySelector(q)));
- const trip=panel('mobileTrip',[
-  control('mobileMap','Карта','KeyM',true),control('mobileJump','Перемещение','KeyJ',true),
-  control('mobileReset','Вернуть на дорогу','KeyR',true),control('mobileRepair','Починить авто','Digit0',true),
-  control('mobilePilot','Автопилот','KeyP',true),control('mobileIrk','Иркутский автопилот','Digit8',true),
-  control('mobileSettings','Пауза и настройки','Escape',true)
- ]);
- const head=dash.querySelector('.dash-head');
- const tabs=[['Авто',drive],['Салон',cabin],['Музыка',music],['Путь',trip]];
- function select(active){
-  for(const [,page] of tabs){
-   page.hidden=page!==active;
-   pressed(byId(page.id+'Tab'),page===active)
-  }
-  dash.scrollTop=0;sync()
- }
- head.replaceChildren(...tabs.map(([text,page])=>{
-  const b=button(page.id+'Tab',text,()=>select(page));b.setAttribute('aria-controls',page.id);
-  return b
- }),byId('dashClose'));
- dash.replaceChildren(head,...tabs.map(([,page])=>page));
- const lightNames=['Свет выключен','Габариты','Ближний свет','Дальний свет'];
- const fogNames=['ПТФ выключены','Передние ПТФ','ПТФ + задний'];
- const modes={auto:'авто',low:'редко',high:'часто',off:'выкл.'};
- function sync(){
-  const stage=getStage(),sim=getSim();
-  if(!stage||!sim||getState()!=='play')return;
-  pressed(beam,stage.beam);
-  beam.classList.toggle('high',stage.beam===3);
-  const title=lightNames[stage.beam||0];
-  if(beam.title!==title){beam.title=title;beam.setAttribute('aria-label','Сменить свет фар. '+title)}
-  if(!stereo.shown)return;
-  label(byId('beamCycle'),title);label(byId('fogCycle'),fogNames[stage.fogs||0]);
-  const mode=stage.jet.wiperMode||'auto';
-  label(wipers,'Дворники · '+modes[mode]);pressed(wipers,mode!=='off');
-  label(full,document.fullscreenElement||document.webkitFullscreenElement?'Выйти из полного экрана':'Во весь экран');
-  label(sound,prefs.soundSetting?'Звук включён':'Звук выключен');pressed(sound,prefs.soundSetting);
-  label(engine,sim.engine?'Заглушить мотор':'Завести мотор');
-  engine.disabled=!!(sim.refueling||sim.flooded||sim.car.overturned||!sim.fuel);
-  pressed(byId('mobilePilot'),sim.automatic&&!sim.irkutsk);
-  pressed(byId('mobileIrk'),sim.irkutsk);
-  pressed(windows,stage.jet.state.windowTargets.every(Boolean));
-  exit.disabled=!sim.canExit;label(exit,exit.disabled?'Выход у финиша':'Выйти из машины')
- }
- select(drive);
- // No animation loop. The open panel tracks the contextual action and vehicle state.
- let timer;
- new MutationObserver(()=>{
-  clearInterval(timer);
-  if(stereo.shown){sync();timer=setInterval(sync,200)}
- }).observe(dash,{attributes:true,attributeFilter:['hidden']});
- new MutationObserver(sync).observe(byId('beamCycle'),{childList:true});
- new MutationObserver(sync).observe(document.body,{attributes:true,attributeFilter:['data-state']});
- dash.addEventListener('click',sync);
+ // One shared car panel. Keep the existing radio and global controls in
+ // the right toolbar instead of constructing duplicate Auto/Cabin/Trip tabs.
+ const more=byId('stereo');
+ more.title='Магнитола';more.setAttribute('aria-label','Магнитола');
+ byId('dashClose').setAttribute('aria-label','Закрыть магнитолу');
  // A second finger or a recent pinch can suppress native click. Forward only
  // a completed tap, never a cancelled pointer, a drag or a scrolling gesture.
  // Manual takeover can change a pilot toggle from "off" to "on" while
  // the finger is still down. Read the simulation, not the delayed HUD.
- const pilotButtons=new Set(['pilot','irkPilot','mobilePilot','mobileIrk','hintPilot','hintIrk']);
+ const pilotButtons=new Set(['pilot','irkPilot']);
  const pilotMode=b=>{
   if(!pilotButtons.has(b.id))return;
   const sim=getSim();
@@ -158,12 +59,13 @@ export function mobileControls({action,keys,getState,getStage,getSim,stereo,pref
  new MutationObserver(records=>{
   if(records.some(r=>r.oldValue!==document.body.getAttribute('data-state')))invalidateTaps()
  }).observe(document.body,{attributes:true,attributeFilter:['data-state'],attributeOldValue:true});
- new MutationObserver(records=>{
+ const panelsChanged=new MutationObserver(records=>{
   for(const {target,oldValue} of records){
-   if((target===dash||target.classList.contains('mobile-page'))&&oldValue!==target.getAttribute('hidden'))
+   if((target===dash||target.id==='keyList'||target.classList.contains('car-group-body'))&&oldValue!==target.getAttribute('hidden'))
     invalidateTaps(b=>target.contains(b))
   }
- }).observe(dash,{subtree:true,attributes:true,attributeFilter:['hidden'],attributeOldValue:true});
+ });
+ for(const root of [dash,byId('keyCard')])panelsChanged.observe(root,{subtree:true,attributes:true,attributeFilter:['hidden'],attributeOldValue:true});
  document.addEventListener('visibilitychange',()=>{if(document.hidden)invalidateTaps()});
  const consumeClick=e=>{
   if(forwarded.length>=8)forwarded.shift();
@@ -226,10 +128,10 @@ export function mobileControls({action,keys,getState,getStage,getSim,stereo,pref
  hints.replaceChildren();
  for(const text of [
   'Удерживай газ или тормоз и одновременно рули стрелками. После остановки держи тормоз для заднего хода.',
-  '«В салон» переключает вид от водителя, «Снаружи» возвращает внешний вид. В «Ещё» → «Авто» можно выбрать внешний ракурс.',
+  'Слева «Управление машиной» → «Свет и обзор»: вид из салона, внешний вид и ракурс.',
   'Удерживай «Назад» для взгляда назад. Проведи по дороге для обзора. Во внешнем виде своди и разводи два пальца для масштаба.',
-  '«Ещё» открывает свет, дворники, мотор, салон, музыку и перемещение. Двери открываются на стоянке. Выйти можно у финиша.',
-  'Нажми на мини-карту или расстояние, чтобы открыть маршрут. Пауза открывает настройки, возврат на дорогу и ремонт.'
+  'На левой панели собраны свет, дворники, мотор, салон, автопилоты и помощь машине. Музыка открывается через значок радио справа.',
+  'Нажми на мини-карту или расстояние, чтобы открыть маршрут. Возврат на дорогу и ремонт — в левой панели «Восстановление». Глобальные настройки доступны через паузу.'
  ]){
   const p=document.createElement('p');p.textContent=text;hints.append(p)
  }
