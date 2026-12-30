@@ -93,13 +93,28 @@ export function glassDamage(){
   }
   overlay.material.uniforms.marks.value=tex;overlay.visible=true
  }
- function stamp(i,x,y,impact){
+ function stamp(i,x,y,impact,replay=false){
   if(!masks.has(i))masks.set(i,createMask(i));
   const mask=masks.get(i);
-  const previous=mask.marks.find(v=>Math.hypot(v.x-x,v.y-y)<.156);
-  if(previous&&impact<previous.impact+3||mask.marks.length>=3)return;
-  mask.marks.push({x,y,impact});
-  paint(mask.ctx,impact,x,y,19743+1843*i+mask.marks.length*193);
+  const marks=mask.marks,seed=19743+1843*i;
+  const previous=marks.find(v=>Math.hypot(v.x-x,v.y-y)<.156);
+  if(marks.length>=3){
+   // A fourth strike can still spread a crack on the same side pane.
+   // Keep its origin and seed, never evict a distant fracture.
+   if(i<3||replay||!previous)return;
+   let near=previous;
+   for(const m of marks)if(Math.hypot(m.x-x,m.y-y)<.156&&m.impact>=near.impact)near=m;
+   if(near.impact>=21||impact<near.impact+3)return;
+   near.impact=impact;
+   mask.ctx.clearRect(...mask.region);
+   for(const [n,m] of marks.entries())paint(mask.ctx,m.impact,m.x,m.y,seed+(n+1)*193)
+  }else{
+   // Saved side marks are final cracks, not chronological impacts. An
+   // upgraded earlier mark must not suppress a later one on reload.
+   if(previous&&(!replay||i<3)&&impact<previous.impact+3)return;
+   marks.push({x,y,impact});
+   paint(mask.ctx,impact,x,y,seed+marks.length*193)
+  }
   mask.tex.needsUpdate=true;show(i)
  }
  return {
@@ -116,7 +131,7 @@ export function glassDamage(){
     if(!Array.isArray(a)||a.length!==4||!a.every(Number.isFinite))continue;
     const [i,x,y,impact]=a;
     if(![0,1,3,4,5,6].includes(i)||Math.abs(x)>1||y<0||y>1||impact<5||impact>300)continue;
-    stamp(i,x,y,impact);
+    stamp(i,x,y,impact,true);
    }
   },
   impact({x,z,impact,nx=0,nz=0}){

@@ -149,6 +149,9 @@ class ContactSector{
  // only, excluding ornamental trim and upper floors.
  facades(p,ids,m,start=0,risers=null){
   const y=m?m[13]:0;
+  // Both triangles of a vertical panel often sample the same midpoint.
+  // Reuse only the terrain query within this mesh, never the wall decision.
+  let lastX,lastZ,ground;
   for(let i=start;i<ids.length;i+=3){
    const a=3*ids[i],b=3*ids[i+1],c=3*ids[i+2];
    const lo=Math.min(p[a+1],p[b+1],p[c+1])+y;
@@ -160,10 +163,13 @@ class ContactSector{
    if((p[n]-p[a])**2+(p[n+2]-p[a+2])**2<1.45)continue;
    const x=p[a]+(m?m[12]:0),z=p[a+2]+(m?m[14]:0);
    const u=p[n]+(m?m[12]:0),v=p[n+2]+(m?m[14]:0);
-   const q=this.world.route.past(.5*(x+u),.5*(z+v));
-   if(q.dist>145)continue;
-   const ground=this.world.ground(.5*(x+u),.5*(z+v),q);
-   if(lo>ground+1.66||hi<ground+.16)continue;
+   const mx=.5*(x+u),mz=.5*(z+v);
+   if(!Object.is(mx,lastX)||!Object.is(mz,lastZ)){
+    const q=this.world.route.past(mx,mz);
+    ground=q.dist>145?null:this.world.ground(mx,mz,q);
+    lastX=mx;lastZ=mz
+   }
+   if(ground===null||lo>ground+1.66||hi<ground+.16)continue;
    this.edge([x,lo,z],[u,lo,v],.045,hi-lo-(risers?.has(i)?.045:0),'facade')
   }
  }

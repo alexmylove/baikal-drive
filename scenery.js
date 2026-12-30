@@ -109,6 +109,102 @@ const mid=(a,b,t=.5)=>a.map((v,i)=>mix(v,b[i],t));
 const palette=[0x675e55,0x69705d,0x535b61,0x6a453b,0x734b42,0x545e68,0x5d706a];
 const front=[0xe8ecf1,0xe3dbce,0xeee7d9,0xf5eddf,0xe8eeff,0xd4e5e0,0xfffcf6];
 const skip=new Set([...ringIds,...timberIds,...sovietIds,...kirovIds,...leninaIds,...outerIds,...boulevardIds,...theatreIds,...quayIds,...bayIds,...shoreSites,...cottageIds,156753648,161547494,121410047,161547511,80238973,263772988]);
+// Baikalskaya 108, facing the fountain. The mapped outline omits levels.
+// Keep all four original edges. Only the wall tops follow the taller roof.
+function furExchange(b,world,id,poly,y){
+ const S=b.solid,H=24.6,ice=world.winter,detail=!world.mobile&&desktopTier===0;
+ const stone=0x91877b,frame=0xd8d5c9,steel=0x555353;
+ b.solid.contact?.house(id,poly,y-6,H+6);
+ const corners=poly.map(([x,z])=>[x,y,z]),top=corners.map(a=>raise(a,H));
+ S.quad(top[0],top[3],top[2],top[1],ice?0xe4eaed:0x696966);
+ // Outside is on the right of the directed edge (negative local depth).
+ for(let i=0;i<4;i++){
+  const j=(i+3)%4,a=corners[i],v=corners[j];
+  const L=Math.hypot(v[0]-a[0],v[2]-a[2]);
+  const p=axis(...a,Math.atan2(v[2]-a[2],v[0]-a[0]));
+  const pt=(x,h,d)=>at(p,x,h,-d);
+  const panel=(x,h,w,l,d,c)=>S.quad(pt(x-w/2,h,d),pt(x+w/2,h,d),
+   pt(x+w/2,h+l,d),pt(x-w/2,h+l,d),c);
+  b.concrete.quad(raise(a,-6),raise(v,-6),raise(v,2.59),raise(a,2.59),0x776f66,[0,0,L/3,2.86]);
+  S.quad(raise(a,2.59),raise(v,2.59),top[j],top[i],i===3?stone:0x898177);
+  panel(L/2,H-1.13,L,.09,.024,0x5f5952);
+  panel(L/2,H-.13,L,.13,.035,ice?0xe3e7e7:0xa79e91);
+  if(i===0){
+   // Short return over the adjoining low building, visible in the oblique view.
+   for(let n=0;n<4;n++)for(let row=0;row<2;row++){
+    const x=L*(.24+n*.17),h=12.77+row*5.16;
+    panel(x,h,1.94,2.06,.026,0xbfb8aa);
+    panel(x,h+2.06,1.94,1.9,.034,0x545c5e);
+    panel(x,h+2.06,.082,1.9,.063,frame)
+   }
+  }
+  if(i!==3)continue;
+  // Eight bays. The two outer windows have fewer lights. The upper
+  // three rows share the same axes as the ground-floor shop openings.
+  const pane=[0x474748,0x555654,0x555050,0x43494d,0x4d4a49];
+  const bay=[.088,.194,.316,.438,.56,.682,.804,.912];
+  panel(L/2,7.08,L,.86,.045,0xd5d5cb);
+  for(let n=0;n<bay.length;n++){
+   const x=L*bay[n],edge=n===0||n===7,w=L*(edge?.066:.097);
+   if(detail)panel(x-w*.5-.32,8.01,.052,H-9.15,.013,0x786f65);
+   for(let row=0;row<4;row++){
+    if(row===0&&n===1)continue;
+    const h=3.23+row*5.16;
+    panel(x,h,w,3.35,.027,frame);
+    panel(x,h+.106,w-.205,3.12,.051,pane[(n+row*2)%pane.length]);
+    panel(x,h+1.36,w,.106,.074,frame);
+    const lights=edge?3:4;
+    for(let j=1;j<lights;j++)panel(x+w*(j/lights-.5),h,.093,3.35,.079,frame);
+    if(detail)panel(x,h-.17,w+.09,.16,.058,0x665e58)
+   }
+   if(n!==1)panel(x,.64,w*.82,1.24,.031,0x45474a)
+  }
+  const door=L*bay[1];
+  panel(door,.1,6.29,7.87,.073,0x263136);
+  panel(door,.19,5.42,6.71,.094,0x522628);
+  for(const h of [.35,3.38])panel(door,h,4.61,2.54,.109,0x25262a);
+  panel(door,.29,.138,5.83,.134,0x482f2a);
+  panel(door,2.55,5.87,.51,.146,0x381f21);
+
+  // Red rooftop letters, drawn with straight strokes in the solid batch.
+  const stroke=(a,c,x,z,w,d,tone)=>{
+   const u=x-a,v=z-c,f=.5*w/Math.hypot(u,v);
+   const point=(l,h,s)=>pt(l+s*v*f,h-s*u*f,d);
+   S.quad(point(a,c,1),point(x,z,1),point(x,z,-1),point(a,c,-1),tone)
+  };
+  const strokes={
+   'М':['0008','0824','2448','4840'],'Е':['0008','0848','0434','0040'],
+   'Х':['0048','0840'],'А':['0028','2840','1333'],'С':['0008','0848','0040'],
+   'И':['0008','0048','4840'],'Б':['0008','0848','0444','4440','4000'],
+   'Р':['0008','0848','4844','4404']
+  };
+  const title='МЕХА СИБИРИ',step=L*.031;
+  panel(L*.827,H+.08,step*11,.176,-.26,steel);
+  for(const k of [-4,0,4])panel(L*.827+step*k,H,.12,.12,-.26,steel);
+  for(let n=0;n<title.length;n++){
+   const x=L*.827+step*(n-5.4);
+   for(const [a,c,u,v] of strokes[title[n]]||[]){
+    stroke(x+a*.31,H+.22+c*.19,x+u*.31,H+.22+v*.19,.256,-.23,0xa22f2a)
+   }
+  }
+  // Open antenna frame. Two intersecting elevations share the roof centre.
+  const cx=L*.55,cz=-8.6;
+  for(const d of [-1,1]){
+   stroke(cx+1.63*d,H,cx+1.63*d,H+12.74,.16,cz,steel);
+   if(detail)for(let n=0;n<3;n++){
+    const h=H+n*4.1;
+    stroke(cx+1.63*d,h,cx-1.63*d,h+4.1,.099,cz-.08*d,steel)
+   }
+   const a=pt(cx,H,cz+d*1.45),u=pt(cx,H,cz+d*1.45+.17*d);
+   S.quad(a,u,raise(u,12.74),raise(a,12.74),steel)
+  }
+  for(const h of [H+4.27,H+9.84,H+12.53]){
+   panel(cx,h,5.84,.264,cz,steel);
+   const a=pt(cx,h,cz-2.42),u=pt(cx,h,cz+2.42);
+   S.quad(u,a,raise(a,.264),raise(u,.264),steel)
+  }
+ }
+}
 function house(b,r,world,d,detail,g){
  const [id,levels,usage,path]=d;
  if(id===656135883)return; // Replaced once in mappedDetails, including its body.
@@ -139,6 +235,7 @@ function house(b,r,world,d,detail,g){
  const h=floors*(s>64489&&low?3.13:tall)+.52;
  let y=world.ground(x,z,point);
  const drop=s>64989?18:6;
+ if(id===129747922&&poly.length===4)return furExchange(b,world,id,poly,y);
  if(id===80579447)return clinic(b,g,world,id,poly);
  if(s>865&&s<1025&&chkalova(b,g,world,id,poly,y,tree))return;
  if(id===129207345)return lenina13a(b,world,poly);

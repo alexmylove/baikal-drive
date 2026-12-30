@@ -139,10 +139,10 @@ function fencing(b,a,c){
 
 function waveDeck(b){
   const x0=-8.673,x1=13.267;
-  const wave=x=>-8.557+.93*Math.cos((x-2.441)*.396);
+  const phase=x=>(x-2.441)*.396;
+  const wave=x=>-8.557+.93*Math.cos(phase(x));
   const front=x=>-2.849;
-  const hinge=(x,y,z)=>[x,y,z];
-  const mat=b.winter?snow:sheet(0x87674e);
+  const mat=b.winter?snow:sheet(0x303638);
   const lift=.167;
   const surface=(a,c,z,w)=>{
     const y=lift;
@@ -206,26 +206,52 @@ function waveDeck(b){
     const a=wave(x),end=x===x0?6.818:5.211;
     railing(Array.from({length:17},(_,j)=>[x,a+(end-a)*j/16]));
   }
-  function bench(a,c,edge,width=.669){
-    const n=Math.ceil((c-a)/.284),tone=b.winter?snow:plank;
-    const point=(t,y,offset)=>{const x=a+(c-a)*t;return [x,y,edge(x)+offset]};
-    for(let j=0;j<n;j++){
-      const lo=j/n,hi=(j+.966)/n,l=-width*.5,r=-l,y=.637;
-      const front=point(lo,y,r),back=point(lo,y,l),front2=point(hi,y,r),back2=point(hi,y,l);
-      b.face(front,front2,back2,back,tone,.862+b.random()*.226);
-      b.face(point(lo,.194,r),point(hi,.194,r),front2,front,wood);
-      b.face(point(hi,.194,l),point(lo,.194,l),back,back2,wood);
+  // Two sweeping rows at the July 2026 lookout. The timber courses follow
+  // the lake edge. Section lengths and walking gaps are model estimates.
+  function bench(a,c,offset,width,boards){
+    const edge=x=>wave(x)+offset;
+    const base=.194,lip=.575,top=.637;
+    const point=(x,y,f)=>{
+      const slope=-.93*.396*Math.sin(phase(x));
+      const shift=f*width/Math.hypot(1,slope);
+      return [x-shift*slope,y,edge(x)+shift];
+    };
+    const tone=b.winter?snow:plank;
+    for(let j=0;j<boards;j++){
+      const lo=a+(c-a)*j/boards,hi=a+(c-a)*(j+1)/boards;
+      const shade=.89+b.random()*.135;
+      for(let k=0;k<3;k++){
+        const l=k/3-.5,r=(k+1)/3-.5;
+        b.face(point(lo,top,r),point(hi,top,r),point(hi,top,l),point(lo,top,l),
+          tone,shade*(k===1?.938:1));
+      }
+      for(const side of sides){
+        const u=side>0?lo:hi,v=side>0?hi:lo,f=side*.5;
+        const left=point(u,lip,f),right=point(v,lip,f);
+        b.face(point(u,base,f),point(v,base,f),right,left,wood,shade);
+        b.face(left,right,point(v,top,f),point(u,top,f),tone,.91);
+      }
     }
-    for(const i of [0,1]){
-      const d=(i-.5)*width;
-      b.face(point(i,.194,d),point(i,.194,-d),point(i,.636,-d),point(i,.636,d),wood);
+    for(const side of sides){
+      const x=side>0?c:a,f=side*.5;
+      b.face(point(x,base,f),point(x,base,-f),point(x,top,-f),point(x,top,f),wood);
+    }
+    // Short chords track the bends without closing either end of the aisle.
+    const n=Math.ceil((c-a)/.94);
+    for(let i=0;i<n;i++){
+      const u=a+(c-a)*i/n,v=a+(c-a)*(i+1)/n;
+      const start=[u,edge(u)],end=[v,edge(v)];
+      b.at((u+v)/2,0,(start[1]+end[1])/2,heading(start,end),()=>{
+        solidAt(b,'memorial-seat',span(start,end)+.05,top-base,width+.032,0,base);
+      });
     }
   }
-  bench(-7.117,-2.613,x=>wave(x)+1.437,.774);
-  bench(-2.111,6.838,x=>wave(x)+1.437,.774);
-  bench(7.493,11.342,x=>wave(x)+1.437,.774);
-  bench(-5.123,3.947,x=>-4.052+.346*Math.sin(x*.48),.636);
-  bench(4.397,8.739,x=>-4.052+.346*Math.sin(x*.48),.636);
+  // Retain the original number of timber samples and downstream RNG state.
+  bench(-7.117,-2.862,1.437,.774,16);
+  bench(-1.862,6.665,1.437,.774,32);
+  bench(7.665,11.342,1.437,.774,14);
+  bench(-5.123,3.672,3.317,.636,32);
+  bench(4.672,8.739,3.317,.636,16);
 }
 
 function information(b){

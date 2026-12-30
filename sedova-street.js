@@ -208,15 +208,31 @@ function square(world,b){
    line(-.595,1.251,.595,1.251);
    for(const d of [-1,1])line(d*.606,.775+d*.465,d*.606,.775-d*.465);
   }
-  for(const side of [-1,1]){
-   S.quad(pt(side*.595,h-2.26,-.1),pt(side*.595,h-2.26,1.24),
-    pt(side*.197,h-.42,1.24),pt(side*.197,h,-.1),g)
+  // From the square the skyline has one thin central point, a broad
+  // shoulder and a lower bevel. Keep the three original support plans.
+  const section=(w,front,back,y)=>[
+   pt(-w,y,front),pt(w,y,front),pt(w,y,back),pt(-w,y,back)
+  ];
+  const foot=section(.595,1.24,-.1,h-2.26);
+  const crown=k===0?section(.124,.247,-.008,h):
+   k===1?section(.595,1.025,-.1,h):section(.284,.172,-.1,h);
+  const join=(lo,hi,tone)=>{
+   for(let i=0;i<4;i++){
+    const j=(i+1)%4;
+    S.quad(lo[j],lo[i],hi[i],hi[j],tone)
+   }
+  };
+  // Match the granite courses below, without overlaying coplanar strips.
+  const slice=y=>foot.map((a,i)=>a.map((u,j)=>u+(crown[i][j]-u)*(y-h+2.26)/2.26));
+  let row=foot;
+  for(let y=4.46+1.04*Math.ceil((h-2.26-4.46)/1.04);y<h-.024;y+=1.04){
+   const edge=slice(y),next=slice(y+.024);
+   join(row,edge,g);
+   join(edge,next,0x6a554e);
+   row=next
   }
-  for(const z of [-.1,1.24]){
-   const t=z>0?h-.42:h;
-   S.quad(pt(-.595,h-2.26,z),pt(.595,h-2.26,z),pt(.197,t,z),pt(-.197,t,z),g)
-  }
-  S.quad(pt(-.197,h,-.1),pt(.197,h,-.1),pt(.197,h-.42,1.24),pt(-.197,h-.42,1.24),g)
+  join(row,crown,g);
+  S.quad(crown[0],crown[3],crown[2],crown[1],g)
  }
  // The collar alternates three light inscription panels and three dark
  // reliefs. Only model the silhouette and recesses, without lettering.
