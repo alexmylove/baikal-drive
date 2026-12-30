@@ -21,43 +21,87 @@ function column(b,p,x,y,z,h,r,c=bone,cap=bone){
   S.rod(at(p,x,y+bottom,z),at(p,x,y+bottom+t,z),rim*r,bottom>h*.5?cap:c,9,rim*r*1.021)
  }
 }
-function flag(b,p,x,h,z,variant){
- b.metal.rod(at(p,x,h,z),at(p,x,h+1.723,z-1.6),.028,0xcead65,5);
- const colors=[[0xf8f8f2,0x26569c,0xa42b24],[0xe5e5e6,0xe4e6e3,0x367a50],[0x3f7db0,0xf5ebca,0x337bac]][variant];
- for(let i=0;i<3;i++)for(let k=0;k<6;k++){
-  const v=(u,j)=>at(p,x-u*.202,h+1.72-.11*Math.sin(u*.625)-j*.287,z-1.61-.171*Math.sin(u*1.27)+u*.035);
-  b.solid.quad(v(k,i+1),v(k+1,i+1),v(k+1,i),v(k,i),colors[i])
+// Lenina 14, northeast elevation. Two photographs (2011, IRK.ru 2023)
+// show the same seven window groups and one flush entrance, not the
+// old projecting colonnade. The city coat of arms is not reproduced.
+function duma(b,o,H){
+ const {p,l}=o.main,S=b.solid,M=b.metal;
+ const dark=0x39373a,stone=0x665e59,sill=o.snow?0xe6e9eb:0xa9a399;
+ const lower=5.61,middle=11.04;
+ const joint=(x,y,w,h,c=stone,z=-.031)=>band(M,p,x,y,z,w,h,c);
+ // The deeply jointed ground storey gives way to flat vertical panels.
+ band(b.concrete,p,0,.01,-.017,l,1.18,0x514d4b,[0,0,l/2.13,.57]);
+ for(let n=0;n<9;n++)joint(0,1.14+n*.48,l,.036,0x504944);
+ for(let h of [lower,middle]){
+  S.box(p,0,h-.21,-.161,l,.207,.395,0xcfcac1);
+  M.box(p,0,h,-.166,l,.069,.49,sill)
  }
-}
-function duma(b,g,o,H){
- const p=o.main.p,S=b.solid;
+ // The broad intermediate wings each have five lights. The stepped
+ // outer bays have three. Narrower paired lights flank the central trio.
+ const pitch=l/23;
+ const light=(x,w,y,h,arch,glazing)=>{
+  const rise=arch?w*.49:0,t=h-rise;
+  joint(x,y,w,t,0x483b36,-.087);
+  if(arch){
+   ogee(S,p,x,y+t,-.091,w/2,rise,.155,0x57504c,10,true);
+   const top=j=>at(p,x+w*.49*Math.cos(j*Math.PI/10),y+t+rise*Math.sin(j*Math.PI/10),-.092);
+   for(let j=0;j<10;j++)b.glass.tri(at(p,x,y+t,-.092),top(j),top(j+1),glazing,undefined,[-p.fx,0,-p.fz]);
+   for(let k of [-1,1])joint(x+k*(w/2+.078),y,.155,t,0x625c55,-.083)
+  }
+  // Single transom and two lower leaves. Both panes end at the wall.
+  band(b.glass,p,x,y+.077,-.101,w-.152,t-.765,glazing,undefined,.7);
+  band(b.glass,p,x,y+t-.61,-.102,w-.152,.534,0x80949e);
+  joint(x,y+.07,.056,t-.741,0x453935,-.124);
+  joint(x,y-.053,w+.18,.097,sill,-.129)
+ };
+ for(let k=-11;k<=11;k++){
+  const a=Math.abs(k),end=a>=9,broad=a>=4&&!end,center=a<2;
+  const x=pitch*(center?k*.68:k),w=pitch*(center?.299:broad?.526:.51);
+  if(!center)light(x,w*.927,1.298,3.25,!broad,0x354349);
+  for(let j=0;j<3;j++){
+   const y=6.303+j*5.225;
+   light(x,w,y,3.47,false,(a+j)%3===1?0x657986:0x536977);
+   if(j)joint(x,y+3.48,w,.131,0xb7ab9d,-.106)
+  }
+ }
  for(let k of [-1,1]){
-  const x=k*5.153;
-  S.box(p,x,.31,-.23,1.1,H-.76,.491,0xad9986);
-  for(let y=.62;y<H-.84;y+=.71)S.box(p,x,y,-.398,1.19,.663,.276,0xcab4a1);
-  S.box(p,x,.293,-.35,1.61,.812,.755,0x786355);
-  S.box(p,x,H-.914,-.39,1.65,.421,.67,0xead8bc)
+  for(const u of [3.5,8.5]){
+   const x=k*u*pitch;
+   M.rod(at(p,x,.52,-.231),at(p,x,H,-.231),.089,0x8a8f91,6);
+   joint(x,lower+.16,.258,H-lower-.29,0x695f58,-.068)
+  }
+  const x=k*6*pitch;
+  joint(x,6.071,4.98*pitch,.134,0xafa99d,-.121);
+  S.box(p,x,H-.31,-.147,4.96*pitch,.257,.32,sill);
+  for(const u of [9.5,10.5]){
+   joint(k*u*pitch,middle,.528,H-middle,0x706965,-.071)
+  }
  }
- S.box(p,0,H-.111,-.1,10.5,1.788,1,0xc7b19c);
- for(let y of [H+.166,H+1.56])S.box(p,0,y,-.28,11.413,.193,1.053,0xe7d6bc);
- S.box(p,0,.104,-.158,8.94,4.608,.516,0x8c7661);
- for(let k=-1;k<=1;k++){
-  let x=k*2.365;
-  shop(b,p,x,.617,-.362,1.921,3.83,k+1,false,0x584236);
-  b.solid.box(p,x,.689,-.66,.111,3.019,.09,0x6b4f35);
-  flag(b,p,x,5.646,-.83,k===0?0:k<0?1:2)
+ for(const group of [-10,0,10]){
+  const w=3*pitch,h=group?.54:1.19,x=group*pitch;
+  S.box(p,x,H-.15,.095,w,h,.485,0x807870);
+  M.box(p,x,H+h-.156,.09,w+.07,.087,.561,sill)
  }
- for(let x of [-4.16,4.16]){
-  S.box(p,x,1.85,-.481,.842,1.06,.1,0xcba25f);
-  for(let z=0;z<5;z++)band(b.metal,p,x,2.1+z*.102,-.54,z===2?.611:.42,.04,0x453222)
+ // Rectangular stone reveal, one timber door and two burgundy plaques.
+ joint(0,.084,3.152,4.816,0xb1a59a,-.141);
+ joint(0,.082,2.633,4.271,0x312928,-.163);
+ for(let k of [-1,1]){
+  joint(k*.563,.121,1.079,3.161,0x765039,-.191);
+  joint(k*.121,1.515,.062,.663,0xc5aa75,-.203);
+  joint(k*3.018,2.775,1.376,.995,0x7b3b36,-.124);
+  for(let j=0;j<3;j++)joint(k*3.018,3.062+j*.147,j===0?.89:.66,.035,0xc39875,-.133)
  }
- S.box(p,0,4.332,-1.276,9.3,.554,2.85,0xb7a18c);
- b.metal.box(p,0,4.858,-1.265,9.73,.186,2.94,0x634d3e);
- sign(g,p,0,4.608,-2.729,7.99,.436,'АДМИНИСТРАЦИЯ ГОРОДА ИРКУТСКА','#3c3024','','bold 99px Arial',3);
- for(let k of [-3.82,-1.2,1.2,3.82])column(b,p,k,.6,-2.084,3.71,.222,0xbda288);
- steps(b,p,0,-.17,-4.01,8.21,1.5,.786,5,o.snow);
- S.box(p,0,-.266,-1.221,8.22,.887,2.556,0x9a8b7f);
- for(let k of [-1,1])S.box(p,k*4.299,-.19,-1.973,.391,1.129,4.12,0x897566)
+ S.box(p,0,-.055,-.248,3.127,.172,.56,sill);
+ // Two roof masts. The distant second flag is a plain colour field.
+ for(const k of [-1,1]){
+  const x=k*1.98;
+  M.rod(at(p,x,H+.97,.613),at(p,x,H+5.91,.613),.054,0x555855,6);
+  const colors=k<0?[0xf6f6ef,0x2c549a,0xb14437]:[0x42596a,0x42596a,0x42596a];
+  for(let j=0;j<3;j++)for(let n=0;n<4;n++){
+   const v=(u,t)=>at(p,x-u*.409,H+5.583-t*.369-.071*u,.619+.219*Math.sin(u*1.25));
+   S.quad(v(n+1,j+1),v(n,j+1),v(n,j),v(n+1,j),colors[j])
+  }
+ }
 }
 function youth(b,g,o,H){
  const S=b.solid,M=b.metal,p=o.main.p,l=o.main.l;
@@ -318,7 +362,7 @@ function languageInstitute(b,g,o,H){
 export function accents(world,b,g,o,c){
  const {id,main:{p,l},snow}=o,[n,H,,tone,,type,f]=c;
  const S=b.solid,M=b.metal;
- if(f.cityHall)duma(b,g,o,H);
+ if(f.cityHall)duma(b,o,H);
  if(f.theatre)youth(b,g,o,H);
  if(f.campus&&id===122211151)languageInstitute(b,g,o,H);
  if(f.university){

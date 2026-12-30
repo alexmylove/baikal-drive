@@ -14,7 +14,7 @@ const facade={
  80927151:[2,10.1,3.44,0xd3cfc6,0xc6bdb2,'arch',{rust:1,hip:1,trim:0xf8f5e9}],
  80238954:[4,16.7,3.7,0xf5ebd6,0xc8bca9,'flat',{tile:true,accent:'ЕВРАЗИЯ',top:1}],
  122211151:[4,21.3,3.45,0xeab771,0xd39b57,'frame',{campus:1,rust:1,trim:0xfff4dd}],
- 103155576:[4,22.2,3.74,0xc4b3a2,0xac9986,'frame',{rust:2,arc:1,trim:0xeadaC4,cityHall:true}],
+ 103155576:[4,22.2,3.74,0x817a72,0x665e57,'frame',{rust:2,arc:1,trim:0xeadaC4,cityHall:true}],
  103155558:[4,19.1,4.14,0xf2bc9f,0xebae8d,'bay',{rust:1,trim:0xffe6c6,base:0x85827e}],
  103155582:[4,17.1,4.02,0xf2e5d1,0xc59477,'bay',{triples:true,trim:0xfff6eb,base:0x8c715e}],
  864549674:[2,15.2,3.25,0xf3dcba,0xc47a62,'arch',{arc:2,rust:1,trim:0xffedce,university:1,hip:1}],
@@ -159,6 +159,17 @@ function frontSide(world,b,g,o,c,e){
  const S=b.solid;
  storey(b,p,l,-.081,Math.min(cut,H)+.086,mass,tint(ground,1.14),.66);
  if(cut<H)storey(b,p,l,cut,H-cut,mass,tint(wall,1.133),.814);
+ if(f.cityHall&&main){
+  // duma() supplies the entire street frontage. Keep the existing pin
+  // and the seeded pane variants on every following courtyard edge.
+  const bays=Math.round((l-.29)/pitch);
+  for(let k=0;k<bays;k++){
+   const rows=levels-(Math.abs(l*((k+.5)/bays-.5))<4.12?1:0);
+   for(let i=0;i<rows;i++){rnd();rnd()}
+  }
+  pin(world,g,...addresses[id],e.s,p,0,H-.066,-.432);
+  return
+ }
  // The two porticos, recessed wing and Chkalova end share one survey frame.
  if(id===122211151&&[3,5,7,8].includes(j))return;
  // Only the three street sides of Sverdlova 14 use the dedicated elevation.
@@ -237,7 +248,6 @@ function frontSide(world,b,g,o,c,e){
     if(f.arc)ogee(S,p,x,shopHeight*.91,-.226,shopWidth*.512,.57,.17,trim,14,true);
     continue
    }
-   if(!v&&main&&f.cityHall&&Math.abs(x)<4.12)continue;
    if(!v&&main&&f.theatre&&Math.abs(x)<6.13)continue;
    const arch=f.arc>v,variant=Math.floor(rnd()*9);
    const type=arch?(glass==='rus'?'rus':'arch'):glass==='arch'&&f.arc?'bay':glass;
