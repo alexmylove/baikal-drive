@@ -407,7 +407,7 @@ export class Water{
   this.light=light;
   const n=mobile?68:compact?132:224;
   const geo=surfaceMesh(n);this.baseSegments=n;this.gridSegments=n;
-  const fog=scene.fog.color;
+  const fog=light.skyHaze??scene.fog.color;
   this.u=uniforms({time:0,storm:0,cloud:0,flow:0,ice:0,env:null,night:0,goldTex:null,eveningRot:0,sunlight:light.direction,haze:fog,skyRot:0,dusk:0,twilightAmount:0,dawn:0,skySun:new T.Vector3(),center:new T.Vector2(),normalBank:new T.Vector2()});
   this.u.shoreSamples={value:new Float32Array(25)};
   this.u.terminalEnabled={value:0};this.u.terminalMask={value:null};this.u.terminalRows={value:new Float32Array(5)};

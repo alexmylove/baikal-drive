@@ -122,7 +122,7 @@ export class DayCycle{
   this.light=light;
   const u=this.u={};
   for(const [k,v] of Object.entries({daytime:null,evening:null,sun:new T.Vector3(),moon:new T.Vector3(),
-   horizon:light.scene.fog.color,angleDay:0,angleSet:0,dusk:0,night:0,brightness:1,solar:1,twilightAmount:0,dawn:0}))u[k]={value:v};
+   horizon:light.skyHaze??light.scene.fog.color,angleDay:0,angleSet:0,dusk:0,night:0,brightness:1,solar:1,twilightAmount:0,dawn:0}))u[k]={value:v};
   const sky=this.dome=new T.Mesh(new T.SphereGeometry(light.mobile?380:3410,48,22),new T.ShaderMaterial({
    side:T.BackSide,depthWrite:false,uniforms:u,fragmentShader:shader,
    vertexShader:'varying vec3 ray;void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}'

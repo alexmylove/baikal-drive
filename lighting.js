@@ -8,6 +8,7 @@ import {HDRLoader} from 'three/addons/loaders/HDRLoader.js';
 import {mix,smooth,clamp,rng} from './route.js';
 const envLoader=new HDRLoader(),imgLoader=new T.TextureLoader();
 const sunRight=new T.Vector3(),sunUp=new T.Vector3();
+const airCool=new T.Color(0x788c9a),airWarm=new T.Color(0x9c9b8f);
 const mobile=typeof document!=='undefined'&&document.documentElement.hasAttribute('data-mobile');
 // A single budget for JPEG/WebP decode and the HDR loader's staging buffers.
 const waiters=[];
@@ -139,6 +140,7 @@ export class Daylight{
   sun.shadow.bias=-.00015;sun.shadow.normalBias=.021;sun.shadow.radius=2;
   this.hemi=new T.HemisphereLight(0xe4efff,0x948174,.89);
   this.sun=sun;scene.add(sun,sun.target,this.hemi);scene.fog=new T.FogExp2(0xc8d7e3,.0021);
+  this.skyHaze=this.scene.fog.color.clone();this.landHaze=new T.Color();this.clearFogDensity=this.scene.fog.density;
   this.playerShadow=bindPlayerShadow(renderer,scene,sun);
   this.direction=new T.Vector3(-.72,.66,-.24).normalize();this.dusk=false
  }
@@ -168,7 +170,7 @@ export class Daylight{
   this.sun.color.setHex(dusk?0xff9455:winter?0xffdbb8:0xffdbab);
   this.sun.intensity=dusk?2.68:winter?3.62:5.7;
   this.hemi.intensity=dusk?.81:winter?1.24:1.12;
-  scene.fog.color.setHex(dusk?0xefada1:winter?0xcbd6e3:0xbacfe2);
+  scene.fog.color.setHex(dusk?0xefada1:winter?0xcbd6e3:0xbacfe2);this.skyHaze.copy(scene.fog.color);
   this.winter=winter;this.dusk=dusk;
   this.baseline={sun:this.sun.intensity,sky:scene.backgroundIntensity,hemi:this.hemi.intensity,
     fog:scene.fog.color.clone(),sunColor:this.sun.color.clone(),environment:scene.environmentIntensity};
@@ -190,6 +192,38 @@ export class Daylight{
   if(mobile)this.scene.fog.density=Math.max(this.scene.fog.density,2.2/Math.max(420,camera?.far||640));
   // Fade the distant sector edge and no change to the near depth/camera.
   if(desktopTier)this.scene.fog.density=Math.max(this.scene.fog.density,desktopTier===2?.0051:.0039);
+  this.clearFogDensity=this.scene.fog.density;
+   }
+ // Keep the colored lake/sky horizon independent from atmospheric
+ // extinction over vegetation, stone and road. Near-ground driving uses
+ // its original fog, including the low-profile visibility budget.
+ airForView(p,camera,cinematic){
+  const fog=this.scene.fog;this.skyHaze.copy(fog.color);
+  if(!cinematic||!camera)return;
+  // Above the ground-layer the column of air is much thinner. Near the
+  // bench this weights in smoothly as the actual camera climbs; use the
+  // view direction (not the parked driver's heading or elapsed film time).
+  const loft=smooth(camera.position.y-p.y,8,72);
+  if(loft<=0)return;
+  const m=camera.matrixWorld.elements,down=smooth(m[9],.01,.44);
+  const k=(this.winter?.00076:.00066)*(1-.18*down);
+  // Rain/snow/storm add their original extinction after Daylight.update.
+  // Retain every part of that extra weather density.
+  const weatherExtra=Math.max(0,fog.density-this.clearFogDensity);
+  fog.density=mix(fog.density,k+weatherExtra,loft);
+  const clear=1-(this.overcast||0),twilight=this.twilightAmount||0;
+  if(clear>0&&twilight>0){
+   const sun=this.cycle?.u.sun.value??this.direction;
+   const look=-(m[8]*sun.x+m[10]*sun.z)/Math.max(.001,Math.hypot(m[8],m[10])*Math.hypot(sun.x,sun.z));
+   const facing=smooth(look,-.25,.95);
+   // Muted blue/aerosol haze on the shaded land, amber-grey toward the sun,
+   // not the bright rose sky poured uniformly over nearby buildings.
+   this.landHaze.copy(airCool).lerp(airWarm,facing);
+   fog.color.lerp(this.landHaze,loft*twilight*clear*.89*(1-.5*(this.night||0)));
+   // Soft skylight opens green foliage and facade shadow detail. Direct
+   // sun remains the source of the warm highlights; no global saturation.
+   if(!this.winter)this.hemi.intensity*=1+.29*loft*twilight*clear*(this.dayFactor||0)*(1-(this.night||0));
+  }
  }
 }
 

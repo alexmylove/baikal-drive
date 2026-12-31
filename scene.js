@@ -591,6 +591,7 @@ export class Stage{
   const scenic=walk&&this.walk.finale.active&&this.walk.finale.viewPoint;
   this.light.update(scenic||here,dt,this.camera,sim.clock?.minute,this.world);
   this.weather.update(this,dt);
+  this.light.airForView(scenic||here,this.camera,!!(cine&&cine.lift!==null));
   this.smoke.update({dt,time,cockpit:walk?this.walk.first:cockpit,winter,mirror:false});
   this.sea.update(scenic||here,time,this.camera,!!scenic);
   this.voskhod.update(dt,winter,this.camera.position);

@@ -2,7 +2,6 @@
 // so a roof or the highway doesn't go milky while its hillside is still crisp.
 // Local lighting, seasons, VFX and surface maps stay those of the actual game.
 import * as T from 'three';
-import {desktopTier} from './desktop-quality.js';
 import {bench} from './shore-rest.js';
 import {smooth} from './route.js';
 export function canopy(x,z,height){
@@ -10,11 +9,8 @@ export function canopy(x,z,height){
  return Math.max(.035,Math.min(.96,(.21+.78*smooth(height,6,81))*(.48+.85*grove)));
 }
 export function flightMaterials(world,detail){
- const small=world.mobile||desktopTier===2, tier=small?2:desktopTier===1?1:0;
- 
  // The nine detailed 160 m cells are required before the actual cinematic
  // can lift off. Let that near world own its buildings, terrain and coast.
- const clear=world.mobile?.0024:tier===2?.0051:tier===1?.0039:.00215;
  const old=world.mats;
  const material=(src,id)=>{
   const m=src.clone();
@@ -35,21 +31,10 @@ export function flightMaterials(world,detail){
       if(nativeSector(nativePaver)${own?'&&vFlightOwner<0.':''})discard;
     }`:''}
     ${own?'if(nativeSector(vFlightOwner))discard;':''}`);
-   sh.fragmentShader=sh.fragmentShader.replace('#include <fog_fragment>',`
-    #if defined(USE_FOG) && defined(FOG_EXP2)
-      float extra=max(0.,fogDensity-${clear.toFixed(6)});
-      // Bluer slopes at successive distances without painting the entire
-      // foreground the colour of the sky. A storm still closes visibility.
-      float k=.00091+min(extra*.66,.0055);
-      float depth=max(vFogDepth,0.);
-      float H=1.-exp(-k*k*depth*depth);
-      vec3 air=fogColor*mix(vec3(.77,.85,.93),vec3(.95,.97,1.),smoothstep(360.,1900.,depth));
-      gl_FragColor.rgb=mix(gl_FragColor.rgb,air,H);
-    #else
-      #include <fog_fragment>
-    #endif`);
+   // Leave the native fog include untouched: shared view-dependent fog
+   // gives the same atmospheric extinction on both sides of LOD ownership.
   };
-  m.customProgramCacheKey=()=>src.customProgramCacheKey()+'-r91-native-vista-'+id+'-'+clear;
+  m.customProgramCacheKey=()=>src.customProgramCacheKey()+'-r93-native-vista-'+id;
   return m
  };
  return {turf:material(old.turf,'ground'),tree:material(old.tree,'groves'),solid:material(old.solid,'village')}
