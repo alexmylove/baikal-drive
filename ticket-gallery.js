@@ -32,12 +32,19 @@ function sideFrame(g,image,x,y,w,h,pending){
 export function display(ui,roll,event){
  const [main,a,b]=roll.photos,c=ui.photo,g=c.getContext('2d');const gap=4,[W,H]=roll.sizes[0],x=W+gap,side=roll.sizes[1][0];
  c.width=x+side;c.height=H;g.fillStyle='#202020';g.fillRect(0,0,c.width,c.height);
+ if(!main&&!a&&!b){
+  // One honest status while the evidence pipeline is working, rather than a
+  // wall of four identical empty cells. Preserve the actual fine details.
+  c.height=Math.round(W*.16);missing(g,0,0,c.width,c.height,roll.workerPending)
+ }else{
  if(main)g.drawImage(main,0,0,W,H);else missing(g,0,0,W,H,roll.workerPending);
  const sh=Math.min(roll.sizes[1][1],Math.floor(c.height*.365)),last=2*(sh+gap);
  sideFrame(g,a,x,0,side,sh,roll.workerPending);
  sideFrame(g,b,x,sh+gap,side,sh,roll.workerPending);
- if(main&&roll.crop){const p=roll.crop,hh=c.height-last,scale=Math.min(side/p.w,hh/p.h),ww=p.w*scale,ht=p.h*scale;g.drawImage(main,p.x,p.y,p.w,p.h,x+(side-ww)/2,last+(hh-ht)/2,ww,ht)}
+ const plateFrame=roll.photos[roll.cropIndex??0];
+ if(plateFrame&&roll.crop){const p=roll.crop,hh=c.height-last,scale=Math.min(side/p.w,hh/p.h),ww=p.w*scale,ht=p.h*scale;g.drawImage(plateFrame,p.x,p.y,p.w,p.h,x+(side-ww)/2,last+(hh-ht)/2,ww,ht)}
  else missing(g,x,last,side,c.height-last,roll.workerPending);
+ }
  ui.speed.textContent=event.kph+' км/ч при ограничении '+event.posted;
  ui.where.textContent=event.site.name;ui.stamp.textContent=clockText(event.minute)+' · Штраф '+rubles.format(event.amount)+' ₽';
  ui.card.hidden=false

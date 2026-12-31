@@ -3,7 +3,7 @@ import * as T from './vendor/three.module.min.js';
 import {TYPES} from './ticket-worker-data.js?v=r33-rc2';
 const MAX_BYTES=72*1024*1024,MAX_TEXTURE_BYTES=18*1024*1024;
 const geometry=new Map(),textures=new Map(),cancelled=new Set();
-let bytes=0,texBytes=0,renderer=null,canvas=null,rendering=false;
+let bytes=0,texBytes=0,renderer=null,canvas=null,rendering=false,renderId=null,softRender=null;
 const send=(kind,detail={},transfer=[])=>self.postMessage({kind,...detail},transfer);
 const sleep=n=>new Promise(ok=>setTimeout(ok,n));
 function free(id){
@@ -105,25 +105,35 @@ function photoScene(j){
  return {scene,mats}
 }
 async function render(j){
- if(rendering){send('done',{id:j.id,reason:'worker busy'});return}rendering=true;
+ if(rendering){send('done',{id:j.id,reason:'worker busy'});return}rendering=true;renderId=j.id;
  const started=performance.now(),ms=[];let build=null,why=null,frames=0;
  try{
   if(cancelled.has(j.id))return;
+  if(j.sizes?.length!==3||!j.sizes.every(([w,h])=>Number.isInteger(w)&&Number.isInteger(h)&&w>0&&w<=640&&h>0&&h<=432))throw Error('photo size budget');
   build=photoScene(j);const cams=cameras(j);
   for(const i of (j.indices??[0,1,2]).filter(i=>Number.isInteger(i)&&i>=0&&i<3)){
    // Yield between GPU submissions; no concurrent shots for multiple fines.
    await sleep(i?220:0);if(cancelled.has(j.id))break;
    const [w,h]=j.sizes[i],start=performance.now();
-   renderer.setSize(w,h,false);renderer.render(build.scene,cams[i]);
-   const bitmap=monochrome(canvas.transferToImageBitmap(),w,h),crop=i===0?plateCrop(j.plate,cams[i],w,h):null;
+   let bitmap;
+   if(renderer){
+    renderer.setSize(w,h,false);renderer.render(build.scene,cams[i]);bitmap=monochrome(canvas.transferToImageBitmap(),w,h)
+   }else{
+    // Only on worker-WebGL refusal/failed render. Never pulls pixels from
+    // the active driving context; assets/poses are the original evidence.
+    softRender??=(await import('./ticket-worker-raster.js')).renderEvidence;
+    bitmap=await softRender(build.scene,cams[i],w,h,()=>cancelled.has(j.id)||performance.now()-started>12000)
+   }
+   if(cancelled.has(j.id)){bitmap.close?.();break}
+   const crop=i===0?plateCrop(j.plate,cams[i],w,h):i===2&&!j.plate?plateCrop(j.rearPlate,cams[i],w,h):null;
    const elapsed=performance.now()-start;ms.push(elapsed);frames++;
    send('frame',{id:j.id,index:i,bitmap,crop,elapsed},[bitmap])
   }
  }catch(e){why=String(e?.message||e)}
  finally{
-  if(build){build.scene.clear();for(const m of build.mats.values())m.dispose();renderer.renderLists.dispose()}
-  rendering=false;const stopped=cancelled.delete(j.id);
-  send('done',{id:j.id,frames,reason:stopped?'cancelled':why,workerMs:performance.now()-started,shotMs:ms})
+  if(build){build.scene.clear();for(const m of build.mats.values())m.dispose();renderer?.renderLists.dispose()}
+  rendering=false;renderId=null;const stopped=cancelled.delete(j.id);
+  send('done',{id:j.id,frames,backend:renderer?'worker-webgl':'worker-cpu',reason:stopped?'cancelled':why,workerMs:performance.now()-started,shotMs:ms})
  }
 }
 self.onmessage=e=>{
@@ -134,15 +144,19 @@ self.onmessage=e=>{
   else if(m.kind==='geometry-done'){conclude(m.id);send('ack',{id:m.id})}
   else if(m.kind==='texture'){texture(m.id,m.bitmap,m.meta);send('ack',{id:m.id})}
   else if(m.kind==='free')for(const id of m.ids)free(id);
-  else if(m.kind==='cancel'){if(rendering)cancelled.add(m.id)}
+  else if(m.kind==='cancel'){if(m.id===renderId)cancelled.add(m.id)}
   else if(m.kind==='render')render(m.job);
  }catch(e){if(m.kind!=='free')send('error',{id:m.id,reason:String(e?.message||e)})}
 };
 try{
  canvas=new OffscreenCanvas(2,2);
- const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,depth:true,powerPreference:'low-power',preserveDrawingBuffer:false});
- if(!gl)throw Error('OffscreenCanvas WebGL2 unavailable');
+ const gl=new URL(self.location.href).searchParams.has('cpu')?null:canvas.getContext('webgl2',{alpha:false,antialias:false,depth:true,powerPreference:'low-power',preserveDrawingBuffer:false});
+ if(!gl||new URL(self.location.href).searchParams.has('cpu'))throw Error('worker software rendering');
  renderer=new T.WebGLRenderer({canvas,context:gl,alpha:false,antialias:false,powerPreference:'low-power'});
  renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.NoToneMapping;renderer.shadowMap.enabled=false;renderer.setPixelRatio(1);
  canvas.addEventListener?.('webglcontextlost',()=>send('unavailable',{reason:'photo worker context lost'}));send('ready')
-}catch(e){send('unavailable',{reason:String(e?.message||e)})}
+}catch(e){
+ renderer=null;
+ try{const c=new OffscreenCanvas(2,2);if(!c.getContext('2d',{willReadFrequently:true})||typeof c.transferToImageBitmap!=='function')throw e;send('ready',{backend:'worker-cpu'})}
+ catch(err){send('unavailable',{reason:String(err?.message||err)})}
+}

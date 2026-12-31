@@ -173,7 +173,7 @@ export class SpeedCameras{
  }
  workerFrame(j,m){
   if(j.serial!==this.serial||j.released){m.bitmap.close?.();return}
-  j.photos[m.index]?.close?.();j.photos[m.index]=m.bitmap;if(m.index===0)j.crop=m.crop;
+  j.photos[m.index]?.close?.();j.photos[m.index]=m.bitmap;if(m.crop){j.crop=m.crop;j.cropIndex=m.index}
   this.frames++;j.workerFrameMs??=[];j.workerFrameMs.push(m.elapsed);
   if(this.shown===j&&this.ui&&!this.suspended&&!document.hidden&&!this.ui.card.hidden&&document.body.dataset.state==='play'){
    display(this.ui,j,j.event);this.recordNotice(j,performance.now(),this.lastCapture?.elapsed)
@@ -194,7 +194,7 @@ export class SpeedCameras{
  recordNotice(j,now,firstElapsed){
   const m=j.workerResult;
   this.lastCapture={elapsed:firstElapsed??now-j.created,submitMs:j.submitMs.slice(),readMs:j.readMs.slice(),maxPixelMs:j.pixelMs,maxBuildMs:j.buildMs,
-   photos:j.photos.filter(Boolean).length,slow:j.slow,sceneCount:j.sceneCount,worker:!!j.workerMode,workerPending:!!j.workerPending,
+   photos:j.photos.filter(Boolean).length,slow:j.slow,sceneCount:j.sceneCount,worker:!!j.workerMode,backend:m?.backend??null,workerPending:!!j.workerPending,
    workerReason:m?.reason??(j.workerMode?null:this.workerPhotos.captureReason??this.workerPhotos.reason),workerAttempts:m?.attempts??null,workerElapsed:m?.elapsed??null,workerShotMs:j.workerFrameMs??[],mainRecordMs:m?.recordMs??null,mainMaxSliceMs:m?.maxSliceMs??null,mainMaxSliceBytes:m?.maxSliceBytes??null,photoReadyElapsed:m?.elapsed??null}
  }
  hide(j){
