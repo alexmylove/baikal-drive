@@ -5,10 +5,15 @@ import {twoLaneTract} from './road-edge.js';
 const MAX=200/3.6;
 const laneD=(w,i)=>w.drive-Math.min(i*Math.min(3.48,Math.max(0,w.fw-3.63)/Math.max(1,w.n-1)),Math.max(0,w.fw-3.63));
 
-// The opposite and forward ways really share asphalt here; exclude the
-// separate Kirov approach, the one-way taper and the divided road network.
-const leninaBorrow=(s,w)=>s>1336&&s<1978&&w.n===2&&w.nb>=1&&w.back>=3.65&&!w.split;
-const urbanLine=w=>w.c-1.82;
+// Use the fictional map's actual lane profiles, not a particular street name.
+import {onKirov} from './kirov-lanes.js';
+import {onReturn as ringReturn} from './landmarks-ring-return.js';
+const sharedAsphalt=(s,w)=>s<PORT&&!w.tract&&!onKirov(s)&&!ringReturn(s)&&w.nb>=1&&w.back>=3.45&&w.split<.02&&w.c-w.l>=3.45;
+function borrowRun(s,span){
+ for(let d=0;d<span+6;d+=6){const at=s+Math.min(d,span);if(!sharedAsphalt(at,width(at)))return false}
+ return true
+}
+const urbanLine=w=>w.c-Math.min(1.82,w.back*.5);
 
 // Only the arcade mode owns this state. All timers use simulation seconds.
 export class IrkutskPilot{
@@ -95,7 +100,7 @@ export class IrkutskPilot{
   for(const a of cars){
    if(!a.active)continue;
    const ds=a.s-p.s, aw=width(a.s);
-   if(ds< -12||ds>360||Math.abs(a.d-lane(aw))>1.3+a.wid*.5)continue;
+   if(ds< -12||ds>440||Math.abs(a.d-lane(aw))>1.3+a.wid*.5)continue;
    const range=ds-(a.len*.5+3.4);
    if(a.dir<0?range<(v+Math.max(8,a.speed))*eta+16:range<15+v*.5)return false
   }
@@ -118,16 +123,18 @@ export class IrkutskPilot{
  // Sample neighbouring traffic with the same 10 Hz timer as the corner preview.
  // Reserve both lanes for a changing NPC and the rear quarter for a faster one.
  chooseLane(p,w,v,cars,gap,front){
+  this.backOut=false;
   this.lane=Math.min(this.lane,w.n-1);
   const i=this.lane,near=21+v*.99,city=p.s<10659&&w.n>=3;
   this.cityRoom=0;
   if(this.urban){
+   this.backOut=false;
    if(this.urban==='return'){
     if(Math.abs(p.d-laneD(w,i))<.45){this.urban='';this.urbanQueue.length=0;this.hold=.5;}
     return false
    }
    const done=this.urbanQueue.every(a=>!a.active||a.s+a.len*.5+5<p.s);
-   if((done||p.s>1950||!this.urbanWindow(p,w,v,cars))&&this.urbanReturn(p,v,cars)){
+   if((done||!borrowRun(p.s,Math.max(14,v*1.6))||!this.urbanWindow(p,w,v,cars))&&this.urbanReturn(p,v,cars)){
     this.urban='return';this.lane=w.n-1;
    }
    return false
@@ -153,11 +160,50 @@ export class IrkutskPilot{
    }
    return false
   }
+  // A stopped red-light queue may occupy *every* forward stripe. Stopping
+  // halfway through an ordinary lane change leaves no wheelbase to finish
+  // the turn. Reserve the entire diagonal behind the queued bumpers first.
+  this.backOut=false;
+  if(blocked&&actor?.active&&!actor.dynamic&&!actor.street&&actor.dir>0&&front<2&&v<4&&
+    sharedAsphalt(p.s,w)&&!twoLaneTract(p.s)&&this.grip<.2){
+   const queue=this.urbanQueue;queue.length=0;this.urbanHead=0;
+   let all=true,sideFree=true,rear=Infinity,frontRoom=Infinity;
+   for(let j=i;j<w.n;j++){
+    let lead=Infinity;
+    for(const a of cars){
+     if(!a.active)continue;
+     const ds=a.s-p.s;if(ds< -32||ds>65)continue;const aw=width(a.s);
+     if(Math.abs(a.d-laneD(aw,Math.min(j,aw.n-1)))>1.28+a.wid*.5)continue;
+     const margin=Math.abs(ds)-a.len*.5-2.31;
+     if(ds<=0){if(j===i)rear=Math.min(rear,margin-Math.max(0,a.speed)*1.25);if(j>i&&margin<3+a.speed*.85)sideFree=false;continue}
+     lead=Math.min(lead,margin);frontRoom=Math.min(frontRoom,margin);
+     if(a.dir>0&&a.speed<8&&!a.dynamic&&!a.street&&ds<48){if(!queue.includes(a))queue.push(a);this.urbanHead=Math.max(this.urbanHead,ds+a.len*.5)}
+    }
+    if(lead>27)all=false
+   }
+   for(const t of this.trams){
+    if(!t.active||Math.abs(t.s-p.s)>40)continue;
+    const aw=width(t.s),half=(t.len??t.length??15)*.5+3,side=(t.wid??t.width??2.55)*.5+1.35;
+    if(t.d<urbanLine(aw)-side||t.d>laneD(aw,i)+side)continue;
+    const ds=t.s-p.s;if(ds<0&&Math.abs(t.d-laneD(aw,i))<side)rear=Math.min(rear,-ds-half-Math.max(0,t.speed)*1.25);
+    if(ds<half+14&&ds> -half-6)sideFree=false;
+   }
+   if(all&&sideFree&&queue.length&&borrowRun(p.s,Math.max(34,this.urbanHead+26))&&this.urbanWindow(p,w,v,cars)){
+    const needed=5.5+2.6*(w.n-1-i);
+    if(frontRoom<needed&&rear>needed-frontRoom+2&&Math.abs(p.d-laneD(w,i))<.7){
+      this.backOut=true;return false
+    }
+    if(frontRoom>=needed-.1){
+     this.lane=w.n-1;this.urban='pass';this.hold=0;this.cityGoal=null;return false
+    }
+   }
+  }
   if(this.hold>0)return false;
   if(Math.abs(p.d-laneD(w,i))>1.02)return blocked&&v<.5&&gap<3.1;
   const tight=gap<5.9&&v<1;
-  if(this.grip>.25||tight&&!city)return blocked;
-  if(w.n===1){
+  const shared=blocked&&actor?.active&&!actor.dynamic&&!actor.street&&actor.dir>0&&sharedAsphalt(p.s,w);
+  if(this.grip>.25||tight&&!city&&!shared)return blocked;
+  if(w.n===1&&(!shared||twoLaneTract(p.s))){
    if(blocked&&twoLaneTract(p.s)&&!this.route.winter&&v>=front-.5)
     this.borrow=this.clearPass(p,v,cars,gap);
    if(this.borrow)this.passSpace=false;
@@ -226,7 +272,7 @@ export class IrkutskPilot{
     }
    }
   }
-  if((i===next||i===w.n-1&&gaps[next]<52)&&blocked&&leninaBorrow(p.s,w)&&this.leadActor?.active&&this.leadActor.dir>0&&!this.leadActor.dynamic&&gap<near){
+  if((i===next||i===w.n-1&&gaps[next]<52)&&blocked&&shared&&this.leadActor?.active&&this.leadActor.dir>0&&!this.leadActor.dynamic&&gap<near){
    // Transition one stripe at a time. If both forward lanes queue, make
    // room behind them before moving sideways; never drive through a pair.
    const last=w.n-1,actors=this.urbanQueue;
@@ -236,7 +282,7 @@ export class IrkutskPilot{
     const ds=a.s-p.s,aw=width(a.s);
     if(ds>0&&ds<52&&a.d>aw.c&&a.speed<27){actors.push(a);this.urbanHead=Math.max(this.urbanHead,ds+a.len*.5)}
    }
-   if(actors.length&&this.urbanWindow(p,w,v,cars)){
+   if(actors.length&&borrowRun(p.s,Math.max(30,this.urbanHead+26,v*3))&&this.urbanWindow(p,w,v,cars)){
     if(i===last&&gap>2.8){this.urban='pass';return false}
     if(i<last&&gaps[i+1]>4.2+v*.5&&gap>4.5){next=i+1;this.cityStaged=true}
     else if(i<last)this.cityRoom=clamp(13+Math.max(0,gap-gaps[i+1]),13,22)
@@ -341,6 +387,10 @@ export class IrkutskPilot{
    this.preview(m,v);
    if(!port)this.readArc(p,v);else this.arc=0;
    this.blocked=!port&&this.chooseLane(p,w,v,cars,gap,lead)
+  }
+  if(this.backOut){
+   this.stale=this.stalled=0;this.honk=this.flash=false;
+   return {steer:0,throttle:car.speed> -2.35?.65:0,brake:car.speed>.25?.75:0,handbrake:0,reverse:true}
   }
   const room=gap-Math.max(this.blocked&&lead<1?8.3:this.passSpace?7.9:2.5,this.cityRoom)-.35*v;
   const closing=Math.sqrt(lead*lead+(this.route.winter?5:12)*Math.max(0,room));

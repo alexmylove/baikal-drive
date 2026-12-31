@@ -130,3 +130,36 @@ html[data-mobile] #routeAction{font-size:13px;bottom:calc(var(--mb) + var(--ms) 
 html[data-mobile] #hud:has(#keyList:not([hidden])) #note{
  left:auto;right:var(--mr);transform:none;max-width:calc(100vw - min(256px,100vw - var(--ml) - var(--mr)) - var(--ml) - var(--mr) - 12px);text-align:right
 }
+
+/* Desktop quick actions stay visible while the optional sections scroll.
+   The entire car card is still folded by its existing keyFold button. */
+html:not([data-mobile]) #hud #keyList:has(#carPriority){
+ display:flex;flex-direction:column;overflow:hidden;
+}
+#keyList #carPriority{
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;
+ flex:none;min-width:0;padding:0 0 7px;border-bottom:1px solid #fff2;
+}
+#carPriority :is(#carServiceHere,.cab-row){grid-column:1/-1;min-width:0}
+#keyList #carPriority #carService{grid-template-columns:repeat(2,minmax(0,1fr))}
+#keyList #carPriority .cab-row{margin:0;grid-template-columns:minmax(0,.8fr) repeat(2,minmax(0,1fr));align-items:center}
+#keyList #carPriority .cab-row b{grid-column:auto;text-align:center}
+html:not([data-mobile]) #hud #shortcuts:has(#keyList:not([hidden]) #carPriority){width:min(336px,calc(100vw - 2*var(--pad)))}
+#keyList #carPriority #beamCycle{justify-content:center;text-align:center;padding-inline:5px}
+#keyList #carPriority :is(.car-button,#carService button,.cab-row button){gap:5px;padding:4px 5px;min-width:0;min-height:30px;line-height:16px}
+#keyList #carPriority :is(#action,#stepOutside){min-height:30px;padding:4px 5px}
+#keyList #carPriority #action{background:var(--lime);color:#172324}
+#keyList #carGroups{
+ display:block;flex:0 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;
+ overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#ffffff42 transparent;
+}
+#carGroups>.car-section:has(#car-view){border-top:0}
+@media(max-height:820px) and (min-height:621px){
+ html:not([data-mobile]) body:not(.cockpit) #hud:has(#next:not([hidden])) #shortcuts:has(#keyList:not([hidden]) #carPriority){margin-top:60px}
+}
+/* At very short desktop windows allow the entire card to scroll rather
+   than clipping primary controls; normal desktop panels stay pinned. */
+@media(max-height:620px){
+ html:not([data-mobile]) #hud #keyList:has(#carPriority){overflow-y:auto}
+ #keyList #carGroups{flex:none;overflow:visible}
+}

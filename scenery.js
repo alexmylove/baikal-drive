@@ -40,7 +40,7 @@ import {sedova,timberIds} from './city-sedova.js';
 import {dressLenina} from './city-street.js';
 import {leninaIds,makeLenina,lenina13a} from './city-lenina.js';
 import {outerIds,outerStreet,forecourtNoise} from './outskirts.js';
-import {bayApartments,hospitalElevation,panelRowTone,panelRowEnd} from './city-bay-fronts.js';
+import {bayApartments,hospitalElevation,retail126,panelRowTone,panelRowEnd} from './city-bay-fronts.js';
 import {bayIds,bayStreet} from './vehicle-bay.js';
 import {birch as drawTree,courtyard,undergrowth,bush,clearing} from './verge.js';
 import {makeQuay,quayIds} from './landmarks-quay.js';
@@ -304,6 +304,10 @@ function house(b,r,world,d,detail,g){
   b.concrete.quad(raise(a,-(s>64989?18:6)),raise(v,-(s>64989?18:6)),baseV,baseA,0x8c827e,[0,0,len/3,1.8]);
   if(style===5||low){
    if(rise)b.solid.tri(top[j],top[k],[x,y+h+rise,z],eave,undefined,[.2,.96,.2])
+  }
+  if(id===133025389&&corners.length===12&&j>=9){
+   retail126(world,b,a,v,h,j);
+   continue
   }
   if(id===1155710126&&corners.length===12&&j>=7&&j<=9){
    hospitalElevation(world,b,a,v,h,j===8);

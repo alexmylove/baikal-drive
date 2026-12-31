@@ -8,6 +8,96 @@ function panel(b,p,x,y,z,w,h,col){
  b.quad(v(-.5,0),v(.5,0),v(.5,1),v(-.5,1),col)
 }
 
+// Baikalskaya 126/6, way 133025389. Irkutsk municipal photo appendix
+// (16 Aug 2024, pp. 14–18): strip glazing, tiled base and white fascia.
+// One street-level display run. Do not copy the temporary shop graphics.
+export function retail126(world,b,a,v,H,j){
+ const dx=v[0]-a[0],dz=v[2]-a[2],L=Math.hypot(dx,dz);
+ const p=axis(...a,Math.atan2(dz,dx)),S=b.solid;
+ const front=j===10,corner=j===11,detail=!world.mobile&&desktopTier===0;
+ const paint=(x,y,w,h,d,c)=>panel(S,p,x,y,-d,w,h,c);
+ const light=0xe6e9e9,grey=0xa9b4ba,seal=0x48515b;
+ const sill=1.258,top=4.63,step=(top-sill)/3;
+ const tiles=[0x88776c,0x76504a,0x6a6360,0xaba398,0x766c65];
+ paint(L/2,.43,L,H-.43,0,0xd1d4d4);
+ paint(L/2,top,L,H-top,.027,light);
+ const folds=Math.round(L/(detail ? .199 : .58));
+ for(let k=0;k<folds;k++)paint(L*(k+.5)/folds,top,.025,H-top,.038,0xb7c1c6);
+ paint(L/2,top,L,.097,.083,grey);
+ S.box(p,L/2,H-.19,0,L+.19,.27,.39,world.winter?0xf0f0ef:0x9ca7a9);
+ if(j===9){
+  // The short service return has plain render and stacked condensers.
+  for(const y of [2.91,3.83]){
+   S.box(p,L-2.27,y,-.173,1.08,.746,.362,0xd7d6cf);
+   paint(L-2.143,y+.087,.67,.569,.36,0x666a6b);
+   for(let i=1;i<=5;i++)paint(L-2.143,y+.105*i,.67,.03,.37,grey)
+  }
+  return
+ }
+ const bottom=corner?-.48:-.37,block=(sill-bottom)/3;
+ paint(L/2,bottom,L,sill-bottom,.036,0x524c49);
+ const n=Math.round(L/(detail ? .57 : 1.14)),w=L/n;
+ for(let k=0;k<n;k++)for(let r=0;r<3;r++)
+  paint(w*(k+.5),bottom+r*block,w-.015,block-.016,.046,tiles[(k*7+r*3+Math.floor(k/3))%5]);
+ const panes=front?23:3,run=front?L:5.72,pitch=run/panes;
+ const colors=[0x40525e,0x485f6c,0x374e5a,0x536875,0x49606a];
+ for(let k=0;k<panes;k++){
+  const x=pitch*(k+.5);
+  for(let r=0;r<3;r++)
+   paint(x,sill+step*r,pitch,step,.055,colors[(k+2*r)%5]);
+  if(front&&[4,9,13,17].includes(k)){
+   const y=.53-.026*k,W=1.09;
+   paint(x,y,W+.12,2.52,.118,seal);
+   paint(x,y+.02,W,2.43,.132,light);
+   paint(x,y+.53,W-.174,1.77,.146,0x334651);
+   paint(x+.311,y+.91,.049,.46,.165,0xa0adb1)
+  }
+ }
+ for(let r=0;r<=3;r++)paint(run/2,sill+r*step-.04,run,.08,.075,light);
+ for(let k=0;k<=panes;k++)
+  paint(.042+(run-.084)*k/panes,sill-.067,.084,top-sill+.128,.09,light);
+ paint(run/2,sill-.102,run,.064,.098,grey);
+ if(front){
+  // Numeric part of the blue street plate at the right corner. Short
+  // strokes in the existing opaque batch, with no logo or sign texture.
+  const x=L-1.11,y=H-.94;
+  paint(x,y,1.58,.57,.058,0x214874);
+  if(detail){
+   const stroke=(u,t,v,r)=>{
+    const a=v-u,b=r-t,f=.022/Math.hypot(a,b);
+    const pt=(i,j,k)=>at(p,x+i+k*f*b,y+j-k*f*a,-.069);
+    S.quad(pt(u,t,1),pt(v,r,1),pt(v,r,-1),pt(u,t,-1),light)
+   };
+   const glyph=(u,points)=>{
+    for(let i=2;i<points.length;i+=2)
+     stroke(u+points[i-2],.109+points[i-1],u+points[i],.109+points[i+1])
+   };
+   glyph(-.654,[0,.28,.105,.35,.105,0]);
+   glyph(-.407,[0,.28,.052,.35,.151,.35,.192,.296,.192,.227,0,.016,.205,.016]);
+   for(const u of [-.092,.469])glyph(u,[.18,.34,.076,.34,0,.258,0,.048,.045,0,.154,0,.198,.05,.198,.14,.151,.18,0,.18]);
+   glyph(.207,[0,-.038,.171,.392])
+  }
+ }
+ if(front&&detail){
+  // Cross bracing behind the left shop glass, clipped to its first bays.
+  for(const side of [-1,1]){
+   const point=(k,d)=>at(p,pitch*(1.64+k*1.36)+d,sill+(1+k*side)*step*1.49,-.063);
+   const v=[point(-1,-.068),point(-1,.068),point(1,.068),point(1,-.068)];
+   S.quad(...(side<0?v.reverse():v),0xa2b4bc,undefined,[-p.fx,0,-p.fz])
+  }
+ }
+ if(corner){
+  paint(4.79,top+.48,1.48,.71,.075,seal);
+  for(let k=0;k<7;k++)paint(4.79,top+.53+.093*k,1.44,.031,.083,grey);
+  paint((L+run)/2,sill,L-run,top-sill,.049,0xbac1c2)
+ }
+ // The green upright stays against the mapped corner, on the existing
+ // wall line. The real setback behind it is not measured.
+ const x=corner ? .092 : L-.092;
+ paint(x,bottom,.18,top-bottom,.108,0x215548);
+ paint(x-.047,bottom,.053,top-bottom,.119,0x397769)
+}
+
 // City hospital no. 1, Baikalskaya 118 k2, Sedova elevation.
 // OSM 1155710126, IrCity street view published 3 May 2025.
 // The two end returns repeat the cladding. Keep the courtyard simple.

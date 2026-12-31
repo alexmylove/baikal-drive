@@ -24,14 +24,19 @@ function noise(x,y){
 // green channel at a moving second scale, without an opaque sprite border.
 function particleMap(){
   const n=192,bytes=new Uint8Array(n*n*4),rnd=seeded(610037);
+  // Every texel uses the same six noise frequencies and channel weights.
+  // Keep the original powers in double precision and the summation order.
+  const octaves=Array.from({length:6},(_,k)=>({
+    frequency:4*2**k,cloud:.73*.571**k,ripple:k ? .851*.714**(k-1) : 0
+  }));
   for(let j=0;j<n;j++)for(let i=0;i<n;i++){
     const u=(i+.5)/n,v=(j+.5)/n,x=2*u-1,y=2*v-1,rad=Math.hypot(x,y);
     let fbm=0,ripple=0;
-    for(let k=0;k<6;k++){
-      const f=4*2**k;
-      const n=noise(u*f+12,v*f+6)-.5;
-      fbm+=n*(.73*.571**k);
-      if(k)ripple+=Math.abs(n)*(.851*.714**(k-1));
+    for(let k=0;k<octaves.length;k++){
+      const octave=octaves[k],f=octave.frequency;
+      const value=noise(u*f+12,v*f+6)-.5;
+      fbm+=value*octave.cloud;
+      if(k)ripple+=Math.abs(value)*octave.ripple;
     }
     const cloud=clamp(smooth(1,.09,rad+fbm*.413)*(.822+fbm)+.152*fbm);
     const shift=.009*(rnd()-.5),t=Math.abs(x)+shift;

@@ -56,6 +56,11 @@ export function brokenWheels(){
     v.set(3.47*side,2.23,i<2?-2.8:2.8).applyQuaternion(root.quaternion);
     v.x+=clamp(car.vx,-19,19)*.61;v.z+=clamp(car.vz,-19,19)*.61;
     omega.set(i<2?9:-9,side*1.23,side*3.4).applyQuaternion(root.quaternion);
+    // Spin is around the authored local Z axle. Keep the existing tumble
+    // and correct only its axial component, using physics.js TYRE_RADIUS.
+    const tread=car._w?.[i]?.treadSpeed;
+    normal.set(0,0,1).applyQuaternion(wheel.quaternion);
+    p.roll=Number.isFinite(tread)?tread/.3305-omega.dot(normal):0;
     root.parent.add(wheel)
    }
    p.age+=t;
@@ -67,6 +72,8 @@ export function brokenWheels(){
     v.y-=9.81*step;wheel.position.addScaledVector(v,step);
     dq.setFromAxisAngle(axis.copy(omega).normalize(),omega.length()*step);
     wheel.quaternion.premultiply(dq).normalize();
+    // Local roll leaves the cylinder axis and its ground support unchanged.
+    if(p.roll)wheel.rotateZ(p.roll*step);
     normal.set(0,0,1).applyQuaternion(wheel.quaternion);
     const y=normal.y,r=.328*Math.sqrt(Math.max(0,1-y*y))+.106*Math.abs(y);
     const floor=sim.route.surface(wheel.position.x,wheel.position.z,wheel.position.y).height+r;
@@ -75,7 +82,7 @@ export function brokenWheels(){
      v.y=v.y<-.9?-v.y*.39:0;
      const drag=Math.exp(-step*(1.17+2.7*y*y));
      v.x*=drag;v.z*=drag;
-     omega.multiplyScalar(drag);
+     omega.multiplyScalar(drag);p.roll*=drag;
      // Gravity rotates the tilted cylinder towards its nearest sidewall.
      const tip=Math.sign(y||1)*step*10;
      omega.x-=normal.z*tip;omega.z+=normal.x*tip;
