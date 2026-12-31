@@ -10,6 +10,9 @@ const FADE=4.25;
 // One existing OpenLo-Fi CC0 track follows the approach, camp and credits.
 // Never fetch external music or change the station catalogue.
 const shoreTrack='polar-afterglow.mp3';
+// First downbeat of the sustained drum section in THIS local 296.65 s master.
+// The title fade begins on the kick; the snare follows about 1.08 s later.
+const SHORE_BEAT=139.25, SHORE_FADE=2.8, CUT_FADE=1.8;
 function newDeck(){
  const el=new Audio();
  el.preload='none';
@@ -40,6 +43,7 @@ export class Stereo{
   };
   $('seek').oninput=e=>{
    if(Number.isFinite(this.element.duration)){
+    if(this.cinema)this.cinema.manual=true;this.element.playbackRate=1;
     this.cancelNext();this.element.currentTime=Number(e.target.value)*this.element.duration;
     this.time()
    }
@@ -49,7 +53,16 @@ export class Stereo{
    if(node.dataset.mix==='files'&&!this.local.length){$('files').click();return}
    if(node.dataset.mix!==this.program)this.station(node.dataset.mix,true)
   };
-  for(const d of this.decks){
+  for(const d of this.decks)this.wire(d);
+  document.addEventListener('pointerdown',e=>{if(this.shown&&!e.target.closest('#dash,#stereo'))this.show(false)});
+  addEventListener('dragover',e=>{if(this.state()==='play'&&e.dataTransfer.types.includes('Files'))e.preventDefault()});
+  addEventListener('drop',e=>{
+   if(this.state()!=='play'||!e.dataTransfer.files?.length)return;
+   e.preventDefault();this.files(e.dataTransfer.files);this.show(true)
+  });
+ }
+ wire(d){
+  d.wired=true;
    d.el.onended=()=>{
     if(d===this.deck&&this.running){
      if(this.temporaryRadio){if(this.canPlay){d.el.currentTime=0;this.startDeck(d)}return}
@@ -60,23 +73,9 @@ export class Stereo{
    d.el.ontimeupdate=()=>{if(d===this.deck&&this.shown)this.time()};
    d.el.onloadedmetadata=()=>{if(d===this.deck)enable('seek',this.element.duration>0)};
    d.el.onplaying=()=>{if(d===this.deck){
-    // A direct arrival at the bench can start Polar cold. Fade only the
-    // newly-loaded lake deck, never restart an already playing cue.
-    if(this.lakeRadio?.fadeOnStart){
-     this.lakeRadio.fadeOnStart=false;
-     if(d.channel){d.level=1;d.channel.gain.setTargetAtTime(1,this.drive.ctx.currentTime,.85)}
-     else{this.lakeRadio.fadeStart=performance.now();this.volume()}
-    }
     this.attempt=0;this.paint()
    }};
    d.el.onpause=()=>{if(d===this.deck)this.paint()};
-  }
-  document.addEventListener('pointerdown',e=>{if(this.shown&&!e.target.closest('#dash,#stereo'))this.show(false)});
-  addEventListener('dragover',e=>{if(this.state()==='play'&&e.dataTransfer.types.includes('Files'))e.preventDefault()});
-  addEventListener('drop',e=>{
-   if(this.state()!=='play'||!e.dataTransfer.files?.length)return;
-   e.preventDefault();this.files(e.dataTransfer.files);this.show(true)
-  });
  }
  get deck(){return this.decks[this.side]}
  get next(){return this.decks[1-this.side]}
@@ -110,11 +109,56 @@ export class Stereo{
   if(!ctx||this.master)return;
   this.master=ctx.createGain();this.master.gain.value=0;
   this.master.connect(this.drive.output??ctx.destination);
-  for(const d of this.decks){
-   d.channel=ctx.createGain();d.channel.gain.value=d.level;
-   d.input=ctx.createMediaElementSource(d.el);d.input.connect(d.channel);d.channel.connect(this.master);
-  }
+  for(const d of this.audibleDecks())this.connectDeck(d);
   this.volume()
+ }
+ connectDeck(d){
+  if(!this.master||d.channel)return;
+  const ctx=this.drive.ctx;
+  d.channel=ctx.createGain();d.channel.gain.value=d.level;d.el.volume=1;
+  d.input=ctx.createMediaElementSource(d.el);d.input.connect(d.channel);d.channel.connect(this.master)
+ }
+ audibleDecks(){
+  return this.tail&&!this.decks.includes(this.tail)?[...this.decks,this.tail]:this.decks
+ }
+ // A third element is allocated only for a temporary duplicate during a cut
+ // inside Polar (or Irkutsk -> Polar). The ordinary station stays parked.
+ // Never more than two tracks audible; reuse one spare for the whole session.
+ blankDeck(){
+  const d=this.spare??newDeck();this.spare=null;
+  if(!d.wired){this.wire(d);d.wired=true}
+  d.el.loop=false;d.el.playbackRate=1;this.level(d,0);this.connectDeck(d);return d
+ }
+ releaseTail(d){
+  if(this.decks.includes(d))return;
+  this.stop(d);this.spare=d;d.wired=true
+ }
+ finishSegue(restore=true){
+  const s=this.segue;if(!s)return;
+  const d=this.tail,visit=this.lakeRadio;
+  this.segue=null;this.tail=null;this.level(this.deck,1);
+  if(!d)return;
+  this.level(d,0);d.ticket++;d.waiting=false;d.el.pause();d.el.playbackRate=1;
+  if(s.park&&restore&&visit&&d.el.readyState>=1&&Number.isFinite(s.position)){
+   try{d.el.currentTime=s.position}catch{}
+  }
+  this.releaseTail(d)
+ }
+ beginSegue(tail,duration,park,position){
+  // Outgoing audio stays at its current level while the incoming blob loads.
+  this.tail=tail;this.segue={duration,park,position,f:0,last:null,
+   from:tail?.level??0,wasPlaying:!!tail&&!tail.el.paused};
+  this.level(this.deck,0);this.volume()
+ }
+ tickSegue(){
+  const s=this.segue;if(!s)return;
+  const now=performance.now()/1000;
+  if(!this.canPlay||this.element.paused||this.element.seeking||this.element.readyState<2){s.last=null;return}
+  const dt=s.last===null?0:Math.max(0,now-s.last);s.last=now;
+  const f=s.f=Math.min(1,s.f+dt/s.duration),shape=f*f*(3-2*f);
+  this.level(this.deck,Math.sin(shape*Math.PI/2));
+  if(this.tail)this.level(this.tail,s.from*Math.cos(shape*Math.PI/2));
+  if(f===1)this.finishSegue()
  }
  station(name,force){
   if(name!=='files'&&!this.catalog)return;
@@ -158,7 +202,7 @@ export class Stereo{
   this.station('files',true)
  }
  stop(d){
-  d.ticket++;d.el.pause();d.el.onloadeddata=null;d.waiting=false;
+  d.ticket++;d.el.pause();d.el.onloadeddata=null;d.el.playbackRate=1;d.waiting=false;
   d.request?.abort();d.request=null;d.loaded=false;
   if(d.url){URL.revokeObjectURL(d.url);d.url=null}
   d.el.removeAttribute('src');d.el.load();d.track=null
@@ -233,16 +277,12 @@ export class Stereo{
   else{
    const dt=Math.max(0,Math.min(.25,(now-(this.campAt??now))/1000));
    this.campMix=target+((this.campMix??1)-target)*Math.exp(-dt/.85);
-   const visit=this.lakeRadio;
-   if(visit?.fadeStart!=null){
-    const d=this.deck,f=Math.min(1,(now-visit.fadeStart)/1800);
-    d.level=f*f*(3-2*f);if(f===1)visit.fadeStart=null
-   }
+
   }
   this.campAt=now;
   const v=Math.min(1,(this.prefs.volume??.58)*(this.campMix??1))*(this.duck?.35:1);
   if(this.master)this.master.gain.setTargetAtTime(v,this.drive.ctx.currentTime,this.duck?.11:(target!==1||prev!==target)?.85:.32);
-  for(const d of this.decks){d.el.muted=!this.prefs.soundSetting;d.el.volume=this.master?1:v*d.level}
+  for(const d of this.audibleDecks()){d.el.muted=!this.prefs.soundSetting;d.el.volume=this.master?1:v*d.level}
  }
  toggle(){
   if(!this.list.length){this.show(true);$('files').click();return}
@@ -302,11 +342,12 @@ export class Stereo{
   for(const n of document.querySelectorAll('[data-mix]'))n.setAttribute('aria-pressed','false');
   this.resetUI();return true
  }
- leavePilotRadio(){
+ leavePilotRadio(keepTail=false){
   const parked=this.pilotRadio;
   if(!parked)return;
   const transient=this.deck;transient.el.loop=false;
-  this.level(transient,0);this.stop(transient);
+  if(keepTail){this.decks[this.side]=this.blankDeck()}
+  else{this.level(transient,0);this.stop(transient)}
   this.side=parked.side;this.program=parked.program;this.list=parked.list;this.index=parked.index;this.title=parked.title;
   this.pilotRadio=null;this.cross=false;this.crossBlocked=null;this.level(this.deck,1);
   for(const n of document.querySelectorAll('[data-mix]'))n.setAttribute('aria-pressed',String(n.dataset.mix===this.program));
@@ -329,8 +370,9 @@ export class Stereo{
    return false
   }
   let changed=false;
-  if(this.pilotRadio){this.leavePilotRadio();changed=true}
-  if(this.lakeDeclined||!this.list.length||!this.canPlay||(this.prefs.volume??.58)<=0)return changed;
+  if(this.lakeDeclined||!this.list.length||!this.canPlay||(this.prefs.volume??.58)<=0){
+   if(this.pilotRadio){this.leavePilotRadio();changed=true}return changed
+  }
   // Once cued, even approach→camp keeps the same deck, request, loop and
   // playhead. Only the displayed station label changes when the player sits.
   const next=this.lakeRadio?.scene==='camp'||scene==='camp'?'camp':'approach';
@@ -340,19 +382,27 @@ export class Stereo{
   }
   const entry=this.catalog?.find(t=>t.filename===shoreTrack);
   if(!entry){this.lakeDeclined=true;return changed}
+  let pilot=null;
+  if(this.pilotRadio){
+   if(!this.element.paused&&this.element.readyState>=2)pilot=this.deck;
+   this.leavePilotRadio(!!pilot)
+  }
+  if(this.cross&&this.next.level>this.deck.level)this.advance();
   this.cancelNext();this.remember();
-  const old=this.deck;
-  this.lakeRadio={side:this.side,program:this.program,list:this.list,index:this.index,title:this.title,scene:next,fadeOnStart:next==='camp'};
-  old.ticket++;old.waiting=false;old.el.pause();this.level(old,0);
+  const old=this.deck,position=old.el.readyState>=1?old.el.currentTime:old.position||0;
+  this.lakeRadio={side:this.side,program:this.program,list:this.list,index:this.index,title:this.title,scene:next};
+  if(pilot){this.level(old,0)}
   this.side=1-this.side;
   this.program=next==='camp'?'camp':'lake';this.list=[entry];this.index=0;
-  this.element.loop=true;this.level(this.deck,next==='camp'?0:1);this.cue(this.deck,entry);
+  this.beginSegue(pilot||old,SHORE_FADE,!pilot,position);
+  this.element.loop=true;this.cue(this.deck,entry);
   for(const n of document.querySelectorAll('[data-mix]'))n.setAttribute('aria-pressed','false');
   this.resetUI();return true
  }
  leaveLakeRadio(){
   const parked=this.lakeRadio;
   if(!parked)return;
+  this.syncCinematic(null);this.finishSegue();
   const transient=this.deck;transient.el.loop=false;
   this.level(transient,0);this.stop(transient);
   this.side=parked.side;this.program=parked.program;this.list=parked.list;this.index=parked.index;this.title=parked.title;
@@ -360,13 +410,55 @@ export class Stereo{
   for(const n of document.querySelectorAll('[data-mix]'))n.setAttribute('aria-pressed',String(n.dataset.mix===this.program));
   this.resetUI()
  }
+ // Called with *scene* seconds remaining, not predicted trip length. Only
+ // the silent destination is sought. It reuses the loaded same-origin blob:
+ // the normal station and the audible playhead are never repurposed for this.
+ syncCinematic(left){
+  if(left===null){this.cinema=null;this.element.playbackRate=1;return}
+  const visit=this.lakeRadio;
+  if(!Number.isFinite(left)||!visit||visit.scene!=='camp'||!this.canPlay||this.prefs.volume===0)return;
+  if(!this.cinema)this.cinema={done:false,manual:false,armed:false};
+  const c=this.cinema;
+  if(c.done||c.manual)return;
+  if(left<=0){c.done=true;this.element.playbackRate=1;return}
+  if(!this.deck.url||!this.deck.loaded||this.element.readyState<1)return;
+  const desired=SHORE_BEAT-left,now=performance.now()/1000;
+  if(!c.armed){
+   if(this.segue)return; // direct-to-bench cold entrance may still be fading
+   c.armed=true;c.last=now;c.left=left;c.rate=1;
+   if(Math.abs(this.element.currentTime-desired)>.20){
+    const from=this.deck,d=this.blankDeck();d.track=from.track;d.position=desired;
+    // Transfer URL ownership without revoking it when the old tail ends.
+    d.url=from.url;from.url=null;d.loaded=true;d.el.preload='auto';
+    d.el.src=d.url;d.el.loop=true;d.el.currentTime=desired;this.decks[this.side]=d;
+    this.beginSegue(from,CUT_FADE,false,0);this.startDeck(d)
+   }
+  }
+  const elapsed=now-c.last;
+  if(elapsed>=.24){
+   // Track a slow simulation without skipping notes. Ignore suspension gaps.
+   if(elapsed<1.2)c.rate=Math.max(.35,Math.min(1.05,(c.left-left)/elapsed));
+   c.last=now;c.left=left
+  }
+  const el=this.element;
+  if(el.seeking||el.paused)return;
+  const error=desired-el.currentTime;
+  // Only a still-silent newly loaded deck may catch up after decoder latency.
+  if(this.segue?.f===0&&Math.abs(error)>.15&&now-(c.seekAt??-10)>.35){
+   c.seekAt=now;el.currentTime=desired;return
+  }
+  const rate=Math.max(.35,Math.min(1.15,c.rate+error*.85));
+  if(Math.abs(el.playbackRate-rate)>.008)el.playbackRate=rate
+ }
  refresh(){
   this.syncLakeRadio();this.syncPilotRadio();this.connect();this.volume();
   if(this.canPlay&&this.list.length){
    this.startDeck(this.deck);
-   if(this.cross)this.startDeck(this.next)
+   if(this.cross)this.startDeck(this.next);
+   if(this.tail&&this.segue?.wasPlaying&&this.tail.el.paused&&!this.tail.el.ended)this.startDeck(this.tail)
   }else{
-   for(const d of this.decks){d.ticket++;d.waiting=false;d.el.pause()}
+   if(this.segue)this.segue.last=null;
+   for(const d of this.audibleDecks()){d.ticket++;d.waiting=false;d.el.pause()}
   }
   this.paint()
  }
@@ -380,7 +472,8 @@ export class Stereo{
  }
  tick(pack,speaking){
   if(this.syncLakeRadio()||this.syncPilotRadio())this.refresh();
-  if(this.duck!==speaking||this.campTarget!==this.campBoost()||(!this.master&&(Math.abs((this.campMix??1)-this.campTarget)>.001||this.lakeRadio?.fadeStart!=null))){this.duck=speaking;this.volume()}
+  if(this.segue)this.tickSegue();
+  if(this.duck!==speaking||this.campTarget!==this.campBoost()||(!this.master&&(Math.abs((this.campMix??1)-this.campTarget)>.001))){this.duck=speaking;this.volume()}
   if(this.canPlay&&this.list.length>1){
    const el=this.element,remain=el.duration-el.currentTime;
    if(remain<13&&this.crossBlocked!==this.index&&el.duration>13){

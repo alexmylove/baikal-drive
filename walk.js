@@ -10,6 +10,70 @@ import {createWalker} from './vehicle-person.js';
 const $=id=>document.getElementById(id);
 const PI=Math.PI,dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const V=T.Vector3, damp=(x,y,n,t)=>x+angle(y-x)*(1-Math.exp(-n*t));
+// Scoped guided-bench steering. Keep shortest-arc yaw and continuous
+// angular velocity when following a new waypoint; the manual code is separate.
+function guideTurn(v,target,nav,key,dt,maxRate,maxAccel){
+ const err=angle(target-v);
+ const wanted=Math.sign(err)*Math.min(maxRate,Math.abs(err)*4.1,Math.sqrt(1.7*maxAccel*Math.abs(err)));
+ const a=key+'Accel',goal=clamp((wanted-nav[key])*4.3,-maxAccel,maxAccel);
+ nav[a]=mix(nav[a]||0,goal,1-Math.exp(-dt*20));
+ nav[key]+=nav[a]*dt;
+ return v+nav[key]*dt
+}
+// Small quadratic fillets on walkable level corners only. The original
+// waypoints (especially both stair ends and the last seat contact) stay exact
+// wherever the real foot solver cannot validate the curve.
+function levelCorner(p){
+ if(onCastleStairs(p)||p.s>TOP-.9&&p.s<BOTTOM+.9&&p.d>WALL-.35&&p.d<OUT+.35)return false;
+ const a=stairPosition(p);
+ return !(Math.abs(a.side)<1.9&&a.along> -1&&a.along<stairLength+1)
+}
+function benchCorners(sim,start,path){
+ // The grid search may put a point just 20 cm before a precise stair
+ // anchor. Drop that needless zigzag only after checking the whole chord;
+ // keep all exact authored stair endpoints and the final foot contact.
+ path=path.slice();
+ for(let i=0;i<path.length-1;i++){
+  const a=path[i-1]||start,q=path[i],c=path[i+1];
+  if(!Number.isFinite(q.d)||dist(q,c)>.34||!levelCorner(q)||!levelCorner(c))continue;
+  const n=Math.max(1,Math.ceil(dist(a,c)/.067));
+  let p=footPoint(sim,a.x,a.z,a.s,a.h??a.y);
+  for(let j=1;j<=n&&p;j++)p=footPoint(sim,mix(a.x,c.x,j/n),mix(a.z,c.z,j/n),p.s,p.h);
+  if(p){path.splice(i,1);i--}
+ }
+ const out=[];
+ for(let i=0;i<path.length-1;i++){
+  const a=path[i-1]||start,q=path[i],c=path[i+1],la=dist(a,q),lb=dist(q,c);
+  if(la<.46||lb<.46||![a,q,c].every(levelCorner)){out.push(q);continue}
+  const ax=(q.x-a.x)/la,az=(q.z-a.z)/la,bx=(c.x-q.x)/lb,bz=(c.z-q.z)/lb;
+  const bend=Math.acos(clamp(ax*bx+az*bz,-1,1));
+  if(bend<.22||bend>2.5){out.push(q);continue}
+  const radius=Math.min(.57,la*.28,lb*.28),u={x:q.x-ax*radius,z:q.z-az*radius},v={x:q.x+bx*radius,z:q.z+bz*radius};
+  const h=q.h??q.y;
+  if(!Number.isFinite(h)){out.push(q);continue}
+  let p=footPoint(sim,u.x,u.z,q.s??a.s,h),curve=p&&[p];
+  const n=Math.max(4,Math.ceil(radius*2/.095));
+  for(let j=1;j<=n&&p;j++){
+   const t=j/n,r=1-t,x=r*r*u.x+2*r*t*q.x+t*t*v.x,z=r*r*u.z+2*r*t*q.z+t*t*v.z;
+   p=footPoint(sim,x,z,p.s,p.h);
+   if(p&&Math.abs(p.h-h)<.12)curve.push(p);else p=null
+  }
+  if(p&&curve.length===n+1&&curve.every(levelCorner))out.push(...curve);else out.push(q)
+ }
+ out.push(path.at(-1));return out
+}
+// Look slightly ahead on the actual polyline, not straight through the rail,
+// and slow before a sharp corner rather than braking after it is reached.
+function guideAhead(p,path,theta){
+ let from=p,left=.65;
+ for(const q of path){
+  const n=dist(q,from);
+  if(n>=left){const t=left/n,x=mix(from.x,q.x,t),z=mix(from.z,q.z,t);
+   return theta+clamp(angle(Math.atan2(x-p.x,p.z-z)-theta),-.6,.6)}
+  left-=n;from=q
+ }
+ return theta
+}
 function local(c,dx,dz){
  const s=Math.sin(c.heading),u=Math.cos(c.heading);
  return {x:c.x+dx*u+dz*s,z:c.z+dx*s-dz*u}
@@ -79,7 +143,7 @@ export class Walk {
   }
   restAction.hidden=true;restAction.onclick=()=>{restAction.blur();this.key('KeyH')};
   this.returned=false;this.active=true;this.mode='exit';this.clock=0;this.side=side;this.age=0;this.msgUntil=0;
-  this.slot=side>0?1:0;this.door=this.p=door;this.trailHome=[door];this.backIn=false;this.path=null;
+  this.slot=side>0?1:0;this.door=this.p=door;this.trailHome=[door];this.backIn=false;this.path=null;this.benchNav=null;
   this.yaw=this.body=c.heading+side*1.17;this.pitch=-.15;
   this.turnToLook=false;this.seatLook=false;this.y=door.h;this.distance=0;this.speed=0;this.external=false;
   this.here=false;this.shoot=false;this.stepId=0;this.puffDue=false;this.benchPoint=null;
@@ -96,7 +160,7 @@ export class Walk {
   this.active=false;this.mesh.root.visible=false;this.trail(null);
   if($('footRest'))$('footRest').hidden=true;
   this.seated=false;this.sitPath=false;this.pose=0;
-  this.mode='off';this.path=null;this.trailHome=null;this.drag=false;jet.driver.setSeated(true);
+  this.mode='off';this.path=null;this.benchNav=null;this.trailHome=null;this.drag=false;jet.driver.setSeated(true);
   jet.state.doorTargets[this.slot]=0;
   view.set(false);$('walkUi').classList.remove('filming')
  }
@@ -105,13 +169,13 @@ export class Walk {
   this.seatLook=false;
   if(!this.external&&Math.abs(dx)>.01)this.turnToLook=true;
   this.yaw+=dx*.0052;this.pitch=clamp(this.pitch-dy*.0043,-1.23,.99);
-  this.sitPath=false;this.path=null
+  this.sitPath=false;this.path=null;this.benchNav=null
  }
  rest(){
   if(this.finale.active)return;
   this.finale.cancel();
   if(this.seated){this.seated=false;this.msgUntil=0;return}
-  if(this.sitPath){this.sitPath=false;this.path=null;this.speed=0;return}
+  if(this.sitPath){this.sitPath=false;this.path=null;this.benchNav=null;this.speed=0;return}
   if(!canRest(this.p))return;
   const r=this.sim.route,p=r.past(stand.x,stand.z,this.p.s);
   const h=r.surface(stand.x,stand.z,undefined,p.s).height;
@@ -120,6 +184,8 @@ export class Walk {
   const path=approach||front&&via(this.sim,this.p,front);
   if(!path)return this.message('Подойди к лавочке со стороны воды');
   this.path=approach||[...path,front];this.sitPath=true;this.backIn=false;this.blocked=0;
+  this.benchNav=this.finale.eligible?{head:0,body:0}:null;
+  if(this.benchNav)this.path=benchCorners(this.sim,this.p,this.path);
   this.finale.arm(this.path);
   this.puffDue=false;this.shoot=false;this.msgUntil=0
  }
@@ -128,7 +194,7 @@ export class Walk {
   if(this.sitPath){this.sitPath=false;this.path=null}
   this.seated=false;
   if(home&&dist(this.p,this.door)<.67)return this.enter();
-  if(this.path&&this.backIn===home){this.path=null;this.speed=0;return}
+  if(this.path&&this.backIn===home){this.path=null;this.benchNav=null;this.speed=0;return}
   let path=pathTo(this.sim,this.p,this.door,home,this.finale.guided);
   // Local navigation stops at 79 m by design. For longer excursions, follow
   // the actual outbound walk backwards rather than cutting across the terrain.
@@ -137,15 +203,17 @@ export class Walk {
    path=trail.slice().reverse()
   }
   this.path=path?.length?path:null;this.backIn=home;this.blocked=0;
+  this.benchNav=this.path&&!home&&this.finale.guided?{head:0,body:0}:null;
+  if(this.benchNav)this.path=benchCorners(this.sim,this.p,this.path);
   if(!this.path)this.message(home?'Подойди ближе к машине':'Пройди к воде вдоль берега')
  }
  enter(){
-  this.mode='enter';this.age=0;this.speed=0;this.path=null;this.external=false;this.shoot=false;
+  this.mode='enter';this.age=0;this.speed=0;this.path=null;this.benchNav=null;this.external=false;this.shoot=false;
   this.stage.jet.state.doorTargets[this.slot]=1;this.startYaw=this.yaw;this.stage.view.set(true);
   this.startPos={...this.p}
  }
  shot(){
-  this.mode='film';this.age=0;this.path=null;this.shoot=false;this.speed=0;
+  this.mode='film';this.age=0;this.path=null;this.benchNav=null;this.shoot=false;this.speed=0;
   this.filmYaw=this.p.yaw+PI*.5;
   this.filmStart=this.stage.camera.position.clone();
   this.filmRotation=this.stage.camera.quaternion.clone();
@@ -184,13 +252,15 @@ export class Walk {
   // Space, gamepad and the existing mobile hold action still work.
   const running=run||handbrake;
   let fore=throttle-brake,side=steer,mag=Math.hypot(fore,side);
+  if(mag>.08||!this.path&&!this.seatLook&&!this.seated)this.benchNav=null;
+  const nav=this.benchNav;
   if(this.seatLook){
    if(mag>.04||this.path||this.seated)this.seatLook=false;
    else{
     const target=Math.atan2(bench.x-this.p.x,this.p.z-bench.z);
-    this.yaw=damp(this.yaw,target,2.4,dt);
+    this.yaw=nav?guideTurn(this.yaw,target,nav,"head",dt,1.65,5.2):damp(this.yaw,target,2.4,dt);
     this.pitch=mix(this.pitch,-.22,1-Math.exp(-dt*2.4));
-    if(Math.abs(angle(this.yaw-target))<.01)this.seatLook=false
+    if(Math.abs(angle(this.yaw-target))<.01&&(!nav||Math.abs(nav.head)<.05))this.seatLook=false
    }
   }
   if(mag>.08){this.path=null;this.sitPath=false;this.seated=false}
@@ -199,14 +269,20 @@ export class Walk {
    // Turn and recover the last planted foot before lowering the body.
    // The camera is free again once the descent starts.
    if(this.seated&&!this.pose){
-    this.body+=clamp(angle(bench.h-this.body),-dt*3.1,dt*3.1);
-    this.yaw=damp(this.yaw,bench.h,5.2,dt);
-    if(Math.abs(angle(bench.h-this.body))>.035){this.seatWait=0;return}
+    if(nav){
+     this.body=guideTurn(this.body,bench.h,nav,'body',dt,2.1,6.8);
+     this.yaw=guideTurn(this.yaw,bench.h,nav,'head',dt,1.65,5.2)
+    }else{
+     this.body+=clamp(angle(bench.h-this.body),-dt*3.1,dt*3.1);
+     this.yaw=damp(this.yaw,bench.h,5.2,dt)
+    }
+    if(Math.abs(angle(bench.h-this.body))>.035||nav&&Math.abs(nav.body)>.12){this.seatWait=0;return}
     this.seatWait=(this.seatWait||0)+dt;
     if(this.seatWait<.63)return;
    }
    this.pose=clamp(this.pose+(this.seated?1:-1)*dt*1.36,0,1);
-   this.body=bench.h;
+   this.body=nav?this.body+angle(bench.h-this.body)*(1-Math.exp(-dt*5)):bench.h;
+   if(nav)this.yaw=guideTurn(this.yaw,bench.h,nav,'head',dt,1.65,5.2);
    return
   }
   // The foot solver still probes every 1/60 s, including during a slow
@@ -214,7 +290,12 @@ export class Walk {
   const p=this.p,s=this.onSteps,speed=s?(running?1.95:.86):running?3.95:this.path?1.87:1.55;
   let theta=this.yaw+Math.atan2(side,fore),gap=Infinity;
   if(this.path){
-   const q=this.path[0];gap=dist(q,p);
+   let q=this.path[0];gap=dist(q,p);
+   // No artificial one-frame pause or yaw derivative spike between the
+   // tiny validated samples of a rounded corner.
+   if(nav)while(gap<.021&&this.path.length>1){
+    this.path.shift();q=this.path[0];gap=dist(q,p)
+   }
    if(gap<.021){
     this.path.shift();
     if(!this.path.length){
@@ -231,8 +312,8 @@ export class Walk {
     return
    }
    theta=Math.atan2(q.x-p.x,p.z-q.z);
-   this.yaw=damp(this.yaw,theta,7.8,dt);
-   this.pitch=mix(this.pitch,s?-.47:-.14,1-Math.exp(-dt*5));
+   this.yaw=nav?guideTurn(this.yaw,guideAhead(p,this.path,theta),nav,'head',dt,1.65,5.2):damp(this.yaw,theta,7.8,dt);
+   this.pitch=mix(this.pitch,s?-.47:-.14,1-Math.exp(-dt*(nav?3.2:5)));
    mag=1
   }
   // The head still follows the mouse immediately; the planted body brakes
@@ -241,11 +322,19 @@ export class Walk {
   if(mag>.04)this.turnToLook=false;
   const target=mag>.04?theta:!this.external&&this.turnToLook&&this.speed<.18?this.yaw:this.body;
   const error=angle(target-this.body),rate=path?3.15:mag>.04?3.55:2.9;
-  this.body+=clamp(error*(1-Math.exp(-dt*(path?13:15))),-rate*dt,rate*dt);
+  if(nav&&path)this.body=guideTurn(this.body,target,nav,'body',dt,2.1,6.8);
+  else this.body+=clamp(error*(1-Math.exp(-dt*(path?13:15))),-rate*dt,rate*dt);
   const alignment=Math.cos(angle(theta-this.body));
   const corner=mag<=.04?1:path?smooth(alignment,.91,.998):.11+.89*Math.max(0,alignment)**2;
-  const want=speed*clamp(mag,0,1)*corner;
-  const accel=want>this.speed?(running?8.8:11):19;
+  let pace=speed;
+  if(nav&&path){
+   const q=this.path[0],next=this.path[1];
+   const bend=next?Math.abs(angle(Math.atan2(next.x-q.x,q.z-next.z)-theta)):PI;
+   const exit=next?speed*(1-.66*smooth(bend,.25,1.42)):.065;
+   pace=Math.min(speed,Math.sqrt(exit*exit+3.8*gap))
+  }
+  const want=pace*clamp(mag,0,1)*corner;
+  const accel=nav&&path?(want>this.speed?5.8:9.5):want>this.speed?(running?8.8:11):19;
   this.speed=mix(this.speed,want,1-Math.exp(-dt*accel));
   // Automatic navigation keeps exact waypoints for stairs, car and bench.
   const heading=path?theta:this.body,delta=Math.min(gap,this.speed*dt*(path?corner:1));

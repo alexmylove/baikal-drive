@@ -54,8 +54,10 @@ function lakeAudioScene(){
 }
 const film=()=>stage?.walk?.finale;
 const stereo=new Stereo(()=>film()?.paused?'menu':state,prefs,a=>put('prefs',a),msg=>hud?.notify(msg,sim,1.9),cigarette,audio,()=>!!sim?.irkutsk,lakeAudioScene);
-function filmChanged(){
+function filmChanged(event){
  keys.clear();last=carry=nextFrameAt=0;
+ if(event==='begin'||event==='end')stereo.syncCinematic(null);
+ else if(event==='credits')stereo.syncCinematic(0);
  audio.pause(document.hidden||film().paused);
  stereo.refresh()
 }
@@ -838,6 +840,10 @@ function tick(now){
  if(state==='play'&&!$('#keyList').hidden)cabinReadout();
  if(state==='play')hud.draw(sim,stage);
  // Walking/arrival are still visible gameplay, including the seated shore.
+ // Keep the music phrase aligned to the actual advancing film clock.
+ // Pause/hidden mode skips these ticks, and filmChanged clears on stop.
+ const cinema=film();
+ if(cinema?.active&&cinema.lift!=null&&!cinema.credits)stereo.syncCinematic(Math.max(0,cinema.course.creditsAt-(cinema.age-cinema.lift)));
  stereo.tick(stage.smoke,!!(guide.playing&&guide.gain>0));
  const p=sim.p,c=sim.car,b=sim.traffic;
  audio.update(c,{dt,throttle:c.throttle,brake:c.brake,engine:sim.engine,cockpit:stage.view.cockpit,winter:sim.winter,

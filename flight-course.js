@@ -18,22 +18,37 @@ function hermite(t,duration,a,b,v,w,c=0,d=0){
  return a+u*(A+u*(C/2+u*(10*e-4*f+g/2+u*(7*f-15*e-g+u*(6*e-3*f+g/2)))))
 }
 function meanRoute(r,s){
- // Continuous curvature at tight street turns without cutting across the
- // whole bay. Samples remain in metres in the original coordinate frame.
- const n=7,weights=[1,4,7,10,7,4,1],p={x:0,z:0,y:0};
- for(let i=0;i<n;i++){
-  const q=r.at(s+34*(i-3));for(const k of ['x','z','y'])p[k]+=q[k]*weights[i]/34
+ // Uniform cubic B-spline over fixed surveyed stations, C2 across knots.
+ // Sampling at moving raw points could briefly change velocity when the
+ // last measured line hands over to its terminal tangent at LENGTH.
+ const step=68,k=Math.floor(s/step),t=s/step-k,u=1-t;
+ const weights=[u*u*u/6,(4-6*t*t+3*t*t*t)/6,(1+3*t+3*t*t-3*t*t*t)/6,t*t*t/6];
+ const p={x:0,z:0,y:0};
+ for(let i=0;i<4;i++){
+  const q=r.at((k+i-1)*step);for(const j of ['x','z','y'])p[j]+=q[j]*weights[i]
  }
  return p
 }
 export function createFlightCourse(route){
  const join=LAUNCH+LINK;
- const launch={x:bench.x-72,z:bench.z+92,y:52};
+ const launch={x:bench.x-72,z:bench.z+92};
+ // Three overlapping, always rising C2 lofts feel like successive lift
+ // from the lake breeze. No descent or abrupt lift correction on takeoff.
+ const seaCruise=96;
+ const takeoffHeight=(t,eye)=>eye+(32-eye)*blend(t/10)+33*blend((t-4)/18)+31*blend((t-17)/35);
+ const shoreHeight=s=>seaCruise+3.3*blend((S-s)/1200)+4.8*blend((S-s-2200)/2600)+2.5*blend((S-s-5100)/1600);
  function along(s){
   const q=meanRoute(route,s),a=meanRoute(route,s-35),b=meanRoute(route,s+35);
   const x=b.x-a.x,z=b.z-a.z,h=Math.hypot(x,z)||1;
-  const shore=smooth(s,71050,71870),off=mix(18,245,shore)*smooth(s,63900,64900);
-  const height=q.y+88+3.4*Math.sin(s*.00077);
+  const shore=smooth(s,71050,71870);
+  const reach=S-s,coastFade=blend(reach/180)*(1-blend((reach-6100)/700));
+  const off=(mix(18,245,shore)+7.4*Math.sin(reach*.0205)*coastFade)*smooth(s,63900,64900);
+  const waterHeight=shoreHeight(s);
+  // Stay gently climbing along the whole real Listvyanka shoreline.
+  // Once beyond the village, preserve altitude over the higher hills
+  // of the existing road rather than following the previous low floor.
+  const required=q.y+90+2.6*Math.sin(s*.00077),rise=Math.max(0,required-waterHeight);
+  const height=waterHeight+rise*blend(rise/8)*blend((65000-s)/1550);
   return {x:q.x-z*off/h,z:q.z+x*off/h,y:height,s}
  }
  const atJoin=along(S),prev=along(S+SPEED*.1),next=along(S-SPEED*.1);
@@ -53,13 +68,16 @@ export function createFlightCourse(route){
    // left-hand bank into the return coast, never a circle or retrace.
    return {x:hermite(t,LAUNCH,bench.x,launch.x,0,startVX,bench.fx*.94,startAX),
     z:hermite(t,LAUNCH,bench.z,launch.z,0,startVZ,bench.fz*.94,startAZ),
-    y:hermite(t,LAUNCH,eye,launch.y,0,2.4,.39,-.07),s:S}
+    y:takeoffHeight(t,eye),s:S}
   }
   if(t<join){
    const d=t-LAUNCH;
-   return {x:hermite(d,LINK,launch.x,atJoin.x,startVX,v.x,startAX,acc.x),
-    z:hermite(d,LINK,launch.z,atJoin.z,startVZ,v.z,startAZ,acc.z),
-    y:hermite(d,LINK,launch.y,atJoin.y,2.4,v.y,-.07,acc.y),
+   // A restrained S-shaped drift over the open lake (under 8m from the
+   // original route), with zero position/velocity/acceleration at joins.
+   const sway=7.6*Math.sin((t-LAUNCH)*.265)*blend(d/7)*blend((LINK-d)/10);
+   return {x:hermite(d,LINK,launch.x,atJoin.x,startVX,v.x,startAX,acc.x)-.24*sway,
+    z:hermite(d,LINK,launch.z,atJoin.z,startVZ,v.z,startAZ,acc.z)+sway,
+    y:takeoffHeight(t,eye),
     s:S}
   }
   const station=S-(t-join)*SPEED;
@@ -84,7 +102,7 @@ export function createFlightCourse(route){
   const vx=heading(t+.08,eye),near=point(Math.max(0,t-.11),eye),ahead=point(t+.11,eye);
   const bodyPitch=clamp(Math.atan2(ahead.y-near.y,Math.hypot(ahead.x-near.x,ahead.z-near.z)), -.26,.34);
   return {...p,yaw:yaw+.105*smooth(t,LAUNCH+9,join+5)*(1-smooth(64500-(p.s??0),0,1000)),
-   pitch:.17-.465*blend(t/17)+.012*Math.sin(t*.10),
+   pitch:.17-.326*blend(t/19)-.108*blend((t-38)/30)+.082*smooth(bodyPitch,.045,.30)+.009*Math.sin(t*.10),
    roll:clamp(-1.25*turn,-.27,.27)*blend(t/5.8),
    lens:blend(t/9),haze:smooth(t,0,9),heading:vx,bodyPitch}
  }}

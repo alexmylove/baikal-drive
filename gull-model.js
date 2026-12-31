@@ -1,188 +1,127 @@
-// Original procedural adult gull, white body and tail, pearl-grey
-// mantle, black primaries with pale mirrors. A single articulated bird:
-// no model downloads, no textures, five material-batched meshes.
+// The original .110 gull, not the later volumetric redesign.
+// Exact old anchor points, swept profile, head/tail and colour panels.
+// Curved tessellation adds surface detail; the old perimeter stays put.
+// Wing motion uses the same two articulated segments with flexible tips.
 import * as T from 'three';
 import {smooth,clamp,mix} from './route.js';
+
 const TAU=Math.PI*2;
-const palette={
- white:new T.Color(0xf4f5f2),under:new T.Color(0xdce1df),mantle:new T.Color(0x9ca9b9),
- grey:new T.Color(0xb7c2ce),silver:new T.Color(0xd3d9dc),ink:new T.Color(0x242a34),
- black:new T.Color(0x101419),tip:new T.Color(0xf3f2e8),gold:new T.Color(0xe5b34e),
- ochre:new T.Color(0xc58a37),red:new T.Color(0xb44635),eye:new T.Color(0x302a1f),
- iris:new T.Color(0xe1cc88),foot:new T.Color(0xb89c86)
-};
-const lerpColor=(a,b,t)=>a.clone().lerp(b,clamp(t,0,1));
-const shade=(a,v)=>a.clone().multiplyScalar(v);
-class Build{
- constructor(){this.pos=[];this.color=[];this.idx=[]}
- vertex(x,y,z,c){const i=this.pos.length/3;this.pos.push(x,y,z);this.color.push(c.r,c.g,c.b);return i}
- tri(a,b,c,flip){if(flip)this.idx.push(a,c,b);else this.idx.push(a,b,c)}
- rings(rows,n,point,flip=false){
-  const first=this.pos.length/3;
-  for(let i=0;i<rows.length;i++)for(let j=0;j<n;j++){
-   const [x,y,z,c]=point(rows[i],i,j*TAU/n);this.vertex(x,y,z,c)
-  }
-  for(let i=0;i<rows.length-1;i++)for(let j=0;j<n;j++){
-   const a=first+i*n+j,b=first+i*n+(j+1)%n,c=a+n,d=b+n;
-   this.tri(a,b,c,flip);this.tri(b,d,c,flip)
-  }
-  for(let j=1;j<n-1;j++){
-   this.tri(first,first+j+1,first+j,flip);
-   const end=first+(rows.length-1)*n;this.tri(end,end+j,end+j+1,flip)
-  }
- }
- sphere(x,y,z,rx,ry,rz,c,segments=12,rings=8){
-  const n=segments,rows=Array.from({length:rings+1},(_,i)=>Math.PI*(i/rings-.5));
-  this.rings(rows,n,(p,i,a)=>{
-   const k=Math.max(.001,Math.cos(p));
-   return [x+rx*k*Math.cos(a),y+ry*k*Math.sin(a),z+rz*Math.sin(p),c]
-  })
- }
- body(rows,col,segments=18){
-  this.rings(rows,segments,([z,y,rx,ry],i,a)=>{const h=Math.sin(a),v=Math.cos(a);return [rx*v,y+ry*h,z,col(i,h,v)]})
- }
- wing(rows,side,col){
-  this.rings(rows,16,([x,lead,trail,y,thick],i,a)=>{
-   const u=(1-Math.cos(a))*.5,h=Math.sin(a);
-   return [side*x,y+thick*h*(.72+.28*Math.sin(Math.PI*u)),mix(lead,trail,u),col(i,h,u)]
-  },side<0)
- }
- feather(a,b,width,base,tip,mirror=0){
-  const dx=b[0]-a[0],dz=b[2]-a[2],len=Math.hypot(dx,dz)||1,sx=-dz/len,sz=dx/len;
-  const rows=[0,.18,.38,.58,.77,.91,1];
-  this.rings(rows,6,(t,i,q)=>{
-   const profile=[.32,.82,1,.98,.85,.58,.035][i],w=width*profile*.5,camber=.006*Math.sin(Math.PI*t);
-   const thick=.0019+.0027*Math.sin(Math.PI*t);
-   let c=lerpColor(base,tip,smooth(t,.31,.89));
-   if(mirror)c=lerpColor(c,palette.tip,smooth(t,.94,.995)*mirror);
-   // Subtle pale margins and a slightly differentiated upper vane.
-   c=shade(c,.96+.07*Math.sin(q)+.025*Math.cos(q*2));
-   return [mix(a[0],b[0],t)+sx*w*Math.cos(q),mix(a[1],b[1],t)+camber+thick*Math.sin(q),mix(a[2],b[2],t)+sz*w*Math.cos(q),c]
-  },true)
- }
- finish(parent,material,name){
-  const g=new T.BufferGeometry();
-  g.setAttribute('position',new T.Float32BufferAttribute(this.pos,3));
-  g.setAttribute('color',new T.Float32BufferAttribute(this.color,3));
-  g.setIndex(this.idx);g.computeVertexNormals();g.computeBoundingSphere();
-  const mesh=new T.Mesh(g,material);mesh.name=name;mesh.castShadow=false;mesh.receiveShadow=false;parent.add(mesh);return mesh
- }
+const white=0xfffdf6,silver=0xb3c4d2,grey=0x8097aa,ink=0x2b3038;
+const head=[0,.058,-.235],belly=[0,-.074,-.028],back=[0,.063,.01],tail=[0,.014,.225];
+function bodyFaces(d){
+ const root=[d*.063,.006,-.013],cheek=[d*.045,.015,-.172];
+ return [[head,back,root,white],[head,root,cheek,white],[cheek,root,belly,silver],
+  [head,cheek,[0,.019,-.30],0xe8a843],[back,tail,root,silver],[root,tail,belly,grey],
+  [tail,[d*.102,.036,.298],root,white],[tail,[d*.102,.036,.298],[0,.02,.28],silver]]
 }
-function fuselage(group,mat){
- const b=new Build(),p=palette;
- // Long tapered breast and an oval dorsal mantle. The neck narrows
- // towards the rounder white head rather than remaining a flat wedge.
- b.body([
-  [-.282,.039,.018,.024],[-.245,.046,.048,.047],[-.193,.034,.071,.061],
-  [-.133,.008,.103,.08],[-.062,-.004,.113,.083],[.023,-.003,.108,.077],
-  [.096,.004,.094,.061],[.157,.013,.072,.043],[.21,.021,.047,.027],
-  [.257,.027,.018,.010],[.274,.027,.003,.003]
- ],(i,h)=>lerpColor(lerpColor(p.white,p.under,(1-h)*.16),p.mantle,smooth(h,.18,.85)*smooth(i,1,3)*(1-smooth(i,8,10))),22);
- b.body([
-  [-.394,.067,.013,.019],[-.377,.075,.035,.038],[-.355,.079,.049,.048],
-  [-.322,.081,.056,.053],[-.291,.075,.056,.052],[-.263,.059,.047,.045],
-  [-.236,.047,.026,.029],[-.221,.043,.005,.009]
- ],(i,h)=>lerpColor(p.under,p.white,smooth(h,-.7,.1)),18);
- // Real tapered upper/lower bill (slightly hooked tip), a warm yellow
- // eye ring and pupil on each side, red gonys mark near the end.
- b.body([
-  [-.474,.044,.002,.006],[-.466,.054,.008,.012],[-.447,.06,.015,.013],
-  [-.421,.065,.020,.014],[-.391,.066,.023,.013],[-.379,.067,.017,.010]
- ],(i,h)=>lerpColor(p.ochre,p.gold,smooth(h,-.6,.8)),12);
- b.body([
-  [-.469,.043,.004,.004],[-.442,.046,.013,.006],[-.418,.049,.019,.008],[-.385,.053,.019,.007],[-.377,.054,.004,.002]
- ],(i,h)=>lerpColor(p.ochre,p.gold,.38+.32*h),10);
- for(let d of [-1,1]){
-  b.sphere(d*.0145,.047,-.438,.0025,.005,.0064,p.red,8,5);
-  b.sphere(d*.047,.092,-.341,.0085,.013,.013,p.iris,10,7);
-  b.sphere(d*.0515,.092,-.341,.007,.010,.010,p.eye,10,7);
-  b.sphere(d*.0552,.093,-.342,.0036,.0072,.0072,p.black,10,6);
-  b.sphere(d*.0581,.096,-.344,.0017,.0019,.0021,p.white,7,5);
-  // Tucked feet under the rear body; clean profile while gliding.
-  b.sphere(d*.05,-.068,.109,.016,.010,.047,p.foot,10,6)
- }
- // A white fan tail formed from separate overlapping feathers.
- for(let i=-3;i<=3;i++){
-  const t=i/3;
-  b.feather([t*.033,.022,.196],[t*.087,.028-.006*Math.abs(t),.332-.024*Math.abs(t)],.043,p.silver,p.white,.5)
- }
- return b.finish(group,mat,'Gull • body head bill eyes tail')
+function wingFaces(d){
+ const a=[d*.324,.061,-.075],b=[d*.318,.041,.09],ridge=[d*.18,.069,-.01];
+ const inner=[[[0,.032,-.114],ridge,a,white],[a,ridge,b,silver],
+  [b,ridge,[0,.038,.128],grey],[[0,.038,.128],ridge,[0,.032,-.114],silver]];
+ const lead=[0,0,0],edge=[d*.24,-.05,.053],tip=[d*.416,-.056,.191],heel=[d*.23,-.063,.16];
+ const outer=[[lead,edge,heel,silver],[lead,heel,[0,-.02,.165],grey],
+  [edge,tip,heel,ink],[heel,[d*.342,-.064,.202],edge,ink]];
+ return {a,inner,outer}
 }
-function wing(group,mat,d){
- const shoulder=new T.Group();shoulder.position.set(d*.077,.037,-.102);group.add(shoulder);
- const b=new Build(),p=palette;
- const mantle=(i,h)=>h<0?lerpColor(p.silver,p.white,smooth(-h,.05,.95)*.45):lerpColor(p.grey,p.mantle,.38+.14*Math.sin(i*.7));
- b.wing([
-  [0,-.116,.18,0,.026],[.036,-.12,.166,.003,.027],
-  [.105,-.123,.152,.008,.023],[.178,-.112,.139,.009,.017],
-  [.245,-.092,.108,.007,.012],[.275,-.07,.08,.006,.009]
- ],d,mantle);
- // Rounded trailing secondaries overlap each other. Small white edges
- // distinguish the individual vane silhouettes without fake black lines.
- for(let i=0;i<10;i++){
-  const u=i/9,x=.037+u*.247,lead=mix(-.045,-.011,u),trail=mix(.194,.127,u);
-  b.feather([d*x,.009,lead],[d*(x+.021),-.012,trail],mix(.047,.031,u),p.grey,p.silver,.65)
+const tone=new T.Color(),normal=new T.Vector3(),uvec=new T.Vector3(),vvec=new T.Vector3();
+function mesh(parent,mat,faces,n,body=false){
+ const pos=[],rgb=[],idx=[];
+ for(const [a,b,c,color] of faces){
+  tone.setHex(color);
+  // Gentle doming of each old patch. Barycentric bubble goes to zero
+  // on every original edge: coloured joins and silhouette stay exact.
+  uvec.set(b[0]-a[0],b[1]-a[1],b[2]-a[2]);vvec.set(c[0]-a[0],c[1]-a[1],c[2]-a[2]);
+  normal.crossVectors(uvec,vvec).normalize();
+  if(body){
+   const x=(a[0]+b[0]+c[0])/3,y=(a[1]+b[1]+c[1])/3-.004,z=(a[2]+b[2]+c[2])*.13;
+   if(normal.x*x+normal.y*y+normal.z*z<0)normal.negate()
+  }else if(normal.y<0)normal.negate();
+  const amount=body?(color===0xe8a843?.0008:.0048):.0054;
+  const start=pos.length/3,rows=[];
+  for(let i=0;i<=n;i++){
+   const row=[];rows.push(row);
+   for(let j=0;j<=n-i;j++){
+    const u=i/n,v=j/n,w=1-u-v,bubble=27*u*v*w;
+    const bulge=amount*bubble,shade=1-.032*bubble;
+    pos.push(a[0]*w+b[0]*u+c[0]*v+normal.x*bulge,a[1]*w+b[1]*u+c[1]*v+normal.y*bulge,a[2]*w+b[2]*u+c[2]*v+normal.z*bulge);
+    rgb.push(tone.r*shade,tone.g*shade,tone.b*shade);row.push(pos.length/3-1)
+   }
+  }
+  for(let i=0;i<n;i++)for(let j=0;j<n-i;j++){
+   idx.push(rows[i][j],rows[i+1][j],rows[i][j+1]);
+   if(j<n-i-1)idx.push(rows[i+1][j],rows[i+1][j+1],rows[i][j+1])
+  }
  }
- const inner=b.finish(shoulder,mat,'Gull • left/right secondary wing');
- const wrist=new T.Group();wrist.position.set(d*.258,.007,-.019);shoulder.add(wrist);
- const c=new Build();
- c.wing([
-  [0,-.083,.112,0,.012],[.04,-.071,.106,.004,.011],[.092,-.063,.099,.009,.010],
-  [.16,-.041,.083,.012,.008],[.222,-.015,.084,.013,.006],[.267,.012,.079,.014,.004],
-  [.291,.04,.067,.014,.002],[.303,.055,.058,.013,.001]
- ],d,(i,h,u)=>{
-   const outer=smooth(i,3,6),dark=outer*smooth(u,.27,.87);
-   return lerpColor(h>0?p.grey:p.silver,p.ink,dark*.83)
- });
- // The gull's long hand: swept primaries, each a tapered curved vane.
- // Outer flight feathers have black distal panels and cream-white mirrors.
- for(let i=0;i<9;i++){
-  const u=i/8,x=.025+.215*u,rootZ=mix(.014,.036,u);
-  const out=x+.105-.024*u,tipZ=.117+.10*Math.sin(Math.PI*(u*.88+.08));
-  const white=i>=5?1:.13;
-  c.feather([d*x,.012,rootZ],[d*out,.004+.01*u,tipZ],mix(.047,.027,u),i<3?p.grey:lerpColor(p.grey,p.ink,.32),i<3?p.silver:p.ink,white)
- }
- const outer=c.finish(wrist,mat,'Gull • left/right primary hand');
- return {shoulder,wrist,inner,outer,d}
+ const geo=new T.BufferGeometry(),attr=new T.Float32BufferAttribute(pos,3);
+ attr.setUsage(T.DynamicDrawUsage);geo.setAttribute('position',attr);
+ geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3));geo.setIndex(idx);geo.computeVertexNormals();geo.computeBoundingSphere();
+ // The maximum flexible excursion is under 5.5cm. Keep a conservative
+ // fixed culling radius, with no normals/bounding recompute each frame.
+ geo.boundingSphere.radius+=.10;
+ const o=new T.Mesh(geo,mat);parent.add(o);return o
+}
+function flexState(o,span){
+ const a=o.geometry.attributes.position,rest=a.array.slice(),weights=new Float32Array(a.count),twist=new Float32Array(a.count);
+ for(let i=0;i<a.count;i++){const u=Math.abs(rest[i*3])/span;weights[i]=u*u;twist[i]=u*(rest[i*3+2]-.028)}
+ return {a,rest,weights,twist,move(bend,curl){
+  const pos=a.array;
+  for(let i=0;i<a.count;i++)pos[i*3+1]=rest[i*3+1]+bend*weights[i]+curl*twist[i];
+  a.needsUpdate=true
+ }}
 }
 export function createGull(scene){
  const group=new T.Group();group.name='Переход в чайку';group.visible=false;
- // Standard lighting follows the actual scene (golden hour/night etc.);
- // no shadow pass for this small moving foreground actor. Keep depth
- // writes: the head, body and articulated feathers correctly occlude
- // one another instead of becoming transparent through the wing.
- const mat=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.83,metalness:0,
-  transparent:true,opacity:0,depthWrite:true,emissive:0x10141b,emissiveIntensity:.09});
- const body=fuselage(group,mat),wings=[wing(group,mat,-1),wing(group,mat,1)];
+ // The familiar white/silver graphic design and night treatment are
+ // intentionally the old model's. No new eyes, bill or material palette.
+ const mat=new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true,transparent:true,opacity:0,depthWrite:true});
+ const body=mesh(group,mat,[...bodyFaces(-1),...bodyFaces(1)],7,true);
+ body.name='Classic gull • original body';
+ const wings=[];
+ for(const d of [-1,1]){
+  const f=wingFaces(d),inner=mesh(group,mat,f.inner,9),outer=mesh(inner,mat,f.outer,10);
+  inner.name='Classic gull • shoulder';outer.name='Classic gull • primaries';
+  outer.position.set(...f.a);
+  wings.push({d,inner,outer,a:f.a,inside:flexState(inner,.324),outside:flexState(outer,.416)})
+ }
  scene.add(group);
  const displacement=new T.Vector3(),euler=new T.Euler(0,0,0,'YXZ');
  return {group,update(t,cam,night,frame){
   group.visible=t>.48;if(!group.visible)return;
-  const arrive=smooth(t,.48,6),beat=TAU*2.35*t;
-  const glide=.30*smooth(Math.sin(t*.28+.64),.66,.97);
-  const flap=.43*(1-smooth(t,4.6,10.5))+glide;
-  for(const {shoulder,wrist,d} of wings){
-   // Larger flaps just after launch, grouped strokes during the cruise,
-   // distal feathers lagging the shoulder and opening slightly on lift.
-   shoulder.rotation.z=d*(.032+Math.sin(beat)*flap+.024*Math.sin(t*.61));
-   shoulder.rotation.y=d*(.028+.058*flap*Math.sin(beat-.4));
-   shoulder.rotation.x=.026+Math.sin(beat-.6)*flap*.14;
-   wrist.rotation.z=d*(.065+.39*flap*Math.sin(beat-1.08));
-   wrist.rotation.y=d*(-.012+.10*flap*Math.cos(beat-.85));
+  // A smoother asymmetric stroke: every pulse shares the same phase.
+  // Glide intervals fade in/out gradually, and the outer hand lags the
+  // shoulder by a fraction of a beat, never changing pose abruptly.
+  const phi=TAU*2.15*t+.27*Math.sin(t*.38),beat=Math.sin(phi);
+  const packet=smooth(Math.sin(t*.253+.72),.44,.95);
+  const launch=1-smooth(t,4.6,10.5),flap=mix(.26*packet,.44,launch);
+  const gliding=.024*Math.sin(t*.48);
+  for(const {inner,outer,d,a,inside,outside} of wings){
+   const rootStroke=flap*(beat+.12*Math.sin(2*phi-.55));
+   inner.rotation.z=d*(rootStroke-.022+gliding);
+   inner.rotation.y=d*(.012+.055*flap*Math.sin(phi-.4));
+   inner.rotation.x=.021+.064*flap*Math.sin(phi-.63);
+   const innerBend=.018*flap*Math.sin(phi-1.10)+.0023*Math.sin(t*.77);
+   // Flex rises quadratically along the inner mesh. The wrist origin is
+   // advanced by the actual bend at its shared anchor, so no seam opens.
+   inside.move(innerBend,.032*flap*Math.sin(phi-.92));
+   const anchorTwist=(a[2]-.028)*.032*flap*Math.sin(phi-.92);
+   outer.position.set(a[0],a[1]+innerBend+anchorTwist,a[2]);
+   const tangent=Math.atan(2*innerBend/.324);
+   outer.rotation.z=d*(.048+tangent+.39*flap*Math.sin(phi-1.16));
+   outer.rotation.y=d*(-.014+.072*flap*Math.cos(phi-.92));
+   const distal=.044*flap*Math.sin(phi-1.60)+.0045*Math.sin(t*.67);
+   outside.move(distal,.11*flap*Math.sin(phi-1.05))
   }
-  // The spectator is slightly above and behind one shoulder; the bird
-  // is never a billboard tied rigidly to the camera's downward pitch.
-  const dist=mix(3.35,4.55,arrive),bob=Math.sin(beat-.4)*.053*flap;
+  // Keep the new direct course and its actual travel-heading coupling;
+  // restore the old bird's outline, not the old circular camera path.
+  const enter=smooth(t,.48,6),dist=mix(3.35,4.55,enter),bob=Math.sin(phi-.4)*.036*flap;
   displacement.set(dist*(.125+.038*Math.sin(t*.47)),dist*(-.051+.019*Math.sin(t*.73))+bob,-dist);
   group.position.copy(displacement.applyQuaternion(cam.quaternion).add(cam.position));
   if(frame&&Number.isFinite(frame.heading)){
-   const yaw=-frame.heading-.045*Math.sin(t*.38);
-   euler.set(clamp((frame.bodyPitch??0)*.62,-.23,.29)+.035*flap*Math.sin(beat),yaw,clamp((frame.roll??0)*1.12,-.36,.36)+.022*Math.sin(t*.52),'YXZ');
+   euler.set(clamp((frame.bodyPitch??0)*.62,-.23,.29)+.025*flap*beat,-frame.heading-.045*Math.sin(t*.38),clamp((frame.roll??0)*1.12,-.36,.36)+.022*Math.sin(t*.52),'YXZ');
    group.quaternion.setFromEuler(euler)
   }else{
    group.quaternion.copy(cam.quaternion);group.rotateX(.08);group.rotateY(-.08*Math.sin(t*.38))
   }
-  mat.opacity=smooth(t,.48,3.8);
-  mat.emissiveIntensity=.08+.15*(night||0)
+  mat.color.setScalar(1-.66*(night||0));mat.opacity=smooth(t,.48,3.8)
  },dispose(){group.removeFromParent();group.traverse(o=>{if(o.isMesh)o.geometry.dispose()});mat.dispose()}}
 }
