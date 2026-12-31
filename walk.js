@@ -190,7 +190,9 @@ export class Walk {
    this.body=bench.h;
    return
   }
-  const p=this.p,s=this.onSteps,speed=s?(running?1.36:.86):running?3.12:this.path?1.87:1.55;
+  // The foot solver still probes every 1/60 s, including during a slow
+  // render frame. Leave ordinary walking / waypoint pace untouched.
+  const p=this.p,s=this.onSteps,speed=s?(running?1.95:.86):running?3.95:this.path?1.87:1.55;
   let theta=this.yaw+Math.atan2(side,fore),gap=Infinity;
   if(this.path){
    const q=this.path[0];gap=dist(q,p);

@@ -121,6 +121,8 @@ function advance(p,x,z,a){
 // trailing heel once the shoe has cleared the next riser.
 function stairFoot(f,stair,ground,dt,idle){
   const {u,rise,count,tread}=stair;
+  const previous=f.stairU;f.stairU=u;
+  const rate=previous===undefined||dt<=0?0:(u-previous)/dt;
   const parity=f.side<0?1:0;
   const q=u+.092;
   const index=Math.floor((q-parity)/2)*2+parity;
@@ -134,7 +136,11 @@ function stairFoot(f,stair,ground,dt,idle){
     const landing=t>.448?1:0;
     f.progress+=clamp(landing-f.progress,-dt*2.88,dt*2.88);
   }else{
-    f.progress+=clamp(t-f.progress,-dt*4.68,dt*4.68);
+    // At sprint pace the physical tread clock advances faster than the
+    // old walking swing cap. Follow that clock before the next footfall
+    // rather than letting it snap to a new tread at the index boundary.
+    const follow=rate>4.5?Math.min(8.7,rate/.811*1.08):4.68;
+    f.progress+=clamp(t-f.progress,-dt*follow,dt*follow);
   }
   t=f.progress;
   const a=smooth(0,.866,t),b=rise<0?smooth(0,.67,t):smooth(.278,1,t),bell=sin(PI*t);
@@ -299,7 +305,7 @@ export function footwork(root,limbs){
     if(target){
       for(const f of feet)stairFoot(f,stairs,terrain?.ground,dt,idle);
     }else{
-      left.tread=right.tread=null;
+      left.tread=right.tread=null;left.stairU=right.stairU=undefined;
       if(k){
         const twist=angle(yaw-rotation),c=cos(twist),s=sin(twist),dy=root.position.y-origin.y;
         for(const f of feet){

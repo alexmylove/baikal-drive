@@ -40,7 +40,17 @@ let state='home',returnTo='home',sim,stage,maps,hud,road,loadingJob;
 let last=0,carry=0,saveAt=0,refills=0,autopause=false,endLook=false;
 let frameCount=0,frameSpan=0,fps=0;
 const keys=new Controls(action,()=>stage?.walk.active?stage.walk:stage?.view);
-const stereo=new Stereo(()=>state,prefs,a=>put('prefs',a),msg=>hud?.notify(msg,sim,1.9),cigarette,audio,()=>!!sim?.irkutsk);
+// The last stretch is near the lake already at Nikola. Use the same
+// progress coordinate as maps/saves and retain a short return hysteresis.
+let nearBaikalAudio=false;
+function lakeAudioScene(){
+ if(state==='home'){nearBaikalAudio=false;return ''}
+ if(!sim||!stage||!['play','arrived','walk'].includes(state))return '';
+ if(state==='walk'&&stage.walk?.active&&stage.walk.seated){nearBaikalAudio=true;return 'camp'}
+ nearBaikalAudio=sim.progress>=(nearBaikalAudio?64650:64969);
+ return nearBaikalAudio?'approach':''
+}
+const stereo=new Stereo(()=>state,prefs,a=>put('prefs',a),msg=>hud?.notify(msg,sim,1.9),cigarette,audio,()=>!!sim?.irkutsk,lakeAudioScene);
 const mixer=new SoundMenu(prefs,()=>put('prefs',prefs),guide,audio,stereo);
 const achievements=new Achievements(()=>({sim,stage,state,prefs,stereo}));
 const click=(selector,fn)=>$(selector).addEventListener('click',e=>{e.currentTarget.blur();fn(e)});
@@ -707,7 +717,8 @@ document.addEventListener('fullscreenchange',()=>{$('#full use').setAttribute('h
 addEventListener('blur',()=>{keys.clear();if(state==='play'){autopause=true;pause()}});
 document.addEventListener('visibilitychange',()=>{
  if(document.hidden){keys.clear();if(state==='play')pause();audio.pause(true)}
- else if(['arrived','walk'].includes(state))audio.pause(false)
+ else if(['arrived','walk'].includes(state))audio.pause(false);
+ stereo.refresh()
 });
 addEventListener('pagehide',write);
 function clearReducedMode(car=false){
@@ -788,7 +799,9 @@ function tick(now){
  if(state==='walk'&&stage.walk.returned){driveOn(false,true);return}
  if(stage.dropped){hud.notify(mobile?'Сигарета выпала':'Сигарета выпала · R вернёт на дорогу',sim);stage.dropped=false}
  if(state==='play'&&!$('#keyList').hidden)cabinReadout();
- if(state==='play'){hud.draw(sim,stage);stereo.tick(stage.smoke,guide.playing&&guide.gain>0)}
+ if(state==='play')hud.draw(sim,stage);
+ // Walking/arrival are still visible gameplay, including the seated shore.
+ stereo.tick(stage.smoke,!!(guide.playing&&guide.gain>0));
  const p=sim.p,c=sim.car,b=sim.traffic;
  audio.update(c,{dt,throttle:c.throttle,brake:c.brake,engine:sim.engine,cockpit:stage.view.cockpit,winter:sim.winter,
   roughness:road.surface(c.x,c.z).roughness,water:stage.walk.active&&stage.walk.atWater?1:(1-clamp((p.bank-12)/88,0,1))*(sim.winter&&p.s>67289?.12:1),
