@@ -355,7 +355,7 @@ async function start(s=0,opt={}){
 }
 function menuFromPlay(){if(sim?.irkutsk)sim.auto(false);write();setMode('home')}
 function pause(){
- if(film()?.active){if(!film().credits)film().pause(true);return}
+ if(film()?.active){film().pause(true);return}
  if(state!=='play')return;
  write();returnTo='play';$('#modalHeading').textContent='Пауза';setMode('menu');$('.panel').scrollTop=0
 }
@@ -769,7 +769,7 @@ if(window.parent!==window){
 }
 function tick(now){
  if(contextLost||document.hidden||phoneUI?.portrait())return;
- if(film()?.active&&(film().paused||film().credits))return;
+ if(film()?.active&&film().paused)return;
  if(mobile){
   const gap=state==='home'?1000/24:profile()==='high'?1000/60:1000/30;
   if(now+1<nextFrameAt&&nextFrameAt-now<gap*2)return;
@@ -787,7 +787,8 @@ function tick(now){
  if(!['play','arrived','walk'].includes(state))return;
  if(state==='walk')stage.walk.input=input;
  const wasAuto=sim.automatic;
- while(carry>=STEP){sim.step(input);carry-=STEP}
+ if(film()?.active)carry=0; // Keep save and driving clocks on the parked player; the film has its own visual clock.
+ else while(carry>=STEP){sim.step(input);carry-=STEP}
  if((state==='play'||state==='walk')&&mapLimit())return;
  if(sim.arrived&&state==='play')finish();
  else if(wasAuto&&!sim.automatic&&!sim.arrived)hud.notify('Ты за рулём',sim,1.2);
@@ -809,8 +810,8 @@ function tick(now){
   stage.beam=savedBeam===3?2:3;
   try{stage.tick(dt)}finally{stage.beam=savedBeam}
  }else stage.tick(dt);
- achievements.tick(dt,achievementImpact);sim.hit=0;
- stage.speedCameras?.tick(state==='play');
+ if(!film()?.active){achievements.tick(dt,achievementImpact);stage.speedCameras?.tick(state==='play')}
+ sim.hit=0;
  if(mobile)submitMs+=Math.min(50,performance.now()-submitStart);
  if(state==='walk'&&stage.walk.returned){driveOn(false,true);return}
  if(stage.dropped){hud.notify(mobile?'Сигарета выпала':'Сигарета выпала · R вернёт на дорогу',sim);stage.dropped=false}

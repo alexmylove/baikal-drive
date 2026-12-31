@@ -1,12 +1,14 @@
 import * as T from 'three';
 import {clamp,mix,smooth} from './route.js';
 import {bench,stand,canRest} from './shore-rest.js';
+import {makeFlightRelief} from './flight-relief.js';
 import {footPoint} from './foot-path.js';
 
 const gap=(p,q)=>Math.hypot(p.x-q.x,p.z-q.z);
 const point=(x,z)=>({x:bench.x+x*bench.rx+z*bench.fx,z:bench.z+x*bench.rz+z*bench.fz});
 const ease=(t,a,b)=>{const u=clamp((t-a)/(b-a),0,1);return u*u*u*(10+u*(6*u-15))};
-export const duration=39;
+export const duration=39,loopPeriod=46;
+const join=14,omega=2*Math.PI/loopPeriod,Rx=50,Rz=72,Cz=78;
 
 // The A* mesh has a 46 cm pitch. A diagonal across its last two nodes can
 // graze the corner of the seat. Approach the open strip between bench and fire
@@ -47,22 +49,32 @@ export function shoreReady(world,prioritize=false){
  return true
 }
 
-// One continuous lens. A cubic in the seat's right/forward frame, with a
-// separate gaze leading the bank. No yaw wrap and zero end velocities.
+// Smooth entry into a bounded, periodic coastal loop. Match position,
+// velocity and acceleration at the join; the world streaming anchor stays
+// at the bench. No end stop or look-at-player zoom: the lens follows the gull.
 export function arc(t,eye){
- const u=.5-.5*Math.cos(Math.PI*clamp(t/duration,0,1)),v=1-u;
- const p=point(3*v*u*u*145+26*u**3,3*v*v*u*197+3*v*u*u*165+36*u**3);
- const climb=smooth(t,0,22),home=ease(t,21,duration);
- const turn=smooth(t,6,35),bank=Math.sin(Math.PI*turn);
- return {...p,y:mix(eye,101,climb)-73*home,
-  yaw:bench.h+(Math.PI+.625)*turn,
-  pitch:.205-.29*ease(t,0,11)-.22*ease(t,10,26)-.20*home,
-  roll:-.129*bank+.021*Math.sin(t*.57)*Math.sin(Math.PI*u),
+ const phi=omega*((Math.max(0,t-join))%loopPeriod);
+ let x,z,dx,dz;
+ if(t<join){
+  const u=clamp(t/join,0,1),v=Rz*omega*join,X=.5*Rx*omega*omega*join*join;
+  const a=10*Cz-4*v,b=-15*Cz+7*v,c=6*Cz-3*v;
+  x=X*u**3*(1-u)**2;z=u**3*(a+u*(b+u*c));
+  dx=X*u*u*(3-8*u+5*u*u);dz=u*u*(3*a+u*(4*b+u*5*c))
+ }else{
+  x=Rx*(1-Math.cos(phi));z=Cz+Rz*Math.sin(phi);
+  dx=Rx*Math.sin(phi);dz=Rz*Math.cos(phi)
+ }
+ const p=point(x,z),climb=ease(t,0,22);
+ const y=t<22?mix(eye,101,climb):78+23*Math.cos(omega*((t-22)%loopPeriod));
+ const turn=Math.atan2(dx,dz)*ease(t,0,5),bank=ease(t,8,join+4);
+ return {...p,y,yaw:bench.h+turn,
+  pitch:.205-.29*ease(t,0,11)-.18*ease(t,9,23)+.045*Math.sin(phi)*bank,
+  roll:-.11*bank+.017*Math.sin(t*.57)*bank,
   lens:ease(t,0,9),haze:smooth(t,0,12)}
 }
 
 // One small faceted gull. Articulated outer primaries lag the shoulders.
-// The silhouette glides through the exhale, leads the bank and peels away.
+// The silhouette glides through the exhale and stays in the lead.
 function gull(scene){
  const group=new T.Group(),parts=[],wings=[];
  const mat=new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true,transparent:true,depthWrite:false});
@@ -94,26 +106,28 @@ function gull(scene){
  group.name='Байкал · чайка';group.visible=false;scene.add(group);
  return {
   update(t,cam,night){
-   group.visible=t>.3&&t<36;
+   group.visible=t>.3;
    if(!group.visible)return;
-   const enter=ease(t,.3,5),exit=ease(t,30,36),beat=Math.sin(t*5.3);
-   const flap=(1-smooth(t,4,8))*.51+.33*smooth(t,26,29);
+   const enter=ease(t,.3,5),beat=Math.sin(t*5.3);
+   // Short sets of strokes, then glide. The same bird remains ahead even
+   // while credits are shown and on every orbit.
+   const flap=(1-smooth(t,4,8))*.51+.28*smooth(Math.sin(t*.25),.57,.98);
    for(const {inner,outer,d} of wings){
     inner.rotation.z=d*(beat*flap-.038+.068*Math.sin(t*.81));
     outer.rotation.z=d*(.37*flap*Math.sin(t*5.3-1.1)+.09)
    }
-   const dist=3.1+enter*4.4+exit*5.8;
-   group.position.set(dist*(.13*Math.sin(.31*t)-.63*exit),dist*(-.1+.043*Math.sin(.65*t)+.31*exit),-dist);
+   const dist=3.1+enter*2.35;
+   group.position.set(dist*(.22+.075*Math.sin(.31*t)),dist*(-.036+.045*Math.sin(.65*t)),-dist);
    group.position.applyQuaternion(cam.quaternion).add(cam.position);
-   group.quaternion.copy(cam.quaternion);group.rotateY(-.18*Math.cos(t*.31)+.75*exit);
-   group.rotateZ(-.22*Math.sin(t*.36)+.52*exit);group.rotateX(.09*beat*flap);
-   mat.color.setScalar(1-.8*(night||0));mat.opacity=smooth(t,.3,2.9)*(1-smooth(t,32,36))
+   group.quaternion.copy(cam.quaternion);group.rotateY(-.18*Math.cos(t*.31));
+   group.rotateZ(-.19*Math.sin(t*.36));group.rotateX(.09*beat*flap);
+   mat.color.setScalar(1-.66*(night||0));mat.opacity=smooth(t,.3,2.9)
   },
   dispose(){group.removeFromParent();for(const geo of parts)geo.dispose();mat.dispose()}
  }
 }
 
-const packKeys=['count','phase','elapsed','age','remaining','shed','fall','hitAge','hitSide','jolt'];
+const packKeys=['count','phase','elapsed','age','remaining','shed','fall','hitAge','hitSide','jolt','cinematicHold','cinematicHidden'];
 export class ShoreFlight {
  constructor(walk){this.walk=walk;this.active=false;this.paused=false;this.haze=0}
  get eligible(){
@@ -136,11 +150,18 @@ export class ShoreFlight {
   this.start={position:cam.position.clone(),rotation:cam.quaternion.clone(),near:cam.near,fov:cam.fov,visible:w.mesh.root.visible};
   this.eye=w.y+1.25;
   this.before=Object.fromEntries(packKeys.map(k=>[k,pack[k]]));
-  pack.reset();
-  this.active=true;this.paused=false;this.credits=false;this.age=0;this.puffs=0;
-  this.third=null;this.lift=null;this.haze=0;this.bird=null;this.rolling=false;
+  // Already lighting or smoking? Continue that very cigarette instead of
+  // replacing it. For a very short stub hold only its remaining paper at
+  // its existing visible length during the three temporary puffs.
+  const existing=['pack','light','smoke','puff','exhale'].includes(pack.phase)&&pack.remaining>0;
+  if(!existing)pack.reset();
+  else pack.cinematicHold=pack.remaining<.43;
+  pack.cinematicHidden=false;
+  this.active=true;this.paused=false;this.credits=false;this.age=0;this.puffs=existing&&pack.phase==='puff'?1:0;
+  this.third=null;this.lift=null;this.haze=0;this.bird=null;this.rolling=existing;
   this.prepared=shoreReady(stage.world,true);
   this.bird=gull(stage.scene);
+  this.relief=makeFlightRelief(stage.world);this.relief.group.visible=false;stage.scene.add(this.relief.group);
   this.onChange?.('begin')
  }
  pause(value){
@@ -150,30 +171,31 @@ export class ShoreFlight {
   this.onChange?.(value?'pause':'resume')
  }
  frame(dt,cam){
-  if(this.paused||this.credits)return;
+  if(this.paused)return;
   const w=this.walk,{stage}=w,pack=stage.smoke;
   this.age+=dt;
+  this.relief.step();
   const age=this.age,blend=ease(age,0,1.7);
   this.prepared||=shoreReady(stage.world);
-  if(!this.rolling&&age>=1.72){
+  if(!this.rolling&&age>=1.9){
    // Borrow the existing hand rig and synthetic sounds. This cinematic
    // cigarette is temporary, even if the personal pack was already empty.
    this.rolling=true;
    if(!pack.action())return this.stop()
   }
-  if(this.rolling&&pack.canPuff&&this.puffs<3&&pack.elapsed>.61){
+  if(this.rolling&&pack.canPuff&&this.puffs<3&&age>=3.2&&pack.elapsed>1.82){
    if(!pack.action())return this.stop();
    if(++this.puffs===3)this.third=age
   }
-  if(this.third!==null&&this.lift===null&&pack.phase==='exhale'&&pack.elapsed>=.35){
+  if(this.third!==null&&this.lift===null&&pack.phase==='exhale'&&pack.elapsed>=.62){
    if(this.prepared)this.lift=age;
    else return this.stop()
   }
-  if(age>24&&this.lift===null)return this.stop();
+  if(age>30&&this.lift===null)return this.stop();
   const t=this.lift===null?0:age-this.lift;
   const head=this.third===null?0:ease(age-this.third,0,1.43);
   const a=arc(t,this.eye);
-  if(t>1.55&&pack.phase!=='idle')pack.reset();
+  if(t>1.55)pack.cinematicHidden=true;
   if(t<4){
    if(w.mesh.root.visible&&blend>=.82){w.mesh.root.visible=false;w.trail(null)}
   }else if(!w.mesh.root.visible){
@@ -182,6 +204,9 @@ export class ShoreFlight {
    w.camera(dt,cam,true)
   }
   this.haze=a.haze;
+  // Render-only coast backdrop follows the same stationary stream anchor.
+  this.relief.group.visible=t>.5;
+  if(t>.5&&cam.far<2200){this.oldFar??=cam.far;cam.far=2200}
   const breath=.004*Math.sin(age*2.7)*(1-head);
   cam.position.set(a.x,a.y+breath,a.z).lerp(this.start.position,1-blend);
   cam.rotation.set(mix(-.326+breath,a.pitch,head),-a.yaw,a.roll,'YXZ');
@@ -192,15 +217,16 @@ export class ShoreFlight {
   cam.updateProjectionMatrix();cam.updateMatrixWorld();
   this.bird?.update(t,cam,stage.light?.night);
   const veil=.63*smooth(t,0,1.1)*(1-smooth(t,1.1,3.8));
-  this.onFrame?.(veil,smooth(t,35,duration));
-  if(t>=duration){this.credits=true;this.onChange?.('credits')}
+  this.onFrame?.(veil,.55*smooth(t,34,duration));
+  if(t>=duration&&!this.credits){this.credits=true;this.onChange?.('credits')}
  }
  stop(){
   this.cancel();
   if(!this.active)return;
   const w=this.walk,{camera:cam,smoke:pack}=w.stage;
   this.active=false;this.paused=false;this.credits=false;this.haze=0;
-  this.bird?.dispose();this.bird=null;
+  this.bird?.dispose();this.bird=null;this.relief?.dispose();this.relief=null;
+  if(this.oldFar!=null){cam.far=this.oldFar;this.oldFar=null}
   pack.reset();Object.assign(pack,this.before);
   cam.position.copy(this.start.position);cam.quaternion.copy(this.start.rotation);
   cam.fov=this.start.fov;cam.near=this.start.near;cam.updateProjectionMatrix();cam.updateMatrixWorld();

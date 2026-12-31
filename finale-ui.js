@@ -65,13 +65,15 @@ export function bindFilm(film,change){
    e.preventDefault();e.stopPropagation();
    if(!e.repeat){
     if(e.code==='Escape')film.stop();
-    else if(!film.credits)toggle()
+    else toggle()
    }
   }
  };
+ let lastMist,lastDusk;
  film.onFrame=(mist,dusk)=>{
-  dialog.style.setProperty('--mist',mist.toFixed(3));
-  dialog.style.setProperty('--dusk',dusk.toFixed(3))
+  const m=mist.toFixed(3),d=dusk.toFixed(3);
+  if(lastMist!==m){lastMist=m;dialog.style.setProperty('--mist',m)}
+  if(lastDusk!==d){lastDusk=d;dialog.style.setProperty('--dusk',d)}
  };
  film.onChange=event=>{
   if(event==='begin'){
@@ -80,8 +82,7 @@ export function bindFilm(film,change){
    film.onFrame(0,0);show()
   }
   if(event==='credits'){
-   actions.hidden=true;titles.hidden=false;
-   back.focus({preventScroll:true})
+   titles.hidden=false; // Continue the flight; pause and skip remain available, focus stays put.
   }
   if(event==='end'){
    dialog.close();delete document.body.dataset.shore;

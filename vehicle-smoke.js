@@ -540,7 +540,7 @@ export class VehicleSmoke {
   reset(){
     this.sound.stop();this.hold();this.frame.visible=false;this.props?.clouds.clear();
     this.fall=null;this.jolt=0;this.hitAge=1;this.hitSide=0;this.driver?.userData.recoil?.(0,0);this.driver?.userData.smoking?.(0,0);this.external=false;
-    this.count=seats.length;this.remaining=0;this.shed=0;this.age=0;this.stage('idle');
+    this.count=seats.length;this.remaining=0;this.shed=0;this.age=0;this.cinematicHold=false;this.cinematicHidden=false;this.stage('idle');
   }
   action(){
     if(this.disposed)return false;
@@ -587,7 +587,7 @@ export class VehicleSmoke {
     while(dt>1e-8&&this.phase!=='idle'){
       const phase=this.phase,period=TIMES[phase]??Infinity;
       const burn=phase==='smoke'||phase==='puff'||phase==='exhale';
-      const rate=burn?1/BURN_TIME+(phase==='puff'?PUFF/period:0):0;
+      const rate=burn&&!this.cinematicHold?1/BURN_TIME+(phase==='puff'?PUFF/period:0):0;
       const end=rate?this.remaining/rate:Infinity;
       const step=Math.min(dt,Math.max(0,period-this.elapsed),end);
       this.elapsed+=step;this.age+=step;dt-=step;
@@ -600,6 +600,10 @@ export class VehicleSmoke {
   }
   update({dt=0,cockpit=false,winter=false,mirror=false}={}){
     if(this.disposed)return;
+    if(this.cinematicHidden){
+      if(this.frame.visible){this.frame.visible=false;this.props?.clouds.clear();this.hold();this.sound.stop()}
+      return
+    }
     const step=Number.isFinite(dt)?Math.max(dt,0):0;
     this.advance(step);
     if(this.hitAge<.71||this.jolt){

@@ -47,34 +47,36 @@ body.touch #authorLinks a,html[data-mobile] #authorLinks a{min-height:44px;min-w
  background:radial-gradient(ellipse at 53% 71%,#e0e6ea 3%,#cad9e2bd 28%,transparent 73%);
  opacity:var(--mist,0);pointer-events:none
 }
-#shoreDusk{background:linear-gradient(180deg,#060b15b0,#060b15eb);opacity:var(--dusk,0)}
+/* Credits tint only the left edge, never cover the view or the lead gull. */
+#shoreDusk{background:linear-gradient(90deg,#060b15eb,#060b1590 37%,#060b1514 74%,transparent);opacity:var(--dusk,0);pointer-events:none}
 #shoreActions{
  position:absolute;top:calc(10px + env(safe-area-inset-top));right:calc(14px + env(safe-area-inset-right));
  display:flex;gap:6px;opacity:.62;transition:opacity .25s
 }
 #shoreActions:is(:hover,:focus-within),.paused #shoreActions{opacity:1}
+#shoreActions{z-index:2}
 #shoreActions button,#shoreReturn{min-height:44px;padding:0 10px;font:550 15px/18px var(--am-text);text-shadow:0 1px 6px #060b15}
 #shoreActions button:hover,#shoreCredits :is(a,button):hover{color:var(--am-lime)}
-#shoreFilm.paused:not(:has(#shoreCredits:not([hidden]))){background:#060b1570}
+#shoreFilm.paused{background:#060b1538}
 #shoreCredits{
- overflow:auto;display:flex;justify-content:center;text-align:center;overscroll-behavior:contain;
- padding:calc(12px + env(safe-area-inset-top)) calc(18px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left))
+ overflow:hidden;display:flex;justify-content:flex-start;align-items:flex-end;text-align:left;overscroll-behavior:contain;pointer-events:none;
+ padding:calc(56px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left))
 }
-#shoreCredits>div{margin:auto;min-width:0}
+#shoreCredits>div{margin:0;width:min(49vw,860px);min-width:0;max-height:100%;overflow:auto;pointer-events:auto;scrollbar-width:thin;text-shadow:0 1px 9px #060b15,0 1px 2px #060b15}
 #shoreCredits p{
- font:610 clamp(22px,min(4.4vw,7.8svh),88px)/1.07 var(--am-display);
- font-size:round(nearest,clamp(22px,min(4.4vw,7.8svh),88px),1px);
+ font:610 clamp(16px,min(2.7vw,5.3svh),54px)/1.12 var(--am-display);
+ font-size:round(nearest,clamp(16px,min(2.7vw,5.3svh),54px),1px);
  line-height:round(nearest,1.07em,1px);letter-spacing:round(nearest,-.069em,1px);
- word-spacing:round(nearest,.04em,1px);margin:0 auto .24em;color:#a5cce6;text-wrap:balance
+ word-spacing:round(nearest,.04em,1px);margin:0 0 .30em;color:#c0d8e8
 }
 #shoreCredits b{font-weight:inherit;color:#fff;white-space:nowrap}
 #shoreCredits nav{
- display:flex;align-items:center;flex-wrap:wrap;justify-content:center;gap:0 clamp(16px,3vw,54px);
- margin:clamp(8px,5svh,64px) auto 0;font:550 clamp(15px,1.08vw,20px)/1.2 var(--am-text);
+ display:flex;align-items:center;flex-wrap:wrap;justify-content:flex-start;gap:0 clamp(8px,1.8vw,22px);
+ margin:clamp(4px,2svh,22px) 0 0;font:550 clamp(14px,1.08vw,20px)/1.2 var(--am-text);
  letter-spacing:round(nearest,-.025em,1px)
 }
 #shoreCredits a{min-height:44px;text-underline-offset:5px}
-#shoreReturn{margin-top:clamp(0px,2svh,32px);color:var(--am-paper)}
+#shoreReturn{margin-top:clamp(2px,1.2svh,12px);color:var(--am-paper);font-weight:650;text-decoration:underline;text-underline-offset:4px;padding-left:0}
 #shoreCredits :is(p,nav){animation:shoreIn 1.15s var(--am-out) both}
 #shoreCredits p:nth-child(2){animation-delay:.45s}
 #shoreCredits p:nth-child(3){animation-delay:.9s}
@@ -82,10 +84,10 @@ body.touch #authorLinks a,html[data-mobile] #authorLinks a{min-height:44px;min-w
 #shoreCredits nav{animation-delay:1.7s}
 #shoreCredits nav:focus-within{animation:none}
 @keyframes shoreIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
-@media(max-height:400px){#shoreCredits nav{margin-top:6px}#shoreReturn{margin-top:0}}
+@media(max-height:400px){#shoreCredits nav{margin-top:2px;gap:0 8px}#shoreReturn{margin-top:0}#shoreCredits>div{width:min(54vw,480px)}#shoreCredits p{margin-bottom:3px}}
 @media(max-aspect-ratio:1/1){
- #shoreCredits p{font-size:round(nearest,clamp(22px,6.2vw,48px),1px);margin-bottom:.75em}
- #shoreCredits b{display:block}
- #shoreCredits nav{flex-direction:column;margin-top:12px}
+ #shoreCredits>div{width:min(85vw,540px)}
+ #shoreCredits p{font-size:round(nearest,clamp(18px,4.7vw,35px),1px);margin-bottom:.4em}
+ #shoreCredits nav{margin-top:8px}
 }
 @media(prefers-reduced-motion:reduce){#shoreCredits :is(p,nav){animation:none}}

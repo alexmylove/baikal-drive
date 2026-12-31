@@ -514,7 +514,7 @@ export class Stage{
  }
  tick(dt,render=true){
   const sim=this.sim,c=sim.car,r=this.renderer,view=this.view,jet=this.jet,p=sim.p;
-  const winter=sim.winter,walk=this.walk.active,cockpit=!walk&&view.cockpit,time=sim.time;
+  const winter=sim.winter,walk=this.walk.active,cockpit=!walk&&view.cockpit,time=sim.time+(walk&&this.walk.finale.active?this.walk.finale.age:0);
   jet.root.position.set(c.x+c.visualDx,c.bodyHeight+.008,c.z+c.visualDz);
   jet.root.rotation.set(c.bodyPitch,-c.heading,c.bodyRoll,'YXZ');
   c.winter=winter;c.time=time;c.engine=sim.engine;c.beam=this.beam;c.fogs=this.fogs;c.lights=c.beam>0;
