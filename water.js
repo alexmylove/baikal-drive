@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {terminalNear,terminalTexture,terminalSample,terminalCoverage} from './terminal-water.js';
 import {Puddles,wetUniforms} from './puddles.js';
 import {clamp,smooth,mix} from './route.js';
 const mobile=typeof document!=='undefined'&&document.documentElement.hasAttribute('data-mobile');
@@ -13,6 +14,7 @@ function surfaceMesh(n){const geo=new T.PlaneGeometry(2,2,n,n);geo.rotateX(-Math
 // interpolated vertex slopes would stretch into large stripes where the mesh
 // opens into the distance. The high-frequency components fade below pixel size.
 const waveSource=`
+ ${terminalSample}
  uniform float time;
  uniform float flow,storm;
  uniform float ice;
@@ -41,6 +43,12 @@ const waveSource=`
    float nearEye=1.-smoothstep(42.,170.,distance(p.xz,cameraPosition.xz));
    float deep=smoothstep(-1.,15.,shore);
    float anim=(1.-ice)*mix(1.,.36,flow)*(.32+.68*deep)*(1.+storm*1.6)*nearEye;
+   // In the terminal shallows the existing triangulated strand controls
+   // wave amplitude instead of the old straight station projection.
+   if(anim>.0001&&terminalInside(p.xz)){
+     float bankHeight=terminalLand(p.xz);
+     anim*=smoothstep(.028,.48,-bankHeight);
+   }
    vec3 g=vec3(0.,1.,0.);
    swell(p,g,q,vec2(.8,-.6),10.5,anim*.092,3.54);
    swell(p,g,q,vec2(.28,-.96),5.24,anim*.053,1.71);
@@ -68,6 +76,7 @@ const noise=`
    return mix(mix(hash(p),hash(p+vec2(1.,0.)),f.x),mix(hash(p+vec2(0.,1.)),hash(p+vec2(1.,1.)),f.x),f.y);
  }`;
 const waterSource=`
+ ${terminalSample}
  varying vec3 vWorld,vWave;
  varying float vFoam;
  uniform float ice,flow,time,skyRot,dusk,storm,cloud,night,eveningRot;
@@ -98,6 +107,14 @@ const waterSource=`
    float d=length(v);
    v/=d;
    vec2 q=vWorld.xz;
+   float shoreAt=vWave.x;
+   if(terminalInside(q)){
+     float land=terminalLand(q);
+     // A thin stable wet shingle line replaces the old depth tie. The
+     // water may not paint on any dry triangle, even viewed from 100m.
+     if(land>=-.004)discard;
+     shoreAt=max(0.,-land*2.54);
+   }
    vec2 wind=time*vec2(.4,-.23)*(1.-ice)+flow*time*vec2(.91,.42);
    vec2 uv=q+wind;
    float local=1.-smoothstep(26.,135.,d);
@@ -127,7 +144,7 @@ const waterSource=`
    sky=mix(vec3(.091,.139,.17),sky,smoothstep(-.032,.13,r.y));
    float fres=.042+.82*pow(clamp(1.-dot(v,N),0.,1.),4.34);
    vec3 deep=mix(vec3(.018,.083,.115),vec3(.017,.102,.107),flow);
-   deep=mix(vec3(.026,.109,.115),deep,smoothstep(.04,13.,vWave.x))*(.84+.25*n2(q*.071));
+   deep=mix(vec3(.026,.109,.115),deep,smoothstep(.04,13.,shoreAt))*(.84+.25*n2(q*.071));
    deep*=1.-cloud*.39;
    float sp=max(dot(r,sunlight),0.);
    float glitter=(pow(sp,280.)*2.7+pow(sp,1850.)*9.)*(1.-cloud)*(.15+.85*mid);
@@ -144,7 +161,7 @@ const waterSource=`
    }
    #endif
    vec3 col=mix(deep,sky,fres*.78)+glitter*mix(vec3(1.,.87,.69),vec3(1.,.52,.23),dusk);
-   float scum=(1.-smoothstep(.04,2.1,abs(vWave.x+.76*(u-.5)+.192*sin(time*1.72+k))))*(.37+.63*k);
+   float scum=(1.-smoothstep(.04,2.1,abs(shoreAt+.76*(u-.5)+.192*sin(time*1.72+k))))*(.37+.63*k);
    col+=vec3(.52,.56,.57)*max(0.,scum+.33*u-.399+.113*sin(time*2.12+k*4.))*(1.-ice)*local;
    col=mix(col,haze*vec3(.29,.375,.42),.72*smoothstep(56.,560.,d));
    if(ice>.01){
@@ -283,6 +300,7 @@ export class Water{
   const fog=scene.fog.color;
   this.u=uniforms({time:0,storm:0,cloud:0,flow:0,ice:0,env:null,night:0,goldTex:null,eveningRot:0,sunlight:light.direction,haze:fog,skyRot:0,dusk:0,center:new T.Vector2(),normalBank:new T.Vector2()});
   this.u.shoreSamples={value:new Float32Array(25)};
+  this.u.terminalEnabled={value:0};this.u.terminalMask={value:null};this.u.terminalRows={value:new Float32Array(5)};
   Object.assign(this.u,wetUniforms());
   this.mesh=new T.Mesh(geo,new T.ShaderMaterial({defines:mobile?{MOBILE_WATER:1}:{},uniforms:this.u,vertexShader:waveSource,fragmentShader:waterSource,side:T.DoubleSide}));
   this.mesh.frustumCulled=false;this.mesh.renderOrder=3;scene.add(this.mesh);
@@ -330,6 +348,11 @@ export class Water{
   h.night.value=u.night.value=L.night||0;
   h.winter.value=+L.winter;h.city.value=+river;h.dusk.value=+L.dusk;
   if(!near)return;
+  // Lazily bind only within sight of the finish peninsula. Elsewhere
+  // the existing shader follows its original station projection.
+  const terminal=p.s>71500&&terminalNear(camera.position)&&terminalCoverage(this.route?.contacts?.world?.cells,u.terminalRows.value);
+  if(terminal&&!u.terminalMask.value)u.terminalMask.value=terminalTexture();
+  u.terminalEnabled.value=+terminal;
   this.mesh.position.set(camera.position.x,river?RIVER_LEVEL:LAKE_LEVEL,camera.position.z);
   u.center.value.set(p.x+p.rx*(p.bank-p.d),p.z+p.rz*(p.bank-p.d));
   u.normalBank.value.set(p.rx,p.rz);

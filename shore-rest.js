@@ -26,6 +26,10 @@ export function shoreRest(b,g,terrain,winter){
  for(const u of [-.706,.706])for(const v of [-.18,.18])b.metal.box(q,u,-.202,v,.076,.258,.077,0x354244);
  const f=axis(pit.x,terrain(pit.x,pit.z),pit.z,heading);
  s.contact?.circle(f.x,f.y-.12,f.z,.486,.921,'castle-fire');
+ // The lit end of a fire is not a street bulb: register its actual warm source
+ // in the owning streamed sector, not the distant street-light billboard list.
+ // The existing 1/2/4-slot night pool lights all nearby standard materials.
+ g.userData.campEmitter=[f.x,f.y+.78,f.z,false,0,'campfire'];
  const sample=(u,v,h)=>{
   const [x,,z]=at(f,u,0,v);return [x,terrain(x,z)+h,z]
  };

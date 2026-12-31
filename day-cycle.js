@@ -135,6 +135,14 @@ export class DayCycle{
     pt.a=a;pt.d=d;candidates[count++]=pt
    }
   }
+  // Register once via the exact fire model, so culled/unloaded shores and
+  // daylight never grow the scene's point-light/shader budget.
+  const shore=k>.001&&world.segments.get(286)?.g;
+  const fire=shore?.visible&&shore.userData.campEmitter;
+  if(fire){
+   const d=(fire[0]-p.x)**2+(fire[2]-p.z)**2;
+   if(d<48*48){const pt=pool[count]??={a:null,d:0};pt.a=fire;pt.d=d;candidates[count++]=pt}
+  }
   for(let i=count;i<candidates.length;i++)pool[i].a=null;
   candidates.length=count;
   candidates.sort(byLampDistance);
@@ -148,7 +156,12 @@ export class DayCycle{
    const lamp=list[j],pt=candidates[j];
    if(!pt){lamp.intensity=0;continue}
    const [x,y,z,old]=pt.a;
-   lamp.position.set(x,y-.22,z);lamp.color.setHex(old?0xffc583:0xffe2b9);
+   const camp=pt.a[5]==='campfire';
+   lamp.position.set(x,camp?y:y-.22,z);
+   lamp.color.setHex(camp?0xff993e:old?0xffc583:0xffe2b9);
+   // Warm falling light on pebble normals, bench and clothing; no glow decal,
+   // transparent overdraw, shadow pass or separate lamp on economy devices.
+   lamp.distance=camp?13.5:24;lamp.decay=camp?1.86:1.72;
    const d=Math.sqrt(pt.d);
    // Include the other currently lit sources, too. The Nth smallest
    // fade is continuous when second and third place trade positions.
@@ -167,7 +180,12 @@ export class DayCycle{
     }
    }
    const weight=weights[weights.length-1];
-   lamp.intensity=k*(old?42:148)*(1-smooth(d,19,45))*weight
+   if(camp){
+    const t=performance.now()*.001;
+    // Low-amplitude variation around a steady bed of coals, not a strobe.
+    const flicker=1+.049*Math.sin(5.2*t)+.028*Math.sin(8.7*t+.4)+.015*Math.sin(12.1*t+1.1);
+    lamp.intensity=k*34*flicker*(1-smooth(d,24,44))*weight
+   }else lamp.intensity=k*(old?42:148)*(1-smooth(d,19,45))*weight
   }
   monumentLight(world.poi,k);
   const m=world.mats;
