@@ -1,5 +1,6 @@
 import {portJunction} from './port-junction.js';
-import {mix} from './route.js';
+import {desktopTier} from './desktop-quality.js';
+import {mix,rng} from './route.js';
 import {portShore} from './port-shore.js';
 import {axis,at,quadRoad,Batch} from './mesh.js';
 import {shoreGround} from './coast-level.js';
@@ -8,7 +9,37 @@ import {lakeFurniture} from './lake-street.js';
 
 import {overlook,portApproaches} from './port-overlook.js';
 import {centre,halfWidth,portLevel,villageRoad,villagePoint,along,hillAt,GRAVEL,TURN,RIGHT_BEND} from './port-road.js';
+// Follow the same two tyre triangles, including the small depression
+// outside the sealed edges. Decorative grit has no contact or lights.
+function weatheredEdge(b,first,outerA,outerB,last,k,metres,winter,rand,light){
+ // Work in metres: never join points a whole road segment apart. The
+ // first 4 cm behind the asphalt are free; every mark stays on the verge.
+ const w=Math.min(Math.hypot(first[0]-outerA[0],first[2]-outerA[2]),Math.hypot(last[0]-outerB[0],last[2]-outerB[2]));
+ const length=Math.min(Math.hypot(first[0]-last[0],first[2]-last[2]),Math.hypot(outerA[0]-outerB[0],outerA[2]-outerB[2]));
+ if(w<.18||length<.22)return;
+ const side=k===6;
+ const pt=(d,u)=>{
+  const t=side?d/w:1-d/w,y=u/length,a=Math.max(0,t-y),c=Math.min(t,y),e=Math.max(0,y-t);
+  return [0,1,2].map(j=>first[j]*(1-a-c-e)+a*outerA[j]+c*outerB[j]+e*last[j]+(j===1?.006:0))
+ };
+ const shoulder=winter?[0xb3b6b5,0xc0c3c0,0xcdd1cd]:[0x978977,0x948677,0x8c8173,0x9b8c79];
+ const count=1+Math.floor(rand()*(winter?1.24:light?2.45:4.95));
+ // Disjoint longitudinal cells. At most 60 mm across and 82 mm long:
+ // two warm, slightly irregular facets read as scree, not road arrows.
+ for(let j=0;j<count;j++){
+  const half=Math.min(.012+.029*rand(),.22*length/count);
+  const u=(j+.37+.26*rand())*length/count;
+  const r=.009+.021*rand(),d=.043+r+rand()**1.5*(w-.087-r*2);
+  const c=shoulder[Math.floor(rand()*shoulder.length)];
+  const p=[pt(d-.74*r,u-.73*half),pt(d+.64*r,u-half),pt(d+r,u+.45*half),pt(d-.68*r,u+half)];
+  const a=p[0],q=p[1],e=p[2];
+  const up=(q[2]-a[2])*(e[0]-a[0])-(q[0]-a[0])*(e[2]-a[2]);
+  if(up<0)p.reverse();
+  b.paint.quad(p[0],p[1],p[2],p[3],c,undefined,[0,1,0])
+ }
+}
 function terminal(world,b,g){
+ const grit=rng(695129),light=world.mobile||desktopTier>=2;
  const r=world.route,winter=world.winter,snow=0xdadfe5;
  const grey=winter?0xfefefe:0xd0d1d8,tile=winter?snow:0xbdb6a9;
  const point=s=>{
@@ -105,31 +136,34 @@ function terminal(world,b,g){
       edge?0x989fab:track?0x9aa9bc:k===3?0xb5c6cf:0xaebed3;
      const depth=i=>loose&&(i===0||i===7)?-.116:0;
      const tile=loose&&edge?2.77:3.85;
+     // Stagger the road grain over successive spans without changing
+     // any of the tyre mesh cut positions or support heights.
+     const shift=loose&&!edge?.112*Math.sin(l*.093)+.036*Math.sin(l*.317):.073;
+     const uv=[x/tile+shift,arc/tile,y/tile+shift,l/tile];
      const outerA=roadway(prev,y,depth(k+1)),outerB=roadway(q,right[k+1],depth(k+1));
      const first=roadway(prev,x,depth(k)),last=roadway(q,right[k],depth(k));
      const apron=prev.x>23007.6;
      const broken=loose&&(!edge||apron);
      const shade=winter?(track?0xcad3dc:0xe1e7ed):track?0xf5f2ee:k===3?0xfff9f1:0xeee9e2;
-     (broken?worn:edge?b.gravel:b.road).quad(first,outerA,outerB,last,broken?shade:color,[x/tile,arc/tile,y/tile,l/tile],[0,1,0],
+     (broken?worn:edge?b.gravel:b.road).quad(first,outerA,outerB,last,broken?shade:edge&&!winter?(metres<72085?0xb7bdbe:0xb6b8bf):color,uv,[0,1,0],
        broken?(winter?.99:1.28)+.11*Math.sin(arc*.616+k*.51):
-       loose?.96+.14*Math.sin(.631*arc+k*.87)*Math.cos(.113*arc):winter||edge?1:1.55);
+       edge&&!winter?.99+.236*Math.sin(.79*arc+k*.73)*Math.cos(.13*arc):winter||edge?1:1.55);
      if(broken&&!winter&&(k===1||k===3||k===5)){
       // Barycentric points in the existing two tyre triangles.
-      const hash=Math.sin(l*2.347+k*1.14+Math.cos(l*.31+k*1.507)),chip=hash<-.93;
+      const hash=Math.sin(l*2.347+k*1.14+Math.cos(l*.31+k*1.507)),chip=hash<-.975;
       if(chip||hash>.59){
        const pt=(t,u,h=.009)=>first.map((v,j)=>v+(outerA[j]-v)*Math.max(0,t-u)+
         (outerB[j]-v)*Math.min(t,u)+(last[j]-v)*Math.max(0,u-t)+(j===1?h:0));
        if(chip){
-        const damp=k!==3&&metres<72216&&hash<-.94;
-        const x=damp?(k===1?.26:.74):.5,r=damp?.224:.368;
+        // All water glints belong to the weather-driven road shader.
+        const x=.5+.233*Math.sin(l),r=.18+.104*Math.sin(arc*.731);
         const corner=j=>{
-         const a=j*Math.PI/4,f=.78+.21*Math.sin((j%8)*5+l);
-         return pt(x+Math.cos(a)*r*f,.5+Math.sin(a)*.47*f)
+         const a=j*Math.PI/4,f=.655+.342*Math.sin((j%8)*5+l);
+         return pt(x+Math.cos(a)*r*f,.5+Math.sin(a)*(.346+.084*Math.cos(l))*f)
         };
         for(let i=0;i<8;i++){
          const a=pt(x,.5),c=corner(i),d=corner(i+1);
-         if(damp)b.metal.tri(a,c,d,0x69787d);
-         else b.paint.tri(a,c,d,hash<-.95?0x4d4b49:0x575654)
+         b.paint.tri(a,c,d,i%3===0?0x56514a:i%2?0x534e49:0x5a554b)
         }
        }else{
         const crack=(j,side)=>pt(.08+j*.131,.52+.146*Math.sin(l+j*4.4)+.109*Math.cos(j+l)+side);
@@ -153,16 +187,8 @@ function terminal(world,b,g){
       b.road.quad(...(lake?[a,A,C,c]:[A,a,c,C]),winter?0xe1e7eb:0xf9f4ed,[0,arc/4.5,.87,l/4.5],[0,1,0],winter?1:1.28);
       if(lake)b.solid.quad(A,C,[C[0],C[1]-.87,C[2]],[A[0],A[1]-.87,A[2]],0x625448)
      }
-     if(loose&&edge&&!apron&&metres<72590){
-      // Small groups of fractured stone on the recessed shoulder.
-      // Barycentric placement on the very triangle used by the tyres.
-      const spot=(t,u)=>first.map((v,j)=>v+(outerA[j]-v)*t+(outerB[j]-v)*u+(j===1?.008:0));
-      for(let j=0;j<2;j++){
-       const t=.28+.13*Math.cos(l*4.2+j),u=.19+.26*j+.074*Math.sin(arc*11+k);
-       b.solid.tri(spot(t-.063,u),spot(t+.047,u-.016),spot(t,u+.048),
-        winter?0xc1cbd2:j?0x827969:0xb8ab96)
-      }
-     }
+     if(edge&&!apron&&metres>TURN+5)
+      weatheredEdge(b,first,outerA,outerB,last,k,metres,winter,grit,light);
      // Only the lake-side edge by OSM gate 8184398480.
      if(k===6&&q.chain>72323&&prev.chain<72335)tieGate(outerA,outerB)
     }

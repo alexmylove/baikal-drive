@@ -1,3 +1,4 @@
+import {boards,skin,glazing,eave,sheetMetal,pier,planks,fittings} from './port-frontage.js';
 // Gorkogo uphill, mapped plots from the existing ODbL layer. A vernacular
 // reconstruction. House numbers follow the OSM tags. Plate designs are illustrative. See the private ledger.
 // Street elevations adjusted to the 2026 views. No invented school.
@@ -37,17 +38,24 @@ function frame(a,c,y,mid){
  if((mid[0]-x)*Math.sin(h)-(mid[1]-z)*Math.cos(h)<0)h+=Math.PI;
  return axis(x,y,z,h)
 }
-function roof(b,q,w,d,h,lift,c,winter,ends,boards,contactId=0){
+function roof(b,q,w,d,h,lift,c,winter,ends,boards,contactId=0,street=true){
  const S=b.solid;
  w=w*.5+.339;d=d*.5+.338;
  const side=(s,x,t)=>at(q,x,h+lift*(1-Math.abs(t)/d),s*t);
  for(const s of [-1,1]){
   // Normals face up on both sides of the pitched roof.
   const e0=side(s,-s*w,d),e1=side(s,s*w,d),r1=side(s,s*w,0),r0=side(s,-s*w,0);
-  S.quad(r0,r1,e1,e0,winter?snow:c,undefined,[q.fx*s*.33,.944,q.fz*s*.33]);
+  if(winter||contactId||!boards||!street)S.quad(r0,r1,e1,e0,winter?snow:c,undefined,[q.fx*s*.33,.944,q.fz*s*.33]);
+  else{
+   const count=Math.ceil(w/1.26);
+   for(let j=0;j<count;j++){
+    const a=2*w*j/count-w,b=a+2*w/count;
+    skin(S,5,side(s,a,d),side(s,b,d),side(s,b,0),side(s,a,0),c,.94)
+   }
+  }
   S.quad(e0,e1,r1,r0,0x514a3d);
   S.box(q,0,h-.104,s*d,2*w,.148,.101,c);
-  if(!winter&&boards){
+  if(!winter&&boards&&(contactId||!street)){
    const n=Math.ceil(w*1.54);
    for(let j=1;j<n;j++)S.rod(at(q,w*(2*j/n-1),h+.018,s*d),at(q,w*(2*j/n-1),h+lift+.018,0),.014,c,4)
   }
@@ -70,7 +78,22 @@ function roof(b,q,w,d,h,lift,c,winter,ends,boards,contactId=0){
    }
   }
   for(const z of [-d,d])S.rod(v(z,0),v(0,lift),.063,c,4);
-  if(lift>1.4)S.box(q,s*(w-.307),h+.25,0,.042,.477,.612,ink);
+  if(street&&lift>1.4){
+   // Vent, weatherboards and overhanging bargeboards on the gable.
+   const end=(t,y,u=.032)=>at(q,s*(w-.308+u),h+y,t);
+   for(let j=1;j<8;j++){
+    const y=lift*j/8,x=(1-j/8)*d;
+    S.quad(end(-x,y),end(x,y),end(x,y+.022),end(-x,y+.022),0x554539)
+   }
+   for(const a of [-1,1]){
+    S.quad(end(a*d,-.064,.299),end(0,lift-.062,.299),end(0,lift+.091,.299),end(a*d,.086,.299),winter?snow:0xbdb7aa)
+   }
+   S.quad(end(-.367,.199),end(.367,.199),end(.367,.833),end(-.367,.833),0xc7b99f);
+   for(let j=0;j<5;j++){
+    const y=.254+.105*j;
+    S.quad(end(-.299,y,.051),end(.299,y,.051),end(.299,y+.077,.051),end(-.299,y+.077,.051),ink)
+   }
+  }else if(lift>1.4)S.box(q,s*(w-.307),h+.25,0,.042,.477,.612,ink);
  }
  S.box(q,0,h+lift-.05,0,w*2,.153,.14,c)
 }
@@ -78,7 +101,7 @@ function roof(b,q,w,d,h,lift,c,winter,ends,boards,contactId=0){
 // on the return bend and the flank toward the path by the stairs intact.
 // The gallery building still reads as occupied from distant viewpoints.
 const backWall={287000357:2,302910881:1};
-function sash(S,p,x,h,w,l,c,full,seed,back=false){
+function sash(S,p,x,h,w,l,c,full,seed,back=false,street=true){
  const base=seed%3===1?0x4a5b63:seed%5===0?0x43525a:0x33464f;
  if(back){
   band(S,p,x,h,-.048,w+.165,l+.151,c);
@@ -92,7 +115,8 @@ function sash(S,p,x,h,w,l,c,full,seed,back=false){
  // Flush glazing and muntins have no visible back face. Leave the deep
  // casing, the sill and lintel volumetric on oblique views.
  band(S,p,x,h+.086,-.135,w,l-.027,base);
- band(S,p,x,h+.073,-.156,.05,l-.021,c);
+ if(street&&full)glazing(S,p,x,h+.086,w,l-.109,seed);
+ band(S,p,x,h+.073,-.161,.05,l-.021,c);
  if(!full)return;
  band(S,p,x,h+l*.711,-.159,w,.052,c);
  band(S,p,x,h+l*.754,-.141,w-.094,l*.183,0x6e8492);
@@ -173,6 +197,7 @@ export function hillsideLot(b,world,id,poly){
  if(id===287000356)return true;
  const [front,wall,trim,tin,H,turn]=style,S=b.solid,ice=world.winter,mid=mean(poly);
  const clinic=id===287000353,flats=id===287000357,shed=id===287000374;
+ const street=id>=287000353&&id<=287000362||id===311546280||shed;
  const levels=flats?3:1;
  // Ground may rise > 2 m over one building. Anchor the plinth to the high side.
  const y=Math.max(...poly.map(a=>world.ground(...a)))-.065;
@@ -191,17 +216,31 @@ export function hillsideLot(b,world,id,poly){
   S.box(p,0,-4,.034,w+.027,4.367,.178,flats?0x676059:clinic?0x658092:id===302910881?0x585453:0x756762);
   S.box(p,0,H-.169,-.007,w+.253,.173,.224,trim);
   const back=backWall[id]===i;
+  if(street&&!back&&(face||w<14||flats)){
+   const finish=id===311546280?2:clinic||id===287000360?1:0;
+   boards(S,p,finish,w,.348,H-.18,-.022,wall);
+   boards(S,p,7,w,-1.84,.346,-.068,flats?0x848078:0x9b938a,1.18);
+   eave(S,p,w,H,trim,face&&!turn,id);
+   // Exposed base of the timber cottage at the bend.
+   if(id===287000355&&face){
+    for(let k=-1;k<=1;k++){
+     const x=k*w*.303;
+     band(S,p,x,-.204,-.101,.55,.243,0x645f56);
+     for(const i of [-1,0,1])band(S,p,x,-.155+i*.056,-.109,.487,.034,0x343432)
+    }
+   }
+  }
   if(!flats&&!shed&&(detail||clinic)){
    // Narrow joints in the cladding are shadows on the timber, not battens.
    if(id===302910881){
     if(i>=3)stairFront(S,p,w,H,i)
-   }else for(let j=1;j<Math.floor((H-.36)*5.15);j++)
+   }else if(!street)for(let j=1;j<Math.floor((H-.36)*5.15);j++)
     if(!back)band(S,p,0,.312+j*.193,-.03,w,.018,clinic?0x47647c:0x62483b);
    for(const a of [-1,1])S.box(p,a*(w/2-.09),.31,.012,.18,H-.31,.163,trim);
   }
   if(flats&&!back)for(let j=1;j<levels;j++)S.box(p,0,.11+3.04*j,-.012,w+.161,.127,.147,0xd9cbb9);
   if(flats&&!back){
-   for(let j=2;j<47;j++)band(S,p,0,j*.199,-.026,w,.014,0x744631);
+   // The log courses are in the shared surface atlas.
    if(face){
     // Timber gallery with an uninterrupted rail under the eave.
     S.box(p,0,6.11,-.61,w,.19,1.36,0x6c412d);
@@ -267,7 +306,16 @@ export function hillsideLot(b,world,id,poly){
     const k=id+f*13+j;
     const width=Math.min(w/count-.626,clinic?.979:flats?1.636:1.113);
     if(width<.65||clinic&&i===front&&j===0)continue;
-    sash(S,p,x,(clinic?.863:.832)+3.04*f,width,clinic?1.836:flats?1.539:1.298,trim,detail&&(!flats||f<3),k,back);
+    sash(S,p,x,(clinic?.863:.832)+3.04*f,width,clinic?1.836:flats?1.539:1.298,trim,detail&&(!flats||f<3),k,back,street);
+    if((id===287000355||id===287000359||id===287000362)&&face&&f===0){
+     const peak=id===287000359?0x8ac4d2:0xecdfc6;
+     for(const s of [-1,1]){
+      band(S,p,x+s*.643,.673,-.169,.087,1.682,peak);
+      S.tri(at(p,x+.65*s,.521,-.176),at(p,x+.556*s,.698,-.176),at(p,x+.739*s,.698,-.176),peak,undefined,[-p.fx,0,-p.fz]);
+      band(S,p,x+.657*s,2.344,-.202,.144,.101,peak)
+     }
+     band(S,p,x,.637,-.177,1.337,.068,peak)
+    }
     if(id===287000358&&face){
      for(const a of [-1,1]){
       band(S,p,x+.81*a,.825,-.169,.303,1.45,0x6f402c);
@@ -295,7 +343,9 @@ export function hillsideLot(b,world,id,poly){
     }
     if(flats&&face&&f===1&&[0,count-2].includes(j)){
      S.box(p,x,.257+f*3.04,-.446,2.618,.15,1.119,slate);
-     S.box(p,x,.395+f*3.04,-.946,2.594,.844,.079,f%2?0x778c8c:0x806d63);
+     const y=.395+f*3.04;
+     for(const a of [y,y+.79])S.box(p,x,a,-.946,2.611,.072,.113,0x5d3925);
+     for(let i=-6;i<=6;i++)band(S,p,x+i*.196,y,-.985,.081,.838,0x794329);
      for(const a of [-1,1])S.box(p,x+a*1.266,.396+f*3.04,-.464,.052,.848,.942,iron)
     }
    }
@@ -320,7 +370,7 @@ export function hillsideLot(b,world,id,poly){
   const size=i=>2*Math.max(...spans.map(a=>Math.abs(a[i]))),w=size(0),d=size(1);
   const lift=flats?.895:Math.min(2.51,d*(shed?.166:.237));
   const roofStart=S.idx.length;
-  roof(b,q,w,d,H,lift,tin,ice,id===311546280?0x554539:wall,!shed,ownsContact?id:0);
+  roof(b,q,w,d,H,lift,tin,ice,id===311546280?0x554539:wall,!shed,ownsContact?id:0,street);
   // Height-gated TREAD: actual existing roof triangles, no synthetic
   // flat surface or vertical extension, and no lift from ground level.
   if(ownsContact)S.contact?.triangles(S,4,roofStart,S.idx.length);
@@ -376,12 +426,12 @@ export function villageYards(b,world,tree){
    const q=axis((t.x+u.x)/2,(t.y+u.y)/2,(t.z+u.z)/2,Math.atan2(u.z-t.z,u.x-t.x));
    S.contact?.edge(at(t),at(u),.063,h,'village-fence');
    if(solid){
-    S.box(q,0,-.165,0,w,.165+h,.069,paint);
-    for(let i=-2;i<=2;i++)S.box(q,i*w/5,.034,0,.028,h-.034,.098,oak);
+    const facet=(k,y,f=0)=>at(q,w*(k-.5),y+(k-.5)*(u.y-t.y),d<0?-f:f);
+    if(a===305.6)S.box(q,0,-.17,0,w,.45,.136,0x99938c);
+    sheetMetal(S,facet,paint,h,j,false,(a===195&&j===3)||(a===305.6&&j===2)||(a===88&&j===5)||(a===335.8&&j===2));
    }else{
     for(const Y of [.237,h-.291])S.box(q,0,Y,0,w,.086,.067,oak);
-    const m=Math.ceil(w/.19);
-    for(let i=0;i<m;i++)S.box(q,w*((i+.5)/m-.5),-.081,.067,.138,h+.081+.043*rand(),.045,paint)
+    planks(S,(x,y,f)=>at(q,x,y+x*(u.y-t.y)/w,-f),w,h,paint,rand)
    }
    S.box(q,0,h-.054,0,w,.067,.147,ice?snow:iron)
   }
@@ -418,7 +468,8 @@ export function villageYards(b,world,tree){
     if(cross){
      S.box(a,0,-.19,0,.35,1.49,.34,0x8b8177);
      S.box(a,0,1.27,0,.41,.09,.41,ice?snow:0xb1a699);
-     rect(0,1,-.28,.32,0x82786b);
+     pier(S,(x,h,f)=>at(a,-f,h,x),0,1.265,.35);
+     skin(S,7,p(0,-.28),p(1,-.28),p(1,.32),p(0,.32),0x918679,.82);
      for(const y of [.35,1.08])rect(0,1,y,y+.075,white);
      for(const side of [-1,1]){
       const x=side<0?.08:.92;
@@ -428,14 +479,11 @@ export function villageYards(b,world,tree){
      for(const y of [.21,.92])rect(0,1,y,y+.088,oak);
      for(let i=0;i<13;i++)rect(i/13,(i+.83)/13,-.12,height,i%2?0x745240:0x855f46)
     }else{
-     const paint=green?0x315347:k%3?0x305a96:0x315589;
-     rect(0,1,-.23,height,paint);
-     for(let i=0;i<10;i++){
-      const u=i*.1;
-      if(green)rect(0,1,u*height,u*height+.024,0x263e39,-.013);
-      else rect(u,u+.014,-.17,height,0x233d67,-.013)
-     }
-     S.rod(at(a,0,height),at(t,0,height),.023,ice?snow:iron,4)
+     const paint=green?0x376452:[0x3365a8,0x3e70af,0x426fac,0x3965a1][(Math.floor(m)+Math.floor(k/4))%4];
+     const gate=!green&&((m===153&&k===4)||(m===206&&(k===7||k===8))||(m===342.8&&k===3));
+     const top=height+.041*Math.sin((k+m)*.79);
+     sheetMetal(S,(u,y,v)=>p(u,y,-v),paint,top,k,green,gate);
+     S.rod(at(a,0,top),at(t,0,top),.023,ice?snow:iron,4)
     }
     a=t
    }
@@ -462,15 +510,27 @@ export function villageYards(b,world,tree){
   S.contact?.box(...at(q,0,-plinth),q.h,w,l,h+plinth,'gorkogo-house-'+m);
   S.box(q,0,-plinth,0,w+.12,plinth+.32,l+.14,0x726963);
   const p=axis(...at(q,0,0,-l/2),q.h);
-  for(let j=2;j<h*4.8;j++)band(S,p,0,j*.205,-.019,w,.017,0x4b4339);
+  boards(S,p,m===159?1:0,w,.309,h-.027,-.023,wall);
+  boards(S,p,7,w,-1.81,.303,-.081,0x988b7e,1.36);
+  for(const a of [-1,1]){
+   const side=axis(...at(q,a*w/2),q.h-a*Math.PI/2);
+   boards(S,side,m===159?1:0,l,.309,h-.027,-.022,wall);
+   boards(S,side,7,l,-1.81,.303,-.081,0x8c8276);
+   eave(S,side,l,h,trim,a<0&&m<230,m);
+   const v=(x,y)=>at(p,x,y,-.089);
+   const c=a*w*.5;
+   S.quad(v(c,h-.081),v(0,h+w*.254-.081),v(0,h+w*.254+.066),v(c,h+.066),trim);
+   band(S,p,a*(w*.5-.088),.313,-.078,.16,h-.307,trim)
+  }
+
   for(const a of [-1,0,1])sash(S,p,a*w*.309,.86,1.02,1.27,trim,m<220,m+a);
   if(m===100||m===159||m===347){
    const side=axis(...at(q,-w/2),q.h+Math.PI/2);
    for(const a of [-1,1])sash(S,side,a*l*.21,.86,1.03,1.31,trim,true,m+a);
-   for(let j=2;j<h*4.8;j++)band(S,side,0,j*.205,-.019,l,.015,0x513e36)
+
   }
   if(no)plate(S,p,w*.5-.5,2.51,no);
-  roof(b,axis(q.x,q.y,q.z,q.h+Math.PI/2),l,w,h,w*.254,tin,ice,wall,false);
+  roof(b,axis(q.x,q.y,q.z,q.h+Math.PI/2),l,w,h,w*.254,tin,ice,wall,true);
   if(m===159){
    const deck=0x6a4839;
    S.box(p,0,2.884,-.71,w,.136,1.46,deck);
@@ -564,6 +624,58 @@ export function villageYards(b,world,tree){
   for(let k=-3;k<=3;k++)S.rod(v(k,i),v(k,i+1),.019,iron,3);
   for(const x of [-3.35,3.35])S.tri(at(greenhouse,x,-.19),v(x,i),v(x,i+1),0xb3c3b9,undefined,[Math.sign(x)*greenhouse.rx,0,Math.sign(x)*greenhouse.rz])
  }
+ // Working side of the stall. The fascia, shelves and trays remain
+ // inside the existing counter footprint. No new obstructions at the gate.
+ const stall=front(116,-7.42);
+ boards(S,stall,3,9.21,-.164,.832,-.559,0x956643,1);
+ for(const d of [-2.16,0,2.16]){
+  band(S,stall,d,.918,.25,.108,1.52,oak);
+  S.rod(at(stall,d,1.89,.31),at(stall,d+.49,2.46,.31),.042,oak,4)
+ }
+ for(const s of [-1,1]){
+  const P=(d,x)=>at(stall,d,2.57+.32*(1-x),x*1.287*s);
+  const c=ice?snow:0x326b52;
+  for(let i=0;i<5;i++){
+   const a=-4.92+i*1.968;
+   skin(S,5,P(a,1),P(a+1.968,1),P(a+1.968,0),P(a,0),c)
+  }
+  S.box(stall,0,2.486,1.28*s,9.85,.108,.089,c)
+ }
+ for(let j=0;j<7;j++){
+  const x=(j-3)*1.12;
+  S.box(stall,x,1.061,0,.996,.016,.653,0xddd2bb);
+  if(!ice)for(let k=0;k<4;k++){
+   const d=x+(k-1.5)*.216;
+   const v=(u,z)=>at(stall,d+u,1.092,z);
+   S.quad(v(-.071,-.084),v(.011,-.244),v(.078,-.025),v(.011,.187),j%3?0x996c49:0x6a6860);
+   S.tri(v(.011,.163),v(-.063,.252),v(.08,.252),0x6d5440)
+  }
+ }
+ // Planked front porch and corner posts on the pink house.
+ const porch=front(159,-13.7);
+ for(const d of [-3.34,3.34]){
+  const foot=at(porch,d,0,-4.65);
+  const y=world.ground(foot[0],foot[2]);
+  const top=at(porch,d,2.99,-4.65);
+  top[1]=Math.max(...[-1,1].flatMap(a=>[-1,1].map(s=>{
+   const [x,,z]=at(porch,a*3.67,0,s*3.43);return world.ground(x,z)
+  })))+2.86;
+  S.rod([foot[0],y-.21,foot[2]],top,.085,0x684d40,5)
+ }
+ // Folded metal over the wicket. Keep the two diamonds and the posts.
+ for(let i=0;i<20;i++){
+  const x=(i-10)*.374;
+  band(S,gate,x,.074,-.068,.022,1.612,0x126b6f)
+ }
+ for(const s of [-1,1]){
+  const d=2.3*s;
+  for(const h of [.285,1.432])S.box(gate,d,h,-.108,.225,.064,.043,iron);
+  S.rod(at(gate,d,1.53,-.075),at(gate,d,1.975,-.41),.023,iron,4)
+ }
+ S.box(gate,0,1.868,-.46,5.39,.109,.063,ice?snow:0x385c4d);
+ // 131, timber bench. Slatted back and legs at the existing seat.
+ for(const d of [-.67,.67])S.rod(at(bench,d,.256,.133),at(bench,d,.882,.216),.029,iron,5);
+ for(const y of [.53,.717])S.box(bench,0,y,.181,1.812,.136,.049,0x8c6441);
  // Drinking-water point 14093518661, same station. Place the standpipe
  // clear of the widened road surface instead of in the right wheel track.
  const tap=point(386.711,4.59),blue=0x3b6776;
@@ -579,7 +691,8 @@ export function villageYards(b,world,tree){
  let last=null;
  for(const [m,d] of [[91,5.42],[132,5.14],[173,5.837],[211,5.45],[254,5.671],[291,5.266],[339,5.52],[381,5.448],[413,5.57]]){
   const p=point(m,d);
-  M.rod(at(p,0,-.64),at(p,0,7.58),.134,0x756452,7,.087);
+  fittings(S,p,0,7.138,.666,m!==132&&m!==291);
+  M.rod(at(p,0,-.64),at(p,0,7.58),.134,m===132||m===291?0x93918a:0x756452,7,.087);
   M.box(p,0,7.138,0,1.583,.124,.112,iron);
   for(const k of [-1,1]){
    M.box(p,k*.666,7.251,0,.103,.173,.1,white);

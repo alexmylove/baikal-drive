@@ -108,6 +108,18 @@ export function overlook(world,b,g){
    const h=pt(d)[1]-q.y;
    S.box(q,d+width/2,h-.194,0,width-.026,.303,.18,snow?0xd4dae1:0x9b9790);
    const slack=(u,y)=>y-.214*u*(1-u);
+   // Tie small cloth loops directly around the existing upper wire.
+   // Use a separate deterministic pattern to preserve the trees' seed.
+   if(i%3===0)for(let k=0;k<4;k++){
+    const u=.213+.061*k,x=d+width*u,t=k*1.72+d,high=slack(u,.845);
+    const color=[0xb3332d,0x2977aa,0xe6dec1,0xe0ab42][(k+i)%4];
+    const p=(a,h,v)=>pt(x+a,high+h,v);
+    S.quad(p(-.032,.021,-.024),p(.032,.021,-.024),p(.036,.024,.021),p(-.036,.024,.021),color);
+    for(const s of [-1,1]){
+     const f=s*.024,a=.055*s+.07*Math.cos(t),y=-.235+.097*Math.sin(t);
+     S.quad(p(-.033,.021,f),p(.033,.021,f),p(a+.033,y,f+.076*s),p(a-.03,y,f+.063*s),color)
+    }
+   }
    for(const y of [.44,.845]){
     const wire=u=>pt(d+width*u,slack(u,y));
     for(let k=0;k<3;k++)M.rod(wire(k/3),wire((k+1)/3),.015,0x413c35,3);
@@ -140,6 +152,8 @@ export function overlook(world,b,g){
   M.contact?.circle(...v(-.22),.097,h+.22,'shore-lamp');
   M.rod(v(-.31),v(.26),.112,ink,7,.074);
   M.rod(v(.26),v(h),.061,ink,7,.037);
+  for(const [a,d] of [[.23,.113],[.38,.078],[h-.247,.063]])
+   M.rod(v(a),v(a+.046),d,0x3e403f,6,d*.93);
   M.rod(v(h-.16),v(h),.047,ink,6,.128);
   if(cap){
    S.rod(v(h),v(h+.24),.108,0xf2e5c4,8,.192);
@@ -178,6 +192,18 @@ export function overlook(world,b,g){
  for(const [x,z,h,k] of [[46,28.6,9.3,3],[58.6,26.3,11.1,3],[67.6,24.8,8.4,2],
   [52.7,42.64,8.4,3],[69.8,42.14,11.4,3],[71.1,6.1,8.6,3]]){
   const origin=pos(x,z);
+  for(let j=0;j<20;j++){
+   const p=(k,r)=>pos(x+Math.cos(k*Math.PI/10)*r,z+Math.sin(k*Math.PI/10)*r,.019);
+   const v=k=>p(k,.73+.162*Math.sin(k*2.514+x));
+   S.tri(p(j,.575),v(j),v(j+1),snow?0xcbd6de:j%3?0x65594e:0x70665a)
+  }
+  for(let i=0;i<7;i++){
+   const a=i*6.283185/7+x;
+   const p=(t,d,h)=>pos(x+Math.cos(a)*t-Math.sin(a)*d,z+Math.sin(a)*t+Math.cos(a)*d,h);
+   const r=.416+.182*Math.sin(i+x);
+   S.tri(p(.083,-.081,.061),p(r,.022,.023),p(.118,0,.162),snow?0xcbd6de:0x4d382b);
+   S.tri(p(.118,0,.162),p(r,.022,.023),p(.083,.074,.061),snow?0xd4dae1:0x765741)
+  }
   birch(b,origin,h,k,rand,true,snow);
   for(let j=0;j<12;j++){
    const p=(a,r)=>pos(x+Math.sin(a*Math.PI/6)*r,z+Math.cos(a*Math.PI/6)*r,.015);

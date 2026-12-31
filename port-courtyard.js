@@ -1,3 +1,4 @@
+import {verges,finishStreet,skin,sheetMetal,pier,fittings} from './port-frontage.js';
 // Gorkogo 121–125. Small fittings use the sector's existing materials.
 // Only structural contacts, never a collider per spindle or mural stroke.
 import {axis,at,normal,Batch} from './mesh.js';
@@ -36,6 +37,7 @@ export function courtyard(world,b,g,ground){
     for(const x of (i===1?[-l,l]:[l])){
      const col=(d,h,f)=>p(x+d,h,f);
      S.box(q,x,-.18+x*(c.y-a.y)/w,0,.38,1.53,.39,0x8c8275);
+     pier(S,p,x,1.289,.385);
      const z=.231;
      for(let k=1;k<=8;k++)plain(col,-.19,.19,k*.155,k*.155+.019,0x544e46,.201);
      S.box(q,x,1.299+x*(c.y-a.y)/w,0,.431,.071,.431,snow?ice:zinc);
@@ -57,13 +59,19 @@ export function courtyard(world,b,g,ground){
    }else{
     S.box(q,-l,(a.y-c.y)/2-.18,0,.113,height+.24,.104,0x574b42);
     if(!metal)for(const h of [.25,.78])plain(p,-l,l,h,h+.087,0x4e3f36,-.036);
-    const count=Math.ceil(w/(metal?.236:.169));
+    if(metal){
+     const reverse=A.x>22594;
+     sheetMetal(S,(u,y,f)=>p(w*u-l,y,reverse?-f:f),tint,height,i,false,i===1&&reverse);
+     a=c;continue
+    }
+    const count=Math.ceil(w/.162);
     for(let j=0;j<count;j++){
-     const x=-l+w*j/count,u=x+w*(metal?1:.66)/count;
-     const h=height-(metal?0:.065*random());
+     const x=-l+w*j/count,u=x+w*.66/count;
+     const h=height-.065*random();
+     S.quad(p(u,-.089),p(u,-.089,-.052),p(u,h,-.052),p(u,h),0x4f4139);
+     if(!world.mobile)S.quad(p(x,h),p(u,h),p(u,h,-.052),p(x,h,-.052),0x857162);
      S.quad(p(x,-.084),p(u,-.084),p(u,h),p(x,h),tint,undefined,null,.54+random()*.42);
-     if(metal)plain(p,x,x+.022,-.084,h,0x514f48,.012);
-     else if(style==='garden')S.tri(p(x,h),p(u,h),p((x+u)/2,h+.087),tint)
+     if(style==='garden')S.tri(p(x,h),p(u,h),p((x+u)/2,h+.087),tint)
     }
    }
    a=c
@@ -119,6 +127,7 @@ export function courtyard(world,b,g,ground){
  for(const [m,d,k,h] of [[11,-8.32,2,10.5],[30,-15.4,1,7.44],[37.6,-14,2,9],[45,-11,2,6.6],[62,-12.4,1,7],[98,-20.3,2,10.1]]){
   const t=road(m,d);birch(b,at(t),h,k,random,true,snow)
  }
+ verges(world,b,leaves,road,bush,place);
  if(!snow){
   for(const [m,d,count] of [[12,-7.2,19],[38,-7.22,18],[57,-11,12],[99,-5.78,23],[175,-6.8,30],[302,-6.97,24],[444,-6.9,19]]){
    for(let i=0;i<count;i++){
@@ -164,7 +173,13 @@ export function courtyard(world,b,g,ground){
   const shed=road(40.9,-12);
   S.box(shed,0,-.48,0,6,2.74,3.33,0x884530);
   S.contact?.box(...at(shed,0,-.48),shed.h,6,3.33,2.74,'yard-garage');
-  S.box(shed,0,2.24,0,6.24,.12,3.59,snow?ice:0x57534c)
+  S.box(shed,0,2.24,0,6.24,.12,3.59,snow?ice:0x57534c);
+  for(let i=0;i<2;i++){
+   const v=(u,h,f)=>at(shed,u+3*i-3,h,-1.69-f);
+   skin(S,4,v(.054,-.29,0),v(2.952,-.29,0),v(2.952,2.138,0),v(.054,2.138,0),0xa1513c,.74);
+   plain(v,.011,.087,-.16,2.201,0x49382d,.019);
+   for(const y of [.37,1.73])plain(v,.07,.29,y,y+.074,0x242b2a,.024)
+  }
  }
 
  // Paired timber doors facing back down the approach. One original
@@ -176,6 +191,14 @@ export function courtyard(world,b,g,ground){
    const x=-l+w*i/32;
    plain(p,x,x+w/32,-.134,2.38,[0x986435,0x936033,0x885930][i%3]);
    plain(p,x,x+.019,0,2.38,0x573d2b,-.018)
+  }
+  for(const d of [-1,1]){
+   const edge=d*(l-.29);
+   for(const h of [.51,1.918]){
+    plain(p,edge-.294,edge+.294,h,h+.092,0x48362c,-.043);
+    plain(p,edge+.24*d-.051,edge+.24*d+.051,h-.055,h+.132,0x251f1e,-.061)
+   }
+   plain(p,d*.131-.046,d*.131+.046,.915,1.084,0x342922,-.079)
   }
   for(const x of [-l,0,l])plain(p,x-.061,x+.061,-.12,2.4,0x442d22,-.027);
   for(const x of [-l,l])M.rod(p(x,-.22),p(x,2.95),.11,0x5e3b26,5);
@@ -208,9 +231,17 @@ export function courtyard(world,b,g,ground){
  let prev;
  for(const [m,d,tilt] of [[71995,-13.02,.04],[38,-5.89,.38],[61,-5.27,-.23],[89,-5.15,.51],[121,-6.11,.16],[161,-5.96,.28]]){
   const q=road(m,d,m>71000),top=at(q,tilt,8.52);
+  fittings(S,q,tilt,7.88,.652,m===38||m===121);
   if(Math.abs(tilt)>.22)M.contact?.circle(...at(q,tilt*.112),.17,8.52,'yard-pole');
   M.rod(at(q,0,-.243),top,.155,m===38?0x746052:0x78746b,7,.094);
-  if(m===38)M.rod(at(offset(q,0,2.74),0,-.15),at(q,.19,5.86),.114,0x65594e,5);
+  if(m===38){
+   const foot=offset(q,0,2.74);
+   M.rod(at(foot,0,-.15),at(q,.19,5.86),.114,0x65594e,5);
+   for(const h of [5.66,5.812])M.rod(at(q,.248,h,.135),at(q,.248,h+.065,.135),.186,0x463d36,6);
+   // The existing angled timber spans the verge. Cover its actual
+   // low section with a short contact, clear of the service opening.
+   M.contact?.edge(at(foot),at(q,.045,0,2.03),.114,1.52,'yard-brace')
+  }
   M.box(q,tilt,7.88,0,1.534,.096,.112,0x474440);
   let tips=[];
   for(const i of [-1,0,1]){
@@ -232,10 +263,19 @@ export function courtyard(world,b,g,ground){
   for(let m=lo;m<=hi;m++){
    const a=road(m,3.618*Math.sign(d)),c=road(m,d*(.94+.05*Math.sin(m*1.37)));
    const row=[at(a,0,m>83?.057:.145),at(c,0,.052)];
-   if(pair)b.gravel.quad(...pair,row[1],row[0],snow?0xd9e1eb:0x979eaa,[0,m*.31,.72,m*.31+.31],[0,1,0]);
+   if(pair){
+    const G=b.gravel,n=G.idx.length;
+    G.quad(...pair,row[1],row[0],snow?0xd9e1eb:0x979eaa,[0,m*.31,.72,m*.31+.31],[0,1,0]);
+    // Right and left rows have mirrored winding. Keep every position,
+    // UV, colour and the 0--2 diagonal, only turn the left faces up.
+    if(d<0)for(let t=n;t<n+6;t+=3){
+     const x=G.idx[t+1];G.idx[t+1]=G.idx[t+2];G.idx[t+2]=x
+    }
+   }
    pair=row
   }
  }
+ finishStreet(S,g,world);
  vegetation()
  function vegetation(){
   // Rising treeline above the north side. Restrict the ridge to the dry
