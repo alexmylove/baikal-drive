@@ -324,7 +324,14 @@ export function streets(seg,r,b,group,lampList,winter){
    }
   }
   if(s>=5136&&s<5182&&baikalRail(s+step*.5))crashRail(b,a,q,A,B,winter);
-  if((s>=5182&&s<7529||s>=9200&&s<10639)&&A.split>.3){
+  // The actual island ends at the western meeting of the two ring arms.
+  // Follow the existing taper all the way to the roadway, never flatten it
+  // into a raised grey concrete triangle in the middle of moving traffic.
+  if(s>=7502&&s<7530&&A.split>.001){
+   const ha=.085*smooth(A.split,0,2.1),hb=.085*smooth(B.split,0,2.1);
+   quadRoad(winter?b.snow:b.turf,a,q,A.c-A.split,A.c-Math.min(.069,A.split*.25),B.c-B.split,B.c-Math.min(.069,B.split*.25),ha,hb,winter?0xe1e5e8:0x96a681,[0,s/6,A.split/6,t/6]);
+   if(B.split>.3)for(const f of [0,1])lines(a,q,A,B,A.c-A.split*f,B.c-B.split*f,.165,col)
+  }else if((s>=5182&&s<7529||s>=9200&&s<10639)&&A.split>.3){
    if(A.split<2.1)quadRoad(b.solid,a,q,A.c-A.split,A.c-.059,B.c-B.split,B.c-.059,.057,.057,winter?0xc1c4cb:0x716f6b);
    else{
     quadRoad(winter?b.snow:b.turf,a,q,A.c-A.split,A.c-.069,B.c-B.split,B.c-.069,.085,.085,winter?0xe1e5e8:0x96a681,[0,s/6,A.split/6,t/6]);

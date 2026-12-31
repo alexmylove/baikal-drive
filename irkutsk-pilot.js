@@ -123,6 +123,99 @@ export class IrkutskPilot{
   }
   return true
  }
+ // Divided fictional tract: use the space that will actually be available
+ // during the lateral sweep, not a lane-wide 2-second occupancy penalty.
+ // Positive-width lanes only; the virtual divider is never a candidate.
+ dividedSlot(p,w,v,cars,gap,front,n,until=0){
+  const reach=clamp(1.55+.027*v,1.85,2.75);
+  const enter=clamp(.65+.01*v,.72,.92)*(1-clamp((v-25)/5,0,1))+clamp(.36+.008*(20-v),.3,.52)*clamp((v-25)/5,0,1);
+  const sourceAhead=gap>3.9+Math.max(0,v-front)*.55;
+  if(!sourceAhead)return -Infinity;
+  let opportunity=Infinity;
+  // Simulated player acceleration/deceleration envelope over this single
+  // adjacent lane transition. The existing longitudinal physics still decides.
+  const slow=Math.max(0,Math.min(v,front+Math.max(0,gap-4)/(reach+1)));
+  const fall=clamp((v-slow)/reach,0,3.8);
+  const rise=Math.min(1.65,Math.max(0,MAX-v)/reach);
+  for(const a of cars){
+   if(!a.active)continue;
+   const original=a.s-p.s;if(original< -110||original>210)continue;
+   const pace=a.dir*a.speed;
+   // A prospective slot after a short advance is a forecast only. The
+   // real player and NPCs keep their own positions and collision tests.
+   const ds=original+(pace-v)*until+.4*until*until;
+   const aw=width(a.s),line=laneD(aw,Math.min(n,aw.n-1));
+   const widthReach=a.dynamic?Math.abs(Math.sin(a.h-p.h))*a.len*.5:0;
+   const occupied=Math.abs(a.d-line)<a.wid*.5+1.08+widthReach||
+     a.pass&&a.dir>0&&(a.index===n||a.pass.to===n);
+   if(!occupied)continue;
+   const half=2.35+a.len*.5,rel=pace-v;
+   const aheadAt=t=>ds+rel*t-.5*rise*t*t;
+   const behindAt=t=>ds+rel*t+.5*fall*t*t;
+   // Check the whole interval over which the swept vehicle can overlap
+   // the adjacent body's lateral envelope, including its rear quarter.
+   const young=a.dynamic||a.street||a.pass;
+   const frontMargin=half+(young?2.7:1.75)+Math.max(0,v-pace)*.29;
+   const rearMargin=half+(young?3.1:v>25?1.9:1.45)+Math.max(0,pace-v)*.55;
+   let frontGap=Infinity,rearGap=-Infinity;
+   for(const t of [enter,(enter+reach)*.5,reach]){
+    frontGap=Math.min(frontGap,aheadAt(t));rearGap=Math.max(rearGap,behindAt(t))
+   }
+   if(frontGap<frontMargin&&rearGap> -rearMargin)return -Infinity;
+   if(v>25&&frontGap<frontMargin&&ds>0)return -Infinity;
+   if(frontGap>=frontMargin){
+    opportunity=Math.min(opportunity,aheadAt(reach)-half+Math.max(0,pace)*2)
+   }
+  }
+  for(const t of this.trams)if(t.active&&Math.abs(t.s-p.s)<125)return -Infinity;
+  return opportunity
+ }
+ dividedWeave(p,w,v,cars,gap,front,blocked){
+  if(!w.tract||w.n<2||w.split<.35||p.s<10800||this.route.winter||Math.abs(this.arc)>.13||this.grip>.22)return null;
+  const i=this.lane,reach=Math.max(35,v*3.05);
+  // Let the established taper/merge code take over before any lane or
+  // divider disappears, instead of squeezing through non-existent asphalt.
+  for(const f of [.25,.5,.75,1]){
+   const q=width(p.s+reach*f);
+   if(!q.tract||q.n!==w.n||q.split<.35||q.fw<3.5*w.n)return null
+  }
+  const actor=this.leadActor;
+  if(Math.abs(p.d-laneD(w,i))>.8||this.hold>0)return false;
+  // Do not immediately drift back into a slower lane just because a piece
+  // of asphalt is clear behind it. Stay on the faster stripe until overtaking
+  // is genuinely possible, then allow an adjacent switch in either direction.
+  if(!blocked)return false;
+  if(!actor?.active||actor.dir<0||actor.dynamic||actor.street)return null;
+  const horizon=clamp(1.55+.027*v,1.85,2.75);
+  const own=gap+(front-v)*horizon+front*2;
+  let best=own+4.5,target=i;
+  for(const n of [i+1,i-1]){
+   if(n<0||n>=w.n||Math.abs(laneD(w,n)-laneD(w,i))<2.8)continue;
+   const score=this.dividedSlot(p,w,v,cars,gap,front,n);
+   if(score>best){best=score;target=n}
+  }
+  if(target!==i){this.lane=target;this.hold=.88;return false}
+  // A slower, nearly alongside NPC can seal an otherwise wide window
+  // if we ease off too early. If staying in our own stripe a little longer
+  // opens the swept gap, retain momentum until the normal planner rechecks.
+  const closing=Math.max(0,v-front);
+  if(v>8&&gap>Math.max(16,7+1.5*closing)){
+   for(const n of [i+1,i-1]){
+    if(n<0||n>=w.n)continue;
+    const side=cars.some(a=>a.active&&a.dir>0&&!a.dynamic&&!a.street&&!a.pass&&a.s-p.s<22&&a.s-p.s> -9&&v>a.speed+2&&Math.abs(a.d-laneD(width(a.s),n))<a.wid*.5+1.08);
+    if(!side)continue;
+    for(const seconds of [.6,1.15,1.65]){
+     const remaining=gap-closing*seconds-1.3*seconds*seconds;
+     if(remaining<Math.max(9,7+.66*(closing+seconds*2.6)))continue;
+     const futureV=v+.8*seconds;
+     const score=this.dividedSlot(p,w,futureV,cars,remaining,front,n,seconds);
+     const ownFuture=remaining+(front-futureV)*horizon+front*2;
+     if(score>ownFuture+5){this.weavePush=true;return false}
+    }
+   }
+  }
+  return true
+ }
  // Sample neighbouring traffic with the same 10 Hz timer as the corner preview.
  // Reserve both lanes for a changing NPC and the rear quarter for a faster one.
  chooseLane(p,w,v,cars,gap,front){
@@ -234,6 +327,8 @@ export class IrkutskPilot{
     }
    }
   }
+  const divided=this.dividedWeave(p,w,v,cars,gap,front,blocked);
+  if(divided!==null)return divided;
   if(this.hold>0)return false;
   if(Math.abs(p.d-laneD(w,i))>1.02)return blocked&&v<.5&&gap<3.1;
   const tight=gap<5.9&&v<1;

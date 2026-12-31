@@ -15,6 +15,38 @@ export const benches=[
   [-14149.14,-11478.02],[-14155.28,-11505.71],
 ];
 
+// Trim the one broad entrance apron to the surveyed inner kerb of the
+// southern carriageway; the older rectangular cover extended into its lane.
+// Keep the original three cells and texture coordinates, cutting only their
+// road-facing corners against the actual (almost straight) asphalt edge.
+function entranceApron(b,a,c,width){
+ const len=span(a,c),n=Math.ceil(len/3.91),colour=b.winter?snow:0xa18b7e;
+ const limit=p=>-11440.29+.601*(p[0]+14206.49)-.22-p[1];
+ function clipped(poly){
+  const out=[];
+  for(let i=0;i<poly.length;i++){
+   const A=poly[i],C=poly[(i+1)%poly.length],a=limit(A),c=limit(C);
+   if(a>=0)out.push(A);
+   if((a>=0)!==(c>=0)){
+    const t=a/(a-c);out.push(A.map((x,j)=>x+(C[j]-x)*t))
+   }
+  }
+  return out
+ }
+ for(let i=0;i<n;i++){
+  const point=(k,s)=>[...lerp(a,c,k/n,s*width/2),k*len/n/4,s>0?0:width/4];
+  const poly=clipped([point(i,1),point(i+1,1),point(i+1,-1),point(i,-1)]);
+  if(poly.length<3)continue;
+  const xyz=p=>b.xyz(p,.163);
+  for(let j=1;j<poly.length-1;j++){
+   const tri=[poly[0],poly[j],poly[j+1]],p=tri.map(xyz),uv=tri.flatMap(q=>q.slice(2));
+   if(b.mats?.sidewalk)b.paving.tri(...p,colour,uv,[0,1,0]);
+   else b.face(p[0],p[1],p[2],p[2],colour)
+  }
+ }
+}
+
+
 function massing(b){
   const n=64;
   const p=(j,t)=>{
@@ -46,7 +78,7 @@ function massing(b){
   // Stop the broad plaza on the inside of the ring. The final mapped
   // centreline of the narrow footway is too close for a 22 m wide apron.
   const gate=lerp(tracks[1531497388][0],tracks[1531497388][1],.32);
-  b.cover(gate,lerp(a,c,.477),21.896,0xa18b7e,.163);
+  entranceApron(b,gate,lerp(a,c,.477),21.896);
   b.cover(lerp(a,c,.5),lerp(tracks[1531497392][0],tracks[1531497391][0],.5),14.117,0xa58373,.151);
   const stair=(id)=>{
     const [a,c]=tracks[id],dist=span(a,c),top=b.altitude(c)-b.altitude(a)+.639;
