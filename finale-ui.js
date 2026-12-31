@@ -1,0 +1,94 @@
+const get=id=>document.getElementById(id);
+
+// Use the space beside the speedometer, or above the pedals on a phone.
+// Measure on layout changes only. Never traverse the HUD in the render loop.
+export function installAuthorLinks(){
+ const bar=get('authorLinks');
+ const obstacles=[...document.querySelectorAll(
+  '#tools,.destination,#map-box,.meter,#lampReadout,#keyCard,#jump,#recoveryHints,#routeAction,#note,#subtitle,'+
+  '.steer-pad,.pedal-pad,#footTitle,#footDrive,#footBar,#footMove,#arrivalText,#arrivalButtons,#returnEnd'
+ )];
+ let frame=0;
+ function arrange(){
+  frame=0;
+  if(!bar.offsetWidth)return;
+  const edge=getComputedStyle(bar),pad=k=>12+(parseFloat(edge.getPropertyValue('--safe-'+k))||0);
+  const w=bar.offsetWidth,h=bar.offsetHeight,l=pad('l'),r=document.body.clientWidth-pad('r')-w;
+  const top=pad('t'),bottom=document.body.clientHeight-pad('b')-h;
+  const occupied=obstacles.filter(o=>o.offsetWidth&&getComputedStyle(o).visibility!=='hidden').map(o=>o.getBoundingClientRect());
+  const xs=[r,...occupied.map(o=>o.left-w-10).sort((a,b)=>b-a),l,(l+r)/2];
+  const ys=[bottom,...occupied.map(o=>o.top-h-9).sort((a,b)=>b-a),top,...occupied.map(o=>o.bottom+9)];
+  let best=null,score=Infinity;
+  for(const x of xs)for(const y of ys){
+   if(x<l||x>r||y<top||y>bottom)continue;
+   if(occupied.some(o=>o.right>x-6&&o.left<x+w+6&&o.bottom>y-6&&o.top<y+h+6))continue;
+   const cost=r-x+(bottom-y)*1.3;
+   if(cost<score){score=cost;best=[Math.floor(x),Math.floor(y)]}
+  }
+  bar.style.visibility=best?'visible':'hidden';
+  if(best){bar.style.left=best[0]+'px';bar.style.top=best[1]+'px'}
+ }
+ const schedule=()=>{frame||=requestAnimationFrame(arrange)};
+ if(typeof ResizeObserver==='function'){
+  const observer=new ResizeObserver(schedule);
+  for(const node of [document.body,bar,...obstacles])observer.observe(node)
+ }
+ const mode=new MutationObserver(schedule);
+ mode.observe(document.body,{attributes:true,attributeFilter:['class','data-state','data-shore']});
+ mode.observe(get('dash'),{attributes:true,attributeFilter:['hidden']});
+ addEventListener('resize',schedule);schedule()
+}
+
+export function bindFilm(film,change){
+ const dialog=get('shoreFilm'),pause=get('shorePause'),skip=get('shoreSkip'),back=get('shoreReturn');
+ const titles=get('shoreCredits'),actions=get('shoreActions');
+ const show=()=>{dialog.showModal();dialog.focus({preventScroll:true})}
+ // Release the top layer for the existing orientation dialog. A rotation
+ // pauses playback, and only the player can resume on return to landscape.
+ if(document.documentElement.hasAttribute('data-mobile')){
+  const turn=get('turnPhone');
+  new MutationObserver(()=>{
+   if(!film.active)return;
+   if(!turn.hidden&&dialog.open)dialog.close();
+   else if(turn.hidden&&!dialog.open)show()
+  }).observe(turn,{attributes:true,attributeFilter:['hidden']})
+ }
+ const toggle=()=>film.pause(!film.paused);
+ pause.onclick=toggle;
+ skip.onclick=back.onclick=()=>film.stop();
+ dialog.oncancel=e=>{e.preventDefault();film.stop()};
+ dialog.onkeydown=e=>{
+  if(e.ctrlKey||e.altKey||e.metaKey)return;
+  // Focused buttons already activate on keyup, including touch keyboards.
+  if(e.code==='Space'&&e.target.tagName==='BUTTON'){e.stopPropagation();return}
+  if(e.code==='Escape'||e.code==='Space'&&e.target!==skip&&e.target!==back){
+   e.preventDefault();e.stopPropagation();
+   if(!e.repeat){
+    if(e.code==='Escape')film.stop();
+    else if(!film.credits)toggle()
+   }
+  }
+ };
+ film.onFrame=(mist,dusk)=>{
+  dialog.style.setProperty('--mist',mist.toFixed(3));
+  dialog.style.setProperty('--dusk',dusk.toFixed(3))
+ };
+ film.onChange=event=>{
+  if(event==='begin'){
+   document.body.dataset.shore='film';
+   actions.hidden=false;titles.hidden=true;
+   film.onFrame(0,0);show()
+  }
+  if(event==='credits'){
+   actions.hidden=true;titles.hidden=false;
+   back.focus({preventScroll:true})
+  }
+  if(event==='end'){
+   dialog.close();delete document.body.dataset.shore;
+   get('view').focus({preventScroll:true})
+  }
+  pause.textContent=film.paused?'Продолжить':'Пауза';
+  dialog.classList.toggle('paused',film.paused);
+  change(event)
+ }
+}

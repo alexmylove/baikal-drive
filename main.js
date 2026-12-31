@@ -1,5 +1,6 @@
 
 import {build} from './config.js';
+import {bindFilm,installAuthorLinks} from './finale-ui.js';
 import {installBugContext} from './bug-context.js';
 import {Achievements} from './achievements.js';
 import {phoneView} from './mobile-view.js';
@@ -50,7 +51,13 @@ function lakeAudioScene(){
  nearBaikalAudio=sim.progress>=(nearBaikalAudio?64650:64969);
  return nearBaikalAudio?'approach':''
 }
-const stereo=new Stereo(()=>state,prefs,a=>put('prefs',a),msg=>hud?.notify(msg,sim,1.9),cigarette,audio,()=>!!sim?.irkutsk,lakeAudioScene);
+const film=()=>stage?.walk?.finale;
+const stereo=new Stereo(()=>film()?.paused?'menu':state,prefs,a=>put('prefs',a),msg=>hud?.notify(msg,sim,1.9),cigarette,audio,()=>!!sim?.irkutsk,lakeAudioScene);
+function filmChanged(){
+ keys.clear();last=carry=nextFrameAt=0;
+ audio.pause(document.hidden||film().paused);
+ stereo.refresh()
+}
 const mixer=new SoundMenu(prefs,()=>put('prefs',prefs),guide,audio,stereo);
 const achievements=new Achievements(()=>({sim,stage,state,prefs,stereo}));
 const click=(selector,fn)=>$(selector).addEventListener('click',e=>{e.currentTarget.blur();fn(e)});
@@ -115,6 +122,7 @@ function cigarette(putOut){
  write()
 }
 function write(){
+ if(film()?.active)return;
  if(stage)stereo.remember();
  if(sim?.arrived&&state==='walk')put('save',snapshot());
  if(sim&&sim.p.s>20&&!sim.arrived&&state!=='home'&&state!=='loading'&&returnTo!=='arrived')put('save',snapshot())
@@ -141,6 +149,7 @@ for(const toggle of document.querySelectorAll('.car-group'))toggle.onclick=()=>{
 };
 function setMode(mode){
  if(contextLost&&mode!=='loading')return;
+ if(mode!=='walk')film()?.stop();
  if(mode==='home')activity(false);
  achievements.mode(mode,state);
  stage?.historyGuide?.modeChanged(mode);
@@ -313,9 +322,10 @@ async function start(s=0,opt={}){
    window.dispatchEvent(new CustomEvent('baikal:damage-achievement',{detail:{kind:'available'}}));
    stage.maps=maps;
    stage.speedCameras=new (await import('./speed-cameras.js')).SpeedCameras(stage,()=>audio.shutter());
-   stage.historyGuide=new hist.HistoricalGuide(stage,{mode:()=>state,modeTo:setMode,available:()=>!stereo.shown&&!contextLost,reset:()=>{last=carry=nextFrameAt=0}});
+   stage.historyGuide=new hist.HistoricalGuide(stage,{mode:()=>state,modeTo:setMode,available:()=>!stereo.shown&&!contextLost&&!film()?.active,reset:()=>{last=carry=nextFrameAt=0}});
 
    stage.smoke.setAudio?.(audio);
+   bindFilm(stage.walk.finale,filmChanged);
    stage.walk.onLake=()=>guide.play(47,sim);
    stage.walk.sound=kind=>audio.foot?.(kind);
   }
@@ -345,6 +355,7 @@ async function start(s=0,opt={}){
 }
 function menuFromPlay(){if(sim?.irkutsk)sim.auto(false);write();setMode('home')}
 function pause(){
+ if(film()?.active){if(!film().credits)film().pause(true);return}
  if(state!=='play')return;
  write();returnTo='play';$('#modalHeading').textContent='Пауза';setMode('menu');$('.panel').scrollTop=0
 }
@@ -537,6 +548,10 @@ function lampReadout(){
  }
 }
 function action(code){
+ if(film()?.active){
+  if(code==='Escape')film().stop();
+  return
+ }
  if(state==='loading'||state==='history')return;
  if(state==='walk'&&!['KeyF','KeyV'].includes(code)){stage.walk.key(code);return}
  if(code==='KeyF'){fullscreen();return}
@@ -627,7 +642,7 @@ function action(code){
 }
 for(const [id,code] of Object.entries({footBack:'KeyE',footCamera:'KeyC',footSmoke:'KeyG',footOut:'KeyX',footGo:'KeyP',beamCycle:'KeyL',fogCycle:'KeyZ',lensCycle:'KeyQ',jump:'KeyJ',pilot:'KeyP',forecast:'KeyT',camera:'KeyC',carEngine:'MobileEngine',carWipers:'Digit6',carHorn:'KeyH',carWindows:'KeyY',carSeat:'Digit7',sound:'KeyV',full:'KeyF',pause:'Escape',action:'KeyE',routeAction:'KeyE'}))click('#'+id,()=>action(code));
 click('#irkPilot',()=>action('Digit8'));
-click('#footDrive',()=>driveOn(false,true));
+click('#footDrive',()=>{if(!film()?.active)driveOn(false,true)});
 for(const [id,fn] of Object.entries({summer:()=>snow(false),winter:()=>snow(true),start:()=>start(),continue:()=>{const v=saved();if(v)start(v.s,{resume:v})},retry:()=>location.reload(),
  homeHelp:help,homeSound:()=>help(true),menu:pause,homeMap:toggleMap,map:toggleMap,distance:toggleMap,routeBtn:toggleMap,close,resume:close,reset,repair,toHome:menuFromPlay,
  driveOn:()=>driveOn(),stayInside:()=>driveOn(false,true),walkOut:stepOutside,stepOutside,again:menuFromPlay,look:()=>{endLook=true;setMode('arrived')},returnEnd:()=>{endLook=false;setMode('arrived')}}))if($('#'+id))click('#'+id,fn);
@@ -710,14 +725,14 @@ function refreshSize(){
  if(contextLost)return;
  stage?.resize();
  if(state==='map')maps?.chart(returnTo==='home'?0:sim.progress,undefined,undefined,returnTo!=='home'&&sim.completed);
- if(stage&&sim&&!['home','play','arrived','loading','history'].includes(state))stage.tick(.001)
+ if(stage&&sim&&!['home','play','arrived','loading','history'].includes(state))stage.tick(film()?.active?0:.001)
 }
 if(!mobile)addEventListener('resize',refreshSize);
 document.addEventListener('fullscreenchange',()=>{$('#full use').setAttribute('href',document.fullscreenElement?'#i-exit':'#i-full');refreshSize()});
-addEventListener('blur',()=>{keys.clear();if(state==='play'){autopause=true;pause()}});
+addEventListener('blur',()=>{keys.clear();if(film()?.active)pause();else if(state==='play'){autopause=true;pause()}});
 document.addEventListener('visibilitychange',()=>{
- if(document.hidden){keys.clear();if(state==='play')pause();audio.pause(true)}
- else if(['arrived','walk'].includes(state))audio.pause(false);
+ if(document.hidden){keys.clear();if(state==='play'||film()?.active)pause();audio.pause(true)}
+ else if(['arrived','walk'].includes(state))audio.pause(!!film()?.paused);
  stereo.refresh()
 });
 addEventListener('pagehide',write);
@@ -754,6 +769,7 @@ if(window.parent!==window){
 }
 function tick(now){
  if(contextLost||document.hidden||phoneUI?.portrait())return;
+ if(film()?.active&&(film().paused||film().credits))return;
  if(mobile){
   const gap=state==='home'?1000/24:profile()==='high'?1000/60:1000/30;
   if(now+1<nextFrameAt&&nextFrameAt-now<gap*2)return;
@@ -767,7 +783,7 @@ function tick(now){
  const elapsed=last?Math.max(.0001,(now-last)/1000):1/60;
  const dt=Math.min(.097,elapsed);last=now;
  carry+=dt;
- const input=keys.poll();input.response=prefs.response/100;
+ const input=film()?.active?{}:keys.poll();input.response=prefs.response/100;
  if(!['play','arrived','walk'].includes(state))return;
  if(state==='walk')stage.walk.input=input;
  const wasAuto=sim.automatic;
@@ -845,6 +861,7 @@ if(mobile)mobileControls({action,keys,getState:()=>state,getStage:()=>stage,getS
 pauseContext=installBugContext($('#settings footer'),()=>state==='menu'&&sim?{
  build,metres:sim.progress,chapters:CHAPTERS,automatic:sim.automatic,irkutsk:sim.irkutsk,winter:sim.winter,quality:profile()
 }:null);
+installAuthorLinks();
 snow(prefs.snow);applySettings();setMode('home');requestAnimationFrame(frame);
 
 

@@ -1,0 +1,91 @@
+#arrivalText strong{
+ display:block;margin-top:clamp(8px,2.4svh,32px);font:620 20px/24px var(--am-text);
+ letter-spacing:0;text-shadow:0 1px 9px #060b15
+}
+#walkUi #footRest:not([hidden]){background:var(--lime);color:var(--am-ink)}
+#walkUi:has(#footRest:not([hidden])) #footGo{background:#111923dc;color:white}
+@media(max-height:500px){
+ #arrived{padding-top:10svh;padding-bottom:4svh}
+ #arrived .from,#arrived p{font-size:14px;line-height:18px}
+ #arrived h2{margin:5px 0}
+ #arrivalText strong{font-size:16px;line-height:20px}
+}
+@media(max-width:680px) and (orientation:landscape){
+ #arrived{padding:7svh 12px 3svh}
+ #arrivalButtons{max-width:100%;gap:5px}
+ #arrivalButtons :is(.pill,.cta){width:auto;min-height:40px;padding:5px 11px;font-size:13px}
+}
+#authorLinks{
+ --safe-l:env(safe-area-inset-left);--safe-r:env(safe-area-inset-right);
+ --safe-t:env(safe-area-inset-top);--safe-b:env(safe-area-inset-bottom);
+ position:fixed;left:0;top:0;visibility:hidden;width:max-content;z-index:5;
+ text-align:right;white-space:nowrap;pointer-events:auto;
+ font:550 13px/16px var(--am-text);letter-spacing:0;color:white;
+ text-shadow:0 1px 3px #060b15,0 0 8px #060b1599;
+ opacity:.4;transition:opacity .22s
+}
+#authorLinks div{display:flex;align-items:center;justify-content:flex-end;gap:6px}
+#authorLinks a,#shoreCredits a{
+ display:inline-flex;align-items:center;justify-content:center;min-height:28px;pointer-events:auto;
+ text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px;color:inherit
+}
+#authorLinks a{padding:0 3px;touch-action:manipulation}
+#authorLinks:is(:hover,:focus-within,:active){opacity:1}
+body:not(:is([data-state="play"],[data-state="walk"],[data-state="arrived"])) #authorLinks,
+body:has(#dash:not([hidden])) #authorLinks,body[data-shore] :is(#authorLinks,#walkUi,#glass,#impactShade,.ach-toast){display:none!important}
+body.touch #authorLinks,html[data-mobile] #authorLinks{font-size:12px;line-height:15px}
+body.touch #authorLinks a,html[data-mobile] #authorLinks a{min-height:44px;min-width:76px}
+#shoreFilm{
+ position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;overflow:hidden;
+ margin:0;padding:0;border:0;background:transparent;color:#fff;isolation:isolate;
+ font:550 16px/20px var(--am-text);letter-spacing:0;touch-action:manipulation
+}
+#shoreFilm:focus{outline:none}
+#shoreFilm::backdrop{background:transparent}
+#shoreMist,#shoreDusk,#shoreCredits{position:absolute;inset:0}
+#shoreMist{
+ background:radial-gradient(ellipse at 53% 71%,#e0e6ea 3%,#cad9e2bd 28%,transparent 73%);
+ opacity:var(--mist,0);pointer-events:none
+}
+#shoreDusk{background:linear-gradient(180deg,#060b15b0,#060b15eb);opacity:var(--dusk,0)}
+#shoreActions{
+ position:absolute;top:calc(10px + env(safe-area-inset-top));right:calc(14px + env(safe-area-inset-right));
+ display:flex;gap:6px;opacity:.62;transition:opacity .25s
+}
+#shoreActions:is(:hover,:focus-within),.paused #shoreActions{opacity:1}
+#shoreActions button,#shoreReturn{min-height:44px;padding:0 10px;font:550 15px/18px var(--am-text);text-shadow:0 1px 6px #060b15}
+#shoreActions button:hover,#shoreCredits :is(a,button):hover{color:var(--am-lime)}
+#shoreFilm.paused:not(:has(#shoreCredits:not([hidden]))){background:#060b1570}
+#shoreCredits{
+ overflow:auto;display:flex;justify-content:center;text-align:center;overscroll-behavior:contain;
+ padding:calc(12px + env(safe-area-inset-top)) calc(18px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left))
+}
+#shoreCredits>div{margin:auto;min-width:0}
+#shoreCredits p{
+ font:610 clamp(22px,min(4.4vw,7.8svh),88px)/1.07 var(--am-display);
+ font-size:round(nearest,clamp(22px,min(4.4vw,7.8svh),88px),1px);
+ line-height:round(nearest,1.07em,1px);letter-spacing:round(nearest,-.069em,1px);
+ word-spacing:round(nearest,.04em,1px);margin:0 auto .24em;color:#a5cce6;text-wrap:balance
+}
+#shoreCredits b{font-weight:inherit;color:#fff;white-space:nowrap}
+#shoreCredits nav{
+ display:flex;align-items:center;flex-wrap:wrap;justify-content:center;gap:0 clamp(16px,3vw,54px);
+ margin:clamp(8px,5svh,64px) auto 0;font:550 clamp(15px,1.08vw,20px)/1.2 var(--am-text);
+ letter-spacing:round(nearest,-.025em,1px)
+}
+#shoreCredits a{min-height:44px;text-underline-offset:5px}
+#shoreReturn{margin-top:clamp(0px,2svh,32px);color:var(--am-paper)}
+#shoreCredits :is(p,nav){animation:shoreIn 1.15s var(--am-out) both}
+#shoreCredits p:nth-child(2){animation-delay:.45s}
+#shoreCredits p:nth-child(3){animation-delay:.9s}
+#shoreCredits p:nth-child(4){animation-delay:1.35s}
+#shoreCredits nav{animation-delay:1.7s}
+#shoreCredits nav:focus-within{animation:none}
+@keyframes shoreIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@media(max-height:400px){#shoreCredits nav{margin-top:6px}#shoreReturn{margin-top:0}}
+@media(max-aspect-ratio:1/1){
+ #shoreCredits p{font-size:round(nearest,clamp(22px,6.2vw,48px),1px);margin-bottom:.75em}
+ #shoreCredits b{display:block}
+ #shoreCredits nav{flex-direction:column;margin-top:12px}
+}
+@media(prefers-reduced-motion:reduce){#shoreCredits :is(p,nav){animation:none}}

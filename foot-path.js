@@ -112,14 +112,17 @@ export function via(sim,start,end){
  }
  return null
 }
-export function pathTo(sim,from,door,home){
+export function pathTo(sim,from,door,home,finish=false){
  const r=sim.route,pt=(s,d)=>r.at(s,d),d=(WALL+OUT)*.5;
  // Route the actual exit door to the head of the staircase. A direct
  // grid search through the cliff can cut corners across the rails.
- if(nearCastle(door,from)){
+ if(finish||nearCastle(door,from)){
   const top=stairPoint(r,-1.34),base=stairPoint(r,stairLength+1.38);
-  const shore=stairPoint(r,55.25),here=stairPosition(from);
+  const here=stairPosition(from);
   const on=onCastleStairs(from),low=here.along>stairLength&&from.h<3.6;
+  // The first guided descent ends beside the bench. P again continues
+  // to the water. Sitting is always a separate deliberate action.
+  const shore=stairPoint(r,finish&&!low?stairLength+4:55.25);
   if(!home){
    if(low){const path=via(sim,from,shore);return path&&[...path,shore]}
    if(on)return [base,shore];
