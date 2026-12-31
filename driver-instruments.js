@@ -57,9 +57,9 @@ export function instruments(get){
 // and angle on each side. Sample the owner's actual faces in the door's
 // local frame so the reflection follows the hinge, including on Web GLBs.
 const optics=[
- ['Frame_Alloy',.892,-.103,.44,.833,.666],
- ['Door_L_BrightChrome',.946,.082,-.303,.989,.303],
- ['Door_R_BrightChrome',.87,.043,.49,.314,.303]
+ ['Frame_Alloy',.892,-.103,.44,1,1],
+ ['Door_L_BrightChrome',.946,.082,-.303,1,1],
+ ['Door_R_BrightChrome',.87,.043,.49,1,1]
 ];
 export function createMirrors(){
  return [0,-1,1].map(side=>{

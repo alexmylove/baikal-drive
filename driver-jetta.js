@@ -145,6 +145,17 @@ export function createJetta(){
   for(const node of root.children)if(node!==body&&node.visible){node.visible=false;hidden.push(node)}
   for(const node of body.children)if(!node.isLight&&node.visible){node.visible=false;hidden.push(node)}
  }
+ // Side optics expose the real exterior paint and trim, but never render
+ // the reflective inserts or cabin/driver into their own texture. Other
+ // auxiliary views (puddles and centre mirror) retain maskGeometry.
+ function maskSideGeometry(hidden){
+  const hide=o=>{if(o.visible){o.visible=false;hidden.push(o)}};
+  for(const node of root.children)if(node!==body&&node!==active?.suspension)hide(node);
+  for(const node of body.children)if(node!==active?.model&&!node.isLight)hide(node);
+  active?.model.traverseVisible(node=>{
+   if(node.isMesh&&!/^(?:Frame_(?:CandyWhite|Seal|BlackTrim|BrightChrome|Retroreflective|Ruby|Garnet|Amber|Reflector|Bezel|Steel)|Door_[LR]_(?:CandyWhite|BlackTrim|BrightChrome|Steel))$/.test(node.name))hide(node)
+  })
+ }
  function resetOpenings(){
   for(let a of Object.values(state))a.fill(0);
   poseDoors()
@@ -217,7 +228,7 @@ export function createJetta(){
   fracture.restore(snapshot.glass);poseDoors();car.onDamage?.(crumple.state,null);
   return true
  }
- const car={root,body,maskGeometry,eye,wheels,mirrors,shade,driver,kind:null,load,update,setCockpit,resetOpenings,toggleWindow,toggleDoor,state,
+ const car={root,body,maskGeometry,maskSideGeometry,eye,wheels,mirrors,shade,driver,kind:null,load,update,setCockpit,resetOpenings,toggleWindow,toggleDoor,state,
   get damageState(){return crumple.state},
   fracture,damage(hit){
    if(!crumple.damage(hit))return false;

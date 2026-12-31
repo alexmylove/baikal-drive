@@ -26,7 +26,7 @@ const follow=(a,b,k,dt)=>mix(a,b,1-Math.exp(-dt*k));
 const arc=(a,b,k,dt)=>a+angle(b-a)*(1-Math.exp(-dt*k));
 const cssColor=v=>'rgb('+v.map(n=>Math.round(n)).join(' ')+')';
 
-class DriverCamera{
+export class DriverCamera{
  constructor(renderer,car,compact){
   this.renderer=renderer;this.car=car;this.mode=0;this.effects=matchMedia('(prefers-reduced-motion: reduce)').matches?.28:1;
   this.fade=document.getElementById('impactShade');this.main=new T.PerspectiveCamera(46,1,.115,3700);
@@ -34,13 +34,28 @@ class DriverCamera{
   this.compact=compact;this.lastMirror=-10;
   this.reset();
   const sy=phone?84:compact?128:240;
-  this.mirror=new T.WebGLRenderTarget(sy*5,sy,{colorSpace:T.SRGBColorSpace,depthBuffer:true});
+  const target=(w,h)=>new T.WebGLRenderTarget(w,h,{colorSpace:T.SRGBColorSpace,depthBuffer:true});
+  // The old centre used .666 of a five-wide panorama. Crop that exact
+  // projection at full effective texel density, then give each door its
+  // own 1.515-wide view (the same effective side-mirror texel density).
+  this.mirror=target(1,1);
+  this.sides=[target(1,1),target(1,1)];
   this.rear=new T.PerspectiveCamera(29,5,.25,2900);
-  for(const face of car.mirrors){
+  this.sideRear=new T.PerspectiveCamera(29,1.515,.16,2900);
+  this.sideCentre=new T.Vector3();
+  this.resizeMirrors(sy);
+  for(const [i,face] of car.mirrors.entries()){
    const m=face.material;
-   m.map=this.mirror.texture;m.toneMapped=false;m.color.setHex(0xf0f6ff);
+   m.map=(i?this.sides[i-1]:this.mirror).texture;m.toneMapped=false;m.color.setHex(0xf0f6ff);
    m.needsUpdate=true
   }
+ }
+ resizeMirrors(h){
+  const full=5*h,centre=.666*full,side=.303*full;
+  this.mirror.setSize(Math.ceil(centre),h);
+  this.rear.setViewOffset(full,h,.167*full,0,centre,h);
+  for(const target of this.sides)target.setSize(Math.ceil(side),h);
+  this.lastMirror=-10
  }
  reset(){
   this.arrivalFrame=0;this.yaw=null;this.pitch=0;this.sway=0;this.shock=0;this.orbit=0;this.lift=0;this.drag=false;
@@ -196,35 +211,58 @@ class DriverCamera{
   // is always compact on Low, including full-width desktop displays.
   const base=phone?.17:desktopEco?.14:(gain||this.compact)?.095:.052;
   if(!(this.cadence??=new MirrorCadence()).due(sim.time,base,gain||1,this.lastMirror))return;
-  // Dive owns its existing 330 ms fogged refresh; apply view culling only on land.
-  if(gain){
-   const f=this.mirrorFrustum??=new T.Frustum(),pv=this.mirrorPV??=new T.Matrix4(),cam=this.main;
-   f.setFromProjectionMatrix(pv.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
-   let visible=false;
-   for(const face of this.car.mirrors){
-    if(!face.visible||!face.parent)continue;
-    face.updateWorldMatrix(true,false);
-    if(f.intersectsObject(face)){visible=true;break}
-   }
-   // If the driver looks away, refresh on the first frame back in view.
-   if(!visible){this.lastMirror=-10;return}
+  // Each camera is used only while its actual glass is visible. A normal
+  // one-glance side view is cheaper than the old entire five-wide panorama.
+  // Dive still owns its existing 330 ms fogged refresh.
+  const f=this.mirrorFrustum??=new T.Frustum(),pv=this.mirrorPV??=new T.Matrix4(),cam=this.main;
+  f.setFromProjectionMatrix(pv.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
+  let visible=0;
+  for(const [i,face] of this.car.mirrors.entries()){
+   if(!face.visible||!face.parent)continue;
+   face.updateWorldMatrix(true,false);
+   if(f.intersectsObject(face))visible|=1<<i
   }
+  if(!visible){this.lastMirror=-10;return}
   this.lastMirror=sim.time;
-  this.drawRear(scene)
+  this.drawRear(scene,visible)
  }
- drawRear(scene){
-  const cam=this.rear,jet=this.car.root,r=this.renderer;
-  // getWorldQuaternion refreshes the chassis and its ancestors once.
-  jet.getWorldQuaternion(cam.quaternion);
-  cam.position.set(0,1.35,1.86).applyMatrix4(jet.matrixWorld);
-  cam.rotateY(Math.PI);cam.rotateX(-.037);
+ aimSide(index){
+  const face=this.car.mirrors[index],cam=this.sideRear,side=index===1?-1:1;
+  face.updateWorldMatrix(true,false);
+  // Both GLBs have the same actual door hinge frame: nose -X, left +Z.
+  // Use the glass position and hinge orientation, including body roll,
+  // pitch, opened doors and a damaged latch. Near plane removes the
+  // thickness of the surrounding glass/housing, not the rear door.
+  face.geometry.boundingBox??=(()=>{face.geometry.computeBoundingBox();return face.geometry.boundingBox})();
+  cam.position.copy(face.geometry.boundingBox.getCenter(this.sideCentre)).applyMatrix4(face.matrixWorld);
+  face.getWorldQuaternion(cam.quaternion);
+  cam.rotateY(-Math.PI*.5+side*.20);cam.rotateX(-.085);
+  if(cam.far!==this.rear.far){cam.far=this.rear.far;cam.updateProjectionMatrix()}
+  cam.updateMatrixWorld(true);
+  return cam
+ }
+ drawRear(scene,visible=1){
+  const jet=this.car.root,r=this.renderer;
   const hidden=this.hidden??=[];
   const previous=r.getRenderTarget(),shadows=r.shadowMap.autoUpdate;
   try{
-   this.car.maskGeometry(hidden);
    r.shadowMap.autoUpdate=false;
-   r.setRenderTarget(this.mirror);
-   r.render(scene,cam)
+   if(visible&1){
+    const cam=this.rear;
+    jet.getWorldQuaternion(cam.quaternion);
+    cam.position.set(0,1.35,1.86).applyMatrix4(jet.matrixWorld);
+    cam.rotateY(Math.PI);cam.rotateX(-.037);
+    this.car.maskGeometry(hidden);
+    r.setRenderTarget(this.mirror);r.render(scene,cam);
+    for(const node of hidden)node.visible=true;hidden.length=0
+   }
+   if(visible&6){
+    this.car.maskSideGeometry(hidden);
+    for(let i=1;i<=2;i++)if(visible&(1<<i)){
+     const cam=this.aimSide(i);
+     r.setRenderTarget(this.sides[i-1]);r.render(scene,cam)
+    }
+   }
   }finally{
    r.setRenderTarget(previous);r.shadowMap.autoUpdate=shadows;
    for(const node of hidden)node.visible=true;
@@ -301,7 +339,7 @@ export class Stage{
    this.eco=mode==='auto'&&this.graphicsHint===2;
    setDesktopTier(initialDesktopTier(mode,this.compact,this.graphicsHint),this.eco);
    this.slowDesktop=desktopTier>0;this.assetsLite=desktopTier>0&&!medium;
-   const h=this.eco?96:this.compact?128:240;this.view.mirror.setSize(h*5,h);this.view.lastMirror=-10
+   const h=this.eco?96:this.compact?128:240;this.view.resizeMirrors(h)
   }
   setFleetDetail(mode,this.graphicsHint);
   if(phone){
@@ -314,8 +352,7 @@ export class Stage{
    this.light.sun.shadow.normalBias=high?.032:.045;
    this.light.sun.shadow.radius=high?1.6:1.25;
    const height=low?84:high?152:medium?104:116;
-   this.view.mirror.setSize(height*5,height);
-   this.view.lastMirror=-10;
+   this.view.resizeMirrors(height);
    this.camera.far=this.view.rear.far=high?840:low?660:medium?710:740;
    this.view.rear.updateProjectionMatrix();
    this.warmed=false
@@ -351,7 +388,7 @@ export class Stage{
   const sim=this.sim,route=sim.route;
   if(!phone&&this.pendingDesktopTargets){
    const s=this.light.sun.shadow,tier=desktopTier,span=this.eco?33:tier===2?37:tier===1?43:62,pixels=this.eco?768:tier===2?1024:tier===1?1536:3072;
-   const h=this.eco?96:this.compact?128:240;this.view.mirror.setSize(h*5,h);this.view.lastMirror=-10;
+   const h=this.eco?96:this.compact?128:240;this.view.resizeMirrors(h);
    if(s.mapSize.x!==pixels){s.map?.dispose();s.map=null;s.mapSize.setScalar(Math.min(pixels,this.renderer.capabilities.maxTextureSize));
     Object.assign(s.camera,{left:-span,right:span,top:span,bottom:-span});s.camera.updateProjectionMatrix();s.needsUpdate=true}
    this.film.setBudget(tier);this.sea.setBudget(tier);this.pendingDesktopTargets=false;
@@ -421,6 +458,12 @@ export class Stage{
      if(!o.children.length&&(o.isMesh||o.isLine||o.isPoints||o.isSprite))batch.children.push(o)
     };
     for(const root of this.scene.children)if(root!==this.jet.root)root.traverseVisible(include);
+    // The side mirrors use the same target colour space. Queue only real
+    // exterior leaves to avoid new first-use paint programs in a glance.
+    const hidden=[];
+    this.jet.maskSideGeometry(hidden);
+    try{this.jet.root.traverseVisible(include)}
+    finally{for(const node of hidden)node.visible=true}
     // A bus entering behind the driver may briefly use its original
     // procedural body while the GLB loads. One existing proxy covers the
     // body, windows and instanced wheels. Do not decode or show anything.
