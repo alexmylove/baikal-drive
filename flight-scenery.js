@@ -141,7 +141,7 @@ function* tile(world,group,index,i,j,low,mats){
   return u+v<=1?A+(B-A)*u+(C-A)*v:D+(C-D)*(1-u)+(B-D)*(1-v)
  }
  const blocks=new Batch(),trees=new Batch(),rec=index.get(key(i,j))||none;
- const owner=[], markOwner=(v=0)=>{while(owner.length<blocks.pos.length/3)owner.push(v)}, owners=new Map(terminalOwners);
+ const owner=[], markOwner=(v=-2)=>{while(owner.length<blocks.pos.length/3)owner.push(v)}, owners=new Map([...terminalOwners,...portPlots.map(row=>[row[0],286])]);
  let count=0;
  for(const e of rec.road){
   if(++count%28===0)yield;
@@ -198,14 +198,14 @@ function* tile(world,group,index,i,j,low,mats){
    if(Math.hypot(c-a,d-b)<.05)continue;
    blocks.quad([a,skin(a,b)-.32,b],[c,skin(c,d)-.32,d],[c,y+h,d],[a,y+h,b],tone)
   }
-  if(addCottage(blocks,poly,y+h,id,levels,usage,roof,winter)){markOwner(owners.get(id)||0);continue;}
+  if(addCottage(blocks,poly,y+h,id,levels,usage,roof,winter)){markOwner(owners.get(id)??-2);continue;}
   const rings=poly.map(([a,b])=>new T.Vector2(a,b));
   for(let tri of T.ShapeUtils.triangulateShape(rings,[])){
    const v=tri.map(k=>[poly[k][0],y+h,poly[k][1]]);
    const s=(v[1][2]-v[0][2])*(v[2][0]-v[0][0])-(v[1][0]-v[0][0])*(v[2][2]-v[0][2]);
    if(s<0)[v[1],v[2]]=[v[2],v[1]];blocks.tri(...v,roof,undefined,[0,1,0])
   }
-  markOwner(owners.get(id)||0)
+  markOwner(owners.get(id)??-2)
  }
  const rnd=rng(Math.imul(i,52849)^Math.imul(j,92821)^5779);
  // A bounded collection of irregular groves rather than single isolated
@@ -235,24 +235,25 @@ function* tile(world,group,index,i,j,low,mats){
 export function makeLongFlightScenery(world){
  const group=new T.Group();group.name='Long flight scenic window';group.visible=false;
  const mask=detailCoverage(world),mats=flightMaterials(world,mask),index=new Map(),indexJob=buildIndex(world.route,index),tiles=new Map();
- let indexed=false,disposed=false,cx=null,cz=null,work=null,wanted=[],inUse=false;
+ let indexed=false,disposed=false,cx=null,cz=null,ax=null,az=null,work=null,wanted=[],inUse=false;
  const low=world.mobile||desktopTier===2,radius=low?2:3;
  const release=o=>{o.removeFromParent();o.traverse(v=>v.geometry?.dispose())};
- const fill=(x,z)=>{
-  const a=floor(x),b=floor(z);if(a===cx&&b===cz)return;
-  cx=a;cz=b;
+ const fill=(x,z,ahead)=>{
+  const a=floor(x),b=floor(z),u=floor(ahead?.x??x),v=floor(ahead?.z??z);if(a===cx&&b===cz&&u===ax&&v===az)return;
+  cx=a;cz=b;ax=u;az=v;
   wanted=[];const keep=new Set();
-  for(let i=a-radius;i<=a+radius;i++)for(let j=b-radius;j<=b+radius;j++){
-   const k=key(i,j);keep.add(k);if(!tiles.has(k))wanted.push({i,j,k,d:(i-a)**2+(j-b)**2})
+  for(const [X,Z] of [[a,b],[u,v]])for(let i=X-radius;i<=X+radius;i++)for(let j=Z-radius;j<=Z+radius;j++){
+   const k=key(i,j);if(keep.has(k))continue;keep.add(k);
+   if(!tiles.has(k))wanted.push({i,j,k,d:Math.min((i-a)**2+(j-b)**2,(i-u)**2+(j-v)**2+.45)})
   }
   wanted.sort((a,b)=>a.d-b.d);
   for(const [k,o] of tiles)if(!keep.has(k)){release(o);tiles.delete(k)}
   if(work&&!keep.has(work.k)){work.job.return();release(work.group);work=null}
  };
  const ready=()=>cx!==null&&[-1,0,1].every(a=>[-1,0,1].every(b=>tiles.has(key(cx+a,cz+b))));
- function step(a,air=true){
-  if(disposed)return;mask.step();if(!prepareFlightHydro())return;
-  fill(a.x,a.z);
+ function step(a,air=true,ahead){
+  if(disposed)return;if(!world.cinematic)mask.step();if(!prepareFlightHydro())return;
+  fill(a.x,a.z,ahead);
   const start=performance.now();let jumps=0;
   do{
    if(!indexed){indexed=indexJob.next().done;continue}
@@ -264,7 +265,7 @@ export function makeLongFlightScenery(world){
    inUse=true;group.visible=true
   }
  }
- return {group,step,usesScenery(){return inUse},stats(){return {tiles:tiles.size,wanted:wanted.length,ready:ready(),inUse,radius}},
+ return {group,step,refreshNative(){if(!disposed)mask.step()},usesScenery(){return inUse},stats(){return {tiles:tiles.size,wanted:wanted.length,ready:ready(),inUse,radius,native:mask.stats()}},
  dispose(){if(disposed)return;disposed=true;indexJob.return();if(work){work.job.return();release(work.group);work=null}
   group.removeFromParent();for(const o of tiles.values())release(o);tiles.clear();index.clear();wanted=[];inUse=false;for(const m of Object.values(mats))m.dispose();mask.dispose();releaseFlightHydro()}
  }

@@ -5,11 +5,72 @@ import {mix,smooth} from './route.js';
 
 // Blend two local linear HDRs in the sky dome instead of swapping the
 // background at a road station. Day, twilight and moonlight are continuous.
+// Distinct east and west skies, in scene-linear light. At low solar altitudes,
+// aerosol scattering warms the horizon, not the whole scene. The opposite sky
+// retains its cool blue/violet contrast. Shared by the actual dome and water.
+export const twilightPaletteSource=
+`
+ vec3 twilightPalette(vec3 n,vec3 sun,float dawn){
+  float h=max(0.,n.y);
+  vec2 groundDir=n.xz/max(length(n.xz),.001),solar=sun.xz/max(length(sun.xz),.001);
+  float facing=dot(groundDir,solar);
+  float warm=smoothstep(-.34,.9,facing);
+  float amber=pow(max(0.,facing),3.2);
+  float zen=smoothstep(.03,.78,h);
+  float airy=smoothstep(.025,.35,h);
+  float after=1.-smoothstep(-.12,.025,sun.y);
+  vec3 zenith=mix(vec3(.047,.088,.205),vec3(.075,.145,.29),dawn);
+  vec3 blueBand=mix(vec3(.14,.155,.29),vec3(.20,.25,.40),dawn);
+  vec3 opposite=mix(vec3(.28,.225,.31),vec3(.35,.29,.39),dawn);
+  // A rose belt above the shadow of the earth, fading into the blue dome.
+  float belt=smoothstep(.055,.142,h)*(1.-smoothstep(.19,.41,h));
+  vec3 rose=mix(vec3(.49,.155,.22),vec3(.50,.26,.33),dawn);
+  vec3 horizon=mix(opposite,rose,warm*.78);
+  vec3 gold=mix(vec3(1.05,.34,.095),vec3(.94,.49,.21),dawn);
+  gold=mix(gold,mix(vec3(.75,.225,.105),vec3(.74,.37,.22),dawn),after*.56);
+  horizon=mix(horizon,gold,amber*.94);
+  vec3 result=mix(horizon,blueBand,airy);
+  result=mix(result,mix(rose,blueBand,warm*.33),belt*(.26+warm*.14));
+  result=mix(result,zenith,zen);
+  float above=smoothstep(-.08,.16,sun.y);
+  result+=vec3(.36,.15,.045)*amber*pow(max(0.,dot(n,sun)),13.)*above;
+  return result*mix(1.,.51,after);
+ }
+`;
+const twilightDetail=
+`
+ float airHash(vec2 p){
+  vec3 v=fract(p.xyx*vec3(.1031,.1030,.0973));
+  v+=dot(v,v.yzx+33.33);return fract((v.x+v.y)*v.z);
+ }
+ float airNoise(vec2 p){
+  vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+  return mix(mix(airHash(i),airHash(i+vec2(1.,0.)),f.x),
+   mix(airHash(i+vec2(0.,1.)),airHash(i+1.),f.x),f.y);
+ }
+ vec3 cloudVeil(vec3 n,vec3 sun,float dawn){
+  // Sparse, curved wisps on a high horizontal layer; continuous in azimuth.
+  // Fade at the horizon/zenith rather than introduce a noisy texture seam.
+  vec2 p=n.xz/(.29+max(.0,n.y));
+  p=mat2(.91,-.41,.41,.91)*p;
+  vec2 uv=p*vec2(3.9,12.7);
+  float soft=airNoise(uv+vec2(23.2,51.7));
+  float curl=airNoise(uv*.52+vec2(13.9,19.1));
+  float wisps=airNoise(uv*vec2(1.82,1.37)+vec2(.6,curl*1.72));
+  float veil=smoothstep(.58,.8,soft*.66+wisps*.34);
+  veil*=smoothstep(.05,.25,n.y)*(1.-smoothstep(.59,.93,n.y));
+  float facing=smoothstep(-.18,.92,dot(n,sun));
+  vec3 color=mix(vec3(.027,.009,.012),mix(vec3(.22,.071,.032),vec3(.19,.102,.069),dawn),facing);
+  return veil*color;
+ }
+`;
 const shader=`
 uniform sampler2D daytime,evening;
 uniform vec3 sun,moon;
 uniform vec3 horizon;
-uniform float angleDay,angleSet,dusk,night,brightness,solar;
+uniform float angleDay,angleSet,dusk,night,brightness,solar,twilightAmount,dawn;
+${twilightPaletteSource}
+${twilightDetail}
 varying vec3 ray;
 float hash(vec2 p){
  vec3 t=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
@@ -23,6 +84,15 @@ void main(){
  vec3 base=texture2D(daytime,uv).rgb;
  vec3 gold=texture2D(evening,vec2(fract(u-angleSet),uv.y)).rgb;
  vec3 col=mix(base,gold,dusk)*brightness;
+ if(twilightAmount>.001){
+  vec3 palette=twilightPalette(n,sun,dawn);
+  // Keep the existing HDR's broad irregular structure; do not copy it or
+  // exaggerate its hot pixels. Wisps are purely procedural and restrained.
+  float textureTone=dot(min(gold,vec3(1.8)),vec3(.2126,.7152,.0722));
+  palette*=.91+.16*smoothstep(.025,.64,textureTone);
+  palette+=cloudVeil(n,sun,dawn);
+  col=mix(col,palette,twilightAmount*.93);
+ }
  float dotSun=clamp(dot(n,sun),0.,1.);
  col+=mix(vec3(1.,.901,.731),vec3(1.,.41,.15),dusk)*solar*
   (pow(dotSun,91.)*.106+pow(dotSun,770.)*.38+smoothstep(.999957,.999992,dotSun)*9.);
@@ -38,20 +108,21 @@ void main(){
   dark+=vec3(.6,.79,1.)*(smoothstep(.99986,.99991,lunar)*1.46+pow(lunar,322.)*.124+pow(lunar,37.)*.032);
   col=mix(col,dark,night);
  }
- col=mix(horizon,col,smoothstep(-.085,.087,n.y));
+ col=mix(horizon,col,mix(smoothstep(-.085,.087,n.y),smoothstep(-.075,.028,n.y),twilightAmount));
  gl_FragColor=vec4(col,1.);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
 }`;
 const warm=new T.Color(0xff9a62),lunar=new T.Color(0x9ebeff),darkFog=new T.Color(0x243454),twilight=new T.Color(0xe4a395);
 const neutral=new T.Color(0xe4efff),blue=new T.Color(0x95b5fe);
+const morning=new T.Color(0xffb77d),eveningWarm=new T.Color(0xff9870),roseHaze=new T.Color(0xd6acaf),dawnHaze=new T.Color(0xdac6ba),twilightBlue=new T.Color(0xc5d5fd);
 const byLampDistance=(a,b)=>a.d-b.d;
 export class DayCycle{
  constructor(light){
   this.light=light;
   const u=this.u={};
   for(const [k,v] of Object.entries({daytime:null,evening:null,sun:new T.Vector3(),moon:new T.Vector3(),
-   horizon:light.scene.fog.color,angleDay:0,angleSet:0,dusk:0,night:0,brightness:1,solar:1}))u[k]={value:v};
+   horizon:light.scene.fog.color,angleDay:0,angleSet:0,dusk:0,night:0,brightness:1,solar:1,twilightAmount:0,dawn:0}))u[k]={value:v};
   const sky=this.dome=new T.Mesh(new T.SphereGeometry(light.mobile?380:3410,48,22),new T.ShaderMaterial({
    side:T.BackSide,depthWrite:false,uniforms:u,fragmentShader:shader,
    vertexShader:'varying vec3 ray;void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}'
@@ -69,31 +140,32 @@ export class DayCycle{
  frame(minute,p,cam,world){
   const l=this.light,u=this.u,scene=l.scene,b=l.baseline;
   if(!b||!cam||!Number.isFinite(minute))return;
-  const {az,elevation:e,day,night,sunset}=timeOfDay(minute,l.winter);
+  const {hour,az,elevation:e,day,night,sunset}=timeOfDay(minute,l.winter);
   const a=Math.cos(az),z=Math.sin(az),skyLight=l.winter?.735:.8;
   const solar=smooth(e,-.044,.086),low=smooth(e,-.055,.43);
   const intensity=.172+.828*day;
   const tint=sunset*(1-night);
+  const twilightAmount=(1-smooth(e,.045,l.winter?.29:.38))*smooth(e,-.158,-.047),dawn=+(hour<12);
   const moon=az+Math.PI;
   u.sun.value.set(a,e,z).normalize();
   u.moon.value.set(Math.cos(moon),Math.max(.14,-e),Math.sin(moon)).normalize();
-  l.night=night;l.dusk=tint;l.solar=solar;l.dayFactor=intensity;
+  l.night=night;l.dusk=tint;l.solar=solar;l.dayFactor=intensity;l.twilightAmount=twilightAmount;l.dawn=dawn;
   // There is no shadow direction switch while direct light is visible.
   const orbit=az+Math.PI*night;
   l.direction.set(Math.cos(orbit),Math.max(.055,Math.abs(e)),Math.sin(orbit)).normalize();
   b.sun=solar*mix(1.78,l.winter?3.73:5.27,low)+.285*night;
-  b.sunColor.setHex(l.winter?0xffe6cf:0xffe6c6).lerp(warm,sunset).lerp(lunar,night);
+  b.sunColor.setHex(l.winter?0xffe6cf:0xffe6c6).lerp(warm,sunset).lerp(dawn?morning:eveningWarm,twilightAmount*sunset*.64).lerp(lunar,night);
   b.hemi=(l.winter?1.26:1.04)*intensity*(1-tint*.24);
   b.sky=mix(skyLight,.73,tint)*(.124+.876*day);
   b.environment=(l.winter?.52:.4)*(.111+.889*day);
-  b.fog.setHex(l.winter?0xcbd6e3:0xbacfe2).lerp(twilight,tint).lerp(darkFog,night);
-  l.hemi.color.copy(neutral).lerp(blue,night);
+  b.fog.setHex(l.winter?0xcbd6e3:0xbacfe2).lerp(twilight,tint).lerp(dawn?dawnHaze:roseHaze,twilightAmount*tint*.8).lerp(darkFog,night);
+  l.hemi.color.copy(neutral).lerp(twilightBlue,twilightAmount*.43).lerp(blue,night);
   l.hemi.groundColor.setHex(0x948174).lerp(darkFog,night);
   l.sun.intensity=b.sun;l.sun.color.copy(b.sunColor);l.hemi.intensity=b.hemi;
   scene.fog.color.copy(b.fog);scene.environmentIntensity=b.environment;
   l.renderer.toneMappingExposure=mix(l.winter?.97:1.012,1.073,tint)+night*.162;
   this.dome.position.copy(cam.position);this.dome.visible=true;scene.background=null;
-  u.brightness.value=b.sky;u.solar.value=solar;u.dusk.value=sunset;u.night.value=night;
+  u.brightness.value=b.sky;u.solar.value=solar;u.dusk.value=sunset;u.night.value=night;u.twilightAmount.value=twilightAmount;u.dawn.value=dawn;
   const turn=az-u.daytime.value.userData.sun;
   u.angleDay.value=turn/(Math.PI*2);u.angleSet.value=(az-u.evening.value.userData.sun)/(Math.PI*2);
   scene.environmentRotation.y=turn;

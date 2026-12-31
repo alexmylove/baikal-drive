@@ -110,7 +110,7 @@ export class ShoreFlight {
   }
   pack.cinematicHidden=false;pack.cinematicSlow=true;
   this.active=true;this.paused=false;this.credits=false;this.age=0;this.puffs=existing&&pack.phase==='puff'?1:0;
-  this.third=null;this.lift=null;this.haze=0;this.bird=null;this.rolling=existing;this.newCigarette=false;this.spent=null;this.noSmoke=false;this.viewPoint=null;
+  this.third=null;this.lift=null;this.haze=0;this.bird=null;this.rolling=existing;this.newCigarette=false;this.spent=null;this.noSmoke=false;this.viewPoint=null;this.nativeTarget=null;
   this.course=createFlightCourse(stage.world.route);
   this.scenery=makeLongFlightScenery(stage.world);stage.scene.add(this.scenery.group);
   this.prepared=shoreReady(stage.world,true);
@@ -162,7 +162,14 @@ export class ShoreFlight {
   const t=this.lift===null?0:age-this.lift;
   const head=this.third===null?0:ease(age-this.third,0,4.6);
   const a=this.course.frame(t,this.eye);
-  this.scenery.step(a,this.lift!==null);
+  // Stream the existing driven world from the future road position, not
+  // from the seated avatar. New sectors enter ahead of the visible shore.
+  const forward=this.course.frame(t+(stage.world.mobile?34:39),this.eye);
+  if(this.prepared){
+   const q=stage.world.route.at(clamp(forward.s??0,0,LENGTH));
+   this.nativeTarget={...q,eyeX:a.x,eyeZ:a.z,aerialStation:a.s,leadStation:q.s};
+  }
+  this.scenery.step(a,this.lift!==null,forward);
   const remote=this.scenery.usesScenery();
   this.viewPoint=remote?stage.world.route.at(clamp(a.s??0,0,LENGTH)):null;
   if(t>2.25)pack.cinematicHidden=true;
@@ -198,7 +205,7 @@ export class ShoreFlight {
   this.markSpent(pack);
   this.active=false;this.paused=false;this.credits=false;this.haze=0;
   this.bird?.dispose();this.bird=null;this.relief?.dispose();this.relief=null;
-  this.scenery?.dispose();this.scenery=null;this.course=null;this.viewPoint=null;
+  this.scenery?.dispose();this.scenery=null;this.course=null;this.viewPoint=null;this.nativeTarget=null;
   if(this.oldFar!=null){cam.far=this.oldFar;this.oldFar=null}
   pack.reset();Object.assign(pack,this.before);
   if(this.spent){

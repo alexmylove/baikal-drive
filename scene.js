@@ -3,6 +3,7 @@ import {angle,clamp,smooth,mix,zone,width,LENGTH,FUEL,onTract} from './route.js'
 import {makeMaterials,Daylight} from './lighting.js';
 import {Scenery} from './scenery.js';
 import {Water} from './water.js';
+import {VoskhodTraffic} from './voskhod-traffic.js';
 import {createTrafficCar} from './vehicle-traffic.js';
 import {setFleetDetail,waitFirstImpreza,waitFirstDetailedFleet,canSpawnFleet} from './fleet-runtime.js';
 import {TramView} from './landmarks-tram-view.js';
@@ -290,6 +291,7 @@ export class Stage{
   this.dive=new Dive();
   this.light=new Daylight(this.scene,renderer,compact);
   this.sea=new Water(this.scene,this.light,compact,sim.route);
+  this.voskhod=new VoskhodTraffic(this.scene);
   this.others=(sim.traffic.renderCars??sim.traffic.cars).map(v=>{
    const obj=createTrafficCar(v.type,v.color,v.variantId??v.id);
    this.scene.add(obj);return obj
@@ -580,13 +582,18 @@ export class Stage{
    const v=this.walk.p;
    Object.assign(here,{x:v.x,y:v.h,z:v.z,s:v.s,d:v.d,bank:v.bank})
   }else view.update(sim,dt);
-  this.world.update(here,time,sim.clock?.minute,this.camera);
+  const cine=walk&&this.walk.finale.active?this.walk.finale:null;
+  this.world.update(here,time,sim.clock?.minute,this.camera,cine?.nativeTarget);
+  // Ownership must see the real committed/visible native meshes of THIS
+  // frame, not the previous sector/cell mask after a stream transition.
+  cine?.scenery?.refreshNative?.();
   this.phone.tick(this,dt);
   const scenic=walk&&this.walk.finale.active&&this.walk.finale.viewPoint;
   this.light.update(scenic||here,dt,this.camera,sim.clock?.minute,this.world);
   this.weather.update(this,dt);
   this.smoke.update({dt,time,cockpit:walk?this.walk.first:cockpit,winter,mirror:false});
   this.sea.update(scenic||here,time,this.camera,!!scenic);
+  this.voskhod.update(dt,winter,this.camera.position);
   this.fx?.update(c,{dt,time,winter,weather:this.weather,engine:sim.engine,cockpit,roughness:sim.route.surface(c.x,c.z).roughness});
   if(!render)return;
   r.info.reset();

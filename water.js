@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {twilightPaletteSource} from './day-cycle.js';
 import {flightWaterGeometry,releaseFlightHydro} from './flight-hydro.js';
 import {terminalNear,terminalTexture,terminalSample,terminalCoverage} from './terminal-water.js';
 import {Puddles,wetUniforms} from './puddles.js';
@@ -80,7 +81,9 @@ const waterSource=`
  ${terminalSample}
  varying vec3 vWorld,vWave;
  varying float vFoam;
- uniform float ice,flow,time,skyRot,dusk,storm,cloud,night,eveningRot;
+ uniform float ice,flow,time,skyRot,dusk,storm,cloud,night,eveningRot,twilightAmount,dawn;
+ uniform vec3 skySun;
+ ${twilightPaletteSource}
  uniform sampler2D goldTex;
  uniform vec3 sunlight;
  uniform vec3 haze;
@@ -92,6 +95,25 @@ const waterSource=`
    return -d*amp*k*cos(dot(q,d)*k-sqrt(9.81*k)*time+lag);
  }
  ${noise}
+ // An original, world-locked shingle detail in the *existing* terrain depth field.
+ // No lake-bed mesh, new sampler or second scene render. Each staggered cell has
+ // one rounded, varied stone; derivative-based attenuation keeps fine gravel still.
+ vec3 strandStone(vec2 p,float px,vec3 under,float coverage){
+   vec2 g=p;g.x+=.5*mod(floor(g.y),2.);
+   vec2 id=floor(g),r=fract(g)-.5;
+   vec2 jitter=vec2(hash(id+23.),hash(id-18.66))-.5;
+   float t=hash(id.yx+37.21);
+   r-=jitter*vec2(.13,.25);
+   float theta=(t-.5)*1.3,co=cos(theta),si=sin(theta);
+   vec2 u=vec2(co*r.x+si*r.y,co*r.y-si*r.x)
+          /vec2(.36+.09*t,.19+.12*jitter.y+.09*(1.-t));
+   float edge=dot(u,u),aa=clamp(px*3.8,.038,.7);
+   float mask=(1.-smoothstep(1.-aa,1.+aa,edge))*coverage;
+   float shade=.68+.245*sqrt(max(0.,1.-min(1.,edge)))+.105*clamp(-u.x+u.y,-1.,1.);
+   vec3 tint=mix(vec3(.115,.118,.100),vec3(.39,.326,.263),t);
+   tint=mix(tint,vec3(.29,.295,.278),smoothstep(.20,.46,jitter.x));
+   return mix(under,tint*shade,mask);
+ }
  float cracks(vec2 x){
    vec2 f=fract(x),p=floor(x);
    float second=4.,first=4.;
@@ -108,13 +130,19 @@ const waterSource=`
    float d=length(v);
    v/=d;
    vec2 q=vWorld.xz;
-   float shoreAt=vWave.x;
+   float shoreAt=vWave.x,bedDepth=0.,waterAlpha=1.;
+   // The camera is at the recreation shore, not merely in a terminal map tile.
+   vec2 beachLocal=q-vec2(23093.35,34362.96);
+   float clearShore=0.;
    if(terminalInside(q)){
      float land=terminalLand(q);
      // A thin stable wet shingle line replaces the old depth tie. The
      // water may not paint on any dry triangle, even viewed from 100m.
      if(land>=-.004)discard;
      shoreAt=max(0.,-land*2.54);
+     bedDepth=max(0.,vWorld.y-land);
+     clearShore=(1.-smoothstep(58.,122.,length(beachLocal)))*(1.-smoothstep(39.,96.,d))
+        *smoothstep(.035,.22,cameraPosition.y)*(1.-ice)*(1.-flow);
    }
    vec2 wind=time*vec2(.4,-.23)*(1.-ice)+flow*time*vec2(.91,.42);
    vec2 uv=q+wind;
@@ -141,8 +169,9 @@ const waterSource=`
    vec3 sky=min(texture2D(env,st).rgb,vec3(2.4));
    if(dusk>.003)sky=mix(sky,min(texture2D(goldTex,vec2(fract(st.x+eveningRot),st.y)).rgb,vec3(2.4)),dusk);
    sky*=mix(.69,.46,dusk);
+   if(twilightAmount>.001)sky=mix(sky,twilightPalette(vec3(r.x,abs(r.y),r.z),skySun,dawn)*.74,twilightAmount*(1.-cloud));
    sky=mix(sky,haze*(.49+.14*k),cloud*.81);
-   sky=mix(vec3(.091,.139,.17),sky,smoothstep(-.032,.13,r.y));
+   sky=mix(mix(vec3(.091,.139,.17),sky*.72,twilightAmount*(1.-cloud)),sky,smoothstep(-.032,.13,r.y));
    float fres=.042+.82*pow(clamp(1.-dot(v,N),0.,1.),4.34);
    vec3 deep=mix(vec3(.018,.083,.115),vec3(.017,.102,.107),flow);
    deep=mix(vec3(.026,.109,.115),deep,smoothstep(.04,13.,shoreAt))*(.84+.25*n2(q*.071));
@@ -162,8 +191,39 @@ const waterSource=`
    }
    #endif
    vec3 col=mix(deep,sky,fres*.78)+glitter*mix(vec3(1.,.87,.69),vec3(1.,.52,.23),dusk);
+   if(twilightAmount>.001)col+=vec3(.83,.30,.087)*pow(max(0.,dot(r,skySun)),33.)*.15*twilightAmount*(1.-cloud)*(1.-ice)*smoothstep(-.06,.02,skySun.y);
    float scum=(1.-smoothstep(.04,2.1,abs(shoreAt+.76*(u-.5)+.192*sin(time*1.72+k))))*(.37+.63*k);
    col+=vec3(.52,.56,.57)*max(0.,scum+.33*u-.399+.113*sin(time*2.12+k*4.))*(1.-ice)*local;
+   if(clearShore>.0001){
+     // Snell projection on the local bottom tangent, not screen-space history.
+     // Coverage can never leak onto a dry triangle. At grazing angles reflected
+     // sky dominates and storm scatter progressively obscures the stones.
+     vec3 ray=refract(-v,N,.7502);
+     float pathLen=bedDepth/max(.635,-ray.y);
+     float F=.022+.978*pow(1.-clamp(dot(v,N),0.,1.),5.);
+     float Tbed=exp(-pathLen*(.305+storm*.16))*(1.-.19*storm);
+     vec3 sediment=vec3(.205,.188,.150);
+     if(Tbed>.03&&footprint<.145){
+       vec2 bed=beachLocal+ray.xz*min(pathLen,13.);
+       float fw=footprint*(1.+.27*min(3.,bedDepth));
+       vec2 p=bed*vec2(9.,10.4);
+       #ifndef MOBILE_WATER
+       if(fw<.085)sediment=strandStone(p,fw*9.,sediment,1.-smoothstep(.024,.085,fw));
+       #endif
+       p=mat2(.92,.392,-.392,.92)*bed*vec2(4.7,5.6)+vec2(47.3,-32.8);
+       sediment=strandStone(p,fw*5.2,sediment,(1.-smoothstep(.049,.135,fw))*.95);
+     }
+     sediment*=mix(vec3(1.,.985,.935),vec3(.63,.90,.93),1.-Tbed)*(1.-.43*cloud);
+     vec3 basin=mix(vec3(.011,.045,.080),vec3(.014,.083,.086),Tbed)*(1.-.35*cloud);
+     // Keep the existing opaque ground (including real bathymetry / shingle)
+     // behind the shader. Only unresolved pebble microdetail is synthesized.
+     float through=(1.-F)*Tbed;
+     float realBed=.49*through;
+     vec3 resolved=sediment*(through-realBed)+basin*(1.-F)*(1.-Tbed)+sky*F;
+     resolved+=min(glitter,1.05)*mix(vec3(.79,.74,.58),vec3(.86,.43,.21),dusk);
+     waterAlpha=1.-realBed*clearShore;
+     col=mix(col,resolved,clearShore)/max(.001,waterAlpha);
+   }
    col=mix(col,haze*vec3(.29,.375,.42),.72*smoothstep(56.,560.,d));
    if(ice>.01){
      float f=n2(q*.53),snow=n2(q*.088)+f*.48+n2(q*6.7)*.18;
@@ -182,7 +242,7 @@ const waterSource=`
    }
    col*=mix(vec3(1.),vec3(.037,.067,.136),night);
    col=mix(col,haze,mix(.63*smoothstep(185.,2250.,d),smoothstep(66.,602.,d),cloud));
-   gl_FragColor=vec4(col,1.);
+   gl_FragColor=vec4(col,waterAlpha);
    #include <tonemapping_fragment>
    #include <colorspace_fragment>
  }`;
@@ -203,7 +263,9 @@ const cineWaterVertex=`
   gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);
  }`;
 const cineWaterFragment=`
- uniform float time,ice,flow,storm,cloud,night,dusk,skyRot,eveningRot;
+ uniform float time,ice,flow,storm,cloud,night,dusk,skyRot,eveningRot,twilightAmount,dawn;
+ uniform vec3 skySun;
+ ${twilightPaletteSource}
  uniform sampler2D env,goldTex;
  uniform vec3 sunlight,haze;
  varying vec3 vFilmWater;
@@ -225,10 +287,12 @@ const cineWaterFragment=`
   vec2 uv=vec2(fract(atan(r.z,r.x)*.159154943+.5+skyRot),.5+asin(clamp(abs(r.y),0.,1.))*.318309886);
   vec3 sky=min(texture2D(env,uv).rgb,vec3(1.7));if(dusk>.003)sky=mix(sky,min(texture2D(goldTex,vec2(fract(uv.x+eveningRot),uv.y)).rgb,vec3(1.7)),dusk);
   sky=mix(sky*.61,haze*.72,cloud*.81);
+  if(twilightAmount>.001)sky=mix(sky,twilightPalette(vec3(r.x,abs(r.y),r.z),skySun,dawn)*.79,twilightAmount*(1.-cloud));
   float reflection=.065+.53*pow(1.-clamp(dot(v,N),0.,1.),3.8);
   vec3 deep=mix(vec3(.021,.079,.114),vec3(.023,.096,.106),flow)*(.965+.07*gust)*(1.-.31*cloud);
   float sun=pow(max(0.,dot(r,sunlight)),94.)*.56*(1.-cloud)*(1.-.6*ice)*(1.-smoothstep(290.,1120.,dist));
   vec3 col=mix(deep,sky,reflection)+sun*mix(vec3(1.,.88,.69),vec3(1.,.57,.29),dusk);
+  if(twilightAmount>.001)col+=mix(vec3(.78,.28,.085),vec3(.80,.41,.169),dawn)*pow(max(0.,dot(r,skySun)),28.)*.172*twilightAmount*(1.-cloud)*(1.-ice)*smoothstep(-.06,.02,skySun.y)*(1.-smoothstep(600.,1850.,dist));
   float snow=.5+.5*sin(q.x*.0087+q.y*.0053+.9*sin(q.y*.006))*cos(q.y*.014-q.x*.007);
   col=mix(col,mix(vec3(.15,.23,.29),vec3(.42,.52,.62),snow*.48+.26*reflection),ice);
   col*=mix(vec3(1.),vec3(.043,.072,.135),night);
@@ -344,11 +408,15 @@ export class Water{
   const n=mobile?68:compact?132:224;
   const geo=surfaceMesh(n);this.baseSegments=n;this.gridSegments=n;
   const fog=scene.fog.color;
-  this.u=uniforms({time:0,storm:0,cloud:0,flow:0,ice:0,env:null,night:0,goldTex:null,eveningRot:0,sunlight:light.direction,haze:fog,skyRot:0,dusk:0,center:new T.Vector2(),normalBank:new T.Vector2()});
+  this.u=uniforms({time:0,storm:0,cloud:0,flow:0,ice:0,env:null,night:0,goldTex:null,eveningRot:0,sunlight:light.direction,haze:fog,skyRot:0,dusk:0,twilightAmount:0,dawn:0,skySun:new T.Vector3(),center:new T.Vector2(),normalBank:new T.Vector2()});
   this.u.shoreSamples={value:new Float32Array(25)};
   this.u.terminalEnabled={value:0};this.u.terminalMask={value:null};this.u.terminalRows={value:new Float32Array(5)};
   Object.assign(this.u,wetUniforms());
   this.mesh=new T.Mesh(geo,new T.ShaderMaterial({defines:mobile?{MOBILE_WATER:1}:{},uniforms:this.u,vertexShader:waveSource,fragmentShader:waterSource,side:T.DoubleSide}));
+  // A single opaque-queue draw stays depth-writing; only local wet pixels blend
+  // with the actual opaque ground drawn earlier. No DoubleSide transparent pass.
+  Object.assign(this.mesh.material,{blendSrc:T.SrcAlphaFactor,blendDst:T.OneMinusSrcAlphaFactor,
+    blendSrcAlpha:T.OneFactor,blendDstAlpha:T.OneMinusSrcAlphaFactor});
   this.nearGeo=geo;this.nearMat=this.mesh.material;this.remoteMat=null;this.remoteGeo=null;this.viewWater=false;
   this.mesh.frustumCulled=false;this.mesh.renderOrder=3;scene.add(this.mesh);
   const mountain=new T.CylinderGeometry(1990,1990,345,192,1,true);
@@ -415,6 +483,7 @@ export class Water{
   const terminal=!remote&&p.s>71500&&terminalNear(camera.position)&&terminalCoverage(this.route?.contacts?.world?.cells,u.terminalRows.value);
   if(terminal&&!u.terminalMask.value)u.terminalMask.value=terminalTexture();
   u.terminalEnabled.value=+terminal;
+  this.nearMat.blending=terminal&&!L.winter&&camera.position.y>.035?T.CustomBlending:T.NormalBlending;
   if(remote)this.mesh.position.set(0,0,0);else this.mesh.position.set(camera.position.x,river?RIVER_LEVEL:LAKE_LEVEL,camera.position.z);
   u.center.value.set(p.x+p.rx*(p.bank-p.d),p.z+p.rz*(p.bank-p.d));
   u.normalBank.value.set(p.rx,p.rz);
@@ -427,6 +496,7 @@ export class Water{
   }
   u.time.value=t;u.storm.value=L.storm||0;u.cloud.value=L.overcast||0;u.env.value=L.scene.environment;
   const aux=L.cycle?.u;
+  u.twilightAmount.value=L.twilightAmount||0;u.dawn.value=L.dawn||0;u.skySun.value.copy(aux?.sun.value??L.direction);
   u.skyRot.value=aux?.daytime.value?-aux.angleDay.value:L.scene.environmentRotation.y/(2*Math.PI);
   u.goldTex.value=aux?.evening.value??u.env.value;
   u.eveningRot.value=aux?aux.angleDay.value-aux.angleSet.value:0;

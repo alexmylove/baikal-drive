@@ -460,6 +460,16 @@ function groundMesh(world,cx,cz,size,n){
  const obj=new T.Mesh(mesh,world.distant.groundMaterial(cx,cz));
  obj.receiveShadow=true;return obj
 }
+// Check the exact native terrain under all three portions of a 250 m
+// authored road sector before handing its visible ownership to the film.
+// Ground tiles may load ahead independently of the asynchronous road job.
+function filmSectorReady(world,i){
+ for(const d of [35,125,215]){
+  const p=world.route.at(Math.min(LENGTH,i*250+d));
+  if(!world.cells.has(Math.floor(p.x/160)+':'+Math.floor(p.z/160)))return false
+ }
+ return true
+}
 export class Scenery{
  constructor(route,scene,mats,winter){
   this.route=route;this.mats=mats;this.scene=scene;this.winter=winter;
@@ -544,7 +554,7 @@ export class Scenery{
   if(this.loading.has(i))return this.loading.get(i);
   const job=(async()=>{
    const [batch,extra,plants]=await Promise.all([this.batch(Math.floor(i/2)),i%2===0?streetFile(i/2):null,i<44?planting():null]);
-   const stale=()=>this.inactive||(this.mobile||stream)&&Math.abs(i-this.focus)>(this.mobile?2:4);
+   const stale=()=>this.inactive||(this.mobile||stream)&&Math.abs(i-this.focus)>(this.cinematic?this.cinematic.keep:(this.mobile?2:4));
    if(stale())return;
    // During a trip, split expensive, still-distant sectors between frames.
    // Commit contact geometry and render meshes together, after the last yield.
@@ -699,28 +709,32 @@ export class Scenery{
  list(p,stream=false){
   let x=Math.floor(p.x/160),z=Math.floor(p.z/160),i=Math.floor(clamp(p.s,0,LENGTH)/250);
   this.focus=i;
-  const radius=this.mobile?2:3,keep=this.mobile?2:4,tiles=this.mobile?3:4;
+  const film=this.cinematic,small=this.mobile||desktopTier===2,
+   radius=film?(small?3:4):this.mobile?2:3,
+   keep=film?radius+1:this.mobile?2:4,tiles=film?(small?4:5):this.mobile?3:4;
+  if(film){film.keep=keep;film.radius=radius;film.focus=i;film.anchor=p}
   const jobs=[];
-  for(const [key,c] of this.cells)if(Math.abs(c.ix-x)>tiles||Math.abs(c.iz-z)>tiles){
+  for(const [key,c] of this.cells)if(!film?.homeCells.has(key)&&(Math.abs(c.ix-x)>tiles||Math.abs(c.iz-z)>tiles)){
    this.distant.detail(c.ix,c.iz,false);clearGeometry(c.obj);this.cells.delete(key)
   }
-  for(const [k,v] of this.segments)if(Math.abs(k-i)>keep){
+  for(const [k,v] of this.segments)if(!film?.homeSegments.has(k)&&Math.abs(k-i)>keep){
    this.drop(v.g);for(const pole of v.cameraPoles) this.drop(pole);this.segments.delete(k);this.contacts.unload(k)
   }
-  for(const k of this.parts.keys())if(k*2+1<i-keep||k*2>i+keep)this.parts.delete(k);
+  for(const k of this.parts.keys())if(!film?.homeSegments.has(k*2)&&!film?.homeSegments.has(k*2+1)&&(k*2+1<i-keep||k*2>i+keep))this.parts.delete(k);
   for(let k=i-radius;k<=i+radius;k++)if(k>=0&&k<=286&&!this.segments.has(k)){
    const {x,z}=this.route.at(k*250+125);
-   jobs.push({d:Math.abs(k-i)*225,x,z,sector:true,f:()=>this.segment(k,stream)})
+   jobs.push({d:film?Math.abs(k-i)*128+(k>i?62:0):Math.abs(k-i)*225,x,z,sector:true,f:()=>this.segment(k,stream)})
   }
-  for(let ax=x-3;ax<=x+3;ax++)for(let az=z-3;az<=z+3;az++)if(!this.cells.has(ax+':'+az)){
+  const cells=film&&!small?4:3;
+  for(let ax=x-cells;ax<=x+cells;ax++)for(let az=z-cells;az<=z+cells;az++)if(!this.cells.has(ax+':'+az)){
    const d=Math.hypot(ax*160+80-p.x,az*160+80-p.z);
-   if(d<((this.mobile||desktopTier)&&this.distant.data&&p.s<64220?365:540))jobs.push({d,x:ax*160+80,z:az*160+80,f:()=>this.tile(ax,az)})
+   if(d<(film?(small?535:690):((this.mobile||desktopTier)&&this.distant.data&&p.s<64220?365:540)))jobs.push({d:film?d*.75+62:d,x:ax*160+80,z:az*160+80,f:()=>this.tile(ax,az)})
   }
-  for(const entry of this.route.meta.landmarks)if(Math.abs(entry[5]-p.s)<720&&!this.poi.has(entry[0]))jobs.push({d:Math.abs(entry[5]-p.s),f:()=>this.newLandmark(entry)});
+  for(const entry of this.route.meta.landmarks)if(Math.abs(entry[5]-p.s)<(film?1150:720)&&!this.poi.has(entry[0]))jobs.push({d:Math.abs(entry[5]-p.s),f:()=>this.newLandmark(entry)});
   for(const [id,pin] of this.poi){
-   pin.g.visible=Math.abs(pin.s-p.s)<=970;
+   pin.g.visible=Math.abs(pin.s-p.s)<=(film?1380:970)||!!(film?.nearHome&&film.homeVisiblePoi.has(id));
    // City labels use a plain visibility marker instead of a Three.js group.
-   if(this.mobile&&!pin.g.visible&&pin.g.isObject3D){clearGeometry(pin.g);this.poi.delete(id)}
+   if((this.mobile||film)&&!pin.g.visible&&pin.g.isObject3D&&!film?.homePoi.has(id)){clearGeometry(pin.g);this.poi.delete(id)}
   }
   this.distant.list(p,jobs);
   return jobs.sort((a,b)=>a.d-b.d)
@@ -747,7 +761,23 @@ export class Scenery{
   if(this.inactive||this.epoch!==epoch)return;
   this.last=p;this.pending=[]
  }
- update(p,t,minute=615,camera=null){
+ // Freeze only the existing resident home footprint for instant return.
+ // The real Scenery/contact/landmark producers are reused, one fetch/build
+ // job at a time; no cloned driving simulation and no all-route cache.
+ update(p,t,minute=615,camera=null,flight=null){
+  if(flight){
+   if(!this.cinematic){
+    const small=this.mobile||desktopTier===2;
+    this.cinematic={home:{...p},homeCells:new Set(this.cells.keys()),homeSegments:new Set(this.segments.keys()),homePoi:new Set(this.poi.keys()),homeVisiblePoi:new Set([...this.poi].filter(([,q])=>q.g.visible).map(([id])=>id)),homeVisibleSegments:new Set([...this.segments].filter(([,q])=>q.g.visible).map(([id])=>id)),keep:small?4:5,radius:small?3:4};
+    this.last=null
+   }
+   const f=this.cinematic;f.nearHome=Math.hypot(flight.eyeX-f.home.x,flight.eyeZ-f.home.z)<1750;f.eyeX=flight.eyeX;f.eyeZ=flight.eyeZ;f.anchor=flight;p=flight
+  }else if(this.cinematic){
+   // The driver/actor coordinates were never changed. Restore the exact
+   // pinned meshes before normal streaming can evict distant film assets.
+   for(const c of this.cells.values())c.obj.visible=true;
+   this.cinematic=null;this.last=null
+  }
   if(!this.last||Math.hypot(this.last.x-p.x,this.last.z-p.z)>28){
    this.pending=this.list(p,true);this.last=p
   }
@@ -769,13 +799,28 @@ export class Scenery{
    const dist=Math.abs(i*250+125-p.s);
    // Render radius only: all contact sectors and near road obstacles remain.
    // Even sectors also own the cadastral meshes for the following 250m.
-   g.visible=i===31&&solnechnyNear(p.x,p.z)||i===286&&p.s>71640||dist<(desktopEco?(i%2===0?461:311):desktopTier===2?(i%2===0?505:390):desktopTier===1?(i%2===0?600:480):i%2===0?738:614);
+   const film=this.cinematic;
+   g.visible=film?(film.nearHome&&film.homeVisibleSegments.has(i)||dist<film.radius*250+185&&filmSectorReady(this,i)):
+    i===31&&solnechnyNear(p.x,p.z)||i===286&&p.s>71640||dist<(desktopEco?(i%2===0?461:311):desktopTier===2?(i%2===0?505:390):desktopTier===1?(i%2===0?600:480):i%2===0?738:614);
+   // Camera-only signs and vegetation use the resident world, with the
+   // same profile-specific material/geometric complexity as road driving.
    if(g.userData.undergrowth)g.userData.undergrowth.visible=!desktopTier||dist<(desktopEco?167:desktopTier===2?260:355);
    if(g.visible){g.userData.clock?.(minute);guide?.(p.s,t);setSignals(lights,t);for(const {boat,h,s} of boats){
     const scale=12/boat.userData.length;
     boat.position.y=.058*Math.sin(t*1.72+s)+.025*Math.cos(t*2.47+s);
     boat.rotation.set(.013*scale*Math.sin(t*1.93+s),h,.022*scale*Math.cos(t*2.01+s),"YXZ")
    }}
+  }
+  if(this.cinematic){
+   const f=this.cinematic,lim=(this.mobile||desktopTier===2)?780:1010;
+   for(const [key,c] of this.cells){
+    if(f.nearHome&&f.homeCells.has(key)){c.obj.visible=true;continue}
+    const x=c.ix*160+80,z=c.iz*160+80;
+    if(c.filmRoad===undefined){
+     const q=this.route.past(x,z);c.filmRoad=q.dist<128?Math.min(286,Math.max(0,Math.floor(q.s/250))):-1
+    }
+    c.obj.visible=Math.hypot(x-p.x,z-p.z)<lim&&(c.filmRoad<0||this.segments.get(c.filmRoad)?.g.visible===true)
+   }
   }
   for(let pin of this.poi.values())if(pin.g.visible)pin.g.userData.tick?.(t)
  }

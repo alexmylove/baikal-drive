@@ -23,13 +23,18 @@ export function flightMaterials(world,detail){
    const own=id==='village';
    Object.assign(sh.uniforms,detail.uniforms);
    sh.vertexShader='varying vec2 vAerialXZ;\n'+(own?'attribute float aFlightOwner; varying float vFlightOwner;\n':'')+sh.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n vAerialXZ=(modelMatrix*vec4(transformed,1.)).xz;'+(own?'vFlightOwner=aFlightOwner;':''));
-   sh.fragmentShader='varying vec2 vAerialXZ; uniform sampler2D uNativeCells; uniform sampler2D uNativePaving; uniform vec2 uNativeCellBase; uniform vec2 uNativePavingBase; uniform int uNativeSector[10];\n'+(own?'varying float vFlightOwner;\n':'')+sh.fragmentShader.replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
-    vec2 cellUV=(floor(vAerialXZ/160.)-uNativeCellBase+.5)/16.;
-    ${id!=='village'?'if(all(greaterThan(cellUV,vec2(0.)))&&all(lessThan(cellUV,vec2(1.)))&&texture2D(uNativeCells,cellUV).r>.5)discard;':''}
+   sh.fragmentShader='varying vec2 vAerialXZ; uniform sampler2D uNativeCells; uniform sampler2D uNativePaving; uniform vec2 uNativeCellBase; uniform vec2 uNativePavingBase; uniform int uNativeSector[16]; uniform int uNativeSectorBase;\n'+(own?'varying float vFlightOwner;\n':'')+'bool nativeSector(float owner){if(owner<0.||owner>286.)return false;int ix=int(owner+.5)-uNativeSectorBase;return ix>=0&&ix<16&&uNativeSector[ix]>0;}\n'+sh.fragmentShader.replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
+    vec2 cellUV=(floor(vAerialXZ/160.)-uNativeCellBase+.5)/24.;
+    float nativeCell=0.;
+    if(all(greaterThan(cellUV,vec2(0.)))&&all(lessThan(cellUV,vec2(1.))))nativeCell=texture2D(uNativeCells,cellUV).r;
+    ${id!=='village'?'if(nativeCell>.25)discard;':'if(nativeCell>.25&&nativeCell<.75&&vFlightOwner<0.)discard;'}
     ${id==='ground'||id==='village'?`vec2 pavingUV=(vAerialXZ-uNativePavingBase)/2048.;
-    if(all(greaterThan(pavingUV,vec2(0.)))&&all(lessThan(pavingUV,vec2(1.)))&&texture2D(uNativePaving,pavingUV).r>.5${own?'&&vFlightOwner<0.':''})discard;`:''}
-    ${own?`int ownIndex=int(vFlightOwner+.5)-277;
-    if(ownIndex>=0&&ownIndex<10&&uNativeSector[ownIndex]>0)discard;`:''}`);
+    if(all(greaterThan(pavingUV,vec2(0.)))&&all(lessThan(pavingUV,vec2(1.)))){
+      vec2 paverCode=texture2D(uNativePaving,pavingUV).rg;
+      float nativePaver=floor(paverCode.r*255.+.5)+256.*floor(paverCode.g*255.+.5)-1.;
+      if(nativeSector(nativePaver)${own?'&&vFlightOwner<0.':''})discard;
+    }`:''}
+    ${own?'if(nativeSector(vFlightOwner))discard;':''}`);
    sh.fragmentShader=sh.fragmentShader.replace('#include <fog_fragment>',`
     #if defined(USE_FOG) && defined(FOG_EXP2)
       float extra=max(0.,fogDensity-${clear.toFixed(6)});
@@ -44,7 +49,7 @@ export function flightMaterials(world,detail){
       #include <fog_fragment>
     #endif`);
   };
-  m.customProgramCacheKey=()=>src.customProgramCacheKey()+'-r89-vista-rc2-'+id+'-'+clear;
+  m.customProgramCacheKey=()=>src.customProgramCacheKey()+'-r91-native-vista-'+id+'-'+clear;
   return m
  };
  return {turf:material(old.turf,'ground'),tree:material(old.tree,'groves'),solid:material(old.solid,'village')}
@@ -74,63 +79,78 @@ export function addCottage(b,poly,y,id,levels,usage,col,winter){
 // Raster samples are the four corners AND the centre of each 2m texel:
 // never carve a field based on its bounding box or a partial triangle.
 export function detailCoverage(world){
- const cx=Math.floor(bench.x/160)-8,cz=Math.floor(bench.z/160)-8;
- const px=Math.floor((bench.x-1435)/2)*2,pz=Math.floor((bench.z-1050)/2)*2,N=1024;
- const small=new Uint8Array(256),pixels=new Uint8Array(N*N),rows=new Int32Array(10);
- const texture=(data,size)=>{const t=new T.DataTexture(data,size,size,T.RedFormat,T.UnsignedByteType);t.minFilter=t.magFilter=T.NearestFilter;t.generateMipmaps=false;t.needsUpdate=true;return t};
- const cell=texture(small,16),surface=texture(pixels,N);
- const uniforms={uNativeCells:{value:cell},uNativePaving:{value:surface},uNativeCellBase:{value:new T.Vector2(cx,cz)},uNativePavingBase:{value:new T.Vector2(px,pz)},uNativeSector:{value:rows}};
- let coverJob=null,lastCells='',lastSectors='',disposed=false;
- function* raster(parts){
-  const marks=new Uint8Array(N*N),seen=new Set();let visits=0;
-  for(const part of parts)for(const slot of part.map.values())for(const f of slot.faces){
-   if(seen.has(f))continue;seen.add(f);
-   if(++visits%180===0)yield;
-   if(f.type<1||f.type>4)continue; // Actual visible paved/gravel/tread triangles only.
-   const l=Math.max(0,Math.floor((f.lo-px)/2)),h=Math.min(N-1,Math.floor((f.hi-px)/2));
-   const a=Math.max(0,Math.floor((f.near-pz)/2)),b=Math.min(N-1,Math.floor((f.far-pz)/2));
-   for(let j=a;j<=b;j++)for(let i=l;i<=h;i++){
-    const slot=j*N+i;if(marks[slot]===31)continue;
-    let bits=marks[slot],x=px+i*2,z=pz+j*2;
-    for(let n=0;n<5;n++){
-     if(bits&(1<<n))continue;
-     const dx=x+(n===4?1:(n&1)*2)-f.x,dz=z+(n===4?1:(n>>1)*2)-f.z;
-     const U=dx*f.a+dz*f.b,V=dx*f.c+dz*f.d;
-     if(U>=-.00002&&V>=-.00002&&U+V<=1.00002)bits|=1<<n
+ const SIZE=24,N=1024,small=new Uint8Array(SIZE*SIZE),pixels=new Uint8Array(N*N*2),rows=new Int32Array(16);
+ const texture=(data,size,format)=>{const t=new T.DataTexture(data,size,size,format,T.UnsignedByteType);t.minFilter=t.magFilter=T.NearestFilter;t.generateMipmaps=false;t.needsUpdate=true;return t};
+ const cell=texture(small,SIZE,T.RedFormat),surface=texture(pixels,N,T.RGFormat);
+ const uniforms={uNativeCells:{value:cell},uNativePaving:{value:surface},uNativeCellBase:{value:new T.Vector2()},uNativePavingBase:{value:new T.Vector2()},uNativeSector:{value:rows},uNativeSectorBase:{value:270}};
+ let coverJob=null,lastCells='',lastSectors='',disposed=false,completedSignature='';
+ function* raster(parts,px,pz,signature){
+  const marks=new Uint8Array(N*N),owners=new Uint16Array(N*N);let visits=0;
+  for(const part of parts){
+   const code=part.index+1,seen=new Set();
+   for(const slot of part.map.values())for(const f of slot.faces){
+    if(seen.has(f))continue;seen.add(f);
+    if(++visits%160===0)yield;
+    if(f.type<1||f.type>4)continue; // actual contact-backed surfaces only
+    const l=Math.max(0,Math.floor((f.lo-px)/2)),h=Math.min(N-1,Math.floor((f.hi-px)/2));
+    const a=Math.max(0,Math.floor((f.near-pz)/2)),b=Math.min(N-1,Math.floor((f.far-pz)/2));
+    for(let j=a;j<=b;j++)for(let i=l;i<=h;i++){
+     const slot=j*N+i;if(marks[slot]===31)continue;
+     // Each pixel certifies coverage by one live sector. Do not mask an
+     // absent native surface when a different sector has been evicted.
+     if(owners[slot]&&owners[slot]!==code)continue;
+     let bits=marks[slot],x=px+i*2,z=pz+j*2;
+     for(let n=0;n<5;n++){
+      if(bits&(1<<n))continue;
+      const dx=x+(n===4?1:(n&1)*2)-f.x,dz=z+(n===4?1:(n>>1)*2)-f.z;
+      const U=dx*f.a+dz*f.b,V=dx*f.c+dz*f.d;
+      if(U>=-.00002&&V>=-.00002&&U+V<=1.00002)bits|=1<<n
+     }
+     if(bits){owners[slot]=code;marks[slot]=bits}
     }
-    marks[slot]=bits
    }
   }
-  for(let n=0;n<pixels.length;n++){
+  const next=new Uint8Array(pixels.length);
+  for(let n=0;n<marks.length;n++){
    if(n%32768===0)yield;
-   // Only fully covered texels. At the edge the unmodified landscape
-   // remains underneath; no rectangular water or terrain cut-outs.
-   marks[n]=marks[n]===31?255:0
+   if(marks[n]===31){next[n*2]=owners[n]&255;next[n*2+1]=owners[n]>>8}
   }
-  pixels.set(marks);surface.needsUpdate=true
+  // Atomic publish to the renderer. The previous complete atlas may remain
+  // during work because each texel's owner is independently checked live.
+  pixels.set(next);uniforms.uNativePavingBase.value.set(px,pz);surface.needsUpdate=true;completedSignature=signature
  }
  return {uniforms,step(){
   if(disposed)return;
-  // Node analytical fixtures have no streaming scene; absence means no mask.
-  const cells=Array.from(world.cells?.values()||[]).filter(c=>c.obj?.visible!==false),sign=cells.map(c=>c.ix+':'+c.iz).join(',');
-  if(sign!==lastCells){
-   lastCells=sign;small.fill(0);
-   for(const c of cells){const i=c.ix-cx,j=c.iz-cz;if(i>=0&&i<16&&j>=0&&j<16)small[j*16+i]=255}
-   cell.needsUpdate=true
-  }
+  const anchor=world.cinematic?.anchor??bench,focus=world.cinematic?.focus??286;
+  const cx=Math.floor(anchor.x/160)-SIZE/2,cz=Math.floor(anchor.z/160)-SIZE/2;
+  const base=Math.max(0,Math.min(271,focus-7));
+  uniforms.uNativeSectorBase.value=base;rows.fill(0);
   const parts=[];
-  rows.fill(0);
-  for(const [i,s] of world.segments||[])if(i>=277&&i<=286&&s.g.visible){
-   rows[i-277]=1;
-   const p=world.contacts?.sectors?.get(i);if(p)parts.push(p)
+  for(const [i,s] of world.segments||[])if(i>=base&&i<base+rows.length&&s.g.visible){
+   rows[i-base]=1;const p=world.contacts?.sectors?.get(i);if(p)parts.push(p)
   }
-  const signature=parts.map(p=>p.index+':'+p.faces).join(',');
-  if(lastSectors!==signature){
-   lastSectors=signature;coverJob?.return();coverJob=raster(parts);
-   // Removed sectors no longer own anything. In the actual film the
-   // stationary stream normally completes before the first aerial frame.
-   pixels.fill(0);surface.needsUpdate=true
+  const native=[],visibleCells=[];
+  for(const [key,c] of world.cells||[])if(c.obj?.visible!==false)visibleCells.push([c.ix,c.iz]);
+  // Use only the actual published Distant spans, and not a hidden detailed
+  // cell's removed backing mesh. The native road atlas owns side streets.
+  for(const part of world.distant?.parts?.values()||[])if(part.g.visible)
+   for(const id of part.spans.keys()){
+    const x=Math.round(id/65536),z=id-x*65536;
+    if(!world.cells?.has(x+':'+z))native.push([x,z])
+   }
+  const sign=cx+':'+cz+'|'+visibleCells.map(c=>c.join(':')).join(',')+'|'+native.map(c=>c.join(':')).join(',');
+  if(sign!==lastCells){
+   lastCells=sign;small.fill(0);uniforms.uNativeCellBase.value.set(cx,cz);
+   const put=(c,v)=>{const i=c[0]-cx,j=c[1]-cz;if(i>=0&&i<SIZE&&j>=0&&j<SIZE)small[j*SIZE+i]=v};
+   for(const c of native)put(c,128);for(const c of visibleCells)put(c,255);cell.needsUpdate=true
+  }
+  const px=Math.floor((anchor.x-1024)/480)*480,pz=Math.floor((anchor.z-1024)/480)*480;
+  const signature=px+':'+pz+'|'+parts.map(p=>p.index+':'+p.faces).join(',');
+  if(signature!==lastSectors){
+   lastSectors=signature;coverJob?.return();coverJob=parts.length?raster(parts,px,pz,signature):null
   }
   if(coverJob){const start=performance.now();let jumps=0;do{if(coverJob.next().done){coverJob=null;break}}while(++jumps<8&&performance.now()-start<.75)}
- },dispose(){disposed=true;coverJob?.return();coverJob=null;cell.dispose();surface.dispose()}}
+ },stats(){return {sectorBase:uniforms.uNativeSectorBase.value,rows:Array.from(rows),pavingReady:completedSignature===lastSectors,cellBase:[uniforms.uNativeCellBase.value.x,uniforms.uNativeCellBase.value.y]}},
+ dispose(){disposed=true;coverJob?.return();coverJob=null;cell.dispose();surface.dispose()}}
 }
+
