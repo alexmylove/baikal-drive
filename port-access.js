@@ -34,7 +34,7 @@ export function nearCastle(door,p){
 export function onCastleStairs(p){
  if(p.s<72505||p.s>72545)return false;
  const {along,side}=stairPosition(p);
- return along>=0&&along<=run&&Math.abs(side)<1.17
+ return along>=0&&along<=run&&Math.abs(side)<.84
 }
 const links=[[[23087.2,34306.01],start],[[23060.69,34337.76],[23078.91,34341.66],bottom]];
 // The road continues beyond the goal. These follow OSM 59933172 and
@@ -132,7 +132,7 @@ export function portLayer(b){
   forPlot:id=>newPlots.has(id)?near:b,
   finish(world,g){
    // The main S286 undergrowth fades by distance to the old pier.
-   // Keep the 16 bushes at the stairs in their own frustum bounds.
+   // Keep the bushes at the stairs in their own frustum bounds.
    if(!world.winter)near.herb=new Batch();
    portAccess(near,world,g);
    terminalWood(b,world);
@@ -222,106 +222,52 @@ function portAccess(b,world,g){
  const S=b.solid,M=b.metal,snow=world.winter;
  const q=axis(start[0],17.734,start[1],direction);
  const span=run/6,going=.36,rise=.174,landing=(span-going*15)/2;
- const rail=0x465159,iron=0x262b2c,side=1.145;
+ const iron=0x262b2c,side=.79;
  function slab(z,length,h,coat){
-  S.box(q,0,h-1.42,z,2.38,1.42,length+.002,coat);
+  S.box(q,0,h-1.42,z,1.68,1.42,length+.002,coat);
   S.contact?.walkQuad(S,S.idx.length-36);
   // In March 2026 recorded thaw left refrozen runoff down these steps.
   // Show an asymmetric frozen tread strip in winter, never an extra
   // slippery collision plane. Geometry shares the existing solid batch.
   if(snow){
-   const edge=u=>-.61+.095*Math.sin(.53*u)+.051*Math.sin(1.38*u);
-   const half=u=>.123+.052*(1+Math.cos(.71*u))+.117*(u/run);
+   const edge=u=>-.39+.095*Math.sin(.53*u)+.051*Math.sin(1.38*u);
+   const half=u=>.095+.052*(1+Math.cos(.71*u))+.117*(u/run);
    const a=z-length*.5+.002,c=z+length*.5-.002;
    const xy=(u,k)=>at(q,edge(u)+k*half(u),h+.009,u);
    S.quad(xy(a,-1),xy(a,1),xy(c,1),xy(c,-1),0x92a6ae,undefined,[0,1,0]);
    // A narrow broken lip gives the cascade a readable edge in oblique light.
    if(Math.cos(2.4*z)>.14)S.quad(xy(a,.48),xy(a,.68),xy(c,.61),xy(c,.39),0xc9d7dc,undefined,[0,1,0])
   }
-  // Thin contrasting exposed edge. The top still belongs to the tread.
-  S.box(q,0,h-.065,z+length/2,2.38,.056,.016,snow?0xbbc5c6:0x706b63)
+  // Speckled nosing, worn corners. Reuse the physical cap, no step lips.
+  const atTop=(x,t)=>at(q,x,h+.004,z+length*(.5-t));
+  for(let i=0;i<3;i++){
+   const k=Math.sin(9*z+13*i),x=-.61+.487*i+.135*k;
+   S.tri(atTop(x,.004),atTop(x+.052+.027*k,.004),atTop(x+.033,.041+.029*k),snow?0xbcc5cc:0x827f77)
+  }
+  S.quad(at(q,-.84,h-.049,z+length/2+.003),at(q,.84,h-.049,z+length/2+.003),at(q,.84,h,z+length/2+.003),at(q,-.84,h,z+length/2+.003),snow?0xbbc5c6:0x828078)
  }
  function railSegment(x,z,h,u,v){
   const a=at(q,x,h,z),c=at(q,x,v,u);
   M.contact?.edge(a,c,.052,1.005,'port-stair-rail');
-  // The May 2025 repair views show a single bright tube on dark
-  // uprights down the house side. Keep the existing landing guards.
-  const house=x<0;
-  if(!house||h===v)M.rod(at(q,x,h+.48,z),at(q,x,v+.48,u),.025,house?iron:rail,5);
-  M.rod(at(q,x,h+1,z),at(q,x,v+1,u),.044,house?0xacb5b6:rail,house?7:5);
-  M.rod(at(q,x,h-.066,z),at(q,x,h+1.02,z),.046,house?iron:rail,6)
+  // Single round handrail on the house side, June 2025 repair photos.
+  M.rod(at(q,x,h+1,z),at(q,x,v+1,u),.041,0x858d91,7);
+  M.rod(at(q,x,h-.14,z),at(q,x,h+1.02,z),.039,iron,6)
  }
  for(let f=0;f<6;f++){
   const z=f*span,h=-f*15*rise,t=z+landing;
   const concrete=snow?0xcbd1d7:0x9a968f;
   slab(t-landing*(f?1:.5),landing*(f?2:1),h,concrete);
   for(let i=0;i<15;i++)slab(t+(i+.5)*going,going,h-(i+1)*rise,i%3===1?(snow?0xcfd4d9:0x95928e):concrete);
-  for(const x of [-side,side]){
+  for(const x of [-side]){
    const back=t-landing*(f?2:1);
    railSegment(x,back,h,t,h);
    for(let i=0;i<15;i+=5)
     railSegment(x,t+i*going,h-i*rise,t+(i+5)*going,h-(i+5)*rise)
   }
  }
- // The house is on a bench above the stairs. Cap the coarse terrain
- // grid under its exposed corner with a retaining face and a safety rail.
- // The cap and the stone face share their visual and physical coordinates.
- const edgeX=-4.39,top=.018;
- // Three rows of flat iron hoops visible from the beach and the stairs
- // (DS.Molotkov, Autotravel 36193 and the May 2025 repair report).
- // Share each pair of vertices around a hoop on the double-sided metal
- // batch. The ornaments sit inside the guard and add no contact shapes.
- const segments=10;
- const ring=Array.from({length:segments},(_,j)=>{
-  const a=j*2*Math.PI/segments;
-  return [Math.cos(a),Math.sin(a)]
- });
- const facing=[-q.fz,0,q.fx];
- function hoop(center,height,radius){
-  const base=M.pos.length/3;
-  for(const [dx,dy] of ring){
-   const a=M.pos.length/3,c=a+2===base+2*segments?base:a+2;
-   M.vertex(at(q,edgeX,height+.094*dy,center+radius*dx),facing,iron,0,0);
-   M.vertex(at(q,edgeX,height+.079*dy,center+(radius-.015)*dx),facing,iron,0,0);
-   M.idx.push(a,c,c+1,a,c+1,a+1)
-  }
- }
- for(let i=0;i<9;i++){
-  const z=10.8+i*2.02,u=z+2.02;
-  const p=(x,z,h)=>at(q,x,h,z);
-  const h=-((i+1)*.84+5.25);
-  const rock=i%2?0xa9a292:0xb1a993;
-  b.concrete.quad(p(edgeX,z,h),p(edgeX,u,h),p(edgeX,u,top),p(edgeX,z,top),rock,[0,0,.62,-h/3.2]);
-  S.contact?.edge(p(edgeX,z,h),p(edgeX,u,h),.055,top-h,'port-retaining');
-  S.quad(p(-10.31,z,top),p(edgeX,z,top),p(edgeX,u,top),p(-10.31,u,top),snow?0xd9dfe4:0x88816c);
-  S.contact?.walkQuad(S);
-  for(const a of [z,u])if(a===z||i===8){
-   M.rod(p(edgeX,a,top),p(edgeX,a,1.08),.049,iron,5);
-   M.rod(p(edgeX,a,1.08),p(edgeX,a,1.184),.069,0x939b9b,4,.006);
-   S.box(q,edgeX+.033,h,a,.24,top-h,.124,0x8e897e)
-  }
-  // Fit the top row over the upper crossbar below the existing post caps.
-  for(const y of [.44,.84])M.rod(p(edgeX,z,y),p(edgeX,u,y),.043,iron,5);
-  for(let j=1;j<10;j++){
-   const a=z+(u-z)*j/10;
-   M.rod(p(edgeX,a,.11),p(edgeX,a,1.094),.019,iron,3)
-  }
-  for(let j=0;j<10;j++){
-   const inset=j===0 ? .015 : j===9 ? -.015 : 0;
-   const center=z+(u-z)*(j+.5)/10+inset;
-   for(const y of [.216,.557,.958])hoop(center,y,.092-Math.abs(inset))
-  }
-  M.contact?.edge(p(edgeX,z,top),p(edgeX,u,top),.051,1.04,'port-guard');
-  S.box(q,edgeX,.017,z+1.01,.36,.11,2.02,0xc0baac)
- }
- for(const z of [10.8,28.98]){
-  const h=z<11?-5.25:-13.03;
-  S.box(q,-7.35,h,z,5.92,top-h,.12,0x948e80);
-  S.contact?.box(...at(q,-7.35,h,z),q.h,5.92,.12,top-h,'port-retaining')
- }
  const low=-90*rise;
  slab(run-landing*.5,landing,low,snow?0xcbd1d7:0x9a968f);
- for(const x of [-side,side]){
+ for(const x of [-side]){
   railSegment(x,run-landing,low,run,low);
   M.rod(at(q,x,low-.066,run),at(q,x,low+1.02,run),.046,x<0?iron:rail,6)
  }
@@ -338,6 +284,13 @@ function portAccess(b,world,g){
   return t+u<=1?vertex(a,d)*(1-t-u)+vertex(a+4,d)*t+vertex(a,d+4)*u:
    vertex(a+4,d+4)*(t+u-1)+vertex(a+4,d)*(1-u)+vertex(a,d+4)*(1-t)
  }
+ // Spread the mouth of the path across the drop at the old
+ // terrain cell. The upper landing is level with the first tread.
+ for(let i=0;i<6;i++){
+  const edge=(j,t)=>at(q,-.84+j*.76,.132*j/6-.036*t*(1-j/6),-2.78*t);
+  S.quad(edge(i,0),edge(i,1),edge(i+1,1),edge(i+1,0),snow?0xd4dce0:0xa59886,undefined,[0,1,0]);
+  S.contact?.walkQuad(S)
+ }
  forestFork(world,g,terrain);
  // The July 2024 overlook view shows tall grass outside the steel
  // rail. Leave the walking gaps and the turning apron bare.
@@ -350,15 +303,83 @@ function portAccess(b,world,g){
    if(y>1.8)bush(b,[x,y-.08,z],.57+.39*rnd(),j%5,rnd,false)
   }
  }
- // The upper bank opposite the house has brush in the May repair
- // photo. Keep even the outermost leaf cards off the clear stair width.
- if(!snow){
-  const rnd=rng(302910882);
-  for(let i=0;i<16;i++){
-   const h=.83+1.32*rnd(),side=1.53+.91*h+.63*rnd();
-   const [x,,z]=at(q,side,0,3.8+.79*i+.31*rnd());
-   bush(b,[x,terrain(x,z)-.13,z],h,i%5,rnd,true)
+ // Dry, graded banks bury the slab sides. Register only the skin,
+ // not a high platform or retaining wall. Stop short of the pebble trail.
+ const rnd=rng(302910881);
+ const floor=z=>{
+  const f=Math.min(5,Math.floor(z/span)),u=z-f*span;
+  return -(f*15+Math.min(15,Math.max(0,(u-landing)/going)))*rise
+ };
+ const bank=(d,z)=>{
+  const left=d<0,k=Math.abs(d),p=at(q,d,0,z);
+  const a=terrain(p[0],p[2]),base=q.y+floor(z);
+  const t=Math.max(0,Math.min(1,(k-.81)/(left?4.25:2.68)));
+  // High side meets the surveyed house corner (side -5.26 m).
+  // Ease the bench back to the real 4 m terrain beyond the facade.
+  const end=Math.min(1,Math.max(0,(z-28)/8));
+  let y=base-.083+.086*Math.sin(3.43*z+1.2*d)*Math.min(1,t*5);
+  if(left)y+=(Math.max(0,q.y-.19-base)*t**1.42+.32*t)*(1-end);
+  else y+=t*(.82+.31*Math.sin(z*.79));
+  const meet=Math.min(1,Math.max(0,(k-(left?5.4:2.38))/(left?2.9:1.9)));
+  y+=((left?q.y-.17:y)-y)*Math.max(0,Math.min(1,(k-5.06)*2))*(1-end);
+  const fade=Math.min(1,z/2,(run-z)/2)*(1-meet);
+  p[1]=Math.max(a-.07,(a-.08)*(1-fade)+y*fade);
+  return p
+ };
+ for(const sign of [-1,1]){
+  const cuts=sign<0?[.81,1.23,1.96,3.54,5.06,5.74,8.35]:[.81,1.33,2.38,4.36];
+  let prev;
+  for(let j=0;j<=60;j++){
+   const z=j*run/60,row=cuts.map(x=>bank(sign*x,z));
+   if(prev)for(let k=1;k<row.length;k++){
+    const color=snow?0xe1e6eb:k===1?0xa78a69:k===2?0xe1c999:0xf2e5bc;
+    const points=[prev[k-1],prev[k],row[k],row[k-1]];
+    if(sign<0)points.reverse();
+    const B=k===1?b.concrete:b.turf;
+    const u=cuts[k-1]/4.3,v=cuts[k]/4.3;
+    B.quad(...points,color,
+     [u,(sign<0?j:j-1)*.16,v,(sign<0?j-1:j)*.16],null,.82+.18*rnd());
+    S.contact?.soilTop(B,B.idx.length-6)
+   }
+   prev=row
   }
+  if(!snow)for(let j=0;j<68;j++){
+   const h=.46+rnd()*(j%3?.63:1.29),d=sign*(.94+.74*h+rnd()*.36);
+   const p=bank(d,1.6+j*.546+rnd()*.37);p[1]-=.092;
+   bush(b,p,h,j%5,rnd,j%3===0)
+  }
+ }
+ if(!snow)for(let j=0;j<99;j++){
+  const z=4.7+.297*j,d=-(2.56+1.95*rnd()),p=bank(d,z);
+  p[1]-=.36;bush(b,p,1.08+rnd()*1.46,j%5,rnd,true)
+ }
+ // Three courses of iron rings. Shared vertices along each bay.
+ const knot=(z,h=0)=>{const a=bank(-1.91,z);a[1]+=h;return a};
+ const ring=Array.from({length:8},(_,i)=>[Math.cos(i*Math.PI/4),Math.sin(i*Math.PI/4)]);
+ const facing=[q.rx,0,q.rz];
+ for(let i=0;i<=12;i++){
+  const z=5.1+i*2.39,u=z+2.39;
+  const a=knot(z),c=knot(u);
+  M.rod(knot(z,-.18),knot(z,1.25),.049,iron,5);
+  M.rod(knot(z,1.25),knot(z,1.38),.079,0xb5b7b2,5,.007);
+  if(i===12)break;
+  const pt=(t,h)=>[a[0]+t*(c[0]-a[0]),a[1]+t*(c[1]-a[1])+h,a[2]+t*(c[2]-a[2])];
+  M.contact?.edge(a,c,.052,1.17,'port-guard');
+  for(const h of [.11,.58,1.04])M.rod(pt(0,h),pt(1,h),.025,iron,4);
+  for(let j=0;j<10;j++){
+   if(j)M.rod(pt(j/10,.043),pt(j/10,1.23),.017,iron,3);
+   for(const h of [.25,.71,1.12]){
+    const center=pt((j+.5)/10,h),first=M.pos.length/3;
+    for(const [x,y] of ring){
+     const idx=M.pos.length/3,next=idx===first+14?first:idx+2;
+     for(const r of [.107,.09])M.vertex([center[0]+x*r*q.fx,center[1]+y*r,center[2]+x*r*q.fz],facing,iron,0,0);
+     M.idx.push(idx,next,next+1,idx,next+1,idx+1)
+    }
+   }
+  }
+ }
+ for(const [d,z,h,k] of [[2.93,6,9,2],[3.32,14.5,10,3],[2.88,21.4,8,2],[-3.29,9.43,7,2],[-3.1,16.5,9.4,2],[-3.5,24.3,8.5,3],[-2.65,32,8,3],[3.72,31.8,7.3,1]]){
+  const p=bank(d,z);p[1]-=.13;drawTree(b,p,h,k,rnd,true,snow)
  }
  // OSM 14093518662 is on the edge of the mapped one-lane street.
  // Keep its chainage and set the posts 0.59 m further onto the verge
@@ -399,7 +420,7 @@ function portAccess(b,world,g){
    return p
   };
   for(let i=0;i<8;i++){
-   const k=end>a?1.19:-1.19,u=i/8,v=(i+1)/8;
+   const k=end>a?.84:-.84,u=i/8,v=(i+1)/8;
    gravel.quad(edge(-k,u),edge(k,u),edge(k,v),edge(-k,v),a&&!snow?0x9fb0b4:color,[0,u,1,v],[0,1,0])
   }
  }

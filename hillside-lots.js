@@ -15,6 +15,8 @@ const styles={
  326525342:[2,0xb7aa86,0x4c6066,0x57616a,3.37,true],
  589280854:[0,0x936348,0xe2ceb6,0x6a3833,2.95,true],
  // Street edge, cladding, trim, roofing, eaves, gable faces street.
+ 590763252:[1,0x987853,0xc3dfd1,0x5d696e,2.83,false],
+ 326525341:[0,0x806454,0xd7d3b9,0x536e71,2.67,false],
  287000355:[0,0x936445,0xb9d0cf,0x72685d,3.07,true],
  287000356:[0,0xb3a17a,0x416c70,0x873e35,2.82,false],
  287000357:[0,0xc7af93,0xebe3cf,0x4e6869,15.44,false],
@@ -182,7 +184,7 @@ export function hillsideLot(b,world,id,poly){
  for(let i=0;i<n;i++){
   const p=ctr(i),w=gap(poly[i],poly[(i+1)%n]);
   const face=i===front||clinic&&i===2,detail=face||(!shed&&w<11);
-  if(id===302910881)S.box(p,0,-14,.122,w+.06,14.2,.26,0x776f64);
+  // The dry bank in port-access closes the downhill side of no.2.
   S.box(p,0,-4,.122,w+.06,H+4,.26,wall);
   S.box(p,0,-4,.034,w+.027,4.367,.178,flats?0x676059:clinic?0x658092:id===302910881?0x585453:0x756762);
   S.box(p,0,H-.169,-.007,w+.253,.173,.224,trim);

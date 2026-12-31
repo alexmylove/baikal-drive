@@ -1,3 +1,4 @@
+import {portJunction} from './port-junction.js';
 import {mix} from './route.js';
 import {portShore} from './port-shore.js';
 import {axis,at,quadRoad} from './mesh.js';
@@ -50,6 +51,7 @@ function terminal(world,b,g){
  // spur continues to the wheel. Subdivide by arc length for the climb.
  const tieGate=portApproaches(world,b,g);
  overlook(world,b);
+ portJunction(world,b,g);
  const path=villageRoad;
  const ease=v=>{v=Math.max(0,Math.min(1,v));return v*v*(3-2*v)};
  // Blend the mouth into the sealed main road with no 12cm asphalt step.
@@ -57,7 +59,6 @@ function terminal(world,b,g){
  const joinMix=m=>ease((m-TURN)/14);
  const branchY=(p,m)=>mix(portLevel(p.s,p.y),shoreGround(p)+.155,joinMix(m));
  const roadPaintY=(m,d)=>{
-  if(m<TURN){const p=point(m);return p.y+.025}
   const p=villagePoint(r,...hillAt(m)),q=axis(p.x,0,p.z,p.h),a=at(q,d),v=r.past(a[0],a[2]);return branchY(v,m)+.034
  };
  let prev=null,arc=0;
@@ -72,12 +73,14 @@ function terminal(world,b,g){
    if(!i&&j>1)h=.5*(h+Math.atan2(d-path[j-2][1],s-path[j-2][0]));
    const q=axis(p.x,branchY(p,metres)+ripples,p.z,p.h+h);
    q.chain=metres;
-   if(prev){
+   // The final apron owns the entire driving surface beyond its
+   // flared throat. Retire the gravel under it, including tyre contact.
+   if(prev&&prev.x<23044.5){
     const l=arc+Math.hypot(q.x-prev.x,q.z-prev.z);
     const roadway=(point,right,raise)=>{
      const [x,,z]=at(point,right),project=r.past(x,z);
      const station=point.chain;const level=branchY(project,station)+(point.y-branchY(r.past(point.x,point.z),station));
-     return [x,level+raise,z]
+     return [x,level+raise-.104*ease((x-23037)/6),z]
     };
     // One continuous driveable ribbon. Tyre runs are in the gravel
     // material itself, with small variations of width along the climb.
@@ -102,7 +105,19 @@ function terminal(world,b,g){
      const depth=i=>loose&&(i===0||i===7)?-.116:0;
      const tile=loose?3.89:6.4;
      const outerA=roadway(prev,y,depth(k+1)),outerB=roadway(q,right[k+1],depth(k+1));
-     (loose||edge?b.gravel:b.road).quad(roadway(prev,x,depth(k)),outerA,outerB,roadway(q,right[k],depth(k)),color,[x/tile,arc/tile,y/tile,l/tile],[0,1,0]);
+     const first=roadway(prev,x,depth(k)),last=roadway(q,right[k],depth(k));
+     (loose||edge?b.gravel:b.road).quad(first,outerA,outerB,last,color,[x/tile,arc/tile,y/tile,l/tile],[0,1,0],
+       loose?.958+.077*Math.sin(.631*arc+k*.87)*Math.cos(.113*arc):1);
+     if(loose&&edge&&metres<72590){
+      // Small groups of fractured stone on the recessed shoulder.
+      // Barycentric placement on the very triangle used by the tyres.
+      const spot=(t,u)=>first.map((v,j)=>v+(outerA[j]-v)*t+(outerB[j]-v)*u+(j===1?.008:0));
+      for(let j=0;j<2;j++){
+       const t=.28+.13*Math.cos(l*4.2+j),u=.19+.26*j+.074*Math.sin(arc*11+k);
+       b.solid.tri(spot(t-.063,u),spot(t+.047,u-.016),spot(t,u+.048),
+        winter?0xc1cbd2:j?0x827969:0xb8ab96)
+      }
+     }
      // Only the lake-side edge by OSM gate 8184398480.
      if(k===6&&q.chain>72323&&prev.chain<72335)tieGate(outerA,outerB)
     }
@@ -111,18 +126,15 @@ function terminal(world,b,g){
    prev=q;
   }
  }
- // The wheel's service access is not the route. Bright lime chevrons
- // are the existing map navigator colour, rendered as game navigation
- // guidance on the driven ribbon, not fabricated road signs.
+ // Farther uphill, keep the separate right-bend guidance.
  const chevron=m=>{
-  const p=m<TURN?point(m):villagePoint(r,...hillAt(m)),bend=m<TURN?Math.atan2(villageRoad[2][1]-villageRoad[0][1],villageRoad[2][0]-villageRoad[0][0])*ease((m-TURN+18)/18):0,q=axis(p.x,0,p.z,p.h+bend);
-  if(m<TURN){const a=Math.max(0,Math.min(1,(m-TURN+20)/20));q.x+=q.rx*(1.15*(1-a));q.z+=q.rz*(1.15*(1-a))}
+  const p=villagePoint(r,...hillAt(m)),q=axis(p.x,0,p.z,p.h);
   const shape=[[-.88,-1.09],[0,.66],[.88,-1.09],[.51,-1.09],[0,.09],[-.51,-1.09]];
   const v=shape.map(([d,s])=>{const [x,,z]=at(q,d,0,s);return [x,roadPaintY(m+s,d),z]});
   const color=0xbbf400,normal=[0,1,0];
   for(const [a,c,k] of [[0,1,5],[1,4,5],[1,2,4],[2,3,4]])b.paint.tri(v[a],v[k],v[c],color,undefined,normal)
  };
- for(const m of [TURN-22,TURN-13,TURN-4,TURN+6,TURN+15,RIGHT_BEND-9,RIGHT_BEND+3,GRAVEL+12])chevron(m)
+ for(const m of [RIGHT_BEND-9,RIGHT_BEND+3,GRAVEL+12])chevron(m)
 }
 export function lakeRoad(world,b,g,i){
  if(i===286){terminal(world,b,g);lakeSteps(world,b);portShore(world,b)}

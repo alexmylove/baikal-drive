@@ -1,6 +1,8 @@
 // Partizanskaya 1. OSM 326525344 and 302910882-4 bound the usable shelf.
 // The verge follows the existing cliff. Its fence, wear and individual
 // stall spacing are illustrative, not surveyed cadastral dimensions.
+import {birch} from './verge.js';
+import {rng} from './route.js';
 import {axis,at,roadSign,boardTexture} from './mesh.js';
 import {centre,halfWidth,portLevel} from './port-road.js';
 
@@ -33,16 +35,18 @@ function groundLink(world,G){
 export function overlook(world,b){
  const snow=world.winter,G=b.gravel,M=b.metal,S=b.solid;
  const y=world.contactGround(23070,34325,world.route.past(23070,34325))+.087;
- const pos=(x,z,h=0)=>[23000+x,y+h,34300+z];
- const gravel=snow?0xdde2e4:0xb5a48a;
+ // Single shallow crossfall toward the cliff. Both fans, the rail
+ // feet and the wear marks use this plane (local engineering estimate).
+ const pos=(x,z,h=0)=>[23000+x,y+.099+.0023*(34-z)-.00031*(x-60)+h,34300+z];
+ const asphalt=snow?0xe4e9ec:0xe1dfdb,A=b.road;
  // Two adjoining fans avoid both the hotel foundation and the stairs.
  // Per-vertex world UVs keep the grain continuous around all the corners.
- const west=[[65.4,21.6],[42.8,25.9],[39.5,32.7],[44.5,39.6],[51.3,43.5],[65,44.4],[71.95,43.63],[76.46,38.74]];
+ const west=[[65.4,21.6],[42.8,25.9],[40.2,33.7],[39.8,42.9],[51.3,43.5],[65,44.4],[71.95,43.63],[76.46,38.74]];
  const east=[west[0],west.at(-1),[80.9,32.6],[84.16,24.06],[87.45,15.28],[87.46,5.4],[68,2.2]];
  const fan=(p,x,z)=>{
-  const add=(a,h,t)=>G.vertex(pos(...a,h),[0,1,0],gravel,a[0]/4.56,a[1]/4.56,t);
-  const base=G.pos.length/3;
-  add([x,z],.024,1.027);
+  const add=(a,h,t)=>A.vertex(pos(...a,h),[0,1,0],asphalt,a[0]/6.4,a[1]/6.4,t);
+  const base=A.pos.length/3;
+  add([x,z],0,1.017);
   for(let i=0;i<p.length;i++){
    const a=p[i],c=p[(i+1)%p.length];
    const join=(a===west[0]&&c===west.at(-1))||(c===west[0]&&a===west.at(-1));
@@ -52,8 +56,8 @@ export function overlook(world,b){
     add([u,v],0,.91+.06*Math.sin(u*2.6+v));
    }
   }
-  const end=G.pos.length/3;
-  for(let i=base+1;i<end;i++)G.idx.push(base,i,i+1<end?i+1:base+1);
+  const end=A.pos.length/3;
+  for(let i=base+1;i<end;i++)A.idx.push(base,i,i+1<end?i+1:base+1);
  };
  fan(west,60,32.4);fan(east,74.9,19.2);
  groundLink(world,G);
@@ -66,12 +70,12 @@ export function overlook(world,b){
   M.contact?.edge(at(q),end,.063,.87,'overlook-rail');
   for(let i=0;i<=n;i++){
    const d=width*i;
-   M.box(q,d,-.41,0,.083,1.26,.094,0x473e38);
+   M.box(q,d,-.28,0,.112,1.13,.104,0x473e38);
    M.box(q,d,.848,0,.102,.017,.106,snow?0xe7eced:0x65544a);
    if(i===n)break;
    const u=d+width/2;
-   M.box(q,u,.784,0,width-.069,.071,.047,i%2?0x4d423a:0x59483c);
-   M.box(q,u,.405,0,width-.069,.036,.027,0x544943);
+   M.box(q,u,.784,0,width-.069,.097,.066,i%2?0x4d423a:0x59483c);
+   
    if(snow)S.box(q,u,.855,0,width-.069,.016,.051,0xe3e7e9)
   }
  };
@@ -80,17 +84,37 @@ export function overlook(world,b){
   [[76.46,38.74],[79.74,33.91]],[[81.81,30.56],[84.16,24.06]],
   [[91.49,15.53],[96.69,15.08]]
  ])rail(a,c);
- // The old rows of concrete wheel stops had no site evidence. Leave the
- // apron as an open turn and parking area, with subtle short worn tracks.
- for(let k=0;k<8;k++){
-  const x=45.4+k*3.93,z=34.9+1.26*Math.sin(k*1.77),angle=.095+.068*Math.sin(k);
-  const p=axis(...pos(x,z),angle);
-  for(const d of [-.70,.70])for(let j=0;j<4;j++){
-   const y=-1.42+j*.79,l=.52+.19*Math.sin(k+j),w=.17+.06*Math.cos(j+k);
-   G.quad(at(p,d-w,.035,y),at(p,d+w,.035,y),at(p,d+w*.7,.035,y+l),at(p,d-w*.7,.035,y+l),snow?0xc7cdd0:0xa2947f,undefined,[0,1,0])
+ // Fine branching seams in the weathered asphalt. Ride and tyre
+ // support come only from the two continuous fans below.
+ if(!snow){
+  for(const [x,z,h] of [[48,32.8,.85],[58,36.4,-.23],[72,16.9,.51],[76,26.5,-.4]]){
+   const q=axis(x,0,z,h);
+   const p=(j,d)=>{const [X,,Z]=at(q,j*.5,0,d+.17*Math.sin(j*3.6)+.25*Math.sin(j*1.3));return pos(X,Z,.008)};
+   for(let j=0;j<10;j++)b.paint.quad(p(j,0),p(j+1,0),p(j+1,.024),p(j,.024),0x474646,undefined,[0,1,0])
   }
  }
-
+ // Ragged gravel fringe. Keep both paths open.
+ const rand=rng(326525344);
+ for(const [a,c] of [[west[1],west[2]],[west[3],west[4]],[west[4],west[5]],[west[5],west[6]],[east[3],east[4]]]){
+  const L=Math.hypot(c[0]-a[0],c[1]-a[1]),n=Math.ceil(L/.85);
+  let row;
+  for(let i=0;i<=n;i++){
+   const x=a[0]+(c[0]-a[0])*i/n,z=a[1]+(c[1]-a[1])*i/n;
+   const pt=d=>pos(x+(c[1]-a[1])*d/L,z-(c[0]-a[0])*d/L,d<0?.009:-.19);
+   const p=[pt(-.13-.31*rand()),pt(.43+.28*rand())];
+   if(row)G.quad(row[0],row[1],p[1],p[0],snow?0xd5dfe6:0x9b9385,[0,i/3,.35,(i+1)/3],[0,1,0]);
+   row=p
+  }
+ }
+ for(const [x,z,h,k] of [[46,28.6,9.3,3],[58.6,26.3,11.1,3],[67.6,24.8,8.4,2],
+  [52.7,42.64,8.4,3],[69.8,42.14,11.4,3],[71.1,6.1,8.6,3]]){
+  const origin=pos(x,z);
+  birch(b,origin,h,k,rand,true,snow);
+  for(let j=0;j<12;j++){
+   const p=(a,r)=>pos(x+Math.sin(a*Math.PI/6)*r,z+Math.cos(a*Math.PI/6)*r,.015);
+   S.tri(p(0,0),p(j,.71+.09*Math.sin(j*7)),p(j+1,.71+.09*Math.sin((j+1)*7)),snow?0xd3dadf:j%3?0x665648:0x716253)
+  }
+ }
 }
 
 // Streets in lake.json, from the old parking area to the wheel. Tie
