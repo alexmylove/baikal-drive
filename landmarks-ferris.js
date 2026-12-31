@@ -3,13 +3,13 @@ import {Builder, PI, TAU, sides, sheet, glass, snow} from './landmarks-masonry.j
 
 const count=18, radius=16.722, elevation=20.084;
 const white=sheet(0xefeee8), steel=sheet(0xc2c9c8), iron=sheet(0x59636d);
-const teal=glass(0x3b6075), blue=sheet(0x34659a), canopy=sheet(0xe4b238);
+const teal=glass(0x557483), blue=sheet(0x34659a), canopy=sheet(0xe4b238);
 const graphite=sheet(0x26373e),gasket=sheet(0x18272e),roller=sheet(0x33302c);
 
 // The street view (26 May 2025) places the clock above the entrance.
 // S. Volkov, AG0A0031, July 2026: marker spans ~130 px across a ~435 px
 // rim. Match that silhouette, keeping the dial and plain housings original.
-// This is an original simple, static clock/metal-frame visual marker: no
+// This is an original static clock/metal-frame visual marker: no
 // copied ornamental figures, artwork, puppet movement, or music.
 function entranceClock(b){
   const brass=sheet(0xd2a443),rim=sheet(0xa9843d),silver=sheet(0xb8bec0),face=sheet(0xf1eddd),ink=sheet(0x38414a);
@@ -26,34 +26,54 @@ function entranceClock(b){
     }
   }
   b.at(0,H,Z,PI,()=>{
-    const n=32,point=(r,a,z)=>[r*Math.cos(a),r*Math.sin(a),z];
-    // Simple original clock face and physical outer housing. Thin
-    // framed windows hint at the twelve hour positions without recreating
-    // any individual sculptural window or character from the real piece.
+    // Independent static sun and crescent. Cast shadows stay in the
+    // existing frame batch and all fittings sit in front of the cabins.
+    const n=40,point=(r,a,z)=>[r*Math.cos(a),r*Math.sin(a),z];
+    const gold=sheet(0xe4ac39),light=sheet(0xffdb78),umber=sheet(0x714323);
     for(let i=0;i<n;i++){
       const a=TAU*i/n,c=TAU*(i+1)/n;
-      b.face([0,0,.06],point(1.038,a,.06),point(1.038,c,.06),null,face);
-      b.face(point(1.038,a,.065),point(1.24,a,.11),point(1.24,c,.11),point(1.038,c,.065),brass);
-      b.face(point(1.24,a,-.12),point(1.24,c,-.12),point(1.24,c,.11),point(1.24,a,.11),rim);
-      b.face([0,0,-.12],point(1.24,c,-.12),point(1.24,a,-.12),null,rim);
-      const A=point(ring,a,-.045),B=point(ring,c,-.045);
-      b.rod(A,B,.048,silver,4);
+      b.face([0,0,.066],point(1.48,a,.066),point(1.48,c,.066),null,gold);
+      b.face(point(1.48,a,.066),point(1.626,a,.128),point(1.626,c,.128),point(1.48,c,.066),light);
+      b.face(point(1.626,a,-.12),point(1.626,c,-.12),point(1.626,c,.128),point(1.626,a,.128),rim);
+      b.face([0,0,-.12],point(1.626,c,-.12),point(1.626,a,-.12),null,umber);
+      b.rod(point(ring,a,-.095),point(ring,c,-.095),.041,silver,4);
+      const moon=t=>[.12+1.27*Math.cos(t),1.386*Math.sin(t),.154];
+      const inside=t=>[.12+.774*Math.cos(t),1.386*Math.sin(t),.154];
+      if(i<20)b.face(inside(a-PI/2),moon(a-PI/2),moon(c-PI/2),inside(c-PI/2),silver);
+      const q=t=>[.793*Math.cos(t)-.319,.793*Math.sin(t),.183];
+      b.face([-.319,0,.183],q(a),q(c),null,face)
     }
     for(let j=0;j<12;j++){
-      const a=TAU*j/12,cos=Math.cos(a),sin=Math.sin(a),x=4.21*cos,y=4.21*sin;
-      // Functional hour marks, simple sun-like radial fittings and
-      // rectangular housings under the front mounting hoop.
-      b.strip(.83*cos,.83*sin,.995*cos,.995*sin,.073,j%3===0?.049:.025,0,ink);
-      b.strip(1.21*cos,1.21*sin,4.14*cos,4.14*sin,.01,.138,.04,brass);
-      b.box(x,y-.67,-.11,1.23,1.34,.29,j%2===0?rim:silver);
-      b.panel(x,y-.55,.181,1.01,1.1,.029,j%2===0?silver:brass);
-      b.panel(x,y-.45,.212,.82,.9,.009,ink);
-      b.panel(x,y-.40,.222,.73,.8,0,j%2===0?sheet(0x78694b):sheet(0x8c9393));
+      const a=TAU*j/12,C=Math.cos(a),S=Math.sin(a),x=4.31*C,y=4.31*S;
+      for(const s of sides){
+        const p=(l,w,z)=>[C*l-S*w*s,S*l+C*w*s,z];
+        b.face(p(1.543,0,.116),p(1.538,.203,.016),p(2.62,.231,-.028),p(2.56,.092,.093),s===1?light:rim);
+        b.face(p(2.56,.092,.093),p(2.62,.231,-.028),p(3.83,.061,-.018),p(3.79,0,.048),s===1?gold:umber);
+        b.face(point(1.59,a+.13*s,.02),point(2.16,a+.24*s,.02),point(1.59,a+.33*s,.02),null,brass)
+      }
+      b.strip(-.319+.532*C,.532*S,-.319+.734*C,.734*S,.19,j%3===0?.077:.046,0,ink);
+      for(const s of [-2,-1,1,2]){
+        const t=a+s*TAU/60;
+        b.strip(-.319+.695*Math.cos(t),.695*Math.sin(t),-.319+.749*Math.cos(t),.749*Math.sin(t),.193,.018,0,ink)
+      }
+      b.box(x,y-.65,-.13,1.43,1.29,.29,umber);
+      b.panel(x,y-.58,.167,1.28,1.158,.036,j%2?silver:brass);
+      b.panel(x,y-.49,.209,1.06,1.013,0,ink);
+      for(const s of sides){
+        const col=j%3===1?face:silver;
+        b.panel(x+s*.254,y-.443,.222,.457,.889,.012,col);
+        if(j%3)for(const h of [-.235,0,.235])b.strip(x+.052*s,y+h-.092,x+.46*s,y+h+.064,.24,.046,0,umber);
+        else b.strip(x+.254*s,y-.367,x+.254*s,y+.357,.24,.063,0,rim);
+        b.strip(x+s*.768,y+.521,x,y+.858+(j%3)*.116,.201,.135,0,j%2?light:silver);
+        b.strip(x+s*.768,y+.437,x,y+.774+(j%3)*.116,.218,.048,0,umber)
+      }
+      b.panel(x,y-.689,.187,1.585,.126,.055,silver);
+      b.panel(x,y+.523,.189,1.55,.105,.055,j%2?brass:face)
     }
-    // Static display, 10:10. Not a recreation of the musical mechanism.
-    b.strip(0,0,-.43,.30,.087,.067,.046,ink);
-    b.strip(0,0,.76,.44,.087,.045,.046,ink);
-    b.box(0,-.045,.144,.095,.095,.057,brass);
+    b.strip(-.319,0,-.724,.268,.204,.068,.033,ink);
+    b.strip(-.319,0,.257,.316,.204,.042,.034,ink);
+    b.rod([-.319,0,.232],[-.319,0,.289],.088,brass,8)
+
   });
 }
 
@@ -193,6 +213,29 @@ function base(winter){
   b.panel(-4.547,1.124,5.646,1.817,.926,.055,teal);
   b.panel(-4.551,1.083,5.676,1.936,.117,.211,blue);
   b.panel(-4.547,1.104,5.723,.054,.954,.046,white);
+  // Street-facing ticket counter inside the existing platform. Let the
+  // canopy wrap around the frame leg but stay behind the stair opening.
+  b.at(4.99,.03,-4.387,PI,()=>{
+    b.box(0,-.045,0,4.418,2.528,1.94,white);
+    for(const x of [-1.46,0,1.46]){
+      b.panel(x,.694,.981,1.34,1.432,.027,teal);
+      b.panel(x,1.002,1.018,1.09,.77,.027,gasket);
+      b.panel(x,.969,1.04,1.391,.079,.208,white)
+    }
+    b.box(0,2.467,0,4.702,.24,2.54,winter?snow:white);
+    b.panel(0,2.063,1.24,4.711,.667,.056,steel);
+    const red=sheet(0xbe2632);
+    const letters={
+      К:[[0,0,0,6],[0,2,4,6],[1.24,3.24,4,0]],
+      А:[[0,0,2,6],[2,6,4,0],[.8,2,3.2,2]],
+      С:[[4,5,3.5,6],[3.5,6,.5,6],[.5,6,0,5],[0,5,0,1],[0,1,.5,0],[.5,0,3.5,0],[3.5,0,4,1]]
+    };
+    for(let i=0;i<5;i++){
+      const u=(i-2)*.673-.178;
+      for(const [a,c,d,e] of letters['КАССА'[i]])b.strip(u+a*.089,2.16+c*.079,u+d*.089,2.16+e*.079,1.323,.087,0,red)
+    }
+  });
+
   stairCover(b,winter);
   boardingLanes(b);
   entranceClock(b);

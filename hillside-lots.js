@@ -1,6 +1,6 @@
 // Gorkogo uphill, mapped plots from the existing ODbL layer. A vernacular
 // reconstruction. House numbers follow the OSM tags. Plate designs are illustrative. See the private ledger.
-// Left-hand lots use the number of storeys in the extract; no invented school.
+// Street elevations adjusted to the 2026 views. No invented school.
 import {at,axis} from './mesh.js';
 import {band} from './city-parts.js';
 import {villagePoint,hillAt} from './port-road.js';
@@ -15,17 +15,17 @@ const styles={
  326525342:[2,0xb7aa86,0x4c6066,0x57616a,3.37,true],
  589280854:[0,0x936348,0xe2ceb6,0x6a3833,2.95,true],
  // Street edge, cladding, trim, roofing, eaves, gable faces street.
- 590763252:[1,0x987853,0xc3dfd1,0x5d696e,2.83,false],
+ 590763252:[1,0x6595a2,0xe3dec7,0x5d696e,2.83,false],
  326525341:[0,0x806454,0xd7d3b9,0x536e71,2.67,false],
- 287000355:[0,0x936445,0xb9d0cf,0x72685d,3.07,true],
+ 287000355:[0,0x5e392c,0xf0e9d8,0x72685d,3.07,true],
  287000356:[0,0xb3a17a,0x416c70,0x873e35,2.82,false],
- 287000357:[0,0xc7af93,0xebe3cf,0x4e6869,15.44,false],
- 287000358:[0,0x8c654b,0xd4c89d,0x606d68,3.25,false],
- 287000359:[0,0xbb9667,0xe7ece3,0x86463e,3.18,false],
- 287000360:[0,0x9bafad,0xf5e1ba,0x63737a,3.16,false],
- 311546280:[2,0x78604e,0xc8c7b1,0x797873,3.31,false],
- 287000361:[0,0x8d7867,0xabbfb2,0x884335,3.12,true],
- 287000362:[0,0xb59262,0xebdfd0,0x456263,3.14,false],
+ 287000357:[0,0xa86a41,0x693e29,0x536662,9.43,false],
+ 287000358:[0,0x875738,0xf3ebd7,0x747c80,3.25,false],
+ 287000359:[0,0x604439,0x87c9df,0x696b69,3.18,false],
+ 287000360:[0,0xb0bc98,0xe1e6d5,0x576a58,3.16,false],
+ 311546280:[2,0xd3cfc1,0x65594f,0x797873,3.31,false],
+ 287000361:[0,0x976458,0xf3d9b8,0x7c3036,3.12,true],
+ 287000362:[0,0x36797b,0xf4eee2,0x6a716f,3.14,false],
  287000374:[2,0x917e6d,0x624935,0x646462,3.49,true],
  287000353:[4,0x698cab,0xebe6db,0x7b8486,3.87,false]
 };
@@ -76,7 +76,7 @@ function roof(b,q,w,d,h,lift,c,winter,ends,boards,contactId=0){
 }
 // Only the backs shielded from the local routes. Keep the two end walls
 // on the return bend and the flank toward the path by the stairs intact.
-// The five-storey block still reads as occupied from distant viewpoints.
+// The gallery building still reads as occupied from distant viewpoints.
 const backWall={287000357:2,302910881:1};
 function sash(S,p,x,h,w,l,c,full,seed,back=false){
  const base=seed%3===1?0x4a5b63:seed%5===0?0x43525a:0x33464f;
@@ -129,8 +129,8 @@ function vestibule(S,p,x,n,compact){
 
 // Reuse the streamed facade batch for enamel plates, including the digits.
 // Geometry instead of another canvas texture, mesh or light for every lot.
-const numbers={302910881:2,326525340:9,326525342:6,589280854:7,287000355:123,287000356:125,287000357:127,287000358:129,287000359:131,
- 287000360:133,311546280:135,287000361:137,287000362:139};
+const numbers={302910881:2,326525340:9,326525342:6,589280854:7,287000355:123,287000356:125,287000358:129,287000359:131,
+ 287000360:133,311546280:135,287000361:137,287000362:145};
 const digitMask=[63,6,91,79,102,109,125,7,127,111];
 function plate(S,p,x,h,no){
  const mark=(a,y,w,l,z,c)=>S.quad(at(p,x+a-w/2,h+y-l/2,z),at(p,x+a+w/2,h+y-l/2,z),
@@ -169,9 +169,11 @@ function stairFront(S,p,w,H,i){
 }
 export function hillsideLot(b,world,id,poly){
  const style=styles[id];if(!style)return false;
+ // Integrated market façade at No.125 is in the harbour batch.
+ if(id===287000356)return true;
  const [front,wall,trim,tin,H,turn]=style,S=b.solid,ice=world.winter,mid=mean(poly);
  const clinic=id===287000353,flats=id===287000357,shed=id===287000374;
- const levels=flats?5:1;
+ const levels=flats?3:1;
  // Ground may rise > 2 m over one building. Anchor the plinth to the high side.
  const y=Math.max(...poly.map(a=>world.ground(...a)))-.065;
  // OSM 287000357: use the same high-side anchor as its actual shell,
@@ -197,7 +199,29 @@ export function hillsideLot(b,world,id,poly){
     if(!back)band(S,p,0,.312+j*.193,-.03,w,.018,clinic?0x47647c:0x62483b);
    for(const a of [-1,1])S.box(p,a*(w/2-.09),.31,.012,.18,H-.31,.163,trim);
   }
-  if(flats&&!back)for(let j=1;j<5;j++)S.box(p,0,.11+3.04*j,-.012,w+.161,.127,.147,0xd9cbb9);
+  if(flats&&!back)for(let j=1;j<levels;j++)S.box(p,0,.11+3.04*j,-.012,w+.161,.127,.147,0xd9cbb9);
+  if(flats&&!back){
+   for(let j=2;j<47;j++)band(S,p,0,j*.199,-.026,w,.014,0x744631);
+   if(face){
+    // Timber gallery with an uninterrupted rail under the eave.
+    S.box(p,0,6.11,-.61,w,.19,1.36,0x6c412d);
+    S.box(p,0,8.94,-.65,w,.136,1.46,0x754631);
+    for(const h of [6.45,7.23])S.box(p,0,h,-1.23,w,.081,.082,0x482f27);
+    const bays=Math.ceil(w/2.45);
+    for(let j=0;j<=bays*6;j++){
+     const x=w*(j/(bays*6)-.5);
+     if(j%6)band(S,p,x,6.37,-1.242,.062,.87,0x6c422c);
+     else S.box(p,x,6.23,-1.22,.13,2.77,.14,0x5e3826)
+    }
+    const a=at(p,w*.32,7.69,-1.376);
+    S.rod(a,at(p,w*.32,7.84,-1.53),.14,0xdecec0,12,.425);
+    S.rod(at(p,w*.32,7.84,-1.53),at(p,w*.32,7.86,-1.58),.423,0xf2eee3,12,.024);
+    S.box(p,-w*.22,-.86,-1.03,4.4,3.55,2.19,0x817e78);
+    S.contact?.box(...at(p,-w*.22,-.86,-1.03),p.h,4.4,2.19,3.55,'gallery-annex');
+    S.box(p,-w*.22,2.68,-1.04,4.64,.134,2.45,ice?snow:iron);
+    band(S,p,-w*.22,.78,-2.14,2.51,1.19,ink)
+   }
+  }
   if(shed){
    if(face)for(const k of [-1,1]){
     S.box(p,k*1.486,.079,-.057,2.934,2.83,.072,k===1?0x5f5e52:0x616659);
@@ -205,12 +229,30 @@ export function hillsideLot(b,world,id,poly){
    }
    continue
   }
+  if(id===287000360&&face){
+   // Gorkogo 133/2, sage boardwork with a low timber stoop.
+   const x=w*.16;
+   for(let j=0;j<3;j++){
+    const length=.72-j*.21;
+    S.box(p,x,-.36,-length*.5,2.91,.51+j*.128,length,ice?snow:0x896348);
+    S.contact?.stepTop(S)
+   }
+   band(S,p,x,.41,-.162,1.24,2.23,0x564738);
+   band(S,p,x,.67,-.179,1.05,1.891,0x78614e);
+   S.box(p,x,2.672,-.394,2.94,.144,.86,ice?snow:tin);
+   for(const a of [-1,1]){
+    S.box(p,x+1.314*a,.2,-.63,.136,2.48,.126,oak);
+    S.rod(at(p,x+1.31*a,.484,-.63),at(p,x+1.31*a,1.29,-.144),.052,oak,4);
+    S.rod(at(p,x+1.31*a,1.29,-.63),at(p,x+1.31*a,.484,-.144),.052,oak,4)
+   }
+  }
   if(i===front&&numbers[id]&&w>4.5)plate(S,p,-w/2+.661,Math.min(2.478,H-.449),numbers[id]);
   const count=Math.max(1,Math.round((w-.66)/(clinic?2.56:flats?3.23:2.79)));
   const entry=clinic&&i===front?1:face&&flats?2:face&&[287000358,287000359,311546280].includes(id)?count-2:-1;
   for(let j=0;j<count;j++){
    const x=(w-.573)*((j+.5)/count-.5);
    for(let f=0;f<levels;f++){
+    if(id===287000360&&face&&Math.abs(x-w*.16)<1.9)continue;
     if(j===entry&&f===0){
      const compact=id===287000358||id===311546280;
      vestibule(S,p,x,clinic,compact);
@@ -226,6 +268,13 @@ export function hillsideLot(b,world,id,poly){
     const width=Math.min(w/count-.626,clinic?.979:flats?1.636:1.113);
     if(width<.65||clinic&&i===front&&j===0)continue;
     sash(S,p,x,(clinic?.863:.832)+3.04*f,width,clinic?1.836:flats?1.539:1.298,trim,detail&&(!flats||f<3),k,back);
+    if(id===287000358&&face){
+     for(const a of [-1,1]){
+      band(S,p,x+.81*a,.825,-.169,.303,1.45,0x6f402c);
+      band(S,p,x+.81*a,.95,-.186,.226,1.18,0x98603f);
+      band(S,p,x+.81*a,1.51,-.196,.251,.052,0x5c3626)
+     }
+    }
     if(face&&!flats&&!clinic&&id!==302910881&&w/count>2.12){
      // Simple pierced head casings on the road side. End walls retain
      // full window reveals. Do not grow the building's collision outline.
@@ -244,7 +293,7 @@ export function hillsideLot(b,world,id,poly){
      S.box(p,x,2.788,-.088,1.226,.203,.101,0xb2c3c8);
      S.box(p,x,2.96,-.092,1.375,.069,.184,white);
     }
-    if(flats&&face&&f>0&&[0,count-2].includes(j)){
+    if(flats&&face&&f===1&&[0,count-2].includes(j)){
      S.box(p,x,.257+f*3.04,-.446,2.618,.15,1.119,slate);
      S.box(p,x,.395+f*3.04,-.946,2.594,.844,.079,f%2?0x778c8c:0x806d63);
      for(const a of [-1,1])S.box(p,x+a*1.266,.396+f*3.04,-.464,.052,.848,.942,iron)
@@ -271,7 +320,7 @@ export function hillsideLot(b,world,id,poly){
   const size=i=>2*Math.max(...spans.map(a=>Math.abs(a[i]))),w=size(0),d=size(1);
   const lift=flats?.895:Math.min(2.51,d*(shed?.166:.237));
   const roofStart=S.idx.length;
-  roof(b,q,w,d,H,lift,tin,ice,wall,!shed,ownsContact?id:0);
+  roof(b,q,w,d,H,lift,tin,ice,id===311546280?0x554539:wall,!shed,ownsContact?id:0);
   // Height-gated TREAD: actual existing roof triangles, no synthetic
   // flat surface or vertical extension, and no lift from ground level.
   if(ownsContact)S.contact?.triangles(S,4,roofStart,S.idx.length);
@@ -311,12 +360,12 @@ export function villageYards(b,world,tree){
  strip(426.7,427.9,3.591,6.87,2.8,0x968c7e);
  strip(334.72,334.72,3.591,7.13,4.79,0x9b9584);
  for(const [a,c,d,paint,h,solid] of [
-  [87,108,-6.79,0x697e72,1.52,true],[129,154,-7.31,0x826149,1.16,false],
-  [156.2,170.7,-6.27,0x75523b,1.39,false],[195,211,-6.27,0x9a7250,1.54,true],
-  [242.1,249.8,-5.48,0x607673,1.61,true],[271,278.4,-5.51,0x734e3d,1.19,false],
-  [305.6,319,-5.61,0x607a68,1.56,true],[335.8,348,-5.76,0x7a6252,1.33,false],
-  [352.2,365.67,-5.99,0x5e6353,1.37,false],[382,399,-6.15,0x805d47,1.61,true],
-  [268,288.56,6.273,0x717b78,1.412,true]
+  [88,108,-6.79,0x32734f,1.52,true],[129,154,-7.31,0x826149,1.16,false],
+  [195,211,-6.27,0x774438,1.54,true],
+  [271,278.4,-5.51,0x6a4330,1.42,true],
+  [305.6,319,-5.61,0x792738,1.87,true],[335.8,348,-5.76,0x456447,1.33,true],
+  [382,399,-6.15,0x536b42,1.49,false],
+  [268,288.56,6.273,0x335c9a,1.65,true]
  ]){
   const n=Math.ceil((c-a)/2.618);
   for(let j=0;j<=n;j++){
@@ -341,26 +390,53 @@ export function villageYards(b,world,tree){
  // driveways and transformer poles. Posts follow the grade, not a chord
  // spanning the entire climb. Leave the opening to 879815084 unblocked.
  const runs=[
-  [[53.3,4.9],[74.1,4.48],[87.5,5],[87.8,8.7],[113,9.64]],
+  [[87.8,8.7],[113,9.64]],
   [[128,6.43],[135.1,4.6],[140.1,6],[142.9,6.7]],
-  [[197.7,5.6],[206,4.49],[246,4.56],[260.1,4.8]],
-  [[342.8,4.8],[373.2,4.56],[382.5,4.49]]
+  [[142.9,6.7],[153,5.21],[172,5.13],[197.7,5.6],[206,4.49],[246,4.56],[260.1,4.8]],
+  [[260.1,4.8],[268,6.273]],[[288.56,6.273],[294,5.35]],
+  [[305.6,5.38],[312,5.51]],
+  [[342.8,4.8],[373.2,4.56]],
+  [[373.2,4.56],[382.5,4.49],[398,5.06],[410,5.62]]
  ];
  const fence=(run,sample=point,joinsGate=false)=>{
+  const start=run[0][0],cross=start===87.8,wood=start===128,green=start===373.2;
+  const height=cross?1.1:wood?1.23:1.75;
   let a=sample(...run[0]);
-  S.box(a,0,-.28,0,.126,1.617,.126,oak);
+  S.box(a,0,-.28,0,.126,height+.36,.126,oak);
   for(let j=1;j<run.length;j++){
    const [m,d]=run[j-1],[u,v]=run[j],n=Math.ceil(Math.hypot(m-u,d-v)/2.53);
    for(let k=1;k<=n;k++){
     const t=sample(m+(u-m)*k/n,d+(v-d)*k/n);
-    if(!joinsGate||j<run.length-1||k<n)S.box(t,0,-.28,0,.126,1.617,.126,oak);
-    S.contact?.edge(at(a),at(t),.062,1.246,'village-fence');
-    // A pair of faces for the solid panel. Closed posts/coping on both sides.
-    const A=at(a,0,-.148),B=at(t,0,-.148),C=at(t,0,1.234),D=at(a,0,1.234);
-    const paint=j%2?0x796554:0x6e6056;
-    S.quad(A,B,C,D,paint,undefined,null,.71);
-    S.quad(B,A,D,C,paint,undefined,null,.71);
-    S.rod(D,C,.059,ice?snow:0x535755,4);
+    if(!joinsGate||j<run.length-1||k<n)S.box(t,0,-.28,0,.126,height+.36,.126,oak);
+    S.contact?.edge(at(a),at(t),.062,height,'village-fence');
+    const angle=Math.atan2(t.z-a.z,t.x-a.x);
+    const p=(u,y,v=.01)=>{
+     const x=a.x+(t.x-a.x)*u,h=a.y+(t.y-a.y)*u,z=a.z+(t.z-a.z)*u;
+     return [x-v*Math.sin(angle),h+y,z+v*Math.cos(angle)]
+    };
+    const rect=(l,r,b,h,col,v)=>S.quad(p(l,b,v),p(r,b,v),p(r,h,v),p(l,h,v),col);
+    if(cross){
+     S.box(a,0,-.19,0,.35,1.49,.34,0x8b8177);
+     S.box(a,0,1.27,0,.41,.09,.41,ice?snow:0xb1a699);
+     rect(0,1,-.28,.32,0x82786b);
+     for(const y of [.35,1.08])rect(0,1,y,y+.075,white);
+     for(const side of [-1,1]){
+      const x=side<0?.08:.92;
+      S.quad(p(x,.39),p(1-x,1.02),p(1-x,1.11),p(x,.48),white)
+     }
+    }else if(wood){
+     for(const y of [.21,.92])rect(0,1,y,y+.088,oak);
+     for(let i=0;i<13;i++)rect(i/13,(i+.83)/13,-.12,height,i%2?0x745240:0x855f46)
+    }else{
+     const paint=green?0x315347:k%3?0x305a96:0x315589;
+     rect(0,1,-.23,height,paint);
+     for(let i=0;i<10;i++){
+      const u=i*.1;
+      if(green)rect(0,1,u*height,u*height+.024,0x263e39,-.013);
+      else rect(u,u+.014,-.17,height,0x233d67,-.013)
+     }
+     S.rod(at(a,0,height),at(t,0,height),.023,ice?snow:iron,4)
+    }
     a=t
    }
   }
@@ -372,6 +448,122 @@ export function villageYards(b,world,tree){
  const [gateX,,gateZ]=at(axis(22796.44,0,34279.39,-.39),-2.35);
  fence([[22766.64,34248.72],[22790.87,34271.65],[22792.38,34279.2],[gateX,gateZ]],
   (x,z)=>axis(x,world.ground(x,z),z),true);
+ // Street details from the 2026 sequence. Stations identify sight lines,
+ // not cadastral corners. Preserve the mapped shell and gate positions.
+ const front=(m,d)=>{
+  const p=point(m,d);return axis(p.x,p.y,p.z,p.h+(d<0?-1:1)*Math.PI/2)
+ };
+ function cottage(m,d,w,l,h,wall,trim,tin,no){
+  const q=front(m,d),corners=[-1,1].flatMap(a=>[-1,1].map(s=>at(q,a*w/2,0,s*l/2)));
+  const heights=corners.map(([x,,z])=>world.ground(x,z));
+  q.y=Math.max(...heights)-.04;
+  const plinth=q.y-Math.min(...heights)+.46;
+  S.box(q,0,-plinth,0,w,h+plinth,l,wall);
+  S.contact?.box(...at(q,0,-plinth),q.h,w,l,h+plinth,'gorkogo-house-'+m);
+  S.box(q,0,-plinth,0,w+.12,plinth+.32,l+.14,0x726963);
+  const p=axis(...at(q,0,0,-l/2),q.h);
+  for(let j=2;j<h*4.8;j++)band(S,p,0,j*.205,-.019,w,.017,0x4b4339);
+  for(const a of [-1,0,1])sash(S,p,a*w*.309,.86,1.02,1.27,trim,m<220,m+a);
+  if(m===100||m===159||m===347){
+   const side=axis(...at(q,-w/2),q.h+Math.PI/2);
+   for(const a of [-1,1])sash(S,side,a*l*.21,.86,1.03,1.31,trim,true,m+a);
+   for(let j=2;j<h*4.8;j++)band(S,side,0,j*.205,-.019,l,.015,0x513e36)
+  }
+  if(no)plate(S,p,w*.5-.5,2.51,no);
+  roof(b,axis(q.x,q.y,q.z,q.h+Math.PI/2),l,w,h,w*.254,tin,ice,wall,false);
+  if(m===159){
+   const deck=0x6a4839;
+   S.box(p,0,2.884,-.71,w,.136,1.46,deck);
+   S.box(p,-1.92,3.015,-.09,.92,1.96,.21,deck);
+   S.box(p,1.55,3.39,-.07,1.41,1.17,.16,white);
+   band(S,p,1.55,3.49,-.167,1.19,.96,ink);
+   for(const y of [3.15,3.84])S.box(p,1.1,y,-1.41,w-2.2,.073,.078,deck);
+   for(let j=0;j<=15;j++)band(S,p,-1.55+j*.33,3,-1.42,.065,.87,deck);
+   for(let i=0;i<16;i++){
+    S.box(p,2.48-i*.293,.063+i*.188,-2.05,.32,.147,1.03,deck);
+    S.contact?.stepTop(S);
+    if(i%3===0)S.box(p,2.48-i*.293,.18+i*.188,-2.56,.077,.904,.079,deck)
+   }
+   for(const z of [-1.57,-2.56]){
+    S.rod(at(p,2.62,.08,z),at(p,-2.11,3.04,z),.088,deck,4);
+    S.rod(at(p,2.62,1.04,z),at(p,-2.11,4,z),.043,deck,4)
+   }
+  }
+ }
+ cottage(100,-11.39,7.21,6.51,3.09,0x326999,white,0x337350,127);
+ cottage(159,-13.7,7.34,6.86,5.32,0xc68a7f,0xe9ddd2,slate);
+ for(const [m,d] of [[247,-24],[256,-29],[266,-25]])cottage(m,d,5.82,5.56,3.25,0x5d8296,white,0xab4439);
+ cottage(347,-11.87,7.6,7.21,3.37,0x335143,0xe3e4d7,0x9c3d35,139);
+ cottage(333,19,6.84,7.88,3.17,0x558caa,white,slate);
+ // Green canopy at the fish stall, a small bench and counter at 131.
+ for(const [m,d,w] of [[116,-7.42,9.23],[215,-6.14,3.65],[288,-4.88,3.13]]){
+  const q=front(m,d),depth=m===288?.55:1.04;
+  S.box(q,0,-.58,0,w,1.42,depth,0x835b40);
+  S.contact?.box(...at(q,0,-.58),q.h,w,depth,1.44,'stall-'+m);
+  S.box(q,0,.84,0,w+.16,.094,depth+.19,ice?snow:0xb69970);
+  for(let i=0;i<=4;i++)band(S,q,0,.135+i*.14,-depth*.51,w,.024,0x493122);
+  for(const a of [-1,1]){
+   const x=a*(w*.5-.1);
+   S.box(q,x,-.41,0,.158,2.96,.148,m===288?iron:oak);
+   for(const k of [-1,1])S.rod(at(q,x,1.93,0),at(q,x,2.495,k*depth*.84),.045,iron,4)
+  }
+  S.box(q,0,2.45,0,w+.46,.162,depth*2.35,ice?snow:m===116?0x347855:slate);
+  if(m===116){
+   for(let i=0;i<32;i++)band(S,q,(i-15.5)*(w+.45)/32,2.23,-1.24,(w+.45)/32,.345,i%2?white:0xb63b32);
+   for(let j=0;j<7;j++)S.box(q,(j-3)*1.12,.935,0,1.02,.133,.694,0xaf492f)
+  }
+ }
+ const bench=front(211.8,-5.51);
+ S.box(bench,0,.39,0,1.78,.082,.39,oak);
+ S.contact?.box(...at(bench),bench.h,1.78,.39,.47,'gorkogo-bench');
+ for(const d of [-.67,.67])S.box(bench,d,-.29,0,.108,.69,.32,iron);
+ // Black ironwork with pink piers and a pair of white garden arches.
+ for(const [a,end,d] of [[156.2,170.7,-6.27],[173,193,-4.87],[279.1,283.6,-4.73]]){
+  const n=Math.ceil((end-a)/2.69);
+  for(let j=0;j<n;j++){
+   const t=point(a+j*(end-a)/n,d),u=point(a+(j+1)*(end-a)/n,d);
+   const p=(s,h)=>[t.x+(u.x-t.x)*s,t.y+(u.y-t.y)*s+h,t.z+(u.z-t.z)*s];
+   S.contact?.edge(at(t),at(u),.067,1.39,'gorkogo-iron');
+   if(a<160)S.box(t,0,-.25,0,.26,1.845,.27,0xc88e86);
+   else S.box(t,0,-.28,0,.081,1.85,.075,ink);
+   for(const h of [.18,1.16])S.quad(p(0,h),p(1,h),p(1,h+.064),p(0,h+.064),ink);
+   for(let i=0;i<13;i++){
+    const x=i/13,h=1.27+.128*Math.sin(x*Math.PI);
+    S.quad(p(x,.18),p(x+.014,.18),p(x+.014,h),p(x,h),ink)
+   }
+  }
+ }
+ for(const m of [166,168]){
+  const p=front(m,-8.71);
+  const arc=i=>at(p,1.23*Math.cos(i*Math.PI/12),-.09+2.42*Math.sin(i*Math.PI/12));
+  for(let j=0;j<12;j++)M.rod(arc(j),arc(j+1),.027,white,4)
+ }
+ // Turquoise double gate with a pair of nested diamonds.
+ const gate=front(246,-5.48);
+ S.contact?.box(...at(gate,0,-.18),gate.h,7.61,.17,1.92,'gorkogo-133');
+ S.box(gate,0,-.18,0,7.61,1.91,.121,0x249c9c);
+ S.box(gate,0,1.94,0,5.28,.157,.96,ice?snow:0x427949);
+ for(const d of [-2.46,0,2.46])S.box(gate,d,-.34,0,.112,2.31,.154,0x28645b);
+ for(const x of [-1.21,1.21])for(const [r,t,col] of [[.72,-.083,0xf2cc72],[.515,-.092,0xc56869]]){
+  const v=(a,h)=>at(gate,x+a,.929+h,t);
+  S.quad(v(0,r),v(r,0),v(0,-r),v(-r,0),col)
+ }
+ // Wire above the low base and the arched end of the last greenhouse.
+ for(let i=0;i<8;i++){
+  const p=point(353+i*2.49,-5.36),u=point(353+(i+1)*2.49,-5.36);
+  S.contact?.edge(at(p),at(u),.067,1.11,'gorkogo-wire');
+  S.box(p,0,-.31,0,.081,1.528,.075,iron);
+  for(const h of [.18,.51,.846,1.14])M.rod(at(p,0,h),at(u,0,h),.014,iron,3);
+  S.quad(at(p,0,-.25),at(u,0,-.25),at(u,0,.22),at(p,0,.22),0x837c6f)
+ }
+ const greenhouse=front(394,-10.65);
+ S.contact?.box(...at(greenhouse,0,-.24),greenhouse.h,6.71,3.21,2.35,'gorkogo-greenhouse');
+ for(let i=0;i<10;i++){
+  const v=(x,j)=>at(greenhouse,x,-.19+2.51*Math.sin(j*Math.PI/10),1.6*Math.cos(j*Math.PI/10));
+  S.quad(v(-3.35,i),v(3.35,i),v(3.35,i+1),v(-3.35,i+1),i%2?0xa9b8ad:0xc2cec3);
+  for(let k=-3;k<=3;k++)S.rod(v(k,i),v(k,i+1),.019,iron,3);
+  for(const x of [-3.35,3.35])S.tri(at(greenhouse,x,-.19),v(x,i),v(x,i+1),0xb3c3b9,undefined,[Math.sign(x)*greenhouse.rx,0,Math.sign(x)*greenhouse.rz])
+ }
  // Drinking-water point 14093518661, same station. Place the standpipe
  // clear of the widened road surface instead of in the right wheel track.
  const tap=point(386.711,4.59),blue=0x3b6776;
@@ -399,7 +591,7 @@ export function villageYards(b,world,tree){
   }
   last=p
  }
- for(const [m,d,h] of [[96,-9,8],[104,-13,11],[133,-9,7],[139,-16,12],[155,-15,9],[165,-10,7],[199,-9,7],[205,-16,10],[215,-10,9],[245,-11,8],[272,-9,8],[277,-14,11],[308,-13,9],[313,-9,6],[341,-8,9],[344,-14,12],[350,-13,7],[359,-11,10],[382,-11,7],[399,-15,12],[408,13.2,8],[416,9.62,11],[437,6.68,7],[382,11,12],[377,9,9],[206,14,8],[212,10,7],[258,11,11],[265,12,7],[335,14,10]]){
+ for(const [m,d,h] of [[92,-8,8],[104,-16,11],[133,-9,7],[139,-16,12],[151,-15,9],[170,-10,7],[199,-9,7],[205,-16,10],[215,-10,9],[241,-12,8],[272,-9,8],[277,-14,11],[308,-13,9],[313,-9,6],[341,-8,9],[339,-17,12],[354,-13,7],[359,-11,10],[379,-11,7],[402,-15,12],[408,13.2,8],[416,9.62,11],[437,6.68,7],[382,11,12],[377,9,9],[206,14,8],[212,10,7],[258,11,11],[265,12,7],[335,14,10]]){
   const q=point(m,d);tree(b,[q.x,q.y-.223,q.z],h,rand()<.65?1:3,rand,true,ice)
  }
 }

@@ -44,10 +44,9 @@ for(let i=1;i<villageRoad.length;i++){
  const [a,b]=villageRoad[i-1],[x,y]=villageRoad[i];
  chain.push(chain[i-1]+Math.hypot(x-a,y-b))
 }
-// The asphalt way ends by the wheel. The dirt transition on the
-// one-lane branch is approximate, after the right bend. Navigation
-// and the rendered contact strip use the same distance.
-export const HOTEL=chain.at(-1)-6, GRAVEL=chain[5];
+// At the café on Gorkogo 125, ~28 m past the bend (2026 panorama).
+// Align the surface, route label and radio cue on the same road section.
+export const HOTEL=chain.at(-1)-6, GRAVEL=(chain[5]+chain[6])*.5;
 // Project OSM 59933172 on the SAME saved chain. This station is the
 // actual right-hand bend at 22600.76/34076.74, not an arbitrary distance.
 export const RIGHT_BEND=chain[4];

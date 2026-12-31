@@ -1,10 +1,11 @@
+import {courtyard} from './port-courtyard.js';
 // OSM contributors, ODbL 1.0. Selected dry-land elements from the
 // local lake.json snapshot. Colours, picket spacing and planting estimated.
 import {MeshBasicMaterial} from 'three';
 import {axis,at,Batch} from './mesh.js';
 import {rng,smooth} from './route.js';
-import {birch,bush} from './verge.js';
-import {approach,centre,portLevel,TURN} from './port-road.js';
+import {birch} from './verge.js';
+import {centre,portLevel,TURN} from './port-road.js';
 
 // One unlit, depth-tested strip. The dark silhouettes precede the lime
 // in the index buffer, with no plane behind them and no physics owner.
@@ -87,47 +88,17 @@ export function portJunction(world,b,g){
  // Return behind no.115. Stop at its roadside corner. Existing fence
  // 287000388 starts at the other end of the building.
  run(287000391,[[22570.81,34026.62],[22571.39,34030.77],[22579.37,34041.81],[22540.83,34072.16],[22537.43,34067.75]],true);
- // 287000390 crosses today's wider driveway. Only its dry sides,
- // no span across the shared service lane or gate 2906663869.
- run(287000390,[[22574.13,34103.87],[22570.1,34106.89],[22577.96,34119.01]],false);
- run(287000390,[[22564.79,34128.82],[22558.62,34120.72]],false);
+ // Keep only the dry return of 287000390 outside the hotel steps.
+ // The former second line now cuts across the photographed parking row.
+ run(287000390,[[22571.41,34108.91],[22577.96,34119.01]],false);
  // Plant the recesses, away from the lamps and both carriageways.
- for(const [s,d,h,k] of [[71931,-17.4,6,2],[71971,-18,8.2,3],[71974,-26,5.6,2],
-  [71972,-37,9.3,1],[71982,-45,10,3],[71989,-39,6.8,2],[71997,-51,7.9,3],
+ for(const [s,d,h,k] of [[71931,-17.4,6,2],[71974,-26,5.6,2],
+  [71972,-37,9.3,1],[71982,-45,10,3],[71997,-51,7.9,3],
   [72016,-76,8,3],[72041,-85,8.6,1],[72053,-86,10,3],[72166,-88,7,2]]){
   const {x,z}=r.at(s,d);
   birch(b,[x,ground(x,z)-.1,z],h,k,rand,true,snow)
  }
- // Flared access to the side of commercial plot 287000354. All
- // gravel abuts the outside of the existing contact ribbon.
- const foot=(m,d)=>{
-  const p=approach(r,m),x=p.x+d*Math.cos(p.h),z=p.z+d*Math.sin(p.h);
-  return [x,ground(x,z),z]
- };
- for(const [m,D,span] of [[72019,-9.6,1.91],[72033,7.15,1.46],[72040,-13.6,1.13]]){
-  let row;
-  for(let i=0;i<=7;i++){
-   const k=i/7,offset=3.62*Math.sign(D)*(1-k)+k*D;
-   const next=[-1,1].map(side=>{
-    const point=foot(m+side*(span+.92*(1-k)**4),offset);
-    point[1]+=.042+.093*(1-k)**4;return point
-   });
-   if(row)b.gravel.quad(...row,next[1],next[0],snow?0xd4dce1:0xac9f87,[0,i*.34,1,(i+1)*.34],[0,1,0]);
-   row=next
-  }
- }
- // Small groups of low growth between the apron and the two buildings.
- // Local herb cards stay visible on reduced profiles at this distance.
- const leaves=new Batch();
- for(const [m,d,k,h] of [[72015,-6.8,2,4.7],[72026,-7.2,1,6.32],[72034,-8.7,3,7.4],[72038,6.7,2,4.7],[72045,-8.8,2,6.6]]){
-  const tree=foot(m,d);
-  birch(b,tree,h,k,rand,true,snow);
-  if(!snow)for(let i=0;i<8;i++){
-   const a=foot(m+(i-3.5)*.49,d*.81+rand()*.45);
-   a[1]-=.093;bush({herb:leaves},a,.56+rand()*.69,i%5,rand,true)
-  }
- }
- if(!snow)leaves.emit(g,world.mats.herb,true);
+ courtyard(world,b,g,ground);
  // Broken verge on the approach to the bend, opening into the site of
  // no.121. Fit to the paved edge and taper to the terrain grid.
  for(const [start,end] of [[71908,71932],[71937,71964],[71969,71992]]){

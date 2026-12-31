@@ -1,7 +1,7 @@
 // Partizanskaya. Plan from OpenStreetMap contributors (ODbL 1.0).
 // Local lake.json ways 302910882–4. The number of steps, widths, vertical
 // profile and railing design are estimates, not dimensions from a survey.
-import {axis,at,normal,Batch} from './mesh.js';
+import {axis,at,normal,Batch,boardTexture,roadSign} from './mesh.js';
 import {rng} from './route.js';
 import {uphill,villageRoad} from './port-road.js';
 import {birch as drawTree,bush} from './verge.js';
@@ -144,9 +144,9 @@ export function portLayer(b){
 }
 
 // OpenStreetMap way 188627222, compacted service fork before the hotel.
-// Only the visible approach. A separate mesh follows the existing ground
-// without contributing new drive surfaces, road contacts or route points.
-function forestFork(world,g,terrain){
+// Short rise beside the hotel. Only the raised soil contributes a new
+// ground surface. Preserve the through lane and all route points.
+function forestFork(world,g,terrain,b){
  const route=[[22994.53,34341.55],[23025.62,34317.65],[23038.78,34304.77],
   [23048.17,34295.59],[23074.48,34237.8]];
  const strip=new Batch(),winter=world.winter;
@@ -172,13 +172,29 @@ function forestFork(world,g,terrain){
     const ex=(a-u)/len,ez=(c-v)/len,scale=1+dx*ex+dz*ez;
     nx=(-dz-ez)/scale;nz=(dx+ex)/scale
    }
+   // The unsealed spur climbs away from the coastal road. Model a
+   // short rise outside the through lane, then return to the mapped
+   // service court before the garage. Match each shoulder to the soil.
+   const rise=m<=10||m>=49?0:2.26*Math.sin(Math.PI*(m-10)/39)**1.43;
    const row=cuts.map(side=>{
     const X=x+d*dx+side*width*nx,Z=z+d*dz+side*width*nz;
-    return [X,terrain(X,Z)+lift,Z]
+    return [X,terrain(X,Z)+lift+rise,Z]
    });
    if(last)for(let k=0;k<5;k++){
     const uv=[cuts[k]/4,(m-run/n)/4,cuts[k+1]/4,m/4];
-    strip.quad(last[k],last[k+1],row[k+1],row[k],coat[Math.min(k,4-k)],uv,[0,1,0])
+    strip.quad(last[k],last[k+1],row[k+1],row[k],coat[Math.min(k,4-k)],uv,[0,1,0]);
+    if(m>10&&m<50)b.solid.contact?.soilTop(strip,strip.idx.length-6)
+   }
+   if(m>9&&m<51){
+    for(const k of [0,5]){
+     const t=row[k],s=k?1:-1,r=k?1.38:2.72;
+     const X=t[0]+s*r*nx,Z=t[2]+s*r*nz;
+     row[k+6]=[X,terrain(X,Z)-.094,Z];
+     if(!last?.[k+6])continue;
+     const a=[last[k],last[k+6],row[k+6],t];if(!k)a.reverse();
+     b.turf.quad(...a,winter?0xe0e4eb:0xbeaf86,[0,m*.31,.61,(m+1)*.31],[0,1,0]);
+     b.solid.contact?.soilTop(b.turf,b.turf.idx.length-6)
+    }
    }
    last=row
   }
@@ -250,7 +266,7 @@ function portAccess(b,world,g){
   const a=at(q,x,h,z),c=at(q,x,v,u);
   M.contact?.edge(a,c,.052,1.005,'port-stair-rail');
   // Single round handrail on the house side, June 2025 repair photos.
-  M.rod(at(q,x,h+1,z),at(q,x,v+1,u),.041,0x858d91,7);
+  M.rod(at(q,x,h+1,z),at(q,x,v+1,u),.041,0x45464a,8);
   M.rod(at(q,x,h-.14,z),at(q,x,h+1.02,z),.039,iron,6)
  }
  for(let f=0;f<6;f++){
@@ -284,14 +300,109 @@ function portAccess(b,world,g){
   return t+u<=1?vertex(a,d)*(1-t-u)+vertex(a+4,d)*t+vertex(a,d+4)*u:
    vertex(a+4,d+4)*(t+u-1)+vertex(a+4,d)*(1-u)+vertex(a,d+4)*(1-t)
  }
- // Spread the mouth of the path across the drop at the old
- // terrain cell. The upper landing is level with the first tread.
- for(let i=0;i<6;i++){
-  const edge=(j,t)=>at(q,-.84+j*.76,.132*j/6-.036*t*(1-j/6),-2.78*t);
-  S.quad(edge(i,0),edge(i,1),edge(i+1,1),edge(i+1,0),snow?0xd4dce0:0xa59886,undefined,[0,1,0]);
-  S.contact?.walkQuad(S)
+ // The 2026 view shows a rectangular cut into the asphalt. Keep the
+ // surveyed stair axis, upper landing and all six flights in place.
+ // Continue the asphalt only beside the opening. Nothing spans the treads.
+ const lip=3.04,asphalt=snow?0xe0e5e9:0xf9f6f0;
+ const west=(s)=>{
+  // Match the sloping eastern edge of the hotel apron in port-overlook.
+  const [x,,z]=at(q,0,0,s),slope=z<34315.28?-.001:-3.29/8.78;
+  return (23087.45+(z-34315.28)*slope-x)/(q.rx-q.rz*slope)
+ };
+ const rim=(d,s)=>{
+  const a=at(q,d,0,s);
+  const target=world.contactGround(23070,34325,world.route.past(23070,34325))+.186+
+   .0023*(34334-a[2])-.00031*(a[0]-23060);
+  a[1]+=Math.max(0,Math.min(1,(d-.84)/(west(s)-.84)))*(target-a[1]);
+  return a
+ };
+ const pave=(l,r,u,v)=>{
+  b.road.quad(l,r,u,v,asphalt,[l[0]/5.4,l[2]/5.4,r[0]/5.4,v[2]/5.4],[0,1,0],snow?.98:1.26)
+ };
+ for(const [a,c] of [[-2.78,-1.7],[-1.7,0],[0,1.52],[1.52,lip]]){
+  if(c<=0)pave(rim(-.84,a),rim(.84,a),rim(.84,c),rim(-.84,c));
+  pave(rim(.84,a),rim(west(a),a),rim(west(c),c),rim(.84,c));
+  pave(rim(-3.16,a),rim(-.84,a),rim(-.84,c),rim(-3.16,c));
  }
- forestFork(world,g,terrain);
+ for(const side of [-1,1]){
+  const d=side*.937;
+  S.box(q,d,-1.61,lip/2,.196,1.664,lip,0x97918a);
+  S.contact?.edge(at(q,d,-1.54),at(q,d,-1.54,lip),.096,1.594,'stair-cheek');
+  for(const z of [.62,1.53,2.44])S.box(q,d,-1.46,z,.206,1.467,.013,0x76746d);
+  const t=side<0?-3.16:west(lip);
+  const a=at(q,side*1.03,0,lip),c=rim(t,lip);
+  const base=p=>[p[0],Math.min(p[1]-.02,terrain(p[0],p[2])-.36),p[2]];
+  S.quad(a,c,base(c),base(a),0x897f76);
+  S.contact?.edge(base(a),base(c),.05,Math.max(a[1]-base(a)[1],c[1]-base(c)[1]),'stair-shoulder')
+ }
+ // Grey slats beside the opening. Keep the existing descending rail.
+ const timber=0x797a74;
+ for(let j=0;j<=2;j++)S.box(q,-1.012,-.11,j*lip*.5,.1,1.146,.104,timber);
+ for(const h of [.146,.931])S.box(q,-1.012,h,lip/2,.103,.078,lip+.09,timber);
+ for(let i=1;i<16;i++)if(i!==8)S.box(q,-1.013,.185,i*lip/16,.043,.764,.053,0x92938e);
+ S.contact?.edge(at(q,-1.012),at(q,-1.012,0,lip),.058,1.02,'stair-lattice');
+ const trunk=rim(-2.61,-2.16);
+ drawTree(b,trunk,13.4,3,rng(885429),true,snow);
+ const plaque=axis(...trunk,1.34);
+ S.box(plaque,0,1.835,-.285,1.062,.598,.049,0x7d3129);
+ const sign=boardTexture(384,216,(c,w,h)=>{
+  c.fillStyle='#b43124';c.fillRect(0,0,w,h);
+  c.lineWidth=5;c.strokeStyle='#f6ead3';c.strokeRect(8,8,w-16,h-16);
+  c.fillStyle='#fff5e3';c.textAlign='center';c.font='bold 49px Arial';
+  c.fillText('Сохраним',w/2,84,334);c.fillText('Байкал чистым!',w/2,155,339)
+ });
+ roadSign(g,plaque,0,2.134,-.316,1.054,.592,sign).name='Сохраним Байкал чистым!';
+ forestFork(world,g,terrain,b);
+ // Open shingle pullouts. Restrict soil to the terrestrial mesh and
+ // lower the outer lip into the bank. Use the existing contact triangles.
+ const stones=rng(484515);
+ for(const [a,end,d] of [[472,492,9.3],[500,526,8.4],[530,555,8.15]]){
+  let last;
+  for(let m=a;m<=end;m++){
+   const p=villagePoint(world.route,...hillAt(72000+m));
+   const width=(d-3.54+.26*Math.sin(m*1.72))*Math.min(1,(m-a+.62)/5,(end-m+.54)/4);
+   const v=[0,.44,.91,1].map(u=>{
+    const t=3.55+width*u,x=p.x+Math.cos(p.h)*t,z=p.z+Math.sin(p.h)*t;
+    return [x,terrain(x,z)+(u===1?-.039:u===0?.025:.043),z]
+   });
+   if(last)for(let k=0;k<3;k++){
+    const G=b.gravel;
+    G.quad(last[k],last[k+1],v[k+1],v[k],snow?0xd4dce4:k?0xbaac97:0xc2b39f,
+     [k*.57,m*.28,(k+1)*.57,(m+1)*.28],[0,1,0])
+   }
+   last=v
+  }
+  for(const [i,t] of [.16,.34,.73,.86].entries()){
+   const p=villagePoint(world.route,...hillAt(72000+a+(end-a)*t));
+   const k=d+.09+stones()*.71,x=p.x+Math.cos(p.h)*k,z=p.z+Math.sin(p.h)*k;
+   const y=terrain(x,z),r=.41+.32*stones(),q=axis(x,y,z,stones()*3);
+   S.contact?.circle(x,y-.22,z,r,r*1.39,'pullout-rock');
+   const rock=(j,top)=>{
+    const a=j*Math.PI/3,u=r*(top?.59:1);
+    return at(q,u*Math.cos(a)+r*.14*top,top?r*(.63+.24*Math.cos(2*a)):-.48,u*.88*Math.sin(a))
+   };
+   for(let j=0;j<6;j++){
+    const a=rock(j,0),c=rock(j+1,0),t=rock(j+1,1),v=rock(j,1);
+    S.quad(a,v,t,c,j%2?0x777371:0x827d77);
+    S.tri(v,at(q,0,r*.98),t,snow?0xe4e9ec:0x8e8a82)
+   }
+   if(!snow&&i!==1)bush(b,[x+.83,y-.14,z+.44],.72+.35*stones(),i,stones,true)
+  }
+ }
+ for(const [x,z,h] of [[22938,34332,18.3],[22956,34333,14.4],[22969,34330,19.1],[23011.52,34335.89,13.7]]){
+  const y=terrain(x,z);drawTree(b,[x,y-.137,z],h,4,stones,true,snow)
+ }
+ // Timber information boards on the triangular verge between the paths.
+ for(const [x,z,az] of [[22966.28,34334.31,2.14],[23008.84,34335.95,1.79]]){
+  const p=axis(x,terrain(x,z),z,az);
+  for(const d of [-.87,.87])S.box(p,d,-.38,0,.108,2.74,.117,0x64513e);
+  S.box(p,0,.871,0,1.87,1.32,.118,0x5d4838);
+  S.box(p,0,.948,-.078,1.73,1.16,.037,0xe2dac3);
+  S.box(p,0,1.942,-.12,1.71,.155,.026,0x395955);
+  S.box(p,-.38,1.037,-.102,.825,.81,.023,0x87a288);
+  for(let j=0;j<7;j++)S.box(p,.39,1.75-j*.103,-.129,j%3?.551:.408,.026,.014,0x656456);
+  S.box(p,0,2.214,0,2.04,.097,.424,snow?0xe2e8eb:0x655346)
+ }
  // The July 2024 overlook view shows tall grass outside the steel
  // rail. Leave the walking gaps and the turning apron bare.
  if(!snow){
@@ -345,13 +456,21 @@ function portAccess(b,world,g){
   }
   if(!snow)for(let j=0;j<68;j++){
    const h=.46+rnd()*(j%3?.63:1.29),d=sign*(.94+.74*h+rnd()*.36);
-   const p=bank(d,1.6+j*.546+rnd()*.37);p[1]-=.092;
+   const p=bank(d,3.8+j*.519+rnd()*.37);p[1]-=.092;
    bush(b,p,h,j%5,rnd,j%3===0)
   }
  }
  if(!snow)for(let j=0;j<99;j++){
   const z=4.7+.297*j,d=-(2.56+1.95*rnd()),p=bank(d,z);
   p[1]-=.36;bush(b,p,1.08+rnd()*1.46,j%5,rnd,true)
+ }
+ // Low leaf cover along the exposed lower risers, keeping the clear
+ // walking width. No overhang from the fence-side bank into the path.
+ if(!snow){
+  for(const sign of [-1,1])for(let j=0;j<68;j++){
+   const h=.68+.48*rnd(),p=bank(sign*(1.59+.87*rnd()),18.41+.292*j);
+   p[1]-=.185;bush(b,p,h,j%3===0?2:0,rnd,false)
+  }
  }
  // Three courses of iron rings. Shared vertices along each bay.
  const knot=(z,h=0)=>{const a=bank(-1.91,z);a[1]+=h;return a};
@@ -412,16 +531,17 @@ function portAccess(b,world,g){
  const gravel=b.gravel,color=snow?0xcbd1d7:0xb19978;
  // Tie the steps to the local rock apron. The signed waterline remains
  // unchanged. There are no additional stairs beyond the surveyed ends.
- for(const [a,end,h] of [[0,-2.62,0],[run,run+3.48,low]]){
+ {
+  const a=run,end=run+3.48,h=low;
   const edge=(x,t)=>{
    const p=at(q,x*(1+.19*t),h,a+(end-a)*t);
    p[1]+=(terrain(p[0],p[2])+.044-p[1])*t;
-   if(a>0)p[1]-=.082*t*t;
+   p[1]-=.082*t*t;
    return p
   };
   for(let i=0;i<8;i++){
-   const k=end>a?.84:-.84,u=i/8,v=(i+1)/8;
-   gravel.quad(edge(-k,u),edge(k,u),edge(k,v),edge(-k,v),a&&!snow?0x9fb0b4:color,[0,u,1,v],[0,1,0])
+   const k=.84,u=i/8,v=(i+1)/8;
+   gravel.quad(edge(-k,u),edge(k,u),edge(k,v),edge(-k,v),!snow?0x9fb0b4:color,[0,u,1,v],[0,1,0])
   }
  }
  for(let j=0;j<margins.length;j++){
@@ -429,7 +549,7 @@ function portAccess(b,world,g){
   const piece=(i,k)=>{
    const t=i/count,x=a+t*u-v/length*k,z=c+t*v+u/length*k;
    let y=terrain(x,z)+.047;
-   if(j===0)y+=(q.y-y)*Math.max(0,1-(1-t)*length/2.5);
+   if(j===0)y+=(q.y-.052-y)*Math.max(0,1-(1-t)*length/3.5);
    if(j===2)y+=(q.y+low-y)*Math.max(0,1-(1-t)*length/3.5);
    return [x,y,z]
   };
