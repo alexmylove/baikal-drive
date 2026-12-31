@@ -114,7 +114,8 @@ export class ShoreFlight {
   const {stage}=w,pack=stage.smoke;
   this.start={position:cam.position.clone(),rotation:cam.quaternion.clone(),near:cam.near,fov:cam.fov,visible:w.mesh.root.visible};
   this.eye=w.y+1.25;
-  this.neck={yaw:neckAxis(48,2.4),pitch:neckAxis(17,1.35)};
+  // The resting gaze is 18.7° down. Leave room to look above the horizon.
+  this.neck={yaw:neckAxis(48,2.4),pitch:neckAxis(25,1.8)};
   this.release=null;this.plume=null;
   this.before=Object.fromEntries(packKeys.map(k=>[k,pack[k]]));
   // Already lighting or smoking? Continue that very cigarette instead of
@@ -146,7 +147,7 @@ export class ShoreFlight {
  look(dx,dy){
   if(!this.active||this.paused||this.release!==null||!Number.isFinite(dx)||!Number.isFinite(dy))return;
   if(this.third!==null&&this.walk.stage.smoke.phase==='exhale')return;
-  this.neck.yaw.move(dx*.0038);this.neck.pitch.move(-dy*.0032)
+  this.neck.yaw.move(dx*.0038);this.neck.pitch.move(-dy*.0042)
  }
  pause(value){
   if(!this.active||value===this.paused)return;

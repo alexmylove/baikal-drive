@@ -56,14 +56,40 @@ function drawPack(g,w,h){
 function makePack(parent,m){
   const root=group(parent,'Packet'),b=new Batch(),card=0xf0f0e5,blue=0x20344b;
   const box=(x,y,z,w,h,d,c)=>b.box(m.white,[x,y,z],[w,h,d],.0004,null,c);
-  box(0,-.013,0,.059,.062,.027,blue);
-  box(0,.019,-.013,.059,.022,.0014,blue);
-  for(let side of [-1,1]){
-    box(side*.0287,.0229,0,.00115,.01,.0267,card);
-    box(side*.0249,.019,.013,.008,.008,.0011,card);
+  // The driving prop has a solid insert behind its short filter caps. For
+  // the full-length reserve, give that same case a floor, walls and an open
+  // foil slot. Keep the original label, hinge, grip and instanced contents.
+  function board(through){
+    if(through){
+      box(0,-.0435,0,.059,.001,.027,blue);
+      for(const s of [-1,1]){
+        box(0,-.0125,s*.013,.059,.061,.001,blue);
+        box(s*.029,-.0125,0,.001,.061,.025,blue);
+      }
+    }else box(0,-.013,0,.059,.062,.027,blue);
+    box(0,.019,-.013,.059,.022,.0014,blue);
+    for(let side of [-1,1]){
+      box(side*.0287,.0229,0,.00115,.01,.0267,card);
+      box(side*.0249,.019,.013,.008,.008,.0011,card);
+    }
+    const foil=(x,z,w,d)=>b.box(m.metal,[x,.019,z],[w,.002,d],.00054,null,0x93948e);
+    if(through){
+      const {x,z}=seats[0],r=.00465;
+      foil((x-r-.02845)/2,0,x-r+.02845,.025);
+      foil((x+r+.02845)/2,0,.02845-x-r,.025);
+      foil(x,(z+r+.0125)/2,2*r,.0125-z-r);
+      foil(x,(z-r-.0125)/2,2*r,z-r+.0125);
+    }else foil(0,0,.0569,.025);
+    b.box(m.metal,[0,.017,.0131],[.043,.0056,.0018],.0004,null,0xddd4c2);
+    return b.finish(root,'Folded board',false,false);
   }
-  b.box(m.metal,[0,.019,0],[.0569,.002,.025],.00054,null,0x93948e);
-  b.box(m.metal,[0,.017,.0131],[.043,.0056,.0018],.0004,null,0xddd4c2);
+  const solid=board(false);
+  let sleeve;
+  function slot(active){
+    sleeve??=board(true);
+    for(const mesh of solid)mesh.visible=!active;
+    for(const mesh of sleeve)mesh.visible=active;
+  }
   const label=mat(0xffffff,.614,.02,{map:canvasMap(296,304,drawPack)});
   b.panel(label,1,1,(u,v)=>[.0583*(u-.5),-.0436+.06*v,.01371],[0,0,1]);
   b.finish(root,'Folded board',false,false);
@@ -97,7 +123,7 @@ function makePack(parent,m){
   tip.ring(m.white,[0,0,0],'y',.00362,.00029,16,5,0xf1dfbc);
   for(let i=0;i<13;i++){const a=i*2.3999,r=.0031*Math.sqrt((i+.5)/13);tip.disc(m.white,[Math.cos(a)*r,.00015,Math.sin(a)*r],'y',.00045,1,6,i%2?0xa57a49:0x493019)}
   tip.finish(lucky,'Tobacco grains',false,false);
-  return {root,lid,filters,lucky};
+  return {root,lid,filters,lucky,slot};
 }
 // Pinch points live in the prop frame. A common skin sculptor makes the
 // steering hands, packet grip, lighter grip and index/thumb pinch consistent.
@@ -207,7 +233,7 @@ function makeCigarette(parent,m){
   b.disc(m.white,[0,0,0],'y',R,-1,22,0xe3d7c6);
   b.ring(m.metal,[0,FILT-.0018,0],'y',R,.00027,25,6,0xc99454);
   b.ring(m.white,[0,FILT-.003,0],'y',R,.00017,25,6,0xf2e5b6);
-  b.finish(root,'Cork',false,false);
+  const cork=b.finish(root,'Cork',false,false);
   const paper=group(root,'Burn length');paper.position.y=FILT-.00012;
   b.lathe(m.paper,[0,0,0],'y',28,[[0,R,.899],[PAPER*.22,R,1],[PAPER*.978,R,.973],[PAPER,R,.817]]);
   b.disc(m.white,[0,PAPER,0],'y',R,1,18,0x72482f);
@@ -230,7 +256,7 @@ function makeCigarette(parent,m){
   ]);
   b.disc(m.ash,[0,.00803,0],'y',R*.903,1,24);
   b.finish(ash,'Cinder',false,false);
-  return {root,paper,ember,ash};
+  return {root,paper,ember,ash,trim:cork.filter(o=>o.material!==m.cork)};
 }
 function hazeTexture(){
   // Soft-edged turbulent sprite, procedurally seeded and rotated for each puff.
@@ -373,6 +399,38 @@ function makeClouds(parent){
   }
   return {update,clear};
 }
+// Bend only the two distal pads (including nails) of the existing pinch.
+// Cache the resting vertices once, so seeking, pause and reuse never accumulate
+// a displacement. The driving pose is always the original closed mesh.
+function makeLuckyGrip(hand){
+  const pads=[];
+  hand.getObjectByName('Prop grip').traverse(o=>{
+    if(!o.isMesh)return;
+    const p=o.geometry.attributes.position,keys=[];
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+      const weight=smooth(.032,.012,Math.hypot(x+.004,y))*clamp(z/.003,-1,1);
+      if(weight)keys.push(i,z,.0042*weight);
+    }
+    pads.push({p,keys});
+  });
+  const cuff=hand.children.filter(o=>o.name==='Jacket'),pivot=hand.userData.handAnchor;
+  const bend=new V(.8,.52,.24).normalize();
+  let last=0,previous=0;
+  return (spread,flex=0)=>{
+    if(flex!==previous)for(const mesh of cuff){
+      mesh.quaternion.setFromAxisAngle(bend,-.68*flex);
+      mesh.position.copy(pivot).applyQuaternion(mesh.quaternion).negate().add(pivot);
+    }
+    previous=flex;
+    if(last===spread)return;
+    for(const {p,keys} of pads){
+      for(let j=0;j<keys.length;j+=3)p.setZ(keys[j],keys[j+1]+spread*keys[j+2]);
+      p.needsUpdate=true;
+    }
+    last=spread;
+  };
+}
 function makeProps(frame){
   const m=makeMaterials(),pack=makePack(frame,m);
   const leftGrip=makeGrip(pack.root,m,'packet').root;
@@ -390,6 +448,61 @@ function makeProps(frame){
   }
   const position=new V(),mouth=new V(),source=new V(),tip=new V(),axis=new V(),aim=new V(),grasp=new V();
   const packed=new Q(),finish=new Q(),rotation=new Q();
+  const wrist=new V(),offset=new V(),turn=new Q(),roll=new Q().setFromAxisAngle(new V(0,0,1),.98);
+  let grip,drawingLucky=false;
+  function drawLucky(t,w,count,aspect){
+    const lift=smooth(.008,.59,t),open=smooth(.28,.675,t)*(1-smooth(1.724,1.94,t));
+    const snap=smooth(.68,.824,t)*(1-smooth(.824,.997,t));
+    const rise=smooth(.794,.959,t),pull=smooth(1.234,1.626,t),carry=smooth(1.635,2.273,t);
+    const lower=smooth(1.635,2.214,t),back=1-lift;
+    const packet=pack.root;
+    pack.lid.rotation.x=-2.67*open;
+    // Let the folded lip flex over the front row, keeping the rear seam
+    // pinned. The two embossed rings sit flush while between other filters.
+    const swing=-pack.lid.rotation.x;
+    pack.lid.scale.z=1+.14*smooth(0,.31,swing)*(1-smooth(.66,1.12,swing));
+    const trim=.96+.04*smooth(.6,.9,pull);
+    for(const mesh of cig.trim)mesh.scale.set(trim,1,trim);
+    pack.filters.count=count;
+    pack.lucky.visible=false;
+    // Pivot about the packet hand's wrist. One upstroke, then brake and
+    // recover as the tobacco end slides out under its own momentum.
+    packet.position.set(-.031-.026*w-.059*back,-.092-.214*back,-.267+.055*back);
+    packet.rotation.set(.31-.13*back,.24-.09*back,-.268+.21*back);
+    wrist.set(-.071,-.07,.009);
+    packet.position.add(offset.copy(wrist).applyQuaternion(packet.quaternion));
+    packet.rotation.x+=.105*snap;
+    packet.rotation.z+=.141*snap;
+    packet.position.sub(offset.copy(wrist).applyQuaternion(packet.quaternion));
+    packet.position.addScaledVector(aim.copy(up).applyQuaternion(packet.quaternion),.022*snap);
+
+    // Up is filter -> tobacco. Keep the two axes coincident all the way
+    // past the tallest neighbouring filter. Lower the case independently
+    // only after the filter has cleared it.
+    const length=PAPER+FILT;
+    position.copy(seats[0]);
+    position.y+=length*(rise/3-1)+.068*pull;
+    position.applyQuaternion(packet.quaternion).add(packet.position);
+    rotation.copy(packet.quaternion).slerp(finish,carry);
+    position.lerp(mouth,carry);
+    position.x+=.025*Math.sin(PI*carry);position.y+=.019*Math.sin(PI*carry);
+    packet.position.x-=.081*lower;packet.position.y-=.231*lower;packet.position.z+=.038*lower;
+    packet.rotation.x-=.24*lower;packet.rotation.z+=.32*lower;
+
+    // Measured pad centres straddle the paper 8–10 mm from the tobacco
+    // end. Twist about that same axis, never about the hidden filter.
+    const reach=1-smooth(.717,1.138,t),leave=smooth(2.346,2.8,t);
+    const release=smooth(2.28,2.39,t);
+    grip??=makeLuckyGrip(pinch);
+    grip(1-smooth(1.107,1.212,t)+release,1-carry);
+    const angle=mix(.28-.24*smooth(2.12,3.55,aspect),.66-.27*w,carry);
+    turn.setFromAxisAngle(up,angle).premultiply(rotation);
+    pinch.quaternion.copy(turn).multiply(roll);
+    pinch.position.set(.001814,length-.0048,-.000095).applyQuaternion(turn).add(position);
+    pinch.position.x+=.31*reach+.154*leave;
+    pinch.position.y+=-.271*reach+.139*Math.sin(PI*reach)-.215*leave;
+    pinch.position.z+=.046*reach-.083*leave;
+  }
   const carToEye=new T.Matrix4(),twist=new Q(),eyeTurn=new Q(),flightAxis=new V();
   // Once loose, the cigarette moves in the car frame, independently of the
   // driver's head bob, collision shake and view direction. Its centre falls
@@ -430,7 +543,8 @@ function makeProps(frame){
     const breathe=!bump&&phase==='exhale'?Math.sin(PI*clamp((t-.05)/(smoke.cinematicSlow?3.8:1.44))):0;
     const w=clamp((camera.aspect-.42)/.92),fy=Math.tan(camera.fov*PI/360);
     const yaw=.129*Math.sin(age*.912)*.054;
-    const settle=light?1-smooth(.021,.573,t):0;
+    const reserve=take&&!!smoke.luckyInHand;
+    const settle=light?1-smooth(.021,.573,t):reserve?1:0;
     mouth.set(.008+.018*w+yaw*.17,-.085*fy*1.059+.00093*Math.sin(age*3.4),-.085+.0028*puff);
     // Reproject the seated eye origin into the departing camera's frame.
     // All parts of the cigarette, including ash, glow and emission points,
@@ -444,7 +558,20 @@ function makeProps(frame){
     pinch.visible=take&&t>.532||ending;
     lighter.root.visible=light;
     let left=false,right=false;
-    if(take){
+    if(reserve!==drawingLucky){
+      drawingLucky=reserve;
+      pack.slot(reserve);
+      leftGrip.position.y=reserve?-.008:0;
+      if(!reserve){
+        grip(0);
+        pack.lid.scale.z=1;
+        for(const mesh of cig.trim)mesh.scale.set(1,1,1);
+      }
+    }
+    if(reserve){
+      drawLucky(t,w,count,camera.aspect);
+      left=t<2.217;right=t>.555;
+    }else if(take){
       const lift=smooth(.008,.646,t),lower=smooth(1.621,2.211,t);
       const open=smooth(.375,.941,t)*(1-smooth(1.671,1.993,t));
       const picked=smooth(1.213,1.774,t),carry=smooth(1.57,2.282,t);
@@ -454,10 +581,8 @@ function makeProps(frame){
       pack.lid.rotation.x=-open*2.176;
       pack.filters.count=Math.max(0,count-(smoke.lucky?1:0));
       pack.lucky.visible=!!smoke.lucky;
-      // The selected reserved cigarette begins tobacco-up and is turned to
-      // its normal filter-first mouth orientation along the extraction.
-      packed.setFromAxisAngle(new V(1,0,0),smoke.luckyInHand?0:PI).premultiply(pack.root.quaternion);
-      position.copy(seats[smoke.drawSlot]||seats[0]);if(smoke.luckyInHand)position.y-=PAPER+FILT;
+      packed.setFromAxisAngle(new V(1,0,0),PI).premultiply(pack.root.quaternion);
+      position.copy(seats[smoke.drawSlot]||seats[0]);
       position.applyQuaternion(pack.root.quaternion).add(pack.root.position);
       // Pull the whole length clear of the foil before tilting to the mouth.
       position.addScaledVector(aim.copy(up).applyQuaternion(pack.root.quaternion),.099*picked);
@@ -519,6 +644,13 @@ function makeProps(frame){
       lighter.flame.visible=flame>.001;
       lighter.flame.scale.set(1,flame*flicker,1);
       lighter.flame.rotation.z=.077*Math.sin(t*52)-.053;
+      if(smoke.luckyInHand&&!bump){
+        // Put the hot part of the flame on the exposed tobacco, independent
+        // of the aspect ratio. Keep the original strike and burn clocks.
+        offset.set(.002,.018*lighter.flame.scale.y,0).applyQuaternion(lighter.flame.quaternion)
+          .applyQuaternion(lighter.root.quaternion);
+        lighter.root.position.lerp(aim.copy(tip).sub(offset),smooth(.39,.65,t)*(1-smooth(1.13,1.4,t)));
+      }
     }
     if(bump){
       const lower=smooth(.076,.389,flight),sign=bump.sign;
