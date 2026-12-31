@@ -73,9 +73,10 @@ export class Controls{
     this.pinch=null;this.fromX=this.x;this.fromY=this.y;return
    }
    if(e.pointerId!==this.dragId)return;
-   // Continue orbiting with the remaining finger when either side of the
-   // pinch is released. Rebase the drag at its actual position (no jump).
-   if(this.pinch&&e.type==='pointerup'){
+   // Continue orbiting with the remaining captured finger when either
+   // side of the pinch ends, including cancellation or lost capture of
+   // the primary pointer. An uncaptured second finger is not a new drag.
+   if(this.pinch&&(e.type==='pointerup'||canvas.hasPointerCapture(this.pinch.id))){
     this.dragId=this.pinch.id;this.x=this.fromX=this.pinch.x;this.y=this.fromY=this.pinch.y;
     this.pinch=null;return
    }

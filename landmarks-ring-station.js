@@ -488,6 +488,9 @@ function forester(b){
   const a=b.r.at(71202.31,13.917);
   b.site([a.x,a.z],-a.h-PI/2,()=>{
     b.box(0,-2.729,0,8.073,5.714,6.672,0x847b6f);
+    // The foundation continues below the road on the lake-facing slope.
+    // Use this same body and site transform; no phantom box below its base.
+    foresterSolid(b,'garage',0,-2.729,0,8.073,5.714,6.672);
     for(const s of sides)b.at(s*4.043,0,0,s*PI/2,()=>{
       ledger(b,0,.116,0,6.684,2.856,0x928d84,16);
       pane(b,0,1.124,.082,1.181,.776,2,0xcecbb8);

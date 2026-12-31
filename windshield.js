@@ -30,11 +30,28 @@ function bladeAtlas(rig){
    if(Math.abs(det)<.01)return;
    const l=Math.max(0,Math.floor(Math.min(a[0],b[0],c[0]))),r=Math.min(width-1,Math.ceil(Math.max(a[0],b[0],c[0])));
    const lo=Math.max(0,Math.floor(Math.min(a[1],b[1],c[1]))),hi=Math.min(height-1,Math.ceil(Math.max(a[1],b[1],c[1])));
-   for(let y=lo;y<=hi;y++)for(let x=l;x<=r;x++){
-    const u=((x+.5-a[0])*(c[1]-a[1])-(y+.5-a[1])*(c[0]-a[0]))/det;
-    const v=((y+.5-a[1])*(b[0]-a[0])-(x+.5-a[0])*(b[1]-a[1]))/det;
-    if(u<-.001||v<-.001||u+v>1.001)continue;
-    for(let k=0;k<2;k++)rgba[(y*width+x)*4+2*side+k]=1+Math.round(253*((1-u-v)*a[2+k]+u*b[2+k]+v*c[2+k]))
+   // Each blade step is a long, thin triangle. Bound the candidate pixels
+   // per row using the same tolerance as the exact pixel-centre test below.
+   const left=[],right=[];
+   function edge(dx,dy,limit){
+    if(Math.abs(dx)<1e-10)return; // Nearly horizontal. Keep the wider bounds.
+    (dx>0?left:right).push({x:a[0]-.5+limit/dx,slope:-dy/dx})
+   }
+   edge((c[1]-a[1])/det,(a[0]-c[0])/det,-.001); // u
+   edge((a[1]-b[1])/det,(b[0]-a[0])/det,-.001); // v
+   edge((b[1]-c[1])/det,(c[0]-b[0])/det,-1.001); // -(u+v)
+   for(let y=lo;y<=hi;y++){
+    const row=y+.5-a[1];
+    let start=l,end=r;
+    for(const e of left)start=Math.max(start,e.x+row*e.slope);
+    for(const e of right)end=Math.min(end,e.x+row*e.slope);
+    // Round outwards. Preserve edge ownership and interpolation order.
+    for(let x=Math.floor(start),last=Math.ceil(end);x<=last;x++){
+     const u=((x+.5-a[0])*(c[1]-a[1])-(y+.5-a[1])*(c[0]-a[0]))/det;
+     const v=((y+.5-a[1])*(b[0]-a[0])-(x+.5-a[0])*(b[1]-a[1]))/det;
+     if(u<-.001||v<-.001||u+v>1.001)continue;
+     for(let k=0;k<2;k++)rgba[(y*width+x)*4+2*side+k]=1+Math.round(253*((1-u-v)*a[2+k]+u*b[2+k]+v*c[2+k]))
+    }
    }
   }
   for(let i=1;i<trace.length;i++){

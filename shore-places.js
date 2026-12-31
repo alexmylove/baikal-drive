@@ -362,7 +362,123 @@ function bridgeFront(b,g,id,poly,y,winter){
  }
  return true
 }
+// Gorkogo 101, Priboy. The third edge faces the lake. Scenery.house
+// already registered the four walls. Only the terrace projects at grade.
+function priboy(b,g,poly,y,winter){
+ const [[x,z],[u,v],[a,c],[e,f]]=poly,S=b.solid,M=b.metal;
+ const q=axis((x+u+a+e)/4,y,(z+v+c+f)/4,Math.atan2(v-z,u-x));
+ const W=((u-x+a-e)*q.rx+(v-z+c-f)*q.rz)/2,R=W*.5;
+ const F=((a-u+e-x)*q.fx+(c-v+f-z)*q.fz)/4;
+ const P=(d,h,s)=>at(q,d,h,s);
+ const sheet=0xd6dce1,white=0xecebe4,shadow=0x9ca9b3,ink=0x203757;
+ const blue=0x356b9b,snow=0xdfe7ed,iron=0x455b67,glass=0x294859;
+ const panel=(d,h,w,H,col,s=F)=>band(S,q,d,h,s,w,H,col);
+ const tri=(a,b,c,col)=>S.tri(a,b,c,col,undefined,normal(a,b,c));
+ // Blue pitched sheet and pale end walls.
+ const top=8.36,ridge=9.81,L=R+.21,A=F-.26;
+ S.box(q,0,-18,0,W,19.36,-2*F,0x797667);
+ S.box(q,0,1.36,0,W,7,-2*F,sheet);
+ S.quad(P(-L,top,A),P(L,top,A),P(L,ridge,0),P(-L,ridge,0),winter?snow:0x175e9e);
+ S.quad(P(-L,ridge,0),P(L,ridge,0),P(L,top,-A),P(-L,top,-A),winter?snow:blue);
+ for(const k of [-1,1]){
+  tri(P(k*R,top,k*F),P(k*R,top,-k*F),P(k*R,ridge,0),sheet);
+  const side=axis(...P(k*R,0,0),q.h-k*Math.PI/2);
+  for(let j=0;j<7;j++){
+   const d=(j-3)*2.59;
+   band(S,side,d,4.92,-.019,1.55,2.38,white);
+   band(S,side,d,5.04,-.04,1.34,2.13,glass);
+   band(S,side,d,6.69,-.061,1.39,.075,white);
+   band(S,side,d,5.04,-.064,.07,1.67,white)
+  }
+ }
+ S.box(q,0,8.21,F-.12,W+.38,.15,.29,blue);
+ // Projecting vertical dividers and two unequal banks of windows.
+ function pane(d,w,s){
+  panel(d,4.91,w,2.38,white,s-.021);
+  panel(d,5.02,w-.19,2.16,glass,s-.046);
+  panel(d,6.71,w-.19,.47,0x50687d,s-.063);
+  panel(d,6.62,w-.11,.091,white,s-.087);
+  panel(d,5.01,.076,1.64,white,s-.089)
+ }
+ function bank(l,r,n){
+  const pitch=(r-l)/n;
+  for(let i=0;i<n;i++){
+   const d=l+pitch*(i+.5);
+   pane(d,pitch-.36,F);
+   if(i){
+    const t=d-pitch/2;
+    S.box(q,t,4.71,F-.139,.18,2.78,.28,shadow);
+    panel(t,4.77,.16,2.71,white,F-.292)
+   }
+  }
+  panel((l+r)/2,1.52,r-l-.22,2.44,ink,F-.024);
+  for(let i=0;i<n;i++){
+   const d=l+pitch*(i+.5);
+   panel(d,1.64,pitch-.15,2.15,i%2?0x354858:0x283e51,F-.051);
+   panel(d,3.06,pitch-.15,.077,shadow,F-.071)
+  }
+ }
+ bank(-R,-5.58,4);bank(-2.01,R,8);
+ // Off-centre entrance, stepped crown and plain lettering. No logo.
+ const door=-3.795;
+ S.box(q,door,1.36,F-.24,3.57,8.48,.5,white);
+ S.contact?.box(...P(door,1.36,F-.245),q.h,3.57,.49,8.48,'priboy-entry');
+ S.box(q,door,9.84,F-.24,3.72,.107,.63,winter?snow:iron);
+ panel(door,1.37,2.46,2.69,shadow,F-.51);
+ panel(door,1.39,2.06,2.53,glass,F-.533);
+ for(const d of [door-.92,door,door+.92])panel(d,1.39,.076,2.5,white,F-.56);
+ panel(door,3.28,1.91,.083,white,F-.57);
+ pane(door,2.36,F-.49);
+ S.box(q,door,4.02,F-.43,3.76,.66,.51,sheet);
+ sign(g,q,door,4.35,F-.716,3.31,.58,'ПРИБОЙ','#202e57','','700 99px Arial',6);
+ sign(g,q,-9.41,7.85,F-.084,7.08,.46,'HOTEL • CAFE • BAR','#485466');
+ sign(g,q,5.47,7.85,F-.084,13.65,.49,'ГОСТИНИЦА • КАФЕ • БАР','#485466','','700 90px Arial',4);
+ const roof=winter?snow:0x523e36;
+ S.box(q,4.97,4.02,F-1.11,13.55,.15,2.25,roof);
+ for(const d of [-1.65,8.49,10.36])S.box(q,d,1.36,F-1.89,.12,2.66,.12,0x5d493c);
+ // Stone-faced podium. Both stairs run parallel to the street.
+ const edge=F-2.18;
+ function slab(d,w,h,coat){
+  S.box(q,d,-.29,F-1.09,w,h+.29,2.18,coat);
+  S.contact?.stepTop(S);
+  S.contact?.box(...P(d,-.29,F-1.09),q.h,w,2.18,h+.29,'priboy-tread')
+ }
+ slab(0,21,1.36,0x827d70);
+ for(let i=0;i<5;i++){
+  const h=.085+i*.246;
+  panel(0,h,21,.021,0x625e56,edge-.014);
+  for(let j=0;j<28;j++){
+   const d=-10.27+.744*j+.26*(i%2);
+   panel(d,h+.02,.03,.225,0x666259,edge-.017)
+  }
+ }
+ panel(0,1.27,21,.084,winter?snow:shadow,edge-.021);
+ const rail=(d,h)=>P(d,h,edge+.07);
+ M.contact?.edge(rail(-10.5,1.36),rail(10.5,1.36),.047,.94,'priboy-rail');
+ for(const h of [1.47,2.26])M.rod(rail(-10.5,h),rail(10.5,h),.04,blue,6);
+ for(let i=0;i<=70;i++){
+  const d=-10.5+.3*i,w=i%7 ? .034 : .079,tone=i%7?iron:blue;
+  panel(d,1.37,w,.89,tone,edge+.031);
+  S.quad(rail(d+w/2,1.37),rail(d-w/2,1.37),rail(d-w/2,2.26),rail(d+w/2,2.26),tone)
+ }
+ for(const k of [-1,1]){
+  // The right flight meets the higher terminal sidewalk at s >= 71696.
+  const count=k>0?5:7;
+  for(let i=0;i<count;i++){
+   const d=k*(10.66+.32*i),h=1.19-.17*i;
+   slab(d,.32,h,winter?snow:0x918c82);
+   M.contact?.edge(rail(d-.16,h),rail(d+.16,h),.047,.94,'priboy-rail')
+  }
+  M.rod(rail(k*10.5,2.26),rail(k*(10.5+.32*count),2.26-.17*count),.041,blue,6);
+  for(let i=1;i<=4;i++){
+   const d=k*(10.5+i*.08*count),h=1.36-.0425*count*i;
+   M.rod(rail(d,h-.13),rail(d,h+.9),.03,blue,5)
+  }
+ }
+ return true
+}
 export function shorePlace(b,g,id,poly,p,y,winter){
+ if(id===263772993)return priboy(b,g,poly,y,winter);
  if(id===287000339||id===287000340)return bridgeFront(b,g,id,poly,y,winter);
  if(id===287000338)return dreamHotel(b,g,poly,y,winter);
  if(id===263772992){clubEntry(b,g,poly,y,winter);return false}

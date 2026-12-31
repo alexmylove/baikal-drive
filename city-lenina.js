@@ -32,7 +32,7 @@ const facade={
  830618309:[1,5.51,3.2,0xffddaa,0xe0c29e,'flat',{shops:['КОФЕ'],hip:1}],
  830618291:[2,11.4,3.1,0xbe5c42,0xbc6049,'rus',{sandriks:true,brick:1,hip:1,shops:['БКС','СБЕР'],trim:0xecaf88}],
  830618305:[3,14.4,3.57,0xe4c6a9,0xb3987f,'bay',{bal:4,shops:['ПОВАРЁШКА','BAIKAL LOVE'],rust:1}],
- 830618312:[2,11.53,3.1,0xd2b796,0xa88a6b,'arch',{arc:1,shops:['ASADOR'],hip:1}],
+ 830618312:[3,14.06],
  830618284:[2,11.69,3.22,0xe6d9bb,0xe2c9a6,'frame',{rust:1,arc:1,shops:['ГЛОБУС'],hip:1}],
  129207317:[2,11.58,3.62,0xeec9a7,0xd98959,'frame',{rust:1,trim:0xffeddb,bank:true}],
  129207369:[4,17.5,3.63,0xeae3da,0xdca8a5,'bay',{double:1,rust:2,trim:0xf5ebda,base:0x854f42,shops:['POP CAFE']}],
@@ -144,6 +144,96 @@ function treasurySide(b,o,c,e){
  }
  if(facade)for(const y of [1.0,4.48,5.22,8.26])
    band(S,p,0,y,-.062,l,.062,trim);
+}
+
+// Amurskiy, Lenina 34 (830618312). Two street views show six axes
+// left of a three-bay portico and two right of it. Heights are estimates.
+function amurskiy(b,g,o,H){
+ const {main:{p,l},snow}=o,S=b.solid;
+ const lower=0xb3a19b,upper=0x9b8e86,stone=0x514b49,trim=0xeee4d4,wood=0x462e23;
+ const pitch=l/11,center=2*pitch,span=3*pitch;
+ const box=(...args)=>S.box(p,...args);
+ const strip=(...args)=>band(S,p,...args);
+ for(const e of o.edges){
+  storey(b,e.p,e.l,-.08,9.33,'lime',lower,.86);
+  storey(b,e.p,e.l,9.25,H-9.25,'lime',upper,.92);
+  if(e===o.main)continue;
+  // Plain party walls and a simple courtyard return.
+  if(e.alignment<-.8)for(let k=-4;k<=4;k++)for(const y of [1.5,5.67,9.98])
+   pane(b,e.p,k*e.l/10,y,-.035,1.26,2.38,'frame',k+4)
+ }
+ roofHip(b,p,0,H,6.292,l+.23,12.88,1.829,snow?0xf0f3f5:0x626765);
+ strip(0,-.08,-.027,l,1.06,stone);
+ for(let k=0;k<14;k++)strip(0,1.05+k*.55,-.03,l,.021,0x897972);
+ for(const [y,h,d] of [[.96,.07,.08],[8.65,.14,.12],[9.07,.23,.21],[H-.78,.13,.14],[H-.38,.28,.27]])
+  box(0,y,-.04,l,h,d*2,trim);
+ for(let k=0;k<58;k++)box(l*((k+.5)/58-.5),H-.67,-.16,.19,.28,.24,trim);
+ // Recesses use the existing wall as a backing. Model the portico in
+ // low relief so the steps and columns remain close to the mapped edge.
+ const arch=(x,y,w,h,r,c,z)=>{
+  strip(x,y,z,w,h,c);
+  const a=at(p,x,y+h,z),pt=t=>at(p,x+Math.cos(t)*w*.5,y+h+Math.sin(t)*r,z);
+  for(let i=0;i<8;i++)S.tri(a,pt(i*Math.PI/8),pt((i+1)*Math.PI/8),c,undefined,[-p.fx,0,-p.fz])
+ };
+ const light=(x,y,h,r,port=false)=>{
+  const z=port ? -.235 : -.086,w=1.36;
+  arch(x,y-.07,w+.22,h+.07,r+.09,trim,z);
+  arch(x,y,w,h,r,0x415159,z-.022);
+  strip(x,y,z-.037,.063,h+r,trim);
+  strip(x,y+h-.42,z-.039,w,.072,trim);
+  box(x,y-.122,z-.018,w+.31,.114,.19,trim)
+ };
+ const restaurant=-4*pitch;
+ for(let i=-5;i<=5;i++){
+  const x=i*pitch;
+  if(i>=1&&i<=3){
+   light(x,10.05,2.73,.26,true);
+   continue
+  }
+  const door=i===-4;
+  arch(x,door ? .05 : 1.57,door?1.77:1.39,door?3.46:1.94,.18,door?wood:0x283336,-.078);
+  for(let k=-2;k<=2;k++){
+   const v=k*.32;
+   S.quad(at(p,x+v-.147,3.717-v*v*.34,-.065),at(p,x+v+.147,3.717-v*v*.34,-.065),
+    at(p,x+v*1.23+.18,4.27,-.065),at(p,x+v*1.23-.18,4.27,-.065),0xc7b6ac)
+  }
+  light(x,5.42,2.47,.16);
+  light(x,9.98,2.38,.67)
+ }
+ box(restaurant,4.14,-.143,7.99,.64,.26,0x49453e);
+ sign(g,p,restaurant,4.46,-.299,2.79,.58,'Asador','#fbebd9','','bold 91px Georgia');
+ strip(center,.08,-.107,span,8.94,0x4d4641);
+ strip(center,9.05,-.159,span,H-9.05,0xb7a99e);
+ for(const i of [-1,0,1])light(center+i*pitch*.73,5.43,2.32,.08,true);
+ arch(center,.91,2.33,2.8,1.13,trim,-.18);
+ arch(center,.91,2.06,2.8,1.01,wood,-.203);
+ strip(center,.91,-.223,.049,3.78,0x221f1b);
+ for(const k of [-1,1]){
+  const pier=center+k*(span*.5-.71),shaft=center+k*1.73;
+  box(pier,.86,-.124,1.42,7.57,.51,trim);
+  box(pier,0,-.138,1.48,.9,.51,stone);
+  S.rod(at(p,shaft,.87,-.054),at(p,shaft,8.03,-.054),.428,trim,12,.375);
+  for(const [y,w,h] of [[.68,.98,.31],[7.82,.91,.16],[8.03,1.11,.26]])
+   box(shaft,y,-.056,w,h,.98,trim);
+  for(const y of [1.12,2.42])strip(center+k*.51,y,-.226,.77,1.07,0x604535);
+  const rail=center+k*2.85;
+  for(let n=-2;n<=2;n++)strip(rail+n*.155,.95,-.31,.04,.94,0x382f2a);
+  strip(rail,1.87,-.313,.88,.056,0x382f2a);
+  const x=center+k*1.72;
+  strip(x,2.51,-.494,.052,1.16,0x352c24);
+  box(x,3.09,-.501,.22,.33,.23,0x9b835b)
+ }
+ // Shallow steps are recessed in the portico.
+ steps(b,p,center,0,-.55,2.53,.43,.91,5,snow);
+ box(center,8.28,-.152,span+.11,.96,.78,trim);
+ sign(g,p,center,8.74,-.561,3.64,.42,'АМУРСКИЙ','#443c36','','bold 95px Georgia',4);
+ box(center,9.21,-.19,span+.45,.251,.91,snow?0xebecef:trim);
+ for(const k of [-1.4,-.54,.54,1.4]){
+  const x=center+k*pitch;
+  box(x,9.47,-.233,.562,H-9.71,.32,trim);
+  box(x,H-.48,-.247,.78,.26,.45,trim)
+ }
+ pediment(b,p,center,H-.18,-.34,span+.11,1.56,0xd7cbbd,snow?0xeceef1:trim)
 }
 
 function frontSide(world,b,g,o,c,e){
@@ -355,6 +445,7 @@ export function lenina13a(b,world,poly){
 export function makeLenina(world,b,g,index){
  districts(world,b,g,index,facade,(world,b,g,o,c)=>{
   footprint(world,b,o,c[1],0x666462);
+  if(o.id===830618312)return amurskiy(b,g,o,c[1]);
   if(o.id===103155558)return bankWing(world,b,g,o,c[1]);
   if(o.id===-15966824){
    artMuseum(world,b,g,o,c[1]);

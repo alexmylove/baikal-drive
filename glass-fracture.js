@@ -97,13 +97,17 @@ export function glassDamage(){
   if(!masks.has(i))masks.set(i,createMask(i));
   const mask=masks.get(i);
   const marks=mask.marks,seed=19743+1843*i;
-  const previous=marks.find(v=>Math.hypot(v.x-x,v.y-y)<.156);
+  // A repeat must exceed the strongest nearby crack, even before the
+  // pane fills up. Keep the original first-match rule for old saves.
+  let near;
+  for(const m of marks)if(Math.hypot(m.x-x,m.y-y)<.156){
+   if(!near||m.impact>=near.impact)near=m;
+   if(replay)break;
+  }
   if(marks.length>=3){
    // A fourth strike can still spread a crack on the same side pane.
    // Keep its origin and seed, never evict a distant fracture.
-   if(i<3||replay||!previous)return;
-   let near=previous;
-   for(const m of marks)if(Math.hypot(m.x-x,m.y-y)<.156&&m.impact>=near.impact)near=m;
+   if(i<3||replay||!near)return;
    if(near.impact>=21||impact<near.impact+3)return;
    near.impact=impact;
    mask.ctx.clearRect(...mask.region);
@@ -111,7 +115,7 @@ export function glassDamage(){
   }else{
    // Saved side marks are final cracks, not chronological impacts. An
    // upgraded earlier mark must not suppress a later one on reload.
-   if(previous&&(!replay||i<3)&&impact<previous.impact+3)return;
+   if(near&&(!replay||i<3)&&impact<near.impact+3)return;
    marks.push({x,y,impact});
    paint(mask.ctx,impact,x,y,seed+marks.length*193)
   }

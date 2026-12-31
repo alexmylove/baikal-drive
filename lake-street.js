@@ -227,8 +227,7 @@ export function lakeFurniture(world,b,g,index){
   }
   // The forestry boundary registers its own real masonry and iron fixtures
   // in stationPlots(). Do not keep an obsolete thin route-space chain here.
-  const q=r.at(71202.31,13.917);
-  b.solid.contact?.box(q.x,q.y-.24,q.z,q.h+Math.PI/2,8.073,6.672,3.3,'garage')
+  // The garage contact is emitted by stationPlots with its exact foundation.
  }
  if(index===285){
   // OSM 4506571024, on the station apron, between the two kiosks.

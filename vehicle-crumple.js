@@ -150,7 +150,11 @@ function sheet(x,y,z,list,out){
   if(scale<=.00001)return 0;
   let dx=0,dy=0,dz=0,dark=0;
   for(let i=0;i<list.length;i++){
-    const h=list[i],X=x-h.x,Y=y-h.y,Z=z-h.z;
+    const h=list[i];
+    // Roof contacts use the dedicated field above. During full replay
+    // their synthetic side normal must not dent the door below the belt.
+    if(h.roof)continue;
+    const X=x-h.x,Y=y-h.y,Z=z-h.z;
     if(Math.abs(X)>.891||Math.abs(Y)>h.height||Math.abs(Z)>.891)continue;
     const u=(X*h.nz-Z*h.nx)/h.width;
     const v=Y/h.height,d=(X*h.nx+Z*h.nz)/.859;
