@@ -9,6 +9,8 @@ const V=T.Vector3,Q=T.Quaternion;
 const up=new V(0,1,0),down=new V(0,-1,0);
 const FILT=.022,PAPER=.062,R=.00394;
 const TIMES={pack:2.81,light:1.9,puff:1.08,exhale:2.27,finish:1.21,drop:.724};
+const CINEMATIC_TIMES={puff:3,exhale:4.2};
+const duration=(phase,slow)=>slow&&CINEMATIC_TIMES[phase]||TIMES[phase]||Infinity;
 const BURN_TIME=124,PUFF=.068;
 const seats=[];
 for(let row=0;row<3;row++){
@@ -81,12 +83,21 @@ function makePack(parent,m){
   b.disc(m.white,[0,.0001,0],'y',.00354,1,16,0xf2eed9);
   b.ring(m.white,[0,0,0],'y',.00362,.00029,16,5,0xe3c084);
   const temp=group(),item=b.finish(temp,'Filter ends',false,false)[0];
-  const filters=new T.InstancedMesh(item.geometry,m.white,seats.length);
+  const filters=new T.InstancedMesh(item.geometry,m.white,seats.length-1);
   filters.name='Reserve';root.add(filters);
   const M=new T.Matrix4();
-  seats.forEach((v,i)=>filters.setMatrixAt(i,M.makeTranslation(v.x,v.y,v.z)));
+  seats.slice(1).forEach((v,i)=>filters.setMatrixAt(i,M.makeTranslation(v.x,v.y,v.z)));
   filters.computeBoundingSphere();
-  return {root,lid,filters};
+  // Slot zero holds the last, upside-down cigarette: white paper rim and
+  // dark tobacco instead of the filter face. It is not a second inventory.
+  const lucky=group(root,'Lucky cigarette tobacco end'),tip=new Batch();
+  lucky.position.copy(seats[0]);
+  tip.cylinder(m.white,[0,-.0109,0],'y',R,.0218,16,0xf5ecd1);
+  tip.disc(m.white,[0,.0001,0],'y',.00354,1,16,0x684423);
+  tip.ring(m.white,[0,0,0],'y',.00362,.00029,16,5,0xf1dfbc);
+  for(let i=0;i<13;i++){const a=i*2.3999,r=.0031*Math.sqrt((i+.5)/13);tip.disc(m.white,[Math.cos(a)*r,.00015,Math.sin(a)*r],'y',.00045,1,6,i%2?0xa57a49:0x493019)}
+  tip.finish(lucky,'Tobacco grains',false,false);
+  return {root,lid,filters,lucky};
 }
 // Pinch points live in the prop frame. A common skin sculptor makes the
 // steering hands, packet grip, lighter grip and index/thumb pinch consistent.
@@ -397,8 +408,8 @@ function makeProps(frame){
     const phase=bump?.phase??smoke.phase,t=bump?.time??smoke.elapsed;
     const recoil=smoke.jolt*(bump?.force??1);
     const take=phase==='pack',light=phase==='light',ending=phase==='finish';
-    const puff=phase==='puff'?Math.sin(PI*t/TIMES.puff):0;
-    const breathe=!bump&&phase==='exhale'?Math.sin(PI*clamp((t-.05)/1.44)):0;
+    const puff=phase==='puff'?Math.sin(PI*clamp(t/duration(phase,smoke.cinematicSlow))):0;
+    const breathe=!bump&&phase==='exhale'?Math.sin(PI*clamp((t-.05)/(smoke.cinematicSlow?3.8:1.44))):0;
     const w=clamp((camera.aspect-.42)/.92),fy=Math.tan(camera.fov*PI/360);
     const yaw=.129*Math.sin(age*.912)*.054;
     const settle=light?1-smooth(.021,.573,t):0;
@@ -419,9 +430,13 @@ function makeProps(frame){
       pack.root.position.set(-.059-.036*w-.061*back,-.092-.194*back+.006*Math.sin(3*t),-.272+.054*back);
       pack.root.rotation.set(.19+.186*open+.114*back,.207+.095*lift,.143-.151*back);
       pack.lid.rotation.x=-open*2.176;
-      pack.filters.count=count;
-      packed.setFromAxisAngle(new V(1,0,0),PI).premultiply(pack.root.quaternion);
-      position.copy(seats[count]).applyQuaternion(pack.root.quaternion).add(pack.root.position);
+      pack.filters.count=Math.max(0,count-(smoke.lucky?1:0));
+      pack.lucky.visible=!!smoke.lucky;
+      // The selected reserved cigarette begins tobacco-up and is turned to
+      // its normal filter-first mouth orientation along the extraction.
+      packed.setFromAxisAngle(new V(1,0,0),smoke.luckyInHand?0:PI).premultiply(pack.root.quaternion);
+      position.copy(seats[smoke.drawSlot]||seats[0]);if(smoke.luckyInHand)position.y-=PAPER+FILT;
+      position.applyQuaternion(pack.root.quaternion).add(pack.root.position);
       // Pull the whole length clear of the foil before tilting to the mouth.
       position.addScaledVector(aim.copy(up).applyQuaternion(pack.root.quaternion),.099*picked);
       position.x+=.0064*picked;
@@ -540,11 +555,20 @@ export class VehicleSmoke {
   reset(){
     this.sound.stop();this.hold();this.frame.visible=false;this.props?.clouds.clear();
     this.fall=null;this.jolt=0;this.hitAge=1;this.hitSide=0;this.driver?.userData.recoil?.(0,0);this.driver?.userData.smoking?.(0,0);this.external=false;
-    this.count=seats.length;this.remaining=0;this.shed=0;this.age=0;this.cinematicHold=false;this.cinematicHidden=false;this.stage('idle');
+    this.count=seats.length;this.remaining=0;this.shed=0;this.age=0;this.cinematicHold=false;this.cinematicHidden=false;this.cinematicSlow=false;this.lucky=true;this.luckyInHand=false;this.drawSlot=0;this.blockedLuckyAt=-Infinity;this.stage('idle');
   }
-  action(){
+  get reservedOnly(){return this.lucky&&this.count===1}
+  action(atFinalBench=false){
     if(this.disposed)return false;
     if(this.phase==='idle'&&this.count>0){
+      const lucky=!!(atFinalBench&&this.cinematicSlow&&this.lucky);
+      const normals=this.count-(this.lucky?1:0);
+      if(!lucky&&normals<=0){
+        const now=performance.now();if(now-this.blockedLuckyAt>6000){this.blockedLuckyAt=now;this.onLuckyBlocked?.()}
+        return false
+      }
+      this.luckyInHand=lucky;this.drawSlot=lucky?0:normals;
+      if(lucky)this.lucky=false;
       this.count--;this.shed=0;this.age=0;this.remaining=1;
       this.stage('pack');return true;
     }
@@ -571,12 +595,16 @@ export class VehicleSmoke {
     // catches, a reload resumes normal smouldering without a free refill.
     const active=this.phase==='light'?this.elapsed>.722:['smoke','puff','exhale'].includes(this.phase);
     const returned=this.phase==='pack'||this.phase==='light'&&!active;
-    return {count:this.count+(returned?1:0),phase:active?'smoke':'idle',remaining:active?this.remaining:0};
+    return {count:this.count+(returned?1:0),phase:active?'smoke':'idle',remaining:active?this.remaining:0,lucky:this.lucky||!!(returned&&this.luckyInHand)};
   }
   restore(data){
     this.reset();
     if(!data||typeof data!=='object'||!Number.isFinite(data.count))return;
     this.count=clamp(Math.trunc(data.count),0,seats.length);
+    // Older checkpoints have exactly their old count; migrate one existing
+    // item when possible, never conjure a cigarette into an empty pack.
+    this.lucky=this.count>0&&data.lucky!==false;
+    if(!this.lucky)this.count=Math.min(this.count,seats.length-1);
     if(data.phase==='smoke'&&this.count<seats.length&&Number.isFinite(data.remaining)&&data.remaining>0){
       this.remaining=clamp(data.remaining);this.shed=Math.floor((1-this.remaining)*7.3);
       this.stage('smoke');
@@ -585,7 +613,7 @@ export class VehicleSmoke {
   // Integrate over phase boundaries, independent of render FPS and game time.
   advance(dt){
     while(dt>1e-8&&this.phase!=='idle'){
-      const phase=this.phase,period=TIMES[phase]??Infinity;
+      const phase=this.phase,period=duration(phase,this.cinematicSlow);
       const burn=phase==='smoke'||phase==='puff'||phase==='exhale';
       const rate=burn&&!this.cinematicHold?1/BURN_TIME+(phase==='puff'?PUFF/period:0):0;
       const end=rate?this.remaining/rate:Infinity;
@@ -614,7 +642,7 @@ export class VehicleSmoke {
     }
     const was=this.frame.visible;
     this.frame.visible=!!cockpit&&!mirror&&this.phase!=='idle';
-    this.sound.update(this.phase,this.elapsed,this.frame.visible&&step>0);
+    this.sound.update(this.phase,this.elapsed,this.frame.visible&&step>0,this.cinematicSlow);
     // In a chase camera the cigarette is attached to the driver's actual lips,
     // never to the orbiting camera. The two instances share one burn clock.
     const exterior=!cockpit&&!mirror&&(

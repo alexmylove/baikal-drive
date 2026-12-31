@@ -59,7 +59,16 @@ export class Stereo{
    };
    d.el.ontimeupdate=()=>{if(d===this.deck&&this.shown)this.time()};
    d.el.onloadedmetadata=()=>{if(d===this.deck)enable('seek',this.element.duration>0)};
-   d.el.onplaying=()=>{if(d===this.deck){this.attempt=0;this.paint()}};
+   d.el.onplaying=()=>{if(d===this.deck){
+    // A direct arrival at the bench can start Polar cold. Fade only the
+    // newly-loaded lake deck, never restart an already playing cue.
+    if(this.lakeRadio?.fadeOnStart){
+     this.lakeRadio.fadeOnStart=false;
+     if(d.channel){d.level=1;d.channel.gain.setTargetAtTime(1,this.drive.ctx.currentTime,.85)}
+     else{this.lakeRadio.fadeStart=performance.now();this.volume()}
+    }
+    this.attempt=0;this.paint()
+   }};
    d.el.onpause=()=>{if(d===this.deck)this.paint()};
   }
   document.addEventListener('pointerdown',e=>{if(this.shown&&!e.target.closest('#dash,#stereo'))this.show(false)});
@@ -215,9 +224,24 @@ export class Stereo{
   if(d.channel)d.channel.gain.setTargetAtTime(g,this.drive.ctx.currentTime,.018);
   else this.volume()
  }
+ campBoost(){return this.lakeRadio&&this.lakeScene()==='camp'&&this.running&&this.prefs.soundSetting?1.12:1}
  volume(){
-  const v=(this.prefs.volume??.58)*(this.duck?.35:1);
-  if(this.master)this.master.gain.setTargetAtTime(v,this.drive.ctx.currentTime,this.duck?.11:.32);
+  const target=this.campBoost(),now=performance.now();
+  const prev=this.campTarget??1;
+  this.campTarget=target;
+  if(this.master)this.campMix=target;
+  else{
+   const dt=Math.max(0,Math.min(.25,(now-(this.campAt??now))/1000));
+   this.campMix=target+((this.campMix??1)-target)*Math.exp(-dt/.85);
+   const visit=this.lakeRadio;
+   if(visit?.fadeStart!=null){
+    const d=this.deck,f=Math.min(1,(now-visit.fadeStart)/1800);
+    d.level=f*f*(3-2*f);if(f===1)visit.fadeStart=null
+   }
+  }
+  this.campAt=now;
+  const v=Math.min(1,(this.prefs.volume??.58)*(this.campMix??1))*(this.duck?.35:1);
+  if(this.master)this.master.gain.setTargetAtTime(v,this.drive.ctx.currentTime,this.duck?.11:(target!==1||prev!==target)?.85:.32);
   for(const d of this.decks){d.el.muted=!this.prefs.soundSetting;d.el.volume=this.master?1:v*d.level}
  }
  toggle(){
@@ -318,11 +342,11 @@ export class Stereo{
   if(!entry){this.lakeDeclined=true;return changed}
   this.cancelNext();this.remember();
   const old=this.deck;
-  this.lakeRadio={side:this.side,program:this.program,list:this.list,index:this.index,title:this.title,scene:next};
+  this.lakeRadio={side:this.side,program:this.program,list:this.list,index:this.index,title:this.title,scene:next,fadeOnStart:next==='camp'};
   old.ticket++;old.waiting=false;old.el.pause();this.level(old,0);
   this.side=1-this.side;
   this.program=next==='camp'?'camp':'lake';this.list=[entry];this.index=0;
-  this.element.loop=true;this.level(this.deck,1);this.cue(this.deck,entry);
+  this.element.loop=true;this.level(this.deck,next==='camp'?0:1);this.cue(this.deck,entry);
   for(const n of document.querySelectorAll('[data-mix]'))n.setAttribute('aria-pressed','false');
   this.resetUI();return true
  }
@@ -356,7 +380,7 @@ export class Stereo{
  }
  tick(pack,speaking){
   if(this.syncLakeRadio()||this.syncPilotRadio())this.refresh();
-  if(this.duck!==speaking){this.duck=speaking;this.volume()}
+  if(this.duck!==speaking||this.campTarget!==this.campBoost()||(!this.master&&(Math.abs((this.campMix??1)-this.campTarget)>.001||this.lakeRadio?.fadeStart!=null))){this.duck=speaking;this.volume()}
   if(this.canPlay&&this.list.length>1){
    const el=this.element,remain=el.duration-el.currentTime;
    if(remain<13&&this.crossBlocked!==this.index&&el.duration>13){
@@ -372,11 +396,11 @@ export class Stereo{
    }
   }
   if(this.state()!=='play')return;
-  const signature=pack.count+':'+pack.phase+':'+pack.canPuff;
+  const signature=pack.count+':'+pack.phase+':'+pack.canPuff+':'+!!pack.reservedOnly;
   if(this.packState===signature)return;
   this.packState=signature;
   const active=pack.phase!=='idle';
-  $('packLabel').textContent=pack.count?'В пачке '+pack.count:'Пачка пуста';
+  $('packLabel').textContent=pack.reservedOnly?'Последняя · у Байкала':pack.count?'В пачке '+pack.count:'Пачка пуста';
   $('lightUp').textContent=active?'Затяжка':'Закурить';
   enable('lightUp',active?pack.canPuff:pack.count>0);
   enable('out',['smoke','puff','exhale'].includes(pack.phase))

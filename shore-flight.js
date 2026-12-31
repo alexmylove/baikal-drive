@@ -1,5 +1,7 @@
 import * as T from 'three';
-import {clamp,mix,smooth} from './route.js';
+import {clamp,mix,smooth,LENGTH} from './route.js';
+import {createFlightCourse} from './flight-course.js';
+import {makeLongFlightScenery} from './flight-scenery.js';
 import {bench,stand,canRest} from './shore-rest.js';
 import {makeFlightRelief} from './flight-relief.js';
 import {footPoint} from './foot-path.js';
@@ -106,12 +108,12 @@ function gull(scene){
  group.name='Байкал · чайка';group.visible=false;scene.add(group);
  return {
   update(t,cam,night){
-   group.visible=t>.3;
+   group.visible=t>.8;
    if(!group.visible)return;
-   const enter=ease(t,.3,5),beat=Math.sin(t*5.3);
+   const enter=ease(t,.8,11),beat=Math.sin(t*3.6);
    // Short sets of strokes, then glide. The same bird remains ahead even
    // while credits are shown and on every orbit.
-   const flap=(1-smooth(t,4,8))*.51+.28*smooth(Math.sin(t*.25),.57,.98);
+   const flap=(1-smooth(t,7,13))*.42+.28*smooth(Math.sin(t*.22),.57,.98);
    for(const {inner,outer,d} of wings){
     inner.rotation.z=d*(beat*flap-.038+.068*Math.sin(t*.81));
     outer.rotation.z=d*(.37*flap*Math.sin(t*5.3-1.1)+.09)
@@ -121,13 +123,13 @@ function gull(scene){
    group.position.applyQuaternion(cam.quaternion).add(cam.position);
    group.quaternion.copy(cam.quaternion);group.rotateY(-.18*Math.cos(t*.31));
    group.rotateZ(-.19*Math.sin(t*.36));group.rotateX(.09*beat*flap);
-   mat.color.setScalar(1-.66*(night||0));mat.opacity=smooth(t,.3,2.9)
+   mat.color.setScalar(1-.66*(night||0));mat.opacity=smooth(t,.8,5.4)
   },
   dispose(){group.removeFromParent();for(const geo of parts)geo.dispose();mat.dispose()}
  }
 }
 
-const packKeys=['count','phase','elapsed','age','remaining','shed','fall','hitAge','hitSide','jolt','cinematicHold','cinematicHidden'];
+const packKeys=['count','phase','elapsed','age','remaining','shed','fall','hitAge','hitSide','jolt','cinematicHold','cinematicHidden','cinematicSlow','lucky','luckyInHand','drawSlot','blockedLuckyAt'];
 export class ShoreFlight {
  constructor(walk){this.walk=walk;this.active=false;this.paused=false;this.haze=0}
  get eligible(){
@@ -154,11 +156,17 @@ export class ShoreFlight {
   // replacing it. For a very short stub hold only its remaining paper at
   // its existing visible length during the three temporary puffs.
   const existing=['pack','light','smoke','puff','exhale'].includes(pack.phase)&&pack.remaining>0;
-  if(!existing)pack.reset();
-  else pack.cinematicHold=pack.remaining<.43;
-  pack.cinematicHidden=false;
+  if(existing){
+   pack.cinematicHold=pack.remaining<.55;
+   // Keep the same lit cigarette and phase without an animation jump.
+   if(!pack.cinematicSlow&&pack.phase==='puff')pack.elapsed*=3/1.08;
+   if(!pack.cinematicSlow&&pack.phase==='exhale')pack.elapsed*=4.2/2.27;
+  }
+  pack.cinematicHidden=false;pack.cinematicSlow=true;
   this.active=true;this.paused=false;this.credits=false;this.age=0;this.puffs=existing&&pack.phase==='puff'?1:0;
-  this.third=null;this.lift=null;this.haze=0;this.bird=null;this.rolling=existing;
+  this.third=null;this.lift=null;this.haze=0;this.bird=null;this.rolling=existing;this.newCigarette=false;this.spent=null;this.noSmoke=false;this.viewPoint=null;
+  this.course=createFlightCourse(stage.world.route);
+  this.scenery=makeLongFlightScenery(stage.world);stage.scene.add(this.scenery.group);
   this.prepared=shoreReady(stage.world,true);
   this.bird=gull(stage.scene);
   this.relief=makeFlightRelief(stage.world);this.relief.group.visible=false;stage.scene.add(this.relief.group);
@@ -170,6 +178,13 @@ export class ShoreFlight {
   if(value)this.walk.stage.smoke.sound.stop();
   this.onChange?.(value?'pause':'resume')
  }
+ markSpent(pack){
+  if(!this.newCigarette||this.spent)return;
+  if(pack.phase==='light'&&pack.elapsed>=.722||['smoke','puff','exhale'].includes(pack.phase)){
+   this.spent={count:pack.count,phase:'idle',remaining:0,lucky:pack.lucky};
+   this.onCigaretteSpent?.(this.spent)
+  }
+ }
  frame(dt,cam){
   if(this.paused)return;
   const w=this.walk,{stage}=w,pack=stage.smoke;
@@ -177,25 +192,34 @@ export class ShoreFlight {
   this.relief.step();
   const age=this.age,blend=ease(age,0,1.7);
   this.prepared||=shoreReady(stage.world);
-  if(!this.rolling&&age>=1.9){
-   // Borrow the existing hand rig and synthetic sounds. This cinematic
-   // cigarette is temporary, even if the personal pack was already empty.
-   this.rolling=true;
-   if(!pack.action())return this.stop()
+  this.markSpent(pack);
+  if(!this.rolling&&!this.noSmoke&&age>=1.9&&pack.phase==='idle'){
+   // An actually empty migrated/replayed pack stays empty. The greeting
+   // still works as a quiet breath and flight, without a fictitious refill.
+   if(!pack.count){this.noSmoke=true;this.third=age+1.3}
+   else{
+    // At the eligible final bench, use the actual reserved item if present.
+    // The central action gate rejects this path anywhere else.
+    if(!pack.action(true))return this.stop();
+    this.rolling=true;this.newCigarette=true
+   }
   }
   if(this.rolling&&pack.canPuff&&this.puffs<3&&age>=3.2&&pack.elapsed>1.82){
    if(!pack.action())return this.stop();
    if(++this.puffs===3)this.third=age
   }
-  if(this.third!==null&&this.lift===null&&pack.phase==='exhale'&&pack.elapsed>=.62){
+  if(this.third!==null&&this.lift===null&&(this.noSmoke?age>=this.third+5.1:pack.phase==='exhale'&&pack.elapsed>=1.8)){
    if(this.prepared)this.lift=age;
    else return this.stop()
   }
-  if(age>30&&this.lift===null)return this.stop();
+  if(age>46&&this.lift===null)return this.stop();
   const t=this.lift===null?0:age-this.lift;
-  const head=this.third===null?0:ease(age-this.third,0,1.43);
-  const a=arc(t,this.eye);
-  if(t>1.55)pack.cinematicHidden=true;
+  const head=this.third===null?0:ease(age-this.third,0,4.6);
+  const a=this.course.frame(t,this.eye);
+  if(this.lift!==null)this.scenery.step(a);
+  const remote=this.scenery.usesScenery();
+  this.viewPoint=remote?stage.world.route.at(clamp(a.s??0,0,LENGTH)):null;
+  if(t>2.25)pack.cinematicHidden=true;
   if(t<4){
    if(w.mesh.root.visible&&blend>=.82){w.mesh.root.visible=false;w.trail(null)}
   }else if(!w.mesh.root.visible){
@@ -205,7 +229,7 @@ export class ShoreFlight {
   }
   this.haze=a.haze;
   // Render-only coast backdrop follows the same stationary stream anchor.
-  this.relief.group.visible=t>.5;
+  this.relief.group.visible=t>.5&&!remote;
   if(t>.5&&cam.far<2200){this.oldFar??=cam.far;cam.far=2200}
   const breath=.004*Math.sin(age*2.7)*(1-head);
   cam.position.set(a.x,a.y+breath,a.z).lerp(this.start.position,1-blend);
@@ -213,21 +237,27 @@ export class ShoreFlight {
   cam.quaternion.slerp(this.start.rotation,1-blend);
   const fov=cam.aspect<1?78:66;
   cam.fov=mix(this.start.fov,mix(fov,cam.aspect<1?67:55,a.lens),blend);
-  cam.near=mix(this.start.near,.016,blend)+.31*smooth(t,.16,1.55);
+  cam.near=mix(this.start.near,.016,blend)+.31*smooth(t,.35,3.3);
   cam.updateProjectionMatrix();cam.updateMatrixWorld();
   this.bird?.update(t,cam,stage.light?.night);
-  const veil=.63*smooth(t,0,1.1)*(1-smooth(t,1.1,3.8));
-  this.onFrame?.(veil,.55*smooth(t,34,duration));
-  if(t>=duration&&!this.credits){this.credits=true;this.onChange?.('credits')}
+  const veil=.51*smooth(t,0,1.7)*(1-smooth(t,1.7,6.2));
+  const end=this.course.creditsAt;
+  this.onFrame?.(veil,.55*smooth(t,end-5,end));
+  if(t>=end&&!this.credits){this.credits=true;this.onChange?.('credits')}
  }
  stop(){
   this.cancel();
   if(!this.active)return;
   const w=this.walk,{camera:cam,smoke:pack}=w.stage;
+  this.markSpent(pack);
   this.active=false;this.paused=false;this.credits=false;this.haze=0;
   this.bird?.dispose();this.bird=null;this.relief?.dispose();this.relief=null;
+  this.scenery?.dispose();this.scenery=null;this.course=null;this.viewPoint=null;
   if(this.oldFar!=null){cam.far=this.oldFar;this.oldFar=null}
   pack.reset();Object.assign(pack,this.before);
+  if(this.spent){
+   Object.assign(pack,this.spent,{elapsed:0,age:0,shed:0,luckyInHand:false,drawSlot:0,cinematicHold:false,cinematicHidden:false,cinematicSlow:false});
+  }
   cam.position.copy(this.start.position);cam.quaternion.copy(this.start.rotation);
   cam.fov=this.start.fov;cam.near=this.start.near;cam.updateProjectionMatrix();cam.updateMatrixWorld();
   w.mesh.root.visible=this.start.visible;w.input={};w.puffDue=false;w.shoot=false;

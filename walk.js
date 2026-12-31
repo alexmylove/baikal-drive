@@ -72,17 +72,17 @@ export class Walk {
   }
   if(!door)return false;
   this.seated=false;this.sitPath=false;this.pose=0;this.seatWait=0;
-  if(!$('footRest')){
-   const action=document.createElement('button');
-   action.id='footRest';action.type='button';action.className='pill';action.hidden=true;
-   action.onclick=()=>{action.blur();this.key('KeyH')};
-   $('footBar').prepend(action)
+  let restAction=$('footRest');
+  if(!restAction){
+   restAction=document.createElement('button');
+   restAction.id='footRest';restAction.type='button';restAction.className='pill';$('footBar').prepend(restAction)
   }
+  restAction.hidden=true;restAction.onclick=()=>{restAction.blur();this.key('KeyH')};
   this.returned=false;this.active=true;this.mode='exit';this.clock=0;this.side=side;this.age=0;this.msgUntil=0;
   this.slot=side>0?1:0;this.door=this.p=door;this.trailHome=[door];this.backIn=false;this.path=null;
   this.yaw=this.body=c.heading+side*1.17;this.pitch=-.15;
   this.turnToLook=false;this.seatLook=false;this.y=door.h;this.distance=0;this.speed=0;this.external=false;
-  this.here=false;this.shoot=false;this.stepId=0;this.puffDue=false;
+  this.here=false;this.shoot=false;this.stepId=0;this.puffDue=false;this.benchPoint=null;
   this.mesh??=createWalker();this.trail??=smokeTrail(scene);
   scene.add(this.mesh.root);this.mesh.root.visible=false;
   jet.state.doorTargets[this.slot]=1;
@@ -380,17 +380,29 @@ export class Walk {
    if(document.body.classList.contains('touch'))txt=txt.replace(/^[GPEH] · /,'').replace(/^(WASD|Мышью).*/,'Веди пальцем для обзора');
    if($(id).textContent!==txt)$(id).textContent=txt};
   const destination=this.finale.guided&&!(this.path&&this.backIn);
+  const benchReady=free&&destination&&!this.seated&&!this.sitPath&&canRest(this.p),marker=$('benchMarker');
+  $('walkUi').dataset.benchReady=String(!!benchReady);
+  // Project one real world-space bench marker, no additional renderer or world geometry.
+  let markVisible=false;
+  if(free&&destination&&!this.seated){
+   this.benchPoint??=new V(bench.x,this.sim.route.surface(bench.x,bench.z,undefined,this.p.s).height+1.54,bench.z);
+   this.benchProjection??=new V();
+   const q=this.benchProjection.copy(this.benchPoint).project(this.stage.camera);
+   markVisible=Number.isFinite(q.x+q.y+q.z)&&q.z>=-1&&q.z<=1&&Math.abs(q.x)<.94&&Math.abs(q.y)<.9;
+   if(markVisible){marker.style.left=((q.x+1)*50).toFixed(2)+'%';marker.style.top=((1-q.y)*50).toFixed(2)+'%'}
+  }
+  marker.hidden=!markVisible;
   const text=film?'Байкал':this.mode==='enter'?'Возвращаемся в салон':!free?'Выходим из машины':
    this.seated?'У костра  ·  Байкал':this.sitPath?'К лавочке':this.msgUntil>this.clock&&(!destination||!this.msg.startsWith('Мышью'))?this.msg:
    destination?(canRest(this.p)?'Лавочка у костра':'Спуститесь к лавочке'):this.path?'WASD · Перейти на ручное управление':
    this.atWater?'Листвянка  ·  На берегу Байкала':this.onSteps?'Спуск к воде':'WASD  Ходьба  ·  Shift  Бег  ·  C  Вид';
   set('footTitle',text);
   $('footRest').hidden=!free||!(this.seated||this.sitPath||canRest(this.p));
-  set('footRest',this.seated?'H · Встать':this.sitPath?'H · Остановиться':'H · Сесть у костра');
+  set('footRest',this.seated?'H · Встать':this.sitPath?'H · Остановиться':benchReady?'H · Сесть на лавку':'H · Сесть у костра');
   $('footBar').hidden=!free&&!film;
   set('footBack',film?'К прогулке':this.path&&this.backIn?'Остановиться':dist(this.p,this.door)<.67?'E · Сесть в машину':'E · К машине');
   set('footGo',this.path&&!this.backIn?'Остановиться':this.atWater?'P · Панорама':destination&&!canRest(this.p)?'P · К лавочке':'P · К воде');
-  set('footSmoke',pack.phase==='idle'?'G · Закурить ('+pack.count+')':'G · Затяжка');
+  set('footSmoke',pack.phase==='idle'?(pack.reservedOnly?'G · Последняя сигарета':'G · Закурить ('+pack.count+')'):'G · Затяжка');
   $('footOut').hidden=pack.phase==='idle';
   $('footGo').hidden=film||this.seated||!(destination||this.atWater||nearCastle(this.door,this.p)||this.p.s>71606&&this.p.s<71693||this.p.s>=71812&&this.p.s<72115);
   $('footCamera').hidden=film;

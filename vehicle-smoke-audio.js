@@ -7,13 +7,16 @@ const decay=f=>1-Math.exp(-TAU*f/SR);
 const clamp=t=>Math.max(0,Math.min(t,1));
 const smooth=t=>(t=clamp(t),t*t*(3-2*t));
 
-function synth(ctx,phase){
+// Stretch the envelope of cinematic breath, not the sound pitch.
+const pace=(phase,slow)=>slow?(phase==='puff'?3/1.08:phase==='exhale'?4.2/2.27:1):1;
+function synth(ctx,phase,speed=1){
   let seed=12731+phase.charCodeAt(1)*376;
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)>>>8)/16777216;
   const noise=()=>2*rand()-1;
-  const out=ctx.createBuffer(1,Math.ceil(SR*durations[phase]),SR),a=out.getChannelData(0);
+  const out=ctx.createBuffer(1,Math.ceil(SR*durations[phase]*speed),SR),a=out.getChannelData(0);
   // Damped shell resonance and an upper sideband for hard contact transients.
   function tap(time,f,tail,gain,metal=0){
+    time*=speed;
     const from=Math.round(SR*time),n=Math.min(a.length-from,Math.ceil(SR*tail*7.5));
     const stem=TAU*f/SR,harm=stem*(metal?1.87:1.476);
     for(let i=0;i<n;i++){
@@ -25,6 +28,7 @@ function synth(ctx,phase){
   // Flow through paper, foil, gas nozzle and lips, with internal turbulence.
   // High/low cutoffs use single-pole filters and independent envelopes.
   function flow(time,duration,gain,lo,hi,attack,release,air=0){
+    time*=speed;duration*=speed;attack*=speed;release*=speed;
     const from=Math.round(SR*time),n=Math.min(a.length-from,Math.round(duration*SR));
     const c1=decay(lo),c2=decay(hi),c3=decay(air?37:112);
     let l=0,h=0,rough=0,resonator=0,old=0;
@@ -105,7 +109,8 @@ export class SmokeAudio{
     this.source.disconnect();this.panner?.disconnect();
     this.panner=null;this.source=null;this.phase=null;
   }
-  update(phase,t,play){
+  update(phase,t,play,slow=false){
+    const speed=pace(phase,slow),key=speed===1?phase:phase+'-cinematic';
     const audio=this.audio;
     const ctx=audio?.ctx,sink=audio?._g?.limiter||audio?._g?.damp;
     if(!play||!durations[phase]||!audio?.enabled||audio?.paused||!sink||!ctx||ctx.state!=='running'){
@@ -115,17 +120,17 @@ export class SmokeAudio{
       this.stop();this.bank.clear();this.ctx=ctx;
     }
     const now=ctx.currentTime;
-    if(this.phase===phase&&Math.abs(now-this.started-t)<.157)return;
+    if(this.phase===key&&Math.abs(now-this.started-t)<.157)return;
     this.stop();
-    if(t>durations[phase]-.016)return;
-    if(!this.bank.has(phase))this.bank.set(phase,synth(ctx,phase));
+    if(t>durations[phase]*speed-.016)return;
+    if(!this.bank.has(key))this.bank.set(key,synth(ctx,phase,speed));
     const source=ctx.createBufferSource();
-    source.buffer=this.bank.get(phase);
+    source.buffer=this.bank.get(key);
     if(ctx.createStereoPanner){
       this.panner=ctx.createStereoPanner();this.panner.pan.value=pan[phase];
       source.connect(this.panner).connect(sink);
     }else source.connect(sink);
-    this.phase=phase;this.started=now-t;this.source=source;
+    this.phase=key;this.started=now-t;this.source=source;
     source.start(now,Math.max(0,t));
   }
 }

@@ -6,7 +6,7 @@ export function installAuthorLinks(){
  const bar=get('authorLinks');
  const obstacles=[...document.querySelectorAll(
   '#tools,.destination,#map-box,.meter,#lampReadout,#keyCard,#jump,#recoveryHints,#routeAction,#note,#subtitle,'+
-  '.steer-pad,.pedal-pad,#footTitle,#footDrive,#footBar,#footMove,#arrivalText,#arrivalButtons,#returnEnd'
+  '.steer-pad,.pedal-pad,#footTitle,#footDrive,#footBar,#footRest,#footMove,#arrivalText,#arrivalButtons,#returnEnd'
  )];
  let frame=0;
  function arrange(){

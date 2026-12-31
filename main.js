@@ -161,6 +161,7 @@ function setMode(mode){
  if(mode!=='play')stereo.show(false);
  stereo.refresh();
  const visible=mode==='play'||mode==='arrived'||mode==='walk';
+ $('#missionIntro').hidden=true;
  $('#walkUi').hidden=mode!=='walk';
  $('#home').hidden=mode!=='home'&&!(mode==='loading'||!stage&&['help','map'].includes(mode));
  $('#loading').hidden=mode!=='loading';
@@ -284,6 +285,18 @@ function failed(error){
  'Не загрузился участок игры. Проверь подключение к интернету и повтори запуск.';
  $('#retry').hidden=false
 }
+// The mission card appears once, after a new zero-kilometre trip actually
+// loaded. Continue and all map/relocation/recovery paths bypass it.
+function missionIntro(){
+ const card=$('#missionIntro');
+ $('#home').hidden=true;$('#loading').hidden=true;card.hidden=false;keys.clear();
+ return new Promise(resolve=>{
+  let timer=0,done=false;
+  const finish=()=>{if(done)return;done=true;clearTimeout(timer);card.removeEventListener('animationend',end);card.hidden=true;keys.clear();resolve()};
+  const end=e=>{if(e.target===card)finish()};
+  card.addEventListener('animationend',end);timer=setTimeout(finish,3500)
+ })
+}
 async function start(s=0,opt={}){
  if(state==='loading'||phoneUI?.portrait())return;
  try{
@@ -325,6 +338,12 @@ async function start(s=0,opt={}){
    stage.historyGuide=new hist.HistoricalGuide(stage,{mode:()=>state,modeTo:setMode,available:()=>!stereo.shown&&!contextLost&&!film()?.active,reset:()=>{last=carry=nextFrameAt=0}});
 
    stage.smoke.setAudio?.(audio);
+   stage.smoke.onLuckyBlocked=()=>{const text='Эту сигарету нужно выкурить у Байкала';if(state==='walk')stage.walk.message(text,3.8);else if(['play','arrived'].includes(state))hud.notify(text,sim,3.8)};
+   // Only the inventory consumed by a real ignition is durable during the
+   // cinematic. Keep the saved car, position, clock and completion intact.
+   stage.walk.finale.onCigaretteSpent=smoke=>{
+    const savedTrip=getKey('save');if(savedTrip?.completed)put('save',{...savedTrip,smoke})
+   };
    bindFilm(stage.walk.finale,filmChanged);
    stage.walk.onLake=()=>guide.play(47,sim);
    stage.walk.sound=kind=>audio.foot?.(kind);
@@ -347,6 +366,8 @@ async function start(s=0,opt={}){
   if(!opt.keep&&!opt.resume)put('save',null);
   progress(1,'В путь');saveAt=sim.time+6;refills=sim.refills;
   await nextFrame();stage.tick(0);hud.draw(sim,stage);
+  if(s===0&&!opt.keep&&!opt.resume)await missionIntro();
+  if(contextLost)return;
   achievements.begin(sim,stage,!resume&&s===0);
   setMode('play');
   if(!sim.totaled&&sim.fuel<sim.requiredFuel&&s<71400)hud.notify('Бензина может не хватить · С запасом нужно '+litres(sim.requiredFuel)+(mobile?' · АЗС на карте':' · M  АЗС'),sim,6.6);
@@ -487,9 +508,8 @@ function repair(){
 }
 function finish(){
  achievements.finish(sim,stage);
- const mins=Math.floor(sim.time/60),sec=Math.floor(sim.time%60);
- $('#arrivalText p').textContent='«Хранитель Байкала» (бывший Gold)  ·  '+km(sim.travel)+'  ·  '+(mins?mins+' мин ':'')+sec+' с  ·  '+sim.usedFuel.toFixed(1).replace('.',',')+' л';
- guide.play(46,sim);stage.view.delay=0;stage.view.drag=false;keys.clear();
+ // Keep the arrival/checkpoint and achievement, but hand the player to the mission, not a results board.
+ stage.view.delay=0;stage.view.drag=false;keys.clear();
  stage.finishLight.root.visible=false;
  put('save',snapshot());endLook=false;setMode('arrived')
 }
@@ -563,8 +583,7 @@ function action(code){
   return
  }
  if(state==='arrived'){
-  if(code==='Enter'||code==='KeyE'){driveOn();return}
-  if(code==='Digit5'){stepOutside();return}
+  if(['Enter','KeyE','Digit5'].includes(code)){stepOutside();return}
   if(code==='Escape'){endLook=!endLook;setMode('arrived');return}
   if(['KeyG','KeyX','KeyU','KeyI','KeyY','Digit1','Digit2','Digit3','Digit4','KeyO','KeyK'].includes(code))driveOn(false,true);
   else if(code!=='KeyC')return
