@@ -294,13 +294,19 @@ function makeClouds(parent){
   const slots=Array.from({length:164},()=>({p:new V(),v:new V(),t:0,life:0}));
   let tail=0,nextWisp=0,nextBreath=0,seed=1546858;
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)>>>8)/16777216;
-  const rotation=new Q();
-  function spawn(kind,p){
+  const rotation=new Q(),drift=new V();
+  function spawn(kind,p,plume){
     const q=slots[tail];tail=(tail+1)%slots.length;
     q.p.copy(p);q.t=0;q.kind=kind;q.seed=rand();q.spin=TAU*rand();
     const r=rand()-.5;
+    q.plume=plume;
     if(kind===0){
       q.v.set(.013+r*.026,.057+rand()*.035,-.009-.013*rand());q.life=1.48+rand()*.662;
+    }else if(plume){
+      // A few wider, longer rolls on the final breath. Same atlas, slots
+      // and draw as the close wisps. They stay in space as the eye passes.
+      q.v.set(.105+r*.24,.17+rand()*.16,-.87-rand()*.39).add(drift);
+      q.life=3.1+rand()*.68;
     }else if(kind===1){
       q.v.set(.102+r*.107,.062+rand()*.078,-.163-rand()*.172);q.life=1.533+rand()*.626;
     }else{
@@ -309,10 +315,10 @@ function makeClouds(parent){
   }
   function clear(){
     tail=0;nextWisp=0;nextBreath=0;
-    for(const q of slots)q.life=0;
+    for(const q of slots){q.life=0;q.plume=null}
     soft.flush();hard.flush();lit.flush();
   }
-  function update(dt,transform,tip,source,heat,flame,exhale,fall,t,winter){
+  function update(dt,transform,tip,source,heat,flame,exhale,fall,t,winter,plume,view){
     rotation.setFromRotationMatrix(transform);
     for(let i=0;i<slots.length;i++){
       const q=slots[(tail+i)%slots.length];
@@ -323,7 +329,7 @@ function makeClouds(parent){
       q.p.applyMatrix4(transform);q.v.applyQuaternion(rotation);
       if(q.kind===2)q.v.y-=2.02*dt;
       else{
-        const damping=Math.exp(-dt*(q.kind===1?1.26:.36));q.v.multiplyScalar(damping);
+        const damping=Math.exp(-dt*(q.plume?.55:q.kind===1?1.26:.36));q.v.multiplyScalar(damping);
         q.v.y+=dt*(q.kind===1?.108:.036);
         q.v.x+=dt*(.036+.077*Math.sin(t*5+q.p.y*19.1));
       }
@@ -334,6 +340,11 @@ function makeClouds(parent){
         const r=.00245+u*.026;
         const alpha=.184*smooth(0,.068,u)*smooth(1,.128,u);
         soft.paint(x+Math.sin(15*u+t*4)*r*.495,y,z,r,1.58,phase+2*u,1,alpha);
+      }else if(q.plume){
+        // Feather each sprite before the near plane and bound overdraw.
+        const r=Math.min(-z*.76,.014+(.23+.086*q.seed)*q.t);
+        const alpha=.38*smooth(0,.35,q.t)*smooth(1,.63,u)*smooth(.09,.46,-z);
+        if(alpha>0)soft.paint(x,y,z,r,1.12,phase-.74*q.t,.89-.67*q.plume.night,alpha);
       }else if(q.kind===1){
         const r=.011+.089*u+.029*q.seed*u;
         const alpha=(winter?.148:.114)*smooth(0,.134,u)*smooth(1,.216,u);
@@ -345,9 +356,16 @@ function makeClouds(parent){
       while(nextWisp>=.027){spawn(0,tip);nextWisp-=.027}
       lit.paint(tip.x,tip.y,tip.z+.0034,.0096+.0073*heat,1,0,1,clamp(heat*.46));
     }
-    if(exhale){
+    if(exhale&&(!plume||source.z<.48)){
       nextBreath+=dt*exhale;
-      while(nextBreath>=.0173){spawn(1,source);nextBreath-=.0173}
+      // The breeze carries some of the breath lakeward even when the
+      // player is turning back from a side glance. Fewer, broader quads.
+      if(plume){
+        drift.copy(plume.forward).transformDirection(view);
+        drift.z+=1;drift.multiplyScalar(.7);
+      }
+      const interval=plume?.076:.0173;
+      while(nextBreath>=interval){spawn(1,source,plume);nextBreath-=interval}
     }
     if(fall)for(let k=0;k<8;k++)spawn(2,tip);
     if(flame)lit.paint(tip.x,tip.y-.008,tip.z+.005,.022,1.36,0,1,flame*.684);
@@ -414,6 +432,10 @@ function makeProps(frame){
     const yaw=.129*Math.sin(age*.912)*.054;
     const settle=light?1-smooth(.021,.573,t):0;
     mouth.set(.008+.018*w+yaw*.17,-.085*fy*1.059+.00093*Math.sin(age*3.4),-.085+.0028*puff);
+    // Reproject the seated eye origin into the departing camera's frame.
+    // All parts of the cigarette, including ash, glow and emission points,
+    // inherit that offset together. Never scale or fade away the prop.
+    if(smoke.cinematicPlume)mouth.add(aim.copy(smoke.cinematicPlume.origin).applyMatrix4(camera.matrixWorldInverse));
     axis.set(.364+.345*w+yaw,.209+.091*puff+.012*Math.sin(2.93*age)+settle*.034,-.714-.239*(1-w)).normalize();
     finish.setFromUnitVectors(up,axis);
     position.copy(mouth);rotation.copy(finish);
@@ -511,7 +533,7 @@ function makeProps(frame){
       if(flight>.326)left=right=false;
     }
     source.copy(mouth);source.x-=.014;source.y+=.004;
-    clouds.update(dt,transform,tip,source,intensity,flame,breathe,fall,age,winter);
+    clouds.update(dt,transform,tip,source,intensity,flame,breathe,fall,age,winter,smoke.cinematicPlume,camera.matrixWorldInverse);
     // Let go and draw the arm towards the driver's lap before the prop
     // enters frame. Hands return in reverse order as the objects are stowed.
     const leftMotion=take?smooth(0,.286,t)*(1-smooth(2.084,2.387,t)):0;
@@ -554,6 +576,7 @@ export class VehicleSmoke {
   stage(name){this.phase=name;this.elapsed=0}
   reset(){
     this.sound.stop();this.hold();this.frame.visible=false;this.props?.clouds.clear();
+    this.cinematicPlume=null;
     this.fall=null;this.jolt=0;this.hitAge=1;this.hitSide=0;this.driver?.userData.recoil?.(0,0);this.driver?.userData.smoking?.(0,0);this.external=false;
     this.count=seats.length;this.remaining=0;this.shed=0;this.age=0;this.cinematicHold=false;this.cinematicHidden=false;this.cinematicSlow=false;this.lucky=true;this.luckyInHand=false;this.drawSlot=0;this.blockedLuckyAt=-Infinity;this.stage('idle');
   }

@@ -12,6 +12,23 @@ const ease=(t,a,b)=>{const u=clamp((t-a)/(b-a),0,1);return u*u*u*(10+u*(6*u-15))
 export const duration=39,loopPeriod=46;
 const join=14,omega=2*Math.PI/loopPeriod,Rx=50,Rz=72,Cz=78;
 
+// Follow a rate-limited target with an exponential response. Integrate the
+// ramp and any remaining time at rest exactly, even on a short final step.
+function neckAxis(degrees,speed){
+ const limit=degrees*Math.PI/180,tau=.085;
+ let goal=0,ramp=0,value=0;
+ return {
+  move(d){goal=clamp(goal+d,-limit,limit)},
+  step(dt){
+   const v=Math.sign(goal-ramp)*speed,run=Math.min(dt,Math.abs(goal-ramp)/speed);
+   value=ramp+v*(run-tau)+(value-ramp+v*tau)*Math.exp(-run/tau);
+   ramp=run<dt?goal:ramp+v*run;
+   value=ramp+(value-ramp)*Math.exp((run-dt)/tau);
+   return clamp(value,-limit,limit)
+  }
+ }
+}
+
 // The A* mesh has a 46 cm pitch. A diagonal across its last two nodes can
 // graze the corner of the seat. Approach the open strip between bench and fire
 // from either flank, validating the *whole* chord with live foot contacts.
@@ -97,6 +114,8 @@ export class ShoreFlight {
   const {stage}=w,pack=stage.smoke;
   this.start={position:cam.position.clone(),rotation:cam.quaternion.clone(),near:cam.near,fov:cam.fov,visible:w.mesh.root.visible};
   this.eye=w.y+1.25;
+  this.neck={yaw:neckAxis(48,2.4),pitch:neckAxis(17,1.35)};
+  this.release=null;this.plume=null;
   this.before=Object.fromEntries(packKeys.map(k=>[k,pack[k]]));
   // Already lighting or smoking? Continue that very cigarette instead of
   // replacing it. For a very short stub hold only its remaining paper at
@@ -115,8 +134,19 @@ export class ShoreFlight {
   this.scenery=makeLongFlightScenery(stage.world);stage.scene.add(this.scenery.group);
   this.prepared=shoreReady(stage.world,true);
   this.bird=createGull(stage.scene);
+  // Only the launch fade changes. Keep the model's actual animation clock,
+  // pose, bearing and projected size through the entire reveal.
+  this.fadeMaterials=new Set();
+  this.bird.group.traverse(o=>{
+   if(o.material?.transparent&&o.material.opacity===0)this.fadeMaterials.add(o.material)
+  });
   this.relief=makeFlightRelief(stage.world);this.relief.group.visible=false;stage.scene.add(this.relief.group);
   this.onChange?.('begin')
+ }
+ look(dx,dy){
+  if(!this.active||this.paused||this.release!==null||!Number.isFinite(dx)||!Number.isFinite(dy))return;
+  if(this.third!==null&&this.walk.stage.smoke.phase==='exhale')return;
+  this.neck.yaw.move(dx*.0038);this.neck.pitch.move(-dy*.0032)
  }
  pause(value){
   if(!this.active||value===this.paused)return;
@@ -159,6 +189,20 @@ export class ShoreFlight {
    else return this.stop()
   }
   if(age>46&&this.lift===null)return this.stop();
+  // Start leaving the sitter on the last out-breath. The later lift is
+  // still the original music/credits anchor, independent of the lens.
+  if(this.release===null&&this.third!==null){
+   if(this.noSmoke){
+    if(age>=this.third+3)this.release=this.third+3
+   }else if(pack.phase==='exhale'){
+    this.release=age-pack.elapsed;
+    this.plume=pack.cinematicPlume={
+     origin:cam.position.clone(),night:stage.light?.night||0,
+     forward:cam.position.clone().set(bench.fx,.17,bench.fz)
+    }
+   }
+  }
+  const out=this.release===null?0:age-this.release;
   const t=this.lift===null?0:age-this.lift;
   const head=this.third===null?0:ease(age-this.third,0,4.6);
   const a=this.course.frame(t,this.eye);
@@ -172,7 +216,7 @@ export class ShoreFlight {
   this.scenery.step(a,this.lift!==null,forward);
   const remote=this.scenery.usesScenery();
   this.viewPoint=remote?stage.world.route.at(clamp(a.s??0,0,LENGTH)):null;
-  if(t>2.25)pack.cinematicHidden=true;
+  if(t>2.5)pack.cinematicHidden=true;
   if(t<4){
    if(w.mesh.root.visible&&blend>=.82){w.mesh.root.visible=false;w.trail(null)}
   }else if(!w.mesh.root.visible){
@@ -186,16 +230,33 @@ export class ShoreFlight {
   if(t>.5&&cam.far<2200){this.oldFar??=cam.far;cam.far=2200}
   const breath=.004*Math.sin(age*2.7)*(1-head);
   cam.position.set(a.x,a.y+breath,a.z).lerp(this.start.position,1-blend);
+  // The lens moves up and out through the smoke. The lips stay at the
+  // bench. Blend the small displacement back into the accelerating course.
+  if(out>0&&t<4){
+   const glide=ease(out,.16,2.5)*(1-ease(t,0,4));
+   cam.position.x+=bench.fx*.22*glide;cam.position.z+=bench.fz*.22*glide;
+   cam.position.y+=.11*glide
+  }
   cam.rotation.set(mix(-.326+breath,a.pitch,head),-a.yaw,a.roll,'YXZ');
   cam.quaternion.slerp(this.start.rotation,1-blend);
+  const manual=1-ease(out,0,1.85);
+  if(manual){
+   cam.rotation.y-=this.neck.yaw.step(dt)*manual;
+   cam.rotation.x+=this.neck.pitch.step(dt)*manual
+  }
   const fov=cam.aspect<1?78:66;
   cam.fov=mix(this.start.fov,mix(fov,cam.aspect<1?67:55,a.lens),blend);
   cam.near=mix(this.start.near,.016,blend)+.31*smooth(t,.35,3.3);
   cam.updateProjectionMatrix();cam.updateMatrixWorld();
+  if(this.plume&&t<=2.5)this.plume.origin.set(bench.x,this.eye+breath,bench.z);
   this.bird?.update(t,cam,stage.light?.night,a);
-  const veil=.51*smooth(t,0,1.7)*(1-smooth(t,1.7,6.2));
+  if(this.plume&&this.bird.group.visible&&t<3.8){
+   const alpha=smooth(t,.48,1.53);
+   for(const m of this.fadeMaterials)m.opacity=Math.max(m.opacity,alpha)
+  }
+  const mist=this.plume?(.16-.11*this.plume.night)*smooth(out,.6,2.3)*(1-smooth(t,.65,2.5)):0;
   const end=this.course.creditsAt;
-  this.onFrame?.(veil,.55*smooth(t,Math.max(0,end-1.6),end+3.2));
+  this.onFrame?.(mist,.55*smooth(t,Math.max(0,end-1.6),end+3.2));
   if(t>=end&&!this.credits){this.credits=true;this.onChange?.('credits')}
  }
  stop(){
@@ -204,6 +265,7 @@ export class ShoreFlight {
   const w=this.walk,{camera:cam,smoke:pack}=w.stage;
   this.markSpent(pack);
   this.active=false;this.paused=false;this.credits=false;this.haze=0;
+  this.neck=this.release=this.plume=this.fadeMaterials=null;
   this.bird?.dispose();this.bird=null;this.relief?.dispose();this.relief=null;
   this.scenery?.dispose();this.scenery=null;this.course=null;this.viewPoint=null;this.nativeTarget=null;
   if(this.oldFar!=null){cam.far=this.oldFar;this.oldFar=null}

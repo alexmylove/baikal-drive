@@ -57,6 +57,15 @@ export function bindFilm(film,change){
  const dialog=get('shoreFilm'),pause=get('shorePause'),skip=get('shoreSkip'),back=get('shoreReturn');
  const titles=get('shoreCredits'),actions=get('shoreActions');
  const show=()=>{dialog.showModal();dialog.focus({preventScroll:true})}
+ // The modal owns free mouse motion. A locked mouse reports relative
+ // deltas to its lock target instead. Never capture, lock or unlock it here.
+ dialog.onpointermove=e=>{
+  if(dialog.open&&e.target===dialog&&e.pointerType==='mouse'&&!document.pointerLockElement)
+   film.look(e.movementX,e.movementY)
+ };
+ const lockedLook=e=>{
+  if(dialog.open&&document.pointerLockElement===get('view'))film.look(e.movementX,e.movementY)
+ };
  // Release the top layer for the existing orientation dialog. A rotation
  // pauses playback, and only the player can resume on return to landscape.
  if(document.documentElement.hasAttribute('data-mobile')){
@@ -92,6 +101,7 @@ export function bindFilm(film,change){
  film.onChange=event=>{
   if(event==='begin'){
    document.body.dataset.shore='film';
+   if('pointerLockElement' in document)document.addEventListener('mousemove',lockedLook);
    actions.hidden=false;titles.hidden=true;
    film.onFrame(0,0);show()
   }
@@ -99,6 +109,7 @@ export function bindFilm(film,change){
    titles.hidden=false; // Continue the flight; pause and skip remain available, focus stays put.
   }
   if(event==='end'){
+   if('pointerLockElement' in document)document.removeEventListener('mousemove',lockedLook);
    dialog.close();delete document.body.dataset.shore;
    get('view').focus({preventScroll:true})
   }
