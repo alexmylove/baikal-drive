@@ -501,9 +501,6 @@ function interact(engineOnly=false){
   const station=sim.nearestFuel;sim.fuel=3;sim.place(station.s,station.d);sim.auto(false);sim.idle=true;hud.reset(sim);stage.view.reset();
   stage.world.prepare(sim.p).then(()=>hud.notify(mobile?'У колонки. Нажми «Заправить до полного»':'У колонки. Нажми E для заправки',sim)).catch(failed);return
  }
- if(!engineOnly&&!sim.totaled&&!sim.damageState.wheelMask&&!(sim.gas&&sim.fuel<54.9)&&sim.p.s>11489&&sim.p.s<43389&&!sim.automatic&&Math.abs(sim.car.speed)<.3&&sim.engine){
-  start(47189,{keep:true});return
- }
  if(sim.refueling)return;
  const result=sim.interact(engineOnly);
  hud.notify(({stop:'Сначала остановись',off:'Двигатель выключен',on:'Двигатель запущен',fuel:'АИ-95'})[result],sim);

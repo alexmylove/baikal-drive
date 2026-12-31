@@ -117,10 +117,9 @@ export class Hud{
   else if(sim.stoppedAtLake&&!sim.completed)action='Завершить поездку';
   else if(sim.engine&&(sim.canExit&&port||(sim.totaled||sim.damageState.wheelMask)&&v<.35))action='Заглушить мотор';
   else if(!sim.engine)action=sim.fuel>0?'Завести мотор':'Вернуться на АЗС';
-  else if(s>11489&&s<43389&&!sim.automatic&&v<.3)action='Перейти к Тальцам';
   // Route-level actions stay separate, while the unique left control
   // handles contextual refuelling. Engine/recovery have their own buttons.
-  const routeAction=action==='Завершить поездку'||action==='Перейти к Тальцам';
+  const routeAction=action==='Завершить поездку';
   const carAction=action==='Заправить до полного'||action.startsWith('Заправляем')||action==='Вернуться на АЗС';
   this.action.hidden=!carAction;this.routeAction.hidden=!routeAction;
   if(carAction)show(this.action,action);if(routeAction)show(this.routeAction,(document.body.classList.contains('touch')?'':'E · ')+action);
