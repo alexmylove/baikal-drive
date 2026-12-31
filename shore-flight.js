@@ -162,7 +162,7 @@ export class ShoreFlight {
   const t=this.lift===null?0:age-this.lift;
   const head=this.third===null?0:ease(age-this.third,0,4.6);
   const a=this.course.frame(t,this.eye);
-  if(this.lift!==null)this.scenery.step(a);
+  this.scenery.step(a,this.lift!==null);
   const remote=this.scenery.usesScenery();
   this.viewPoint=remote?stage.world.route.at(clamp(a.s??0,0,LENGTH)):null;
   if(t>2.25)pack.cinematicHidden=true;

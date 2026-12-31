@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {flightWaterGeometry,releaseFlightHydro} from './flight-hydro.js';
 import {terminalNear,terminalTexture,terminalSample,terminalCoverage} from './terminal-water.js';
 import {Puddles,wetUniforms} from './puddles.js';
 import {clamp,smooth,mix} from './route.js';
@@ -191,6 +192,51 @@ const waterSource=`
 // 5760 bytes of data, no raster photography, no external requests.
 // Full data credits and disclaimer in credits.txt.
 const horizonData="/wQds/8EHr3/BB6z/wQeov8EH43/BB9z/wQeWP8EHlT/BB5o/wUehf8FH6j/BSCz/wUgpf8FIJX/BSCP/wUhh/8FInL/BSJU/wUiL/8FIRz/BSEh/wUhM/8FIUL/BSBF/wUgQ/8FID//BR84/wYhMf8GJC//BiQ0/wYkS/8GJHD/ByWO/wcmoP8HJ7T/Bye+/wcpv/8HKsX/Byq5/wcrof8HK4z/Bytv/wcrWP8HKlr/BiJl/wQZi/8EGsL/BBvW/wQc1/8EHLv/BBya/wQdpv8FHsH/BR/c/wUf1f8FIKj/BSCT/wUgl/8FIqr/BSLc/wUj8v8FJen/BSbh/wUn1P8FKdf/Bi/r/wYw+/8GMf3/BjL4/wYz8P8GNPH/BjTx/wY17f8GNuv/Bjfj/wY41/8GOL//BjmO/wY5Wv8GOEj/BjM6/wQoOf8EKC3/BCgG/wUpAP8GLwD/BjEk/wc4Vf8HOHv/Bzp2/wc6av8HOU7/Bzc7/wc2MP8HNST/BzUV/wc0C/8HMhT/BzEv/wYvXf8GL4z/Bi6a/wYuhf8GLmf/Bi5L/wYtSv8GLUv/Bi1L/wYsPv8GKzL/BitA/wYqU/8GKmb/Bihh/wYoYP8GKUv/BilB/wYoM/8GKCL/BicQ/wYmAP8GJQD/BiQA/wYiAP8GIQD/BiAA/wYeAPsGHAD2BhwA6wYaANwGGADOBhcAwgYVALYGEwCqBhIAnQYQAIwGDgB7BgwAawYJAFwGBwBOBgUAQAYEADEFAgAoBQEAIg0APiINAGUiDQB/Ig0AgCINAIAiDQCAIg0AgCINAIAiDQCAIg0AgCINAIAiDQCAIg0AgCINAIAiDQCAIg0AgCINAIAiDQCAIg0AgCINAIAiDQCAIg0AgCINAIAiDQCAIg0AgCINAIAiDQCAIg0AgCINAIAiDQCAIg0AgCINAIAiDQCCIg0AhCJwJoQj2k6QI+pTlCbuZZEn7WyQJ+tohCfnZX0n5WN2J+RhfCXiVncm52B2JedbeiTkVnEj6FR5IuVNhSPiUIcl4VmOJeJZiiblXoIm0U+DJu9ngSbzao4m8mqPKb1QiSq7T4Youkp2KLtIdCezQHonsz+EJ7RBgSm6S4Enu0aBJ8VNhijrbJUq9ICTLPSMjyzyiIkrnkGHLKJIky6lUZcwplmRMadbjjGqXoQyrWSEMaVcizKiW5Mzq2ibNqpymTisepY4rnuOOaBxiDqTaI86mG2UO5VwlT6XeY8/nIGFPpJzez2Lan89iWiLP4xwj0CNdo1BinSDQIhwej+IbnU/h2x3Po1wdT6QcnI9kXBwPJFtaDqRaWw4hVdvOJNkdTiJWpE4iFmaPX5dnj+McKA/jXOTP31klUF7ZqdEe23ASYKCuE+BkpNOgZF5SISEb0eEgHdLhIuwTHiBvFR4lLNVeJfFV3icrF14q6VeeLCuXnmvk2J4uZVheLaMY3e6cmF4tXRfeLBrXnmxel95sntge7Z/Xnuzel52q3xdhcF9X4PDbF1wn3dacZdtW2+ZZ1pqjm9XaohoVmqFb1ZvjHZWd5l1VYy1aVOMsHBRjalpU46xd1CTrpZRlriTVpXFnFeVyZBXlsh9VZjIeFWZyYBWmcqGV5nNiFeYzI1Xk8aJWYm7l1mNw5tcldmTXpTdlV2Q1YRejtSEXZXbjV+U4IVhlOWKX4/ZhWCHzIRgi9WEYorXfGCDxoRfhMOFYYXMh2OH1YdiiNR4YYfOZl+DxFVdf7dOWICrVFWAo3RVgaSYWozFll6Z5Y1ajcd7WH+pXVl9qWFWeZtkU3qUZlJ+loBTiq2RVpbHnleYzpdZmdWEWJrVgFed1XRXjLx2VnqegFZ6nX5XeZ5wV3mdbVOLq4NSm8GDWJzWhVid2HtUncxeUZOyYFCJoXRQiaKIUYeiilOOsIVSlryLUpW3jlSTvJZWksKbWJPHiFiPw4ZWjLeYWIy8il2LzYtbjceLWYu+ZFqIvmRXiLRkVImuWlKGpF5RhJ5fT4uhbE2Mm3dOh5eCT4ecjVCHnZFQhJl+UoGabE+DlWNLgopdSYCCcEqNk4ZLmKeDTYqZaEqPl1NEoZlLQamYUkCyoWlAs55xP7KacD26nnk9poeVPohrtUSIe8BKiI7HTIuXtE+Ln5hQiKCRUIqheFCZt3JNqMN4TZuwfU6NoYJPmrh8TqfEeEybrm5MkaF3S5ShgUyXpntNmKt2S5uqcUmfqHFIoal+SaOujUult41Mpr2PS6e8jk2qxYpOq8yRT6nKhFCpznJOpcJxS6e7cEupvXxMo7eJTaK7h02nw31Npb9wS6W4cEmuvnBKq7xsSam2b0emqmVGsrReRL28cEG7r31DuLGCRc3XjUTh7n9E3Ol0Q9jbfkLY2H9Er62GRLW1jkTW4IpGtrqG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";
+// The reverse-route film is a high, travelling view: use static mapped open water
+// rather than dragging the near car's 224x224 displaced square and stale mirror
+// through the Angara valley. Small wavelets are analytically attenuated when
+// their projected wavelength approaches a pixel; no white-pixel specular spikes.
+const cineWaterVertex=`
+ varying vec3 vFilmWater;
+ void main(){
+  vFilmWater=position;
+  gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);
+ }`;
+const cineWaterFragment=`
+ uniform float time,ice,flow,storm,cloud,night,dusk,skyRot,eveningRot;
+ uniform sampler2D env,goldTex;
+ uniform vec3 sunlight,haze;
+ varying vec3 vFilmWater;
+ vec2 band(vec2 p,vec2 axis,float k,float amp,float phase){
+  float t=dot(p,axis)*k+phase;
+  // Average out features before fewer than two screen samples cover a cycle.
+  float pass=1.-smoothstep(.65,2.7,fwidth(t));
+  return axis*(cos(t)*amp*pass);
+ }
+ void main(){
+  vec3 eye=cameraPosition-vFilmWater;float dist=length(eye);vec3 v=eye/max(dist,.001);vec2 q=vFilmWater.xz;
+  float gust=.5+.5*sin(dot(q,vec2(.0043,.0017))-.27*time);
+  vec2 slope=band(q,vec2(.8,-.6),.195,.021,-.77*time)+
+             band(q,vec2(.31,.951),.472,.012,-1.15*time)+
+             band(q,vec2(-.64,.768),1.25,.007,-1.59*time);
+  slope*=mix(.72,1.12,gust)*(1.+.65*storm)*(1.-.86*ice)*(1.-.44*flow);
+  slope*=1.-smoothstep(230.,960.,dist);
+  vec3 N=normalize(vec3(slope.x,1.,slope.y)),r=reflect(-v,N);
+  vec2 uv=vec2(fract(atan(r.z,r.x)*.159154943+.5+skyRot),.5+asin(clamp(abs(r.y),0.,1.))*.318309886);
+  vec3 sky=min(texture2D(env,uv).rgb,vec3(1.7));if(dusk>.003)sky=mix(sky,min(texture2D(goldTex,vec2(fract(uv.x+eveningRot),uv.y)).rgb,vec3(1.7)),dusk);
+  sky=mix(sky*.61,haze*.72,cloud*.81);
+  float reflection=.065+.53*pow(1.-clamp(dot(v,N),0.,1.),3.8);
+  vec3 deep=mix(vec3(.021,.079,.114),vec3(.023,.096,.106),flow)*(.965+.07*gust)*(1.-.31*cloud);
+  float sun=pow(max(0.,dot(r,sunlight)),94.)*.56*(1.-cloud)*(1.-.6*ice)*(1.-smoothstep(290.,1120.,dist));
+  vec3 col=mix(deep,sky,reflection)+sun*mix(vec3(1.,.88,.69),vec3(1.,.57,.29),dusk);
+  float snow=.5+.5*sin(q.x*.0087+q.y*.0053+.9*sin(q.y*.006))*cos(q.y*.014-q.x*.007);
+  col=mix(col,mix(vec3(.15,.23,.29),vec3(.42,.52,.62),snow*.48+.26*reflection),ice);
+  col*=mix(vec3(1.),vec3(.043,.072,.135),night);
+  float air=mix(1.-exp(-.00069*.00069*dist*dist),1.-exp(-.0021*.0021*dist*dist),cloud);
+  gl_FragColor=vec4(mix(col,haze,air),1.);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+ }`;
 function lakeProfile(){
  const t=new T.DataTexture(Uint8Array.from(atob(horizonData),c=>c.charCodeAt(0)),720,2,T.RGBAFormat,T.UnsignedByteType);
  t.wrapS=T.RepeatWrapping;t.magFilter=t.minFilter=T.LinearFilter;t.generateMipmaps=false;t.needsUpdate=true;return t
@@ -303,6 +349,7 @@ export class Water{
   this.u.terminalEnabled={value:0};this.u.terminalMask={value:null};this.u.terminalRows={value:new Float32Array(5)};
   Object.assign(this.u,wetUniforms());
   this.mesh=new T.Mesh(geo,new T.ShaderMaterial({defines:mobile?{MOBILE_WATER:1}:{},uniforms:this.u,vertexShader:waveSource,fragmentShader:waterSource,side:T.DoubleSide}));
+  this.nearGeo=geo;this.nearMat=this.mesh.material;this.remoteMat=null;this.remoteGeo=null;this.viewWater=false;
   this.mesh.frustumCulled=false;this.mesh.renderOrder=3;scene.add(this.mesh);
   const mountain=new T.CylinderGeometry(1990,1990,345,192,1,true);
   this.hills=new T.Mesh(mountain,new T.ShaderMaterial({side:T.BackSide,uniforms:uniforms({haze:fog,winter:0,city:0,dusk:0,night:0,shoreBlend:0,legacyOffset:0,legacyScale:.094,cloud:0,storm:0,profile:lakeProfile()}),
@@ -311,12 +358,12 @@ export class Water{
  }
  setBudget(tier){
   if(mobile)return;const n=tier===2?76:tier===1?112:this.baseSegments;
-  if(n===this.gridSegments)return;this.mesh.geometry.dispose();this.mesh.geometry=surfaceMesh(n);this.gridSegments=n
+  if(n===this.gridSegments)return;this.nearGeo.dispose();this.nearGeo=surfaceMesh(n);if(!this.viewWater)this.mesh.geometry=this.nearGeo;this.gridSegments=n
  }
  reflect(stage,dt){
   const m=this.shimmer,u=this.u,p=stage.sim.p,style=stage.style;
   const close=p.bank<132||stage.sim.arrived;
-  if(mobile||!this.mesh.visible||!close||u.ice.value>.97||stage.eco||style==='low'||stage.compact&&style!=='high'){
+  if(this.viewWater||mobile||!this.mesh.visible||!close||u.ice.value>.97||stage.eco||style==='low'||stage.compact&&style!=='high'){
    u.sheen.value=0;m.reset();return
   }
   // With the view facing inland the reflection target is out of frame.
@@ -331,9 +378,24 @@ export class Water{
   m.draw(stage,this.mesh);
   u.sheen.value=m.ready?1:0
  }
- update(p,t,camera){
+ setFlightWater(flight){
+  if(flight===this.viewWater)return;
+  this.viewWater=flight;
+  if(flight){
+   this.remoteGeo=flightWaterGeometry(T);
+   this.remoteMat=new T.ShaderMaterial({uniforms:this.u,vertexShader:cineWaterVertex,fragmentShader:cineWaterFragment,side:T.DoubleSide});
+   this.remoteMat.polygonOffset=true;this.remoteMat.polygonOffsetFactor=-.15;this.remoteMat.polygonOffsetUnits=-1;
+   this.mesh.geometry=this.remoteGeo;this.mesh.material=this.remoteMat;
+  }else{
+   this.mesh.geometry=this.nearGeo;this.mesh.material=this.nearMat;
+   this.remoteGeo.dispose();this.remoteMat.dispose();this.remoteGeo=this.remoteMat=null;releaseFlightHydro();
+  }
+  this.shimmer.reset();this.u.sheen.value=0;
+ }
+ update(p,t,camera,remote=false){
   const u=this.u,L=this.light,river=p.s<1000;
-  const near=river||p.s>64239||(p.s>14989&&p.bank<230);
+  if(remote!==this.viewWater)this.setFlightWater(remote);
+  const near=remote||river||p.s>64239||(p.s>14989&&p.bank<230);
   this.mesh.visible=near;
   const scale=river?.38:p.s>64639?.77:1.04;
   const base=river?-32.8:p.s>64639?0:p.y-16;
@@ -350,13 +412,13 @@ export class Water{
   if(!near)return;
   // Lazily bind only within sight of the finish peninsula. Elsewhere
   // the existing shader follows its original station projection.
-  const terminal=p.s>71500&&terminalNear(camera.position)&&terminalCoverage(this.route?.contacts?.world?.cells,u.terminalRows.value);
+  const terminal=!remote&&p.s>71500&&terminalNear(camera.position)&&terminalCoverage(this.route?.contacts?.world?.cells,u.terminalRows.value);
   if(terminal&&!u.terminalMask.value)u.terminalMask.value=terminalTexture();
   u.terminalEnabled.value=+terminal;
-  this.mesh.position.set(camera.position.x,river?RIVER_LEVEL:LAKE_LEVEL,camera.position.z);
+  if(remote)this.mesh.position.set(0,0,0);else this.mesh.position.set(camera.position.x,river?RIVER_LEVEL:LAKE_LEVEL,camera.position.z);
   u.center.value.set(p.x+p.rx*(p.bank-p.d),p.z+p.rz*(p.bank-p.d));
   u.normalBank.value.set(p.rx,p.rz);
-  if(this.route){
+  if(this.route&&!remote){
    const heights=u.shoreSamples.value;
    for(let j=0;j<25;j++){
     const q=this.route.at(p.s+(j-12)*7);

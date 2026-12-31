@@ -3,11 +3,15 @@
 // bounded moving window of coarse relief, mapped road and cadastral shells.
 // OpenStreetMap contours are reused from the local project's coast sectors.
 import * as T from 'three';
-import {coastBuildings} from './flight-coast-buildings.js';
+import {coastBuildings,approachBuildings,coastalStreets,terminalOwners} from './flight-coast-buildings.js';
 import {desktopTier} from './desktop-quality.js';
 import {smooth,mix,LENGTH,rng} from './route.js';
 import {bench} from './shore-rest.js';
-import {Batch,axis} from './mesh.js';
+import {Batch} from './mesh.js';
+import {flightBank,flightLevel,prepareFlightHydro,releaseFlightHydro} from './flight-hydro.js';
+import {END_SPUR,centre,portLevel,villageRoad} from './port-road.js';
+import {portPlots} from './geo/port-plots.js';
+import {flightMaterials,addCottage,canopy,detailCoverage} from './flight-vista.js';
 
 const TILE=960,RANGE=205;
 const key=(a,b)=>a+':'+b;
@@ -17,23 +21,40 @@ const dry=(x,z,r)=>mix(r.terrain(x,z),
  (35+18*Math.sin(x*.0009+z*.0005)+14*Math.cos(z*.0017-x*.0009))*(.8+.2*Math.cos(x*.004)),
  smooth(-r.mapMargin({x,z}),0,1850));
 function region(index,a,b){
- const k=key(a,b);let q=index.get(k);if(!q)index.set(k,q={segments:[],road:[],buildings:[]});return q
+ const k=key(a,b);let q=index.get(k);if(!q)index.set(k,q={segments:[],road:[],lanes:[],buildings:[]});return q
 }
-const none={segments:[],road:[],buildings:[]};
+const none={segments:[],road:[],lanes:[],buildings:[]};
 function* buildIndex(r,index){
  let last=r.at(0);
  // Dense enough that the low-detail road follows the real centre line,
  // including urban bends, but stored only in small spatial buckets.
- for(let s=20;s<=LENGTH+19;s+=20){
+ for(let s=20;s<=END_SPUR+19;s+=20){
   if(s%800===0)yield;
-  const p=r.at(Math.min(s,LENGTH)),a=last,b=p,u=b.x-a.x,v=b.z-a.z,l=u*u+v*v;
+  const dist=Math.min(s,END_SPUR),p=r.at(dist,dist>LENGTH?centre(dist):0);if(dist>LENGTH)p.y=portLevel(dist,p.y);const a=last,b=p,u=b.x-a.x,v=b.z-a.z,l=u*u+v*v;
   if(l<.01){last=p;continue}
   const seg={a,b,u,v,k:1/l},mx=(a.x+b.x)/2,mz=(a.z+b.z)/2;
   for(let i=floor(Math.min(a.x,b.x)-RANGE);i<=floor(Math.max(a.x,b.x)+RANGE);i++)
    for(let j=floor(Math.min(a.z,b.z)-RANGE);j<=floor(Math.max(a.z,b.z)+RANGE);j++)region(index,i,j).segments.push(seg);
   region(index,floor(mx),floor(mz)).road.push(seg);last=p
  }
- for(const [id,levels,usage,path] of coastBuildings){
+ // Split only shipped local road alignments into spatial buckets. The last
+ // gravel approach runs back on itself, so sample its own polyline, not the
+ // tangent of the surveyed route. Coordinates, not interpolated station IDs.
+ const extra=[...coastalStreets,[5.3,1,villageRoad.flatMap(([st,d])=>{const p=r.at(st,d);return [p.x,p.z]})]];
+ for(const [width,service,path] of extra){
+  for(let k=2;k<path.length;k+=2){
+   const x=path[k-2],z=path[k-1],u=path[k]-x,v=path[k+1]-z,len=Math.hypot(u,v);if(len<.2)continue;
+   const n=Math.ceil(len/8);
+   for(let m=0;m<n;m++){
+    const a=m/n,b=(m+1)/n,mx=x+(a+b)*.5*u,mz=z+(a+b)*.5*v;
+    region(index,floor(mx),floor(mz)).lanes.push({x:x+a*u,z:z+a*v,X:x+b*u,Z:z+b*v,rx:-v/len,rz:u/len,w:Math.min(4.4,Math.max(1.3,width*.5)),service})
+   }
+  }
+  yield
+ }
+ const used=new Set();
+ for(const [id,levels,usage,path] of [...coastBuildings,...approachBuildings,...portPlots]){
+  if(used.has(id))continue;used.add(id);
   const poly=[];let x=0,z=0;
   for(let i=0;i<path.length-2;i+=2){poly.push([path[i],path[i+1]]);x+=path[i];z+=path[i+1]}
   x/=poly.length;z/=poly.length;
@@ -53,32 +74,46 @@ function nearest(index,x,z){
 }
 function grade(world,index,x,z){
  const raw=dry(x,z,world.route),p=nearest(index,x,z);
- if(!p)return raw;
+ const bank=flightBank(x,z),level=flightLevel(x,z);
+ const wet=bank<0,dist=Math.abs(bank);
+ // The 48 m DEM contains broad water flats near exactly the source lake datum.
+ // Sink mapped open water decisively and grade dry land towards its actual OSM bank.
+ let h=wet ? level-Math.min(13,.31+dist*.45)
+  : dist<192 ? mix(level+Math.min(dist*.30,11),Math.max(level+1.1,raw),smooth(dist,8,87)) : raw;
+ if(!p)return h;
  const coast=p.s>64500;
  if(coast&&p.d>Math.max(4,p.bank)){
   const water=smooth(p.d,Math.max(4,p.bank)-4,Math.max(4,p.bank)+22);
-  return mix(Math.min(raw,p.y-.26),Math.min(raw,-4.75),water)
+  return mix(Math.min(h,p.y-.5),Math.min(h,-4.75),water)
  }
- return mix(p.y-.20,raw,smooth(p.dist,11,coast?85:121))
+ return mix(p.y-.42,h,smooth(p.dist,11,coast?70:99))
 }
-function* tile(world,group,index,i,j,low){
- const winter=world.winter,n=low?12:20,step=TILE/n,X=i*TILE,Z=j*TILE;
+function* tile(world,group,index,i,j,low,mats){
+ const winter=world.winter,n=low?20:32,step=TILE/n,X=i*TILE,Z=j*TILE;
+ const depths=[];
  const rows=[],colors=[],pos=[],uv=[],norm=[],ids=[];let lo=Infinity,hi=-Infinity;
  // Sample the identical global grid, including its shared borders.
  // This means adjacent tiles have exactly the same edge heights/normals.
  for(let z=0;z<=n;z++){
-  if(z%2===0)yield;let row=[];rows.push(row);
+  if(z%2===0)yield;let row=[],depth=[];rows.push(row);depths.push(depth);
   for(let x=0;x<=n;x++){
    const a=X+x*step,b=Z+z*step,h=grade(world,index,a,b);row.push(h);
    lo=Math.min(lo,h);hi=Math.max(hi,h);pos.push(a,h,b);uv.push(a/9,b/9);
-   if(x&&z){const u=(z-1)*(n+1)+x-1;ids.push(u,u+n+1,u+1,u+1,u+n+1,u+n+2)}
-   const raw=dry(a,b,world.route);
-   const p=nearest(index,a,b),side=smooth(p?.dist??200,12,88);
-   const d=smooth(raw,15,85)*side;
-   const band=.5+.24*Math.sin(a*.021+b*.009)+.16*Math.sin(b*.038-a*.006)+.09*Math.sin(a*.062+b*.047);
-   const t=d*(.49+.44*band);
-   if(winter)colors.push(mix(.86,.27,t),mix(.94,.38,t),mix(1,.46,t));
-   else colors.push(mix(.79,.33,t),mix(1.02,.58,t),mix(.71,.41,t))
+   const p=nearest(index,a,b),bank=flightBank(a,b),level=flightLevel(a,b);depth.push(bank);
+   // Exact vector water covers deep cells. Never submit the hidden DEM floor;
+   // retain a full diagonal of submerged border so no dry island can be lost.
+   if(x&&z&&Math.max(depths[z-1][x-1],depths[z-1][x],depth[x-1],bank)>=-step*1.42){
+    const u=(z-1)*(n+1)+x-1;ids.push(u,u+n+1,u+1,u+1,u+n+1,u+n+2)
+   }
+   const side=smooth(p?.dist??200,12,70),forest=canopy(a,b,h-level)*side;
+   const strand=bank>=0 ? (1-smooth(bank,2,18))*smooth(h-level,-1,1.3) : 0;
+   // Aerial crown masses are visible between sparse individual silhouettes;
+   // shore gravel is muted rather than a bright unbroken painted outline.
+   const band=.5+.24*Math.sin(a*.025+b*.015)+.18*Math.cos(b*.019-a*.007);
+   const meadow=winter?[.72,.80,.89]:[.73,.86,.54];
+   const pine=winter?[.10,.195,.205]:[.15,.35,.235];
+   const scree=winter?[.52,.54,.56]:[.56,.53,.42];
+   for(let k=0;k<3;k++)colors.push(mix(mix(meadow[k]*(.91+.14*band),pine[k],forest),scree[k],strand*.74));
   }
  }
  for(let z=0;z<=n;z++){
@@ -95,7 +130,7 @@ function* tile(world,group,index,i,j,low){
  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
  g.setAttribute('normal',new T.Float32BufferAttribute(norm,3));g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(ids);
  g.boundingBox=new T.Box3(new T.Vector3(X,lo,Z),new T.Vector3(X+TILE,hi,Z+TILE));g.boundingSphere=g.boundingBox.getBoundingSphere(new T.Sphere());
- const land=new T.Mesh(g,world.mats.turf);group.add(land);land.name='Flight tile ground';
+ if(ids.length){const land=new T.Mesh(g,mats.turf);group.add(land);land.name='Flight tile ground'}else g.dispose();
  // Roofs, road strips and tree bases follow the very same triangulated
  // heightfield, including triangles straddling a neighbouring tile.
  function skin(x,z){
@@ -106,10 +141,11 @@ function* tile(world,group,index,i,j,low){
   return u+v<=1?A+(B-A)*u+(C-A)*v:D+(C-D)*(1-u)+(B-D)*(1-v)
  }
  const blocks=new Batch(),trees=new Batch(),rec=index.get(key(i,j))||none;
+ const owner=[], markOwner=(v=0)=>{while(owner.length<blocks.pos.length/3)owner.push(v)}, owners=new Map(terminalOwners);
  let count=0;
  for(const e of rec.road){
   if(++count%28===0)yield;
-  const {a,b}=e,w=4.7,mat=winter?0x8c9398:0x505153;
+  const {a,b}=e,w=4.4,mat=winter?0x69757c:0x50565a;
   const pt=(p,d,mark=0)=>{
    const x=p.x+p.rx*d,z=p.z+p.rz*d,h=skin(x,z);
    // Coarse terrain may interpolate below the lake across a 48m coastal
@@ -126,7 +162,7 @@ function* tile(world,group,index,i,j,low){
   // halves of the ribbon. A longer quad could cut through a crest.
   let p=a;
   for(let n=1;n<=4;n++){
-   const q=n===4?b:world.route.at(mix(a.s,b.s,n/4));
+   const st=mix(a.s,b.s,n/4),q=n===4?b:world.route.at(st,st>LENGTH?centre(st):0);if(st>LENGTH&&n!==4)q.y=portLevel(st,q.y);
    for(const [l,r] of [[-w,0],[0,w]])blocks.quad(pt(p,l),pt(p,r),pt(q,r),pt(q,l),mat,undefined,[0,1,0]);
    if(p.s>64500){
     const c=winter?0xb7bdbe:0x857a59;
@@ -140,12 +176,21 @@ function* tile(world,group,index,i,j,low){
    }
    // One pale centre stripe, actual alignment, no fake active traffic.
    if((Math.floor(a.s/20)&1)===0)blocks.quad(pt(p,-.08,.038),pt(p,.08,.038),pt(q,.08,.038),pt(q,-.08,.038),winter?0xe1e7e7:0xd9d3be,undefined,[0,1,0]);
-   p=q
+   markOwner(Math.min(286,Math.floor((p.s+q.s)*.002)));p=q
   }
  }
+ for(const l of rec.lanes){
+  if(++count%32===0)yield;
+  const {x,z,X,Z,rx,rz,w,service}=l;
+  const midX=(x+X)/2,midZ=(z+Z)/2,p=nearest(index,midX,midZ);
+  if(p&&p.dist<4.2||flightBank(midX,midZ)<-2)continue;
+  const pt=(a,b,d)=>[a+rx*d,skin(a+rx*d,b+rz*d)+.18,b+rz*d];
+  blocks.quad(pt(x,z,-w),pt(x,z,w),pt(X,Z,w),pt(X,Z,-w),winter?(service?0xa9aba8:0x818b93):(service?0x8c8473:0x6a6b69),undefined,[0,1,0]);
+ }
+ markOwner(-1);
  for(const {id,levels,usage,poly,x,z} of rec.buildings){
   if(++count%20===0)yield;
-  const y=skin(x,z);if(y<.4)continue;
+  const y=skin(x,z);if(y<flightLevel(x,z)+.32||flightBank(x,z)<-3)continue;
   const h=3.1*Math.max(1,levels||((usage===2)?3:1))+.45;
   const tone=[0xc4b49e,0xbfb9ac,0xcebfb7,0xbcc0ba,0xb8a696,0xc0ad9a][Math.abs(id)%6],roof=winter?0xcad3d8:[0x655b55,0x8e5143,0x505b5c,0x78675d][Math.abs(id)%4];
   for(let k=0;k<poly.length;k++){
@@ -153,31 +198,43 @@ function* tile(world,group,index,i,j,low){
    if(Math.hypot(c-a,d-b)<.05)continue;
    blocks.quad([a,skin(a,b)-.32,b],[c,skin(c,d)-.32,d],[c,y+h,d],[a,y+h,b],tone)
   }
+  if(addCottage(blocks,poly,y+h,id,levels,usage,roof,winter)){markOwner(owners.get(id)||0);continue;}
   const rings=poly.map(([a,b])=>new T.Vector2(a,b));
   for(let tri of T.ShapeUtils.triangulateShape(rings,[])){
    const v=tri.map(k=>[poly[k][0],y+h,poly[k][1]]);
    const s=(v[1][2]-v[0][2])*(v[2][0]-v[0][0])-(v[1][0]-v[0][0])*(v[2][2]-v[0][2]);
    if(s<0)[v[1],v[2]]=[v[2],v[1]];blocks.tri(...v,roof,undefined,[0,1,0])
   }
+  markOwner(owners.get(id)||0)
  }
- const rnd=rng(Math.imul(i,52849)^Math.imul(j,92821)^5779),limit=low?100:180;
- for(let a=0;a<limit;a++){
-  if(a%32===0)yield;
-  const x=X+rnd()*TILE,z=Z+rnd()*TILE,y=skin(x,z),p=nearest(index,x,z);
-  if(y<15||p&&p.dist<23||rec.buildings.some(b=>Math.hypot(x-b.x,z-b.z)<16))continue;
-  if(rnd()>.58+.25*Math.sin(x*.014+z*.019))continue;
-  const h=14+rnd()*13,w=h*(.28+.07*rnd()),f=rnd()*Math.PI,slot=(rnd()*3|0)/3;
-  const s=.72+.3*rnd(),tone={r:s*.94,g:s,b:s*(winter?1.09:.89)};
-  for(let n=0;n<2;n++){
-   const a=f+n*Math.PI*.5,u=Math.sin(a)*w,v=Math.cos(a)*w;
-   trees.quad([x-u,y-.4,z-v],[x+u,y-.4,z+v],[x+u,y+h,z+v],[x-u,y+h,z-v],tone,[slot+.002,.008,slot+.331,.496],[0,1,0],.46)
+ const rnd=rng(Math.imul(i,52849)^Math.imul(j,92821)^5779);
+ // A bounded collection of irregular groves rather than single isolated
+ // billboards; vertex canopy colour keeps their more distant mass continuous.
+ const groves=low?44:78;
+ for(let a=0;a<groves;a++){
+  if(a%4===0)yield;
+  const mx=X+rnd()*TILE,mz=Z+rnd()*TILE,spread=16+rnd()*40,num=5+(rnd()*(low?5:9)|0);
+  for(let k=0;k<num;k++){
+   const theta=rnd()*Math.PI*2,r=Math.sqrt(rnd())*spread,x=mx+r*Math.sin(theta),z=mz+r*Math.cos(theta);
+   if(x<X||x>=X+TILE||z<Z||z>=Z+TILE)continue;
+   const y=skin(x,z),p=nearest(index,x,z),d=flightBank(x,z);
+   if(d<5||y<flightLevel(x,z)+1||p&&p.dist<18||rec.buildings.some(b=>Math.abs(x-b.x)<17&&Math.abs(z-b.z)<17))continue;
+   const dens=canopy(x,z,y-flightLevel(x,z));
+   if(rnd()>dens*.87+.08)continue;
+   const h=10+rnd()*13.8,w=h*(.25+.08*rnd()),f=rnd()*Math.PI,slot=(rnd()*3|0)/3;
+   const shade=.64+.27*rnd(),tone={r:shade*.88,g:shade,b:shade*(winter?1.09:.93)};
+   for(let n=0;n<2;n++){
+    const a=f+n*Math.PI*.5,u=Math.sin(a)*w,v=Math.cos(a)*w;
+    trees.quad([x-u,y-.55,z-v],[x+u,y-.55,z+v],[x+u,y+h,z+v],[x-u,y+h,z-v],tone,[slot+.002,.008,slot+.331,.496],[0,1,0],.53)
+   }
   }
  }
- yield;blocks.emit(group,world.mats.solid,false,false);trees.emit(group,world.mats.tree,false,false)
+ yield;const streets=blocks.emit(group,mats.solid,false,false);if(streets){streets.name='Flight mapped corridor';markOwner();streets.geometry.setAttribute('aFlightOwner',new T.Float32BufferAttribute(owner,1))}
+ const wood=trees.emit(group,mats.tree,false,false);if(wood)wood.name='Flight groves';
 }
 export function makeLongFlightScenery(world){
  const group=new T.Group();group.name='Long flight scenic window';group.visible=false;
- const index=new Map(),indexJob=buildIndex(world.route,index),tiles=new Map();
+ const mask=detailCoverage(world),mats=flightMaterials(world,mask),index=new Map(),indexJob=buildIndex(world.route,index),tiles=new Map();
  let indexed=false,disposed=false,cx=null,cz=null,work=null,wanted=[],inUse=false;
  const low=world.mobile||desktopTier===2,radius=low?2:3;
  const release=o=>{o.removeFromParent();o.traverse(v=>v.geometry?.dispose())};
@@ -193,22 +250,22 @@ export function makeLongFlightScenery(world){
   if(work&&!keep.has(work.k)){work.job.return();release(work.group);work=null}
  };
  const ready=()=>cx!==null&&[-1,0,1].every(a=>[-1,0,1].every(b=>tiles.has(key(cx+a,cz+b))));
- function step(a){
-  if(disposed||Math.hypot(a.x-bench.x,a.z-bench.z)<420)return;
+ function step(a,air=true){
+  if(disposed)return;mask.step();if(!prepareFlightHydro())return;
   fill(a.x,a.z);
   const start=performance.now();let jumps=0;
   do{
    if(!indexed){indexed=indexJob.next().done;continue}
    if(!work){let q=wanted.shift();while(q&&tiles.has(q.k))q=wanted.shift();if(!q)break;
-    const g=new T.Group();work={...q,group:g,job:tile(world,g,index,q.i,q.j,low)}}
+    const g=new T.Group();work={...q,group:g,job:tile(world,g,index,q.i,q.j,low,mats)}}
    if(work.job.next().done){group.add(work.group);tiles.set(work.k,work.group);work=null}
   }while(++jumps<8&&performance.now()-start<2.1);
-  if(!inUse&&Math.hypot(a.x-bench.x,a.z-bench.z)>1220&&ready()){
+  if(air&&!inUse&&Math.hypot(a.x-bench.x,a.z-bench.z)>38&&ready()){
    inUse=true;group.visible=true
   }
  }
  return {group,step,usesScenery(){return inUse},stats(){return {tiles:tiles.size,wanted:wanted.length,ready:ready(),inUse,radius}},
  dispose(){if(disposed)return;disposed=true;indexJob.return();if(work){work.job.return();release(work.group);work=null}
-  group.removeFromParent();for(const o of tiles.values())release(o);tiles.clear();index.clear();wanted=[];inUse=false}
+  group.removeFromParent();for(const o of tiles.values())release(o);tiles.clear();index.clear();wanted=[];inUse=false;for(const m of Object.values(mats))m.dispose();mask.dispose();releaseFlightHydro()}
  }
 }

@@ -586,7 +586,7 @@ export class Stage{
   this.light.update(scenic||here,dt,this.camera,sim.clock?.minute,this.world);
   this.weather.update(this,dt);
   this.smoke.update({dt,time,cockpit:walk?this.walk.first:cockpit,winter,mirror:false});
-  this.sea.update(scenic||here,time,this.camera);
+  this.sea.update(scenic||here,time,this.camera,!!scenic);
   this.fx?.update(c,{dt,time,winter,weather:this.weather,engine:sim.engine,cockpit,roughness:sim.route.surface(c.x,c.z).roughness});
   if(!render)return;
   r.info.reset();
