@@ -66,7 +66,7 @@ export class Hud{
   const port=sim.atPort;
   const m=sim.progress;
   show(this.meters,sim.completed?'Свободная поездка':dist(FINISH-m));
-  const exit=$('#stepOutside');exit.hidden=false;exit.disabled=!sim.canExit;exit.title=sim.canExit?'Выйти из машины':'Выход доступен у финиша на стоянке';
+  const exit=$('#stepOutside');exit.hidden=false;exit.disabled=!sim.canExit;exit.title=sim.canExit?'Выйти из машины':sim.exitSpeed>=5?'Сбавь скорость до менее 5 км/ч':'Нужна безопасная остановка';
   const next=!sim.completed&&upcomingTurn(m);
   const delta=next?next[0]-m:Infinity;
   this.next.hidden=delta>(s>10745?630:244)||!next;

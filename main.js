@@ -106,7 +106,7 @@ function cigarette(putOut){
 }
 function write(){
  if(stage)stereo.remember();
- if(sim?.arrived&&sim.completed&&state==='walk')put('save',snapshot());
+ if(sim?.arrived&&state==='walk')put('save',snapshot());
  if(sim&&sim.p.s>20&&!sim.arrived&&state!=='home'&&state!=='loading'&&returnTo!=='arrived')put('save',snapshot())
 }
 // These are the same controls in the travelling panel or the paused
@@ -481,13 +481,17 @@ function driveOn(ignite=true,cockpit=stage.view.cockpit){
  hud.notify(sim.engine?(sim.completed?'Свободная поездка · M  Карта':sim.progress>71997?'По улице Горького к «Хранителю Байкала»':'К повороту у колеса обозрения'):'1  Окно  ·  G  Закурить  ·  E  Завести мотор',sim,4)
 }
 function stepOutside(){
- if(!sim?.canExit)return;
+ if(!sim||!['play','arrived'].includes(state))return;
+ if(!sim.canExit){
+  if(state==='play')hud.notify(sim.exitSpeed>=5?'Сбавь скорость до менее 5 км/ч':'Сначала останови машину на безопасной поверхности',sim);
+  return
+ }
  keys.clear();
  if(!stage.walk.begin()){
   if(sim.arrived)driveOn(false,true);
   hud.notify('Нет места у дверей. Переставь машину',sim);return
  }
- sim.park();setMode('walk')
+ sim.park();setMode('walk');write()
 }
 function interact(engineOnly=false){
  if(sim.flooded||sim.car.overturned){reset();return}

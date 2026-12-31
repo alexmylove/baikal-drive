@@ -150,14 +150,16 @@ export class Drive{
  }
  get progress(){return progress(this.p)}
  get parking(){return inBay(this.p)}
- get canExit(){return !this.car.overturned&&!this.flooded&&!this.refueling&&!this.automatic&&Math.abs(this.car.speed)<.35&&
-  (this.totaled?!this.car._flight&&Math.abs(this.car.lateralSpeed)<.35:this.completed||this.p.s>PIER-32)}
+ // Actual planar speed, including reverse and side-slip; a stopped
+ // autopilot can be parked too. The walker still needs a free supported door.
+ get exitSpeed(){const c=this.car;return Math.max(Math.abs(c.speed),Math.hypot(c.vx,c.vz))*3.6}
+ get canExit(){return !this.car.overturned&&!this.car._flight&&!this.flooded&&!this.refueling&&this.exitSpeed<5}
  get atPort(){return this.p.s>PIER-32||this.completed}
  park(){
-  this.engine=false;this.automatic=false;this.idle=true;this.arrived=true;
+  this.engine=false;this.automatic=false;this._irkutsk=null;this.pilot.reset();this.idle=true;this.arrived=true;
   this.turn=0;this.reverse=false;this.reverseWait=0;this.stopped=0;
   const c=this.car;
-  c.vx=c.vz=c.speed=c.yawRate=c.throttle=0;c.brake=1
+  c.vx=c.vz=c.speed=c.lateralSpeed=c.yawRate=c.throttle=0;c.brake=1
  }
  resumeDrive(ignite=true){
   this.arrived=false;this.idle=true;this.engine=ignite&&this.fuel>0;

@@ -62,6 +62,7 @@ export class Walk {
    for(const d of [1.73,1.52,1.94,1.29]){
     const v=local(c,d*sign,-.05);
     door=footPoint(this.sim,v.x,v.z,p.s,c.height);
+    if(door&&(!Number.isFinite(door.h)||this.sim.route.mapMargin(door)<=48))door=null;
     if(door){side=sign;break}
    }
    if(door)break
@@ -265,7 +266,7 @@ export class Walk {
   }else{
    if(a>1.37)jet.setCockpit(false);
    if(a>1.7)jet.state.doorTargets[this.slot]=0;
-   if(a>2.38){this.mode='walk';this.age=0;this.message('Мышью можно оглядеться · P  К воде',2.9)}
+   if(a>2.38){this.mode='walk';this.age=0;this.message(this.atWater||nearCastle(this.door,this.p)||this.p.s>71606&&this.p.s<71693||this.p.s>=71812&&this.p.s<72115?'Мышью можно оглядеться · P  К воде':'Мышью можно оглядеться · E  К машине',2.9)}
   }
  }
  camera(dt,cam){
