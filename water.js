@@ -3,6 +3,7 @@ import {Puddles,wetUniforms} from './puddles.js';
 import {clamp,smooth,mix} from './route.js';
 const mobile=typeof document!=='undefined'&&document.documentElement.hasAttribute('data-mobile');
 import {desktopTier} from './desktop-quality.js';
+import {RIVER_LEVEL,LAKE_LEVEL} from './water-zones.js';
 function surfaceMesh(n){const geo=new T.PlaneGeometry(2,2,n,n);geo.rotateX(-Math.PI/2);
  const a=geo.attributes.position,expand=x=>x*(36+80*x*x+3100*x**8);
  for(let i=0;i<a.count;i++){a.setX(i,expand(a.getX(i)));a.setZ(i,expand(a.getZ(i)))}return geo
@@ -329,7 +330,7 @@ export class Water{
   h.night.value=u.night.value=L.night||0;
   h.winter.value=+L.winter;h.city.value=+river;h.dusk.value=+L.dusk;
   if(!near)return;
-  this.mesh.position.set(camera.position.x,river?-32.8:0,camera.position.z);
+  this.mesh.position.set(camera.position.x,river?RIVER_LEVEL:LAKE_LEVEL,camera.position.z);
   u.center.value.set(p.x+p.rx*(p.bank-p.d),p.z+p.rz*(p.bank-p.d));
   u.normalBank.value.set(p.rx,p.rz);
   if(this.route){

@@ -78,6 +78,40 @@ body.cockpit.touch #hud #shortcuts{bottom:calc(94px + env(safe-area-inset-bottom
 }
 #keyCard:has(#keyList:not([hidden])){box-shadow:0 8px 24px #04091240}
 
+/* Restore situational assistance in the old center action area.
+   The left panel is still the only persistent set of car controls. */
+#hud #recoveryHints{
+ position:absolute;left:50%;bottom:13%;transform:translateX(-50%);z-index:2;
+ display:flex;flex-flow:row wrap;justify-content:center;gap:6px;
+ width:max-content;max-width:min(40vw,480px);pointer-events:none
+}
+#hud #recoveryHints button{
+ display:inline-flex;align-items:center;justify-content:center;gap:7px;
+ min-width:0;max-width:100%;min-height:38px;padding:8px 12px;color:inherit;
+ font:550 14px/18px var(--am-text);letter-spacing:0;text-align:center;white-space:normal;
+ pointer-events:auto;text-shadow:none;background:#101925dc
+}
+#hud #recoveryHints #hintEngine{background:var(--lime);color:#1e2732}
+#hud #recoveryHints button:hover{color:var(--lime)}
+#hud #recoveryHints #hintEngine:hover{color:#1e2732}
+#hud #recoveryHints button:focus-visible{outline:2px solid var(--lime);outline-offset:1px}
+#hud:has(#routeAction:not([hidden])) #recoveryHints{bottom:calc(13% + 50px)}
+html[data-mobile] #hud #recoveryHints{
+ bottom:calc(var(--mb) + var(--ms) + 7px);max-width:min(45vw,320px)
+}
+body.touch #hud #recoveryHints kbd,html[data-mobile] #hud #recoveryHints kbd{display:none}
+html[data-mobile] #hud #recoveryHints button{min-height:44px;font-size:13px;line-height:16px;padding:6px 11px}
+html[data-mobile] #hud:has(#routeAction:not([hidden])) #recoveryHints{bottom:calc(var(--mb) + var(--ms) + 52px)}
+html[data-mobile] #hud:has(#keyList:not([hidden])) #recoveryHints{
+ left:calc(var(--ml) + min(256px,100vw - var(--ml) - var(--mr)) + 6px);
+ right:var(--mr);width:auto;max-width:none;transform:none;justify-content:center
+}
+@media(min-width:621px) and (max-width:1190px){
+ html:not([data-mobile]) #hud:has(#keyList:not([hidden])) #recoveryHints{
+  left:calc(var(--pad) + min(336px,100vw - 2*var(--pad)) + 8px);right:var(--pad);width:auto;max-width:none;transform:none
+ }
+}
+
 /* On small screens the collapsed entry still sits left; opening it uses the
    map column temporarily, never touches either pedal or steering buttons. */
 html[data-mobile] [data-state=play] #hud #shortcuts{

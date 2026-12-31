@@ -25,6 +25,7 @@ import {shoreGround,bankRidge} from './coast-level.js';
 import {ringGround} from './landmarks-ring-return.js';
 import {ringPost} from './city-ring.js';
 import {makeRing,ringIds} from './landmarks-ring.js';
+import {solnechnyNear} from './landmarks-ring-bridges.js';
 import {novaDacha,novaGround,novaKiosk} from './tract-retail.js';
 import {makeBoulevard,boulevardIds} from './landmarks-boulevard.js';
 import {theatre,theatreIds} from './city-theatre.js';
@@ -768,7 +769,7 @@ export class Scenery{
    const dist=Math.abs(i*250+125-p.s);
    // Render radius only: all contact sectors and near road obstacles remain.
    // Even sectors also own the cadastral meshes for the following 250m.
-   g.visible=i===286&&p.s>71640||dist<(desktopEco?(i%2===0?461:311):desktopTier===2?(i%2===0?505:390):desktopTier===1?(i%2===0?600:480):i%2===0?738:614);
+   g.visible=i===31&&solnechnyNear(p.x,p.z)||i===286&&p.s>71640||dist<(desktopEco?(i%2===0?461:311):desktopTier===2?(i%2===0?505:390):desktopTier===1?(i%2===0?600:480):i%2===0?738:614);
    if(g.userData.undergrowth)g.userData.undergrowth.visible=!desktopTier||dist<(desktopEco?167:desktopTier===2?260:355);
    if(g.visible){g.userData.clock?.(minute);guide?.(p.s,t);setSignals(lights,t);for(const {boat,h,s} of boats){
     const scale=12/boat.userData.length;

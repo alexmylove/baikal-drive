@@ -59,15 +59,18 @@ function section(b,a,c,ya,yc,opt={}){
   const at=(t,d,h=0)=>b.xyz(lerp(a,c,t,d),ya+(yc-ya)*t+h,true);
   // Only 26135651 uses the main carriageway mesh underneath this span.
   // District sends positions relative to its origin, contacts use world metres.
-  const part=!cover&&bridge&&b.shared?.solid.contact;
+  const part=b.shared?.solid.contact;
   const global=([x,y,z])=>[x+b.base.x,y+b.base.y,z+b.base.z];
   const line=(i,j,d,width,h,color)=>{
     b.face(at(i,d+width/2,h),at(j,d+width/2,h),at(j,d-width/2,h),at(i,d-width/2,h),color);
   };
   if(cover){
     const asphalt=b.winter?0xebf0f3:0xc2c3c4;
-    b.slab(at(0,half),at(1,half),at(1,-half),at(0,-half),asphalt,
-      [0,phase/6.4,w/6.4,(phase+len)/6.4],'road');
+    const q=[at(0,half),at(1,half),at(1,-half),at(0,-half)];
+    b.slab(...q,asphalt,[0,phase/6.4,w/6.4,(phase+len)/6.4],'road');
+    // Reuse the rendered deck's exact triangles, not the reservoir bed or
+    // the centreline of the playable route. Own these with sector 31.
+    part?.roadQuad({pos:q.flatMap(global),idx:[0,1,2,0,2,3]},true);
     for(let j=1;j<lanes;j++){
       const d=(j/lanes-.5)*w;
       if(j===lanes*.5&&median){
@@ -85,7 +88,7 @@ function section(b,a,c,ya,yc,opt={}){
       const u=at(0,inside,.167),v=at(1,inside,.167),w=at(1,outside,.167),t=at(0,outside,.167);
       const q=[t,w,v,u];if(s<0)q.reverse();
       b.slab(...q,b.winter?snow:0xb8b3a5,[0,0,len/5.62,walk/5.62],'sidewalk');
-      if(part)part.walkQuad({pos:q.flatMap(global),idx:[0,1,2,0,2,3]});
+      if(part)part.walkQuad({pos:q.flatMap(global),idx:[0,1,2,0,2,3]},0,cover);
       const edge=[at(0,inside,-.179),at(1,inside,-.179),v,u];
       if(s>0)edge.reverse();
       b.face(...edge,curb);
@@ -180,6 +183,10 @@ function tie(b,a,c,outbound){
       const point=(k,f,h)=>at((i+k)/n,f,h);
       handrail(b,point,d*6.433,len/n,false,d);
       crash(b,point,d*5.199,len/n,d,false);
+      const part=b.shared?.solid.contact,g=([x,y,z])=>[x+b.base.x,y+b.base.y,z+b.base.z];
+      const edgeAt=(f,r,top,source)=>part?.edge(g(point(0,f,.167+r)),g(point(1,f,.167+r)),r,top-.167-2*r,source);
+      edgeAt(d*6.433,.046,1.107,'bridge-handrail');
+      edgeAt(d*5.147,.132,.759,'bridge-guard');
     }
   }
 }
@@ -195,6 +202,7 @@ function firstApproach(b,id){
     const q=[f(0,u),f(1,v),f(1,0),f(0,0)];
     if(s<0)q.reverse();
     b.slab(...q,b.winter?snow:0xc0c0c0,[0,0,span(a,C)/6.4,.74],'road');
+    b.shared?.solid.contact?.roadQuad({pos:q.flatMap(([x,y,z])=>[x+b.base.x,y+b.base.y,z+b.base.z]),idx:[0,1,2,0,2,3]});
   }
   // Existing slip roads follow OSM 80362795 / 369254008. Delineate the
   // merge without narrowing it at the actual roundabout entrance.
@@ -206,6 +214,40 @@ function firstApproach(b,id){
     if(i===5||i===13)pole(b,...v(.3,4.647),heading(a,c)+PI,9.259);
   }
 }
+// Close only the little outside wedges at adjacent original strip ends.
+// Both strips and the patch are at the same authored grade at this joint;
+// the inside edges already overlap so no surface is added there.
+function wingJoin(b,a,p,c,y,phase){
+  const u=[p[0]-a[0],p[1]-a[1]],v=[c[0]-p[0],c[1]-p[1]];
+  const sign=-Math.sign(u[0]*v[1]-u[1]*v[0]);
+  if(!sign||span(a,p)<.01||span(p,c)<.01)return;
+  const half=9.958*.5,walk=1.644,at=(q,h=0)=>b.xyz(q,y+h,true);
+  const x=d=>at(lerp(a,p,1,sign*d)),z=d=>at(lerp(p,c,0,sign*d));
+  const edge=[x(half),z(half)],centre=at(p,0);
+  const q=sign<0?[centre,edge[1],edge[0],edge[0]]:[centre,edge[0],edge[1],edge[1]];
+  const part=b.shared?.solid.contact,global=([x,y,z])=>[x+b.base.x,y+b.base.y,z+b.base.z];
+  b.slab(...q,b.winter?0xebf0f3:0xc2c3c4,[0,phase/6.4,1.56,phase/6.4+.16],'road');
+  part?.roadQuad({pos:q.flatMap(global),idx:[0,1,2,0,2,3]},true);
+  const f=(t,d)=>at(t===0?lerp(a,p,1,sign*d):lerp(p,c,0,sign*d),.167);
+  const foot=[f(0,half),f(0,half+walk),f(1,half+walk),f(1,half)];
+  if(sign<0)foot.reverse();
+  b.slab(...foot,b.winter?snow:0xb8b3a5,[0,0,.4,.29],'sidewalk');
+  part?.walkQuad({pos:foot.flatMap(global),idx:[0,1,2,0,2,3]},0,true);
+}
+const solarRoads=[369254010,369254007,369254009,369254233,369254521,369254234,
+  80362795,369254008,1255522200,657931117,657931118,375791067,369254530,657931120,657931119];
+export function solnechnyNear(x,z,radius=85){
+  if(x<-14170||x>-13280||z<-11535||z>-10925)return false;
+  for(const id of solarRoads){
+    const p=tracks[id];for(let j=1;j<p.length;j++){
+      const a=p[j-1],c=p[j],dx=c[0]-a[0],dz=c[1]-a[1];
+      if(x<Math.min(a[0],c[0])-radius||x>Math.max(a[0],c[0])+radius||z<Math.min(a[1],c[1])-radius||z>Math.max(a[1],c[1])+radius)continue;
+      const t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));
+      if((x-a[0]-t*dx)**2+(z-a[1]-t*dz)**2<radius*radius)return true
+    }
+  }
+  return false
+}
 export function solnechny(b){
   for(const id of [369254010,369254007,369254521,369254234])dual(b,id);
   tie(b,...tracks[369254009],true);
@@ -214,13 +256,14 @@ export function solnechny(b){
   // Continue both lanes of Zhukova beyond the clipped city street tiles.
   for(const phase of [0,1]){
     const ids=phase?[1255522200,657931117,657931118,375791067]:[369254530,657931120,657931119];
-    let length=0;
+    let length=0,last=null;
     for(const id of ids){
       const path=phase?[...tracks[id]].reverse():tracks[id];
       for(let j=1;j<path.length;j++){
         const a=path[j-1],c=path[j];
         const level=p=>Math.max(1.84,b.altitude(p)+.044);
-        wing(b,a,c,level(a),level(c),length);
+        if(last&&span(last[1],a)<.02)wingJoin(b,last[0],a,c,level(a),length);
+        wing(b,a,c,level(a),level(c),length);last=[a,c];
         length+=span(a,c);
       }
     }

@@ -5,6 +5,7 @@ import {clamp,smooth,mix,rng} from './route.js';
 import {createShip} from './landmarks-ships.js';
 import {lakeBench} from './lake-information.js';
 import {streams,shoreGround} from './coast-level.js';
+import {estuarySpan,estuaryLevel} from './water-zones.js';
 
 const steel=0x5c6363, paint=0xa7bacc, timber=0x97856e, dark=0x262b30;
 export const berths=[
@@ -268,7 +269,7 @@ function moor(r,g,boats,type,s,d,angle){
  boat.rotation.y=h;g.add(boat);boats.push({boat,h,s})
 }
 function estuary(r,b,s,w,winter){
- const p=r.at(s),side=s<68200?4.37:s<71200?8.67:5.82,k=s===69303?6.95:side;
+ const p=r.at(s),{start:k,count:n}=estuarySpan(p,s);
  const lintel=Math.min(p.y-.406,2.456);
  // Face of the concrete culvert under the inland street. Splay the
  // wing-walls to join the gravel bank and leave a continuous stream.
@@ -290,10 +291,9 @@ function estuary(r,b,s,w,winter){
    b.concrete.contact.edge(atD(k,-.7,a),atD(k+3.204*u,-.7,mix(a,c,u)),.025,low+.7-.075,'culvert-wing')
   }
  }
- const n=Math.max(2,Math.ceil(p.bank-k+.91));
  for(let step=0;step<n;step++){
   const u=k+step,v=u+1;
-  const h=mix(.28,-.015,step/n),l=mix(.28,-.015,(step+1)/n);
+  const h=estuaryLevel(step,n),l=estuaryLevel(step+1,n);
   const c=w*.722;
   b.glass.quad(atD(u,h,-c),atD(v,l,-c),atD(v,l,c),atD(u,h,c),winter?0xa9bbc0:0x355868,undefined,[0,1,0]);
   for(let side of [-1,1])b.gravel.quad(atD(u,h-.258,side*(c-.166)),atD(v,l-.258,side*(c-.166)),

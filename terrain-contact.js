@@ -8,6 +8,7 @@ import {isTown,gasAccess,gradeNoise} from './route.js';
 import {upperTractFloor} from './tract-spans.js';
 import {fuelStops,serviceObstacles} from './fuel-stops.js';
 import {ringLevel,steleX,steleZ,steleY} from './landmarks-ring-level.js';
+import {waterAt,MAX_WATER_LEVEL} from './water-zones.js';
 
 const CELL=12, KEY=1e5, CONTACT_PADDING=3.25;
 const TREAD=4,ROAD=3,SIDEWALK=2,GRAVEL=1,FILL=.5;
@@ -229,12 +230,13 @@ class ContactSector{
  stepTop(batch,start=batch.idx.length-36){
   this.triangles(batch,TREAD,start,start+6)
  }
- walkQuad(batch,start=batch.idx.length-6){
-  this.triangles(batch,SIDEWALK,start,start+6)
+ roadQuad(batch,raised=false){this.triangles(batch,ROAD,0,batch.idx.length,raised)}
+ walkQuad(batch,start=batch.idx.length-6,raised=false){
+  this.triangles(batch,SIDEWALK,start,start+6,raised)
  }
  // Road batter is ground, never a new asphalt lane or a solid vertical obstacle.
  soilTop(batch,start){this.triangles(batch,FILL,start,start+6)}
- triangles(batch,type,start=0,end=batch?.idx.length){
+ triangles(batch,type,start=0,end=batch?.idx.length,raised=false){
   if(!batch)return;
   const p=batch.pos,ids=batch.idx;
   for(let i=start;i<end;i+=3){
@@ -248,6 +250,7 @@ class ContactSector{
    const face={x,z,type,lo,hi,near,far,y:p[a+1],
     y1:p[b+1]-p[a+1],y2:p[c+1]-p[a+1],
     a:vz/det,b:-vx/det,c:-uz/det,d:ux/det};
+   if(raised)face.raised=true;
    this.indexBounds(lo,near,hi,far,'faces',face);
    this.faces++
   }
@@ -495,6 +498,9 @@ export class TerrainContact{
    if(u< -eps||v< -eps||u+v>1+eps)continue;
    const height=t.y+u*t.y1+v*t.y2;
    if(portal&&off<2.84&&(lower?height>p.y-3:height<p.y-3))continue;
+   // A vehicle arriving beneath the separate bridge does not teleport
+   // to the upper deck. An arriving tyre / descending body keeps the floor.
+   if(t.raised&&Number.isFinite(referenceY)&&height>referenceY+1.15)continue;
    // A mapped side street may extend under a staircase. Use the actual
    // top at the visitor's level, never hoist traffic onto a higher flight.
    if(t.type===TREAD){
@@ -527,9 +533,11 @@ export class TerrainContact{
   const nearCurb=nearWalk&&(nearStreet||!concrete)||!lower&&off<.37&&isTown(s);
   const grip=r.winter?(paved?.374:concrete?.315:loose?.273:.229)-.029*r.snowfall:
    (paved?.91:concrete?.78:loose?.61:.52)-r.wetness*(paved?.18:concrete?.21:.152);
-  // Match the water shader's solid winter cover. Summer tyres contact the bed.
-  const waterDepth=s>=64420&&d>(s>=72300?p.bank-25:Math.max(4,p.bank-25))?Math.max(0,-y):0;
-  if(waterDepth&&r.winter&&s>=67889)return {height:0,waterDepth:0,grip:.134,roughness:.08,offroad:true};
+  // Resolve the actual support first; decks above water keep their road
+  // traction. Wet beds and frozen surfaces use the visible body's level.
+  const zone=y<MAX_WATER_LEVEL?waterAt(r,p,x,z,25):null;
+  const waterDepth=zone?Math.max(0,zone.level-y):0;
+  if(waterDepth&&zone.frozen)return {height:zone.level,waterDepth:0,grip:.134,roughness:.08,offroad:true};
   if(waterDepth>.12)return {height:y,waterDepth,grip:Math.min(.33,grip),roughness:.33,offroad:true};
   return {height:y,waterDepth,grip,roughness:paved?.061:concrete?.143:loose?.48:.76,nearCurb,offroad:!paved&&!concrete}
  }

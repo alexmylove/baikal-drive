@@ -13,14 +13,48 @@ export class Hud{
   this.nextDistance=this.next.querySelector('small');this.arrow=this.next.querySelector('use');
   this.titlePOI=this.marker.querySelector('span');
   this.until=-1;this.cooldown=0;this.last=-1;this.pilot=$('#pilot');this.irkPilot=$('#irkPilot');this.currentNote='';
+  this.recoveryHints=$('#recoveryHints');
+  this.returnHint=$('#hintReturn');this.repairHint=$('#hintRepair');this.engineHint=$('#hintEngine');
+  this.returnUntil=-1;this.engineHintKey=this.engineHint.querySelector('kbd');this.engineHintText=this.engineHint.querySelector('span');this.engineHintTarget='#carEngine';
+  for(const [button,target] of [[this.returnHint,'#roadReturn'],[this.repairHint,'#autoRepair'],[this.engineHint,null]]){
+   button.addEventListener('click',()=>{if(this.hintSim)this.recovery(this.hintSim);if(!$('#hud').hidden&&!button.hidden&&!this.recoveryHints.hidden){button.blur();$(target||this.engineHintTarget).click()}})
+  }
  }
  reset(sim){
   this.last=-1;this.until=-1;this.note.hidden=true;this.cooldown=0;this.wasFlooded=false;
+  this.returnUntil=-1;this.recoveryHints.hidden=true;this.hintSim=null;
   this.start=sim.time;this.guide.reset(sim.p.s)
  }
  notify(msg,sim,duration=2.3){
   if(!msg)return;
+  // A hard collision already asks for R in the normal game loop. Put
+  // that affordance in the center rather than repeating it in the toast.
+  if(msg==='R · Вернуть на дорогу'){this.returnUntil=sim.time+duration;return}
+  if(msg==='Машина отремонтирована')this.returnUntil=-1;
   this.until=sim.time+duration;this.note.textContent=msg;this.note.hidden=false
+ }
+ recovery(sim){
+  this.hintSim=sim;
+  const c=sim.car,v=Math.abs(c.speed),d=sim.damageState;
+  const stopped=v<=.45&&!c._flight;
+  const valid=!sim.arrived&&!sim.refueling;
+  const offroad=stopped&&c.tyres?.length===4&&c.tyres.every(w=>w.offroad);
+  if(!valid)this.returnUntil=-1;
+  const stranded=sim.flooded||c.overturned;
+  const returning=valid&&(stranded||offroad||(!c._flight&&v<4&&sim.time<this.returnUntil));
+  const repairing=valid&&d.severity>0&&(sim.totaled||d.wheelMask||stranded||stopped);
+  const starting=valid&&!stranded&&stopped&&!sim.engine;
+  const hide=(el,x)=>{if(el.hidden!==!!x)el.hidden=!!x};
+  hide(this.returnHint,!returning);hide(this.repairHint,!repairing);hide(this.engineHint,!starting);
+  const dryTank=!(sim.fuel>0);
+  this.engineHintTarget=dryTank?'#action':'#carEngine';
+  const label=dryTank?'Вернуться на АЗС':'Завести двигатель';
+  show(this.engineHintText,label);
+  if(this.engineHint.getAttribute('aria-label')!==label)this.engineHint.setAttribute('aria-label',label);
+  // E is contextual at a fuel pump or the finish: the explicit start button
+  // still goes through the dedicated engine-only command in those states.
+  hide(this.engineHintKey,!dryTank&&(sim.gas&&sim.fuel<54.9||sim.stoppedAtLake&&!sim.completed));
+  hide(this.recoveryHints,!(returning||repairing||starting));
  }
  pin(stage,s){
   let nearest=null,best=Infinity;
@@ -50,6 +84,7 @@ export class Hud{
  }
  draw(sim,stage){
   const c=sim.car,s=sim.p.s,t=sim.time;
+  this.recovery(sim);
   this.pin(stage,s);
   if(this.last>=0&&t-this.last<.046)return;
   this.last=t;
@@ -108,7 +143,7 @@ export class Hud{
    let message='';
    if(sim.car.overturned)message='Машина перевернулась';
    else if(sim.totaled)message=sim.damageState.bodyDamage>=1?'Тотал · Сильно смят кузов':'Тотал · Потеряно несколько колёс';
-   else if(sim.flooded)message=stage.dive?.nearTyre?'Мотор заглох в воде · На дне Байкала старые шины. Не оставляй мусор на берегу.':'Мотор заглох в воде · Вернуть на дорогу';
+   else if(sim.flooded)message=stage.dive?.nearTyre?'Мотор заглох в воде · На дне Байкала старые шины. Не оставляй мусор на берегу.':'Мотор заглох в воде';
    else if(stage.dive?.nearTyre)message='На дне Байкала находят старые шины. Не оставляй мусор на берегу.';
    else if(!sim.completed&&s>TURN+7&&sim.p.d> -12)message='Вернись к повороту у колеса';
    else if(sim.automatic)message=sim.irkutsk?'Иркутский автопилот':'Автопилот';

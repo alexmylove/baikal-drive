@@ -7,6 +7,7 @@ import {TramLine} from './landmarks-tram.js';
 import {uphill,villageRoad,villagePoint,WHEEL_BAY,PIER,progress,inBay,hillAt} from './port-road.js';
 import {Pilot} from './pilot.js';
 import {IrkutskPilot} from './irkutsk-pilot.js';
+import {waterAt,MAX_WATER_LEVEL} from './water-zones.js';
 
 const intact=Object.freeze({severity:0,totaled:false,wheelMask:0,partMask:0});
 export const STEP=1/120;
@@ -240,35 +241,23 @@ export class Drive{
   return {steer:turn,throttle,brake:this.idle?1:brake,handbrake:+!!keys.handbrake,reverse:this.reverse}
  }
  waterContact(dt){
-  const {s,d,bank}=this.p,c=this.car;
-  // Same water levels as the two water meshes. Bank distance and actual
-  // tyre height keep bridges, piers and dry hollow roads drivable.
-  const level=s<630?-32.8:0;
-  if(s>=64420&&d>(s>=72300?bank-27:Math.max(4,bank-27))){
-   const depth=-(c.contactBase??c.bodyHeight);
-   if(depth<=0||this.winter&&s>=67889){this.submerged=0;return}
-   // Water acts on the body while falling, not just on grounded tyres.
-   const fraction=smooth(depth,.015,1.27),f=c._flight;
-   const resistance=Math.exp(-dt*fraction*(.76+.34*Math.hypot(c.vx,c.vz)));
-   c.vx*=resistance;c.vz*=resistance;c.speed*=resistance;c.lateralSpeed*=resistance;c.yawRate*=resistance;
-   const vy=f?f.vy:c._dy;
-   const lift=dt*fraction*(6.3-1.42*vy*Math.abs(vy));
-   if(f){f.vy+=lift;f.L.multiplyScalar(Math.exp(-dt*fraction*1.52))}
-   else c._dy+=lift;
-   this.submerged=depth>.59?this.submerged+dt:0;
-   if(this.submerged>.22){
-    this.flooded=true;this.engine=this.automatic=false;this.idle=true;this.reverse=false
-   }
-   return;
-  }
-  const depth=d>Math.max(4,bank-5)&&(s<630||s>14989&&bank<265)?level-c.height:0;
-  const drag=smooth(depth,.06,.78);
-  if(drag>0){
-   const damp=Math.exp(-dt*drag*(.9+.164*Math.hypot(c.vx,c.vz)));
-   c.vx*=damp;c.vz*=damp;c.speed*=damp;c.yawRate*=damp
-  }
+  const c=this.car,base=c.contactBase??c.bodyHeight;
+  // Never apply water resistance merely because a bridge crosses its map
+  // footprint. The body must actually be below that body's surface level.
+  if(!(base<MAX_WATER_LEVEL)){this.submerged=0;return}
+  const zone=waterAt(this.route,this.p,c.x,c.z);
+  const depth=zone?zone.level-base:0;
+  if(!zone||zone.frozen||!(depth>0)){this.submerged=0;return}
+  // Existing Listvyanka displacement and drag, now at each mapped water level.
+  const fraction=smooth(depth,.015,1.27),f=c._flight;
+  const resistance=Math.exp(-dt*fraction*(.76+.34*Math.hypot(c.vx,c.vz)));
+  c.vx*=resistance;c.vz*=resistance;c.speed*=resistance;c.lateralSpeed*=resistance;c.yawRate*=resistance;
+  const vy=f?f.vy:c._dy;
+  const lift=dt*fraction*(6.3-1.42*vy*Math.abs(vy));
+  if(f){f.vy+=lift;f.L.multiplyScalar(Math.exp(-dt*fraction*1.52))}
+  else c._dy+=lift;
   this.submerged=depth>.59?this.submerged+dt:0;
-  if(this.submerged>=.22&&!this.flooded){
+  if(this.submerged>.22){
    this.flooded=true;this.engine=this.automatic=false;this.idle=true;this.reverse=false
   }
  }

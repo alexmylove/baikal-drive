@@ -2,6 +2,7 @@ import * as T from 'three';
 import {rng} from './route.js';
 import {makeTufts,growTuft} from './lake-bottom.js';
 import {portBank} from './port-cliff.js';
+import {waterAt,MAX_WATER_LEVEL} from './water-zones.js';
 
 // Small local tile only while submerged. All objects placed in world coordinates
 // on the same triangles the suspension samples. Litter is illustrative.
@@ -15,7 +16,7 @@ export class Dive {
   this.group=this.stones=this.algae=this.litter=null;this.tyres=[]
  }
  clear(){
-  this.nearTyre=false;
+  this.nearTyre=false;this.waterId=null;
   if(this.submergedView){this.submergedView.lastMirror=-10;this.submergedView=null}
   this.clearTile();
   if(!this.target)return;
@@ -100,16 +101,14 @@ export class Dive {
   const {scene,camera,renderer:r,world}=stage,{x,y,z}=camera.position;
   // The driver can be on the bank while the orbit (or walking) camera is
   // over the lake, and vice versa. The dry road path skips all queries.
-  if(y>=-.035){this.clear();return false}
-  const eye=world.route.past(x,z);
-  if(eye.s<64420||(world.winter&&eye.s>=67889)||
-     eye.d<(eye.s>=72300?eye.bank-25:Math.max(4,eye.bank-25))||
-     world.contacts.earth(x,z,eye)>=-.035){this.clear();return false}
-  if(this.world&&world!==this.world)this.clear();
+  if(y>=MAX_WATER_LEVEL-.035){this.clear();return false}
+  const eye=world.route.past(x,z),zone=waterAt(world.route,eye,x,z,25);
+  if(!zone||zone.frozen||y>=zone.level-.035||world.contacts.earth(x,z,eye)>=zone.level-.035){this.clear();return false}
+  if(this.world&&world!==this.world||this.waterId&&this.waterId!==zone.id)this.clear();
   if(!this.group){
-   this.world=world;this.group=new T.Group();scene.add(this.group);
-   this.scatter(stage,x,z)
-  }else if(Math.hypot(x-this.x,z-this.z)>13)this.scatter(stage,x,z);
+   this.world=world;this.waterId=zone.id;this.group=new T.Group();scene.add(this.group);
+   this.tyres=[];if(zone.lake)this.scatter(stage,x,z)
+  }else if(zone.lake&&Math.hypot(x-this.x,z-this.z)>13)this.scatter(stage,x,z);
   // Travelling between seabed tiles must not throw away the framebuffer
   // or recompile the full-screen material. Release them when leaving water.
   if(!this.target){
@@ -134,7 +133,7 @@ export class Dive {
   const w=r.domElement.width,h=r.domElement.height,k=Math.min(1,1280/w);
   const rw=Math.floor(w*k),rh=Math.floor(h*k);
   if(this.target.width!==rw||this.target.height!==rh)this.target.setSize(rw,rh);
-  const u=this.pass.material.uniforms;u.t.value=time;u.depth.value=Math.min(1,-y*2);
+  const u=this.pass.material.uniforms;u.t.value=time;u.depth.value=Math.min(1,(zone.level-y)*2);
   const fog=scene.fog,last=r.getRenderTarget();
   this.fog??=new T.FogExp2(0x235159,.087);
   scene.fog=this.fog;

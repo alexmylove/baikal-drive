@@ -1,7 +1,7 @@
 // Irkutsk reservoir. Exact clipped OSM outline (relations 1922029 / 1922030),
 // with a shaded shallow shelf and separately frozen water in winter.
 import * as T from 'three';
-import {tracks,reservoir} from './landmarks-ring-paths.js';
+import {upperWaterLoops,lowerWaterLoops,RIVER_LEVEL,RESERVOIR_LEVEL} from './water-zones.js';
 import {steleX,steleZ} from './landmarks-ring-level.js';
 const shaderv=`
   varying vec2 basinCoords;
@@ -86,7 +86,7 @@ function surface(loops,winter,lower){
   geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
   geo.setIndex(idx);geo.computeVertexNormals();geo.computeBoundingSphere();
   const [mat,clock]=water(winter,lower),mesh=new T.Mesh(geo,mat);
-  mesh.position.set(steleX,lower?-32.8:-.174,steleZ);
+  mesh.position.set(steleX,lower?RIVER_LEVEL:RESERVOIR_LEVEL,steleZ);
   mesh.name=lower?'Ангара · нижний бьеф':'Иркутское водохранилище · заливы';
   mesh.receiveShadow=true;
   mesh.onBeforeRender=()=>{clock.value=performance.now()*.001};
@@ -94,9 +94,7 @@ function surface(loops,winter,lower){
 }
 export function localWater(winter){
   const group=new T.Group();
-  const channel=[[-13839.614,-11522.773],[-13812.211,-11522.773],
-    [-13812.114,-11484.391],[-13839.196,-11483.029]];
-  group.add(surface([...reservoir,tracks[264623908],tracks[-1922030],channel],winter,false));
-  group.add(surface([[[-14219,-11460],[-15478,-12090],[-16880,-10361],[-15731,-9500]]],winter,true));
+  group.add(surface(upperWaterLoops,winter,false));
+  group.add(surface(lowerWaterLoops,winter,true));
   return group;
 }
