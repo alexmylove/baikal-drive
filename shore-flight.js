@@ -1,4 +1,4 @@
-import * as T from 'three';
+import {createGull} from './gull-model.js';
 import {clamp,mix,smooth,LENGTH} from './route.js';
 import {createFlightCourse} from './flight-course.js';
 import {makeLongFlightScenery} from './flight-scenery.js';
@@ -75,60 +75,6 @@ export function arc(t,eye){
   lens:ease(t,0,9),haze:smooth(t,0,12)}
 }
 
-// One small faceted gull. Articulated outer primaries lag the shoulders.
-// The silhouette glides through the exhale and stays in the lead.
-function gull(scene){
- const group=new T.Group(),parts=[],wings=[];
- const mat=new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true,transparent:true,depthWrite:false});
- function part(parent,faces){
-  const geo=new T.BufferGeometry(),pos=[],rgb=[];
-  for(const [a,b,c,color] of faces){
-   pos.push(...a,...b,...c);
-   const tone=new T.Color(color);for(let i=0;i<3;i++)rgb.push(tone.r,tone.g,tone.b)
-  }
-  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
-  geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
-  const mesh=new T.Mesh(geo,mat);parent.add(mesh);parts.push(geo);return mesh
- }
- const white=0xfffdf6,silver=0xb3c4d2,grey=0x8097aa,ink=0x2b3038;
- const head=[0,.058,-.235],belly=[0,-.074,-.028],back=[0,.063,.01],tail=[0,.014,.225];
- for(const d of [-1,1]){
-  const root=[d*.063,.006,-.013],cheek=[d*.045,.015,-.172];
-  part(group,[[head,back,root,white],[head,root,cheek,white],[cheek,root,belly,silver],
-   [head,cheek,[0,.019,-.30],0xe8a843],[back,tail,root,silver],[root,tail,belly,grey],
-   [tail,[d*.102,.036,.298],root,white],[tail,[d*.102,.036,.298],[0,.02,.28],silver]]);
-  const a=[d*.324,.061,-.075],b=[d*.318,.041,.09],ridge=[d*.18,.069,-.01];
-  const inner=part(group,[[[0,.032,-.114],ridge,a,white],[a,ridge,b,silver],
-   [b,ridge,[0,.038,.128],grey],[[0,.038,.128],ridge,[0,.032,-.114],silver]]);
-  const lead=[0,0,0],edge=[d*.24,-.05,.053],tip=[d*.416,-.056,.191],heel=[d*.23,-.063,.16];
-  const outer=part(inner,[[lead,edge,heel,silver],[lead,heel,[0,-.02,.165],grey],
-   [edge,tip,heel,ink],[heel,[d*.342,-.064,.202],edge,ink]]);
-  outer.position.set(...a);wings.push({d,inner,outer})
- }
- group.name='Байкал · чайка';group.visible=false;scene.add(group);
- return {
-  update(t,cam,night){
-   group.visible=t>.8;
-   if(!group.visible)return;
-   const enter=ease(t,.8,11),beat=Math.sin(t*3.6);
-   // Short sets of strokes, then glide. The same bird remains ahead even
-   // while credits are shown and on every orbit.
-   const flap=(1-smooth(t,7,13))*.42+.28*smooth(Math.sin(t*.22),.57,.98);
-   for(const {inner,outer,d} of wings){
-    inner.rotation.z=d*(beat*flap-.038+.068*Math.sin(t*.81));
-    outer.rotation.z=d*(.37*flap*Math.sin(t*5.3-1.1)+.09)
-   }
-   const dist=3.1+enter*2.35;
-   group.position.set(dist*(.22+.075*Math.sin(.31*t)),dist*(-.036+.045*Math.sin(.65*t)),-dist);
-   group.position.applyQuaternion(cam.quaternion).add(cam.position);
-   group.quaternion.copy(cam.quaternion);group.rotateY(-.18*Math.cos(t*.31));
-   group.rotateZ(-.19*Math.sin(t*.36));group.rotateX(.09*beat*flap);
-   mat.color.setScalar(1-.66*(night||0));mat.opacity=smooth(t,.8,5.4)
-  },
-  dispose(){group.removeFromParent();for(const geo of parts)geo.dispose();mat.dispose()}
- }
-}
-
 const packKeys=['count','phase','elapsed','age','remaining','shed','fall','hitAge','hitSide','jolt','cinematicHold','cinematicHidden','cinematicSlow','lucky','luckyInHand','drawSlot','blockedLuckyAt'];
 export class ShoreFlight {
  constructor(walk){this.walk=walk;this.active=false;this.paused=false;this.haze=0}
@@ -168,7 +114,7 @@ export class ShoreFlight {
   this.course=createFlightCourse(stage.world.route);
   this.scenery=makeLongFlightScenery(stage.world);stage.scene.add(this.scenery.group);
   this.prepared=shoreReady(stage.world,true);
-  this.bird=gull(stage.scene);
+  this.bird=createGull(stage.scene);
   this.relief=makeFlightRelief(stage.world);this.relief.group.visible=false;stage.scene.add(this.relief.group);
   this.onChange?.('begin')
  }
@@ -193,7 +139,7 @@ export class ShoreFlight {
   const age=this.age,blend=ease(age,0,1.7);
   this.prepared||=shoreReady(stage.world);
   this.markSpent(pack);
-  if(!this.rolling&&!this.noSmoke&&age>=1.9&&pack.phase==='idle'){
+  if(!this.rolling&&!this.noSmoke&&age>=1.25&&pack.phase==='idle'){
    // An actually empty migrated/replayed pack stays empty. The greeting
    // still works as a quiet breath and flight, without a fictitious refill.
    if(!pack.count){this.noSmoke=true;this.third=age+1.3}
@@ -204,7 +150,7 @@ export class ShoreFlight {
     this.rolling=true;this.newCigarette=true
    }
   }
-  if(this.rolling&&pack.canPuff&&this.puffs<3&&age>=3.2&&pack.elapsed>1.82){
+  if(this.rolling&&pack.canPuff&&this.puffs<3&&age>=2.6&&pack.elapsed>.65){
    if(!pack.action())return this.stop();
    if(++this.puffs===3)this.third=age
   }
@@ -239,10 +185,10 @@ export class ShoreFlight {
   cam.fov=mix(this.start.fov,mix(fov,cam.aspect<1?67:55,a.lens),blend);
   cam.near=mix(this.start.near,.016,blend)+.31*smooth(t,.35,3.3);
   cam.updateProjectionMatrix();cam.updateMatrixWorld();
-  this.bird?.update(t,cam,stage.light?.night);
+  this.bird?.update(t,cam,stage.light?.night,a);
   const veil=.51*smooth(t,0,1.7)*(1-smooth(t,1.7,6.2));
   const end=this.course.creditsAt;
-  this.onFrame?.(veil,.55*smooth(t,end-5,end));
+  this.onFrame?.(veil,.55*smooth(t,Math.max(0,end-1.6),end+3.2));
   if(t>=end&&!this.credits){this.credits=true;this.onChange?.('credits')}
  }
  stop(){

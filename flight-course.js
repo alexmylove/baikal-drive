@@ -1,11 +1,13 @@
-// One opening circle, then uninterrupted travel back along the mapped road.
+// One direct takeoff towards Baikal, followed by uninterrupted travel.
+// This intentionally has no orbit over the launch point.
 // Positions and the coast tangent use the existing surveyed route. At the
 // very end of this finite map the film continues on a generic horizon; it
 // never teleports, returns to the player, or alters the navigation state.
 import {bench} from './shore-rest.js';
 import {clamp,smooth,mix,LENGTH} from './route.js';
-const LAUNCH=19,CIRCLE=61,R=107,W=Math.PI*2/CIRCLE,LINK=55,S=72050,SPEED=14;
-export const courseCreditsAt=63;
+const LAUNCH=16,LINK=47,S=72050,SPEED=14;
+const startVX=-11.2,startVZ=.8,startAX=-.10,startAZ=-.19;
+export const courseCreditsAt=9.6;
 const clamp1=x=>clamp(x,0,1);
 const blend=x=>{x=clamp1(x);return x*x*x*(10+x*(6*x-15))};
 const aDelta=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
@@ -25,7 +27,8 @@ function meanRoute(r,s){
  return p
 }
 export function createFlightCourse(route){
- const end=LAUNCH+CIRCLE,join=end+LINK;
+ const join=LAUNCH+LINK;
+ const launch={x:bench.x-72,z:bench.z+92,y:52};
  function along(s){
   const q=meanRoute(route,s),a=meanRoute(route,s-35),b=meanRoute(route,s+35);
   const x=b.x-a.x,z=b.z-a.z,h=Math.hypot(x,z)||1;
@@ -46,19 +49,17 @@ export function createFlightCourse(route){
  }
  function point(t,eye){
   if(t<LAUNCH){
-   return {x:hermite(t,LAUNCH,bench.x,bench.x,0,-R*W,0,0),
-    z:hermite(t,LAUNCH,bench.z,bench.z+R,0,0,0,-R*W*W),
-    y:mix(eye,98,blend(t/LAUNCH)),s:S}
-  }
-  if(t<end){
-   const f=W*(t-LAUNCH);
-   return {x:bench.x-R*Math.sin(f),z:bench.z+R*Math.cos(f),y:98,s:S}
+   // Lift from the bench toward open water; make a single continuous
+   // left-hand bank into the return coast, never a circle or retrace.
+   return {x:hermite(t,LAUNCH,bench.x,launch.x,0,startVX,bench.fx*.94,startAX),
+    z:hermite(t,LAUNCH,bench.z,launch.z,0,startVZ,bench.fz*.94,startAZ),
+    y:hermite(t,LAUNCH,eye,launch.y,0,2.4,.39,-.07),s:S}
   }
   if(t<join){
-   const d=t-end;
-   return {x:hermite(d,LINK,bench.x,atJoin.x,-R*W,v.x,0,acc.x),
-    z:hermite(d,LINK,bench.z+R,atJoin.z,0,v.z,-R*W*W,acc.z),
-    y:hermite(d,LINK,98,atJoin.y,0,v.y,0,acc.y),
+   const d=t-LAUNCH;
+   return {x:hermite(d,LINK,launch.x,atJoin.x,startVX,v.x,startAX,acc.x),
+    z:hermite(d,LINK,launch.z,atJoin.z,startVZ,v.z,startAZ,acc.z),
+    y:hermite(d,LINK,launch.y,atJoin.y,2.4,v.y,-.07,acc.y),
     s:S}
   }
   const station=S-(t-join)*SPEED;
@@ -79,11 +80,12 @@ export function createFlightCourse(route){
   // A small glance inland once over the open lake; tunnel-like sharp
   // turns are avoided and the visible bird remains on the travel bearing.
   const view=heading(t+Math.min(1,Math.max(0,t*.06)),eye);
-  const yaw=bench.h+aDelta(bench.h,view)*blend(t/7);
-  const vx=heading(t+.08,eye);
-  return {...p,yaw:yaw+.105*smooth(t,end+9,join+5)*(1-smooth(64500-(p.s??0),0,1000)),
-   pitch:.205-.50*blend(t/18)+.017*Math.sin(t*.087),
-   roll:clamp(-.98*turn,-.19,.19)*blend(t/9),
-   lens:blend(t/11),haze:smooth(t,0,12),heading:vx}
+  const yaw=bench.h+aDelta(bench.h,view)*blend(t/5.5);
+  const vx=heading(t+.08,eye),near=point(Math.max(0,t-.11),eye),ahead=point(t+.11,eye);
+  const bodyPitch=clamp(Math.atan2(ahead.y-near.y,Math.hypot(ahead.x-near.x,ahead.z-near.z)), -.26,.34);
+  return {...p,yaw:yaw+.105*smooth(t,LAUNCH+9,join+5)*(1-smooth(64500-(p.s??0),0,1000)),
+   pitch:.17-.465*blend(t/17)+.012*Math.sin(t*.10),
+   roll:clamp(-1.25*turn,-.27,.27)*blend(t/5.8),
+   lens:blend(t/9),haze:smooth(t,0,9),heading:vx,bodyPitch}
  }}
 }

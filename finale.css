@@ -67,7 +67,7 @@ body.touch #authorLinks a,html[data-mobile] #authorLinks a{min-height:44px;min-w
  font:610 clamp(16px,min(2.7vw,5.3svh),54px)/1.12 var(--am-display);
  font-size:round(nearest,clamp(16px,min(2.7vw,5.3svh),54px),1px);
  line-height:round(nearest,1.07em,1px);letter-spacing:round(nearest,-.069em,1px);
- word-spacing:round(nearest,.04em,1px);margin:0 0 .30em;color:var(--am-lime)
+ word-spacing:round(nearest,.04em,1px);margin:0 0 .30em;color:var(--am-lime);text-shadow:0 1px 5px #060b1580
 }
 #shoreCredits b{font-weight:inherit;color:#fff;white-space:nowrap}
 #shoreCredits nav{
@@ -77,25 +77,26 @@ body.touch #authorLinks a,html[data-mobile] #authorLinks a{min-height:44px;min-w
 }
 #shoreCredits a{min-height:44px;text-underline-offset:5px}
 #shoreReturn{margin-top:clamp(2px,1.2svh,12px);color:var(--am-paper);font-weight:650;text-decoration:underline;text-underline-offset:4px;padding-left:0}
-#shoreCredits :is(p,nav){animation:shoreIn 1.15s var(--am-out) both}
-#shoreCredits p:nth-child(2){animation-delay:.45s}
-#shoreCredits p:nth-child(3){animation-delay:.9s}
-#shoreCredits p:nth-child(4){animation-delay:1.35s}
-#shoreCredits nav{animation-delay:1.7s}
-#shoreCredits nav:focus-within{animation:none}
-@keyframes shoreIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+#shoreCredits :is(p,nav),#shoreCredits #shoreReturn{animation:shoreIn 1.85s ease-in-out both}
+#shoreCredits p:nth-child(2){animation-delay:.24s}
+#shoreCredits p:nth-child(3){animation-delay:.48s}
+#shoreCredits p:nth-child(4){animation-delay:.72s}
+#shoreCredits nav{animation-delay:.96s}
+#shoreCredits #shoreReturn{animation-delay:1.2s}
+#shoreCredits nav:focus-within,#shoreCredits #shoreReturn:focus-visible{animation:none}
+@keyframes shoreIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 @media(max-height:400px){#shoreCredits nav{margin-top:2px;gap:0 8px}#shoreReturn{margin-top:0}#shoreCredits>div{width:min(54vw,480px)}#shoreCredits p{margin-bottom:3px}}
 @media(max-aspect-ratio:1/1){
  #shoreCredits>div{width:min(85vw,540px)}
  #shoreCredits p{font-size:round(nearest,clamp(18px,4.7vw,35px),1px);margin-bottom:.4em}
  #shoreCredits nav{margin-top:8px}
 }
-@media(prefers-reduced-motion:reduce){#shoreCredits :is(p,nav){animation:none}}
+@media(prefers-reduced-motion:reduce){#shoreCredits :is(p,nav),#shoreCredits #shoreReturn{animation:none}}
 
-/* One shared mission/credits type family using the portfolio's exact lime. */
-#missionIntro{position:fixed;inset:0;z-index:24;display:grid;place-items:center;text-align:center;padding:clamp(16px,5vw,100px);background:#101820de;color:var(--am-lime);pointer-events:none;animation:baikalGreeting 3.25s both}
+/* Quiet white mission titles; only the original blue credits accent is portfolio lime. */
+#missionIntro{position:fixed;inset:0;z-index:24;display:grid;place-items:center;text-align:center;padding:clamp(16px,5vw,100px);background:#101820de;color:white;pointer-events:none;animation:baikalGreeting 3.25s both}
 #missionIntro[hidden]{display:none}
-#missionIntro h2,#arrived #arrivalText h2{color:var(--am-lime);font:680 clamp(28px,min(7.5vw,10svh),116px)/1.07 var(--am-display);letter-spacing:-.055em;margin:0;text-wrap:balance;text-shadow:0 2px 6px #101820,0 6px 26px #101820e6}
+#missionIntro h2,#arrived #arrivalText h2{color:white;font:680 clamp(28px,min(7.5vw,10svh),116px)/1.07 var(--am-display);letter-spacing:-.055em;margin:0;text-wrap:balance;text-shadow:0 1px 5px #10182080}
 @keyframes baikalGreeting{0%{opacity:0}14%,80%{opacity:1}100%{opacity:0}}
 #arrived{padding:10svh clamp(12px,4vw,86px) 5svh;background:linear-gradient(#101820ab,transparent 58%,#101820df)}
 #arrivalText{width:max-content;max-width:100%;margin:auto 0 auto}

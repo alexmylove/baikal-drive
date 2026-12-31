@@ -1,9 +1,10 @@
 const get=id=>document.getElementById(id);
 
-// Use the space beside the speedometer, or above the pedals on a phone.
-// Measure on layout changes only. Never traverse the HUD in the render loop.
+// Keep the credit beside the bottom-aligned speedometer, never above it
+// when the desktop has room. On touch screens use the available HUD gaps.
+// Measure only after layout changes, not on the render loop.
 export function installAuthorLinks(){
- const bar=get('authorLinks');
+ const bar=get('authorLinks'),meter=document.querySelector('.meter');
  const obstacles=[...document.querySelectorAll(
   '#tools,.destination,#map-box,.meter,#lampReadout,#keyCard,#jump,#recoveryHints,#routeAction,#note,#subtitle,'+
   '.steer-pad,.pedal-pad,#footTitle,#footDrive,#footBar,#footRest,#footMove,#arrivalText,#arrivalButtons,#returnEnd'
@@ -13,17 +14,30 @@ export function installAuthorLinks(){
   frame=0;
   if(!bar.offsetWidth)return;
   const edge=getComputedStyle(bar),pad=k=>12+(parseFloat(edge.getPropertyValue('--safe-'+k))||0);
-  const w=bar.offsetWidth,h=bar.offsetHeight,l=pad('l'),r=document.body.clientWidth-pad('r')-w;
+  const W=document.body.clientWidth,w=bar.offsetWidth,h=bar.offsetHeight,l=pad('l'),r=W-pad('r')-w;
   const top=pad('t'),bottom=document.body.clientHeight-pad('b')-h;
   const occupied=obstacles.filter(o=>o.offsetWidth&&getComputedStyle(o).visibility!=='hidden').map(o=>o.getBoundingClientRect());
-  const xs=[r,...occupied.map(o=>o.left-w-10).sort((a,b)=>b-a),l,(l+r)/2];
-  const ys=[bottom,...occupied.map(o=>o.top-h-9).sort((a,b)=>b-a),top,...occupied.map(o=>o.bottom+9)];
+  const fits=(x,y)=>x>=l&&x<=r&&y>=top&&y<=bottom&&
+   !occupied.some(o=>o.right>x-6&&o.left<x+w+6&&o.bottom>y-6&&o.top<y+h+6);
+  const desktop=!document.body.classList.contains('touch')&&!document.documentElement.hasAttribute('data-mobile');
+  const anchor=desktop&&meter?.offsetWidth?meter.getBoundingClientRect():null;
   let best=null,score=Infinity;
-  for(const x of xs)for(const y of ys){
-   if(x<l||x>r||y<top||y>bottom)continue;
-   if(occupied.some(o=>o.right>x-6&&o.left<x+w+6&&o.bottom>y-6&&o.top<y+h+6))continue;
-   const cost=r-x+(bottom-y)*1.3;
-   if(cost<score){score=cost;best=[Math.floor(x),Math.floor(y)]}
+  if(anchor){
+   const x=Math.floor(anchor.left-w-14),y=Math.floor(Math.min(bottom,anchor.bottom-h));
+   if(fits(x,y))best=[x,y];
+  }
+  if(!best){
+   const xs=[r,...occupied.map(o=>o.left-w-10).sort((a,b)=>b-a),l,(l+r)/2];
+   const ys=[bottom,...occupied.map(o=>o.top-h-9).sort((a,b)=>b-a),top,...occupied.map(o=>o.bottom+9)];
+   for(const a of xs)for(const b of ys){
+    const x=Math.floor(a),y=Math.floor(b);
+    if(!fits(x,y))continue;
+    // A lower free gap is more important than edge alignment on desktop.
+    // Avoid returning to the top of the meter if a side/bottom gap exists.
+    const aboveMeter=anchor&&x+w>anchor.left-6&&x<anchor.right+6&&y<anchor.bottom;
+    const cost=r-x+(bottom-y)*(desktop?3:1.3)+(aboveMeter?W:0);
+    if(cost<score){score=cost;best=[x,y]}
+   }
   }
   bar.style.visibility=best?'visible':'hidden';
   if(best){bar.style.left=best[0]+'px';bar.style.top=best[1]+'px'}

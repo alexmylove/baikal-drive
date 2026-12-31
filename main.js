@@ -9,7 +9,7 @@ const mobile=document.documentElement.hasAttribute('data-mobile');
 import {activity} from './activity.js';
 import {timeOfDay} from './trip-clock.js';
 import {departure} from './departure.js';
-import {WHEEL_BAY} from './port-road.js';
+import {WHEEL_BAY,GRAVEL} from './port-road.js';
 import {Route,CHAPTERS,clamp,FUEL,FINISH,width,zone,LENGTH,gasAccess} from './route.js';
 import {estimateFuel} from './fuel-stops.js';
 import {Drive,STEP} from './driving.js';
@@ -41,14 +41,15 @@ let state='home',returnTo='home',sim,stage,maps,hud,road,loadingJob;
 let last=0,carry=0,saveAt=0,refills=0,autopause=false,endLook=false;
 let frameCount=0,frameSpan=0,fps=0;
 const keys=new Controls(action,()=>stage?.walk.active?stage.walk:stage?.view);
-// The last stretch is near the lake already at Nikola. Use the same
-// progress coordinate as maps/saves and retain a short return hysteresis.
+// The finale radio starts at the actual gravel transition after the
+// final branch's right bend. GRAVEL is the shared mapped navigation and
+// contact station; twelve metres of return hysteresis avoid audio chatter.
 let nearBaikalAudio=false;
 function lakeAudioScene(){
  if(state==='home'){nearBaikalAudio=false;return ''}
  if(!sim||!stage||!['play','arrived','walk'].includes(state))return '';
- if(state==='walk'&&stage.walk?.active&&stage.walk.seated){nearBaikalAudio=true;return 'camp'}
- nearBaikalAudio=sim.progress>=(nearBaikalAudio?64650:64969);
+ if(state==='walk'&&stage.walk?.active&&stage.walk.seated&&(nearBaikalAudio||sim.progress>=GRAVEL||sim.completed&&sim.parking)){nearBaikalAudio=true;return 'camp'}
+ nearBaikalAudio=sim.progress>=(nearBaikalAudio?GRAVEL-12:GRAVEL);
  return nearBaikalAudio?'approach':''
 }
 const film=()=>stage?.walk?.finale;
