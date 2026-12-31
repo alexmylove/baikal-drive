@@ -94,6 +94,106 @@ function tractMouths(world,b,cx,cz,station){
  }
 }
 
+// Visual street rail: one fixed batch per street cell, no tyre surface or
+// shadow caster. Join the quantized strips before offsetting the two rails.
+function tramHeads(world,b,paths,winter){
+ if(!paths.length)return;
+ const joins=new Map(),sampleCells=new Map(),head=b.tramHead||b.metal;
+ const key=(x,z)=>Math.floor(x/12)*65536+Math.floor(z/12);
+ const crossKey=p=>p[0]+':'+p[2];
+ for(const line of paths)for(let i=1;i<line.length;i++){
+  const a=line[i-1],c=line[i],dx=c[0]-a[0],dz=c[2]-a[2],len=Math.hypot(dx,dz);
+  // Only segment ends need information across consecutive binary strips.
+  if(len<.035)continue;
+  for(const [p,sign,outer] of [[a,1,i===1],[c,-1,i===line.length-1]])if(outer){
+   const id=crossKey(p);if(!joins.has(id))joins.set(id,[]);
+   joins.get(id).push([dx*sign/len,dz*sign/len]);
+  }
+ }
+ const strips=[];
+ for(const raw of paths){
+  const line=raw.filter((p,i)=>!i||Math.hypot(p[0]-raw[i-1][0],p[2]-raw[i-1][2])>.035);
+  if(line.length<2)continue;
+  const dirs=line.slice(1).map((p,i)=>{const a=line[i],x=p[0]-a[0],z=p[2]-a[2],l=Math.hypot(x,z);return [x/l,z/l]});
+  const ends=(p,v,sign)=>{
+   let best=.70,other=v;
+   for(const [x,z] of joins.get(crossKey(p))||[]){
+    const dot=sign*(v[0]*x+v[1]*z);
+    if(dot>best){best=dot;other=[sign*x,sign*z]}
+   }
+   return other
+  };
+  const tracks=[[],[]];strips.push(...tracks);
+  line.forEach((p,i)=>{
+   const a=i?dirs[i-1]:ends(p,dirs[0],-1),c=i<dirs.length?dirs[i]:ends(p,dirs.at(-1),1);
+   const dot=a[0]*c[0]+a[1]*c[1],div=Math.max(1.38,1+dot);
+   const nx=-(a[1]+c[1])/div,nz=(a[0]+c[0])/div,l=Math.hypot(nx,nz)||1;
+   for(let j=0;j<2;j++){
+    const d=j?.762:-.762,x=p[0]+nx*d,z=p[2]+nz*d;
+    const h={x,z,nx,nz,ux:nx/l,uz:nz/l,base:p[1],deck:-Infinity};
+    tracks[j].push(h);
+    const k=key(x,z);if(!sampleCells.has(k))sampleCells.set(k,[]);sampleCells.get(k).push(h)
+   }
+  })
+ }
+ // Match the triangles that were actually emitted, not just the centreline
+ // grade: the OSM road and route ribbon can overlap at different heights.
+ function onDeck(pos,idx){
+ for(let i=0;i<idx.length;i+=3){
+  const a=idx[i]*3,c=idx[i+1]*3,d=idx[i+2]*3,ax=pos[a],az=pos[a+2];
+  const bx=pos[c]-ax,bz=pos[c+2]-az,dx=pos[d]-ax,dz=pos[d+2]-az,den=bx*dz-bz*dx;
+  if(Math.abs(den)<1e-8)continue;
+  const x0=Math.floor((ax+Math.min(0,bx,dx))/12),x1=Math.floor((ax+Math.max(0,bx,dx))/12);
+  const z0=Math.floor((az+Math.min(0,bz,dz))/12),z1=Math.floor((az+Math.max(0,bz,dz))/12);
+  for(let ix=x0;ix<=x1;ix++)for(let iz=z0;iz<=z1;iz++){
+   const list=sampleCells.get(ix*65536+iz);if(!list)continue;
+   for(const h of list){
+    const x=h.x-ax,z=h.z-az,u=(x*dz-z*dx)/den,v=(z*bx-x*bz)/den;
+    if(u>=-1e-6&&v>=-1e-6&&u+v<=1.000001)h.deck=Math.max(h.deck,pos[a+1]+(pos[c+1]-pos[a+1])*u+(pos[d+1]-pos[a+1])*v)
+   }
+  }
+ }
+ }
+ onDeck(b.road.pos,b.road.idx);
+ // Street files span two independently streamed ribbon cells. At Lenina
+ // the other half may not be in b.road yet. Evaluate its original 2 m
+ // ribbon triangles for height only; never render them or register contacts.
+ let lo=Infinity,hi=-Infinity;
+ for(const line of paths)for(const p of [line[0],line.at(-1)]){
+  const s=world.route.past(p[0],p[2]).s;lo=Math.min(lo,s);hi=Math.max(hi,s)
+ }
+ if(lo>1200&&hi<3000){
+  const pp=[],ii=[];
+  for(let s=Math.floor((lo-12)/2)*2,end=Math.ceil((hi+12)/2)*2;s<=end;s+=2){
+   const a=world.route.at(s),w=width(s),k=pp.length/3;
+   for(const off of [w.l,w.edge])pp.push(a.x+a.rx*off,a.y,a.z+a.rz*off);
+   if(k)ii.push(k-2,k-1,k+1,k-2,k+1,k)
+  }
+  onDeck(pp,ii)
+ }
+
+ // 72 mm worn crown, narrow bevels on both edges, shallow recessed flangeway.
+ // A moderate polished finish retains diffuse contrast in shade and winter.
+ const offsets=[-.046,-.036,.036,.046],lift=[.008,.026,.026,.008],normalX=[-.88,-.14,.14,.88];
+ const colours=[0x69717a,0xd4dce1,0xd4dce1,0x69717a],groove=winter?0x4d565d:0x3f454a;
+ for(let j=0;j<strips.length;j++){
+  const line=strips[j],inside=j%2?-1:1;
+  for(let i=0;i<line.length;i++){
+   const h=line[i],y=Number.isFinite(h.deck)?h.deck:h.base;
+   const k=head.pos.length/3,m=b.paint.pos.length/3;
+   for(let q=0;q<4;q++){
+    const u=normalX[q],off=offsets[q];
+    head.vertex([h.x+h.nx*off,y+lift[q],h.z+h.nz*off],[u*h.ux,Math.sqrt(1-u*u),u*h.uz],colours[q],q/3,i)
+   }
+   for(const off of [-.055+Math.min(0,inside*.030),.055+Math.max(0,inside*.030)])
+    b.paint.vertex([h.x+h.nx*off,y+.005,h.z+h.nz*off],up,groove,0,i);
+   if(i){for(let q=0;q<3;q++)head.idx.push(k-4+q,k-3+q,k+q+1,k-4+q,k+q+1,k+q);
+    b.paint.idx.push(m-2,m-1,m+1,m-2,m+1,m)}
+  }
+ }
+}
+
+
 // A dropped sector may be rebuilt while its immutable street file is still
 // warm. Reuse only the static grades, scoped to this scenery and exact file.
 // Tokens avoid retaining evicted file buffers. Never retain meshes or batches.
@@ -149,9 +249,11 @@ export function layOut(world,b,bin){
    else surface.idx.push(base+a,base+c,base+d)
   }
  }
+ const tram=[];
  for(let i=0;i<lines;i++){
   const type=data.getUint8(j++),n=data.getUint8(j++),w=int()*.01;
   let a=position(0);
+  if(type===3){const line=[a];for(let k=1;k<n;k++)line.push(position(0));tram.push(line);continue}
   for(let k=1;k<n;k++){
    const q=position(0),x=q[0]-a[0],z=q[2]-a[2],len=Math.hypot(x,z);
    if(len>.035&&!(shoreCell&&type===0&&quay((q[0]+a[0])*.5,(q[2]+a[2])*.5))){
@@ -161,12 +263,6 @@ export function layOut(world,b,bin){
     if(type===0){
      b.solid.quad(raise(a,-.135),raise(q,-.135),raise(q,.099),raise(a,.099),0x9b9792,undefined,undefined,.54);
      tape(b.solid,0,.2,.107,world.winter?0xe0e2df:0xaca8a2)
-    }else if(type===3){
-     // Irkutsk broad-gauge street tram. The steel heads are flush with the road.
-     for(const side of [-.762,.762]){
-      tape(b.paint,side,.193,.007,world.winter?0x706f6b:0x342f2b);
-      tape(b.metal,side,.083,.013,world.winter?0x777777:0xb0aaa2)
-     }
     }else{
      tape(b.paint,0,.107,.016,world.winter?0xa9a59a:0xcac6b9);
      if(type===2){
@@ -178,6 +274,7 @@ export function layOut(world,b,bin){
    a=q
   }
  }
+ tramHeads(world,b,tram,world.winter);
  // Commit only a complete decode. Double precision preserves contact geometry.
  if(!cached&&vertex){
   if(grades.size>=streetWindow)grades.delete(grades.keys().next().value);

@@ -28,12 +28,15 @@ export class IrkutskPilot{
  }
  constructor(route,p,path){
   this.path=path;this.wait=0;
+  // Cue randomness is private to this pilot; it never consumes traffic/physics RNG.
+  this.cueSeed=(Math.imul(Math.round(p.s*8),2654435761)^0x18446e2d)>>>0;
+  this.cuePlan=null;this.cueIndex=0;this.cueLeft=0;this.hornSeconds=0;
   this.drift=this.grip=this.arc=this.entry=this.tracking=0;
   this.route=route;
   const w=width(p.s);
   this.lane=clamp(Math.round((w.drive-p.d)/3.48),0,w.n-1);
   this.urban='';this.urbanHead=-Infinity;this.urbanQueue=[];
-  this.borrow=null;this.blocked=this.honk=this.flash=this.passSpace=false;this.beat=this.cooldown=0;
+  this.borrow=null;this.blocked=this.honk=this.flash=this.passSpace=false;this.cooldown=0;
   this.gaps=[0,0,0,0];this.cityGoal=null;this.cityRoom=0;this.cityStaged=false;
   this.scan=this.hold=this.lock=this.bend=0;
   this.stalled=this.lost=this.stale=0;
@@ -123,7 +126,7 @@ export class IrkutskPilot{
  // Sample neighbouring traffic with the same 10 Hz timer as the corner preview.
  // Reserve both lanes for a changing NPC and the rear quarter for a faster one.
  chooseLane(p,w,v,cars,gap,front){
-  this.backOut=false;
+  this.backOut=false;this.weavePush=false;
   this.lane=Math.min(this.lane,w.n-1);
   const i=this.lane,near=21+v*.99,city=p.s<10659&&w.n>=3;
   this.cityRoom=0;
@@ -159,6 +162,39 @@ export class IrkutskPilot{
     this.borrow=null;this.hold=1.45
    }
    return false
+  }
+  // A single queued vehicle is not a full row. Before the standard lane policy
+  // (which cannot turn if already against a bumper), reserve an adjacent
+  // forward stripe and actual room for the player's swept turn.
+  if(blocked&&actor?.active&&!actor.dynamic&&!actor.street&&actor.dir>0&&front<2&&v<4&&
+    p.s<10659&&w.n>1&&this.grip<.2&&Math.abs(p.d-laneD(w,i))<.8){
+   const ahead=width(p.s+24),origin=laneD(w,i);
+   for(const n of [i+1,i-1]){
+    if(n<0||n>=w.n||n>=ahead.n||Math.abs(laneD(w,n)-origin)<2.65)continue;
+    let free=true,rear=Infinity;
+    for(const a of cars){
+     if(!a.active)continue;
+     const ds=a.s-p.s;if(ds< -65||ds>65)continue;
+     const aw=width(a.s),half=a.len*.5+2.31;
+     const occupied=(k)=>Math.abs(a.d-laneD(aw,Math.min(k,aw.n-1)))<1.28+a.wid*.5||
+      a.pass&&a.dir>0&&(a.index===k||a.pass.to===k);
+     if(ds<=0&&occupied(i))rear=Math.min(rear,-ds-half-Math.max(0,a.speed)*1.25);
+     if(occupied(n)&&ds<half+15+Math.max(0,v-a.dir*a.speed)*1.2&&
+        ds>-(half+5+Math.max(0,a.dir*a.speed-v)*1.45)){free=false;break}
+    }
+    for(const t of this.trams){
+     if(!t.active||Math.abs(t.s-p.s)>42)continue;
+     const aw=width(t.s),side=(t.wid??t.width??2.55)*.5+1.4,half=(t.len??t.length??15)*.5+2.4;
+     if(t.s<p.s&&Math.abs(t.d-laneD(aw,i))<side)rear=Math.min(rear,p.s-t.s-half-Math.max(0,t.speed)*1.25);
+     if(Math.abs(t.d-laneD(aw,Math.min(n,aw.n-1)))<side&&Math.abs(t.s-p.s)<half+16){free=false;break}
+    }
+    if(!free)continue;
+    const required=8.5;
+    if(gap<required&&rear>required-gap+2){
+     this.backOut=true;return false
+    }
+    if(gap>=required-.1){this.lane=n;this.hold=1.2;this.cityGoal=null;return false}
+   }
   }
   // A stopped red-light queue may occupy *every* forward stripe. Stopping
   // halfway through an ordinary lane change leaves no wheelbase to finish
@@ -246,6 +282,38 @@ export class IrkutskPilot{
   // further forward lane remains empty. Keep the normal adjacent choice;
   // if that is impossible, plan one stripe at a time via an intermediate
   // lane with a real gap. Never jump across an occupied stripe.
+  // Three forward stripes: an occupied bridge lane need not be followed.
+  // Read the two edges of the actual gap while our simulated body transits
+  // the middle stripe. Keep the vehicle physics/steering active throughout.
+  if(city&&blocked&&actor?.active&&!actor.dynamic&&!actor.street&&front>2&&v>6&&
+     w.split>.02&&Math.abs(this.arc)<.12&&gap>8){
+   for(const direction of [1,-1]){
+    const middle=i+direction,far=i+2*direction;
+    if(far<0||far>=w.n||far>=ahead.n||!clear(far)||Math.abs(laneD(w,far)-laneD(w,middle))<2.8)continue;
+    const occupied=(a,n)=>Math.abs(a.d-laneD(width(a.s),n))<1.28+a.wid*.5||a.pass&&(a.index===n||a.pass.to===n);
+    const accelerating=Math.min(2.4,Math.max(0,(Math.sqrt(front*front+12*Math.max(0,gap-5))-v)*.9));
+    let through=true,advance=false,bridgeBlockers=0;
+    for(const a of cars){
+     if(!a.active||Math.abs(a.s-p.s)>95||!occupied(a,middle))continue;
+     const ds=a.s-p.s,speed=a.dir*a.speed;
+     const room=t=>ds+(speed-v)*t-.5*accelerating*t*t;
+     const half=a.len*.5+2.35,lo=room(.50),hi=room(1.85);
+     const peak=accelerating>0?room(clamp((speed-v)/accelerating,.50,1.85)):Math.max(lo,hi);
+     if(Math.min(lo,hi)>half+1.25||peak<-half-1.6)continue;
+     through=false;bridgeBlockers++;
+     // A slower, alongside actor will fall behind if we keep progressing
+     // in our own free lane; do not brake just to follow it in the middle.
+     if(!a.dynamic&&!a.street&&a.dir>0&&ds<7&&speed<v-4){
+      const dv=v-speed,need=Math.max(0,ds+half+4.4);
+      const time=2*need/(Math.sqrt(dv*dv+2*accelerating*need)+dv||.001);
+      if(time>=0&&time<3.1&&gap+(front-v)*time-.5*accelerating*time*time>7)advance=true
+     }
+    }
+    for(const t of this.trams)if(t.active&&Math.abs(t.s-p.s)<60){through=false;advance=false}
+    if(through){this.lane=far;this.hold=1.6;this.cityGoal=null;this.cityStaged=true;return false}
+    if(advance&&bridgeBlockers===1&&gap>Math.max(12,5+1.32*Math.max(0,v-front))){this.weavePush=true;this.cityGoal=null;return false}
+   }
+  }
   if(city&&this.cityGoal!==null){
    if(!tight&&clear(this.cityGoal)&&Math.abs(this.cityGoal-i)===1)next=this.cityGoal;
    this.cityGoal=null;
@@ -317,13 +385,36 @@ export class IrkutskPilot{
   }
   return lead
  }
- // One bounded horn envelope per cycle. The second flash is silent.
+ // Build once per phrase, never per frame. Positive entries are beam pulses,
+ // negative entries are horn lengths; zero denotes a quiet interval.
+ cuePhrase(){
+  const rand=()=>{this.cueSeed=(Math.imul(this.cueSeed,1664525)+1013904223)>>>0;return this.cueSeed/4294967296};
+  const range=(a,b)=>a+(b-a)*rand(),phrase=[],flashes=4+Math.floor(rand()*4);
+  for(let i=0;i<flashes;i++){
+   phrase.push([1,range(.115,.145)],[0,i===flashes-1?range(.30,.48):range(.225,.285)])
+  }
+  const notes=2+Math.floor(rand()*2),accent=Math.floor(rand()*notes);
+  for(let i=0;i<notes;i++){
+   phrase.push([-1,i===accent?range(.48,.88):range(.15,.31)],[0,i===notes-1?range(.95,1.75):range(.17,.39)])
+  }
+  return phrase
+ }
  signal(blocked,dt){
-  this.cooldown-=dt;
-  if(!blocked){this.honk=this.flash=false;this.beat=1;return}
-  if(this.cooldown<=0){this.honk=true;this.beat=0;this.cooldown=1.35}
-  this.flash=this.beat<.22||this.beat>.36&&this.beat<.58;
-  this.beat+=dt
+  this.honk=false;
+  this.cooldown=Math.max(0,this.cooldown-dt);
+  if(!blocked){
+   if(this.cuePlan)this.cooldown=.42;
+   this.cuePlan=null;this.cueLeft=0;this.cueIndex=0;this.hornSeconds=0;this.flash=false;
+   return
+  }
+  if(!this.cuePlan&&this.cooldown>0)return;
+  if(this.cueLeft<=0){
+   if(!this.cuePlan||this.cueIndex===this.cuePlan.length){this.cuePlan=this.cuePhrase();this.cueIndex=0}
+   const [kind,seconds]=this.cuePlan[this.cueIndex++];
+   this.flash=kind===1;this.honk=kind===-1;this.hornSeconds=this.honk?seconds:0;
+   this.cueLeft+=seconds
+  }
+  this.cueLeft-=dt
  }
  // Read the guide's cached lane samples. A station is two map metres;
  // the driven arc can be much shorter on the inside of a tight corner.
@@ -389,13 +480,14 @@ export class IrkutskPilot{
    this.blocked=!port&&this.chooseLane(p,w,v,cars,gap,lead)
   }
   if(this.backOut){
-   this.stale=this.stalled=0;this.honk=this.flash=false;
+   this.stale=this.stalled=0;this.signal(false,dt);
    return {steer:0,throttle:car.speed> -2.35?.65:0,brake:car.speed>.25?.75:0,handbrake:0,reverse:true}
   }
   const room=gap-Math.max(this.blocked&&lead<1?8.3:this.passSpace?7.9:2.5,this.cityRoom)-.35*v;
   const closing=Math.sqrt(lead*lead+(this.route.winter?5:12)*Math.max(0,room));
   const traffic=Math.max(0,Math.min(lead+room/.93,closing));
-  const target=Math.min(MAX,this.curve,traffic);
+  const advance=this.weavePush&&this.leadActor?.active&&lead>2&&gap>Math.max(11,5+1.25*Math.max(0,v-lead))?v+3:0;
+  const target=Math.min(MAX,this.curve,Math.max(traffic,advance));
   this.signal(this.blocked&&gap<21+v*.99+Math.max(0,v-lead)*2,dt);
   const open=!port&&!this.urban&&v>7&&!car._flight&&gap>(lead>v-4?2.5+.18*v:4+.54*v)&&!this.borrow;
   if(!this.arc)this.bend=0;

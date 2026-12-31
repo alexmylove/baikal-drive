@@ -775,7 +775,7 @@ function tick(now){
  // Temporary high-beam pulse (dip if already on high), never change the
  // manual switch or the automatic dusk setting. No wall-time callbacks.
  const jokester=state==='play'&&sim.irkutsk&&sim._irkutsk;
- if(jokester?.honk){jokester.honk=false;audio.horn()}
+ audio.pilotHorn(jokester?.hornSeconds||0);
  if(jokester?.flash){
   const savedBeam=stage.beam;
   stage.beam=savedBeam===3?2:3;

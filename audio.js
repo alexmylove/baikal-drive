@@ -268,12 +268,14 @@ function graph(ctx) {
 
   // Preallocated effect voices avoid starting oscillators on every impact or
   // accumulating callbacks when frames stall. All envelopes have finite ends.
-  const horn = gain(), bump = gain(), crash = gain(), shift = gain();
+  const horn = gain(), pilotHorn = gain(), bump = gain(), crash = gain(), shift = gain();
   const tone = ctx.createPeriodicWave(new Float32Array(7),
     Float32Array.from([0, 1, 0.52, 0.33, 0.19, 0.12, 0.04]));
-  link(osc(405, tone), horn);
-  link(osc(492, tone), gain(0.84), horn);
-  link(horn, exterior);
+  const hi=osc(405,tone),lo=gain(.84);
+  link(osc(492,tone),lo);
+  // Same timbre, separate envelopes: cancelling the pilot never clips manual H.
+  hi.connect(horn);lo.connect(horn);hi.connect(pilotHorn);lo.connect(pilotHorn);
+  link(horn, exterior);link(pilotHorn, exterior);
   link(loop(air, 0.15), filter('bandpass', 86, 2.1), bump, limiter);
   link(loop(air, 1.6), filter('lowpass', 1800), filter('peaking', 125, 1, 6), crash, limiter);
   link(loop(snow, 1.3), filter('bandpass', 180, 1.1), shift, limiter);
@@ -281,7 +283,7 @@ function graph(ctx) {
     master, output, windows, exterior, motor, shell, fire, valves, tick, intake, intakeFilter,
     turbo, compressor, release, damp, rain, roof, spray, patter, pour, strike, rumble, thunderFilter,
     road, asphalt, tyreFilter, wind, gust, crunch, crystals, slide, slideFilter, brake,
-    disk, abs, water, pass, pan, traffic, whoosh, horn, bump, crash, shift,
+    disk, abs, water, pass, pan, traffic, whoosh, horn, pilotHorn, bump, crash, shift,
     baseRpm: source.rpm
   };
 }
@@ -356,8 +358,9 @@ export class DriveAudio {
       ctx.resume().catch(() => {});
       target(g.master.gain, 0.84*(this.level??1), now, 0.018);
     } else {
+      this._pilotHornHeld=false;
       // Silence after the compressor to avoid leaking delayed transients.
-      for (const voice of [g.master, g.horn, g.bump, g.crash, g.shift, g.motor, g.tick,
+      for (const voice of [g.master, g.horn, g.pilotHorn, g.bump, g.crash, g.shift, g.motor, g.tick,
           g.intake, g.turbo, g.release, g.road, g.wind, g.crunch, g.slide, g.brake,
           g.abs, g.water, g.pass, g.rain, g.roof, g.spray, g.patter.bus, g.pour.bus, g.strike, g.rumble]) {
         voice.gain.cancelScheduledValues(now);
@@ -399,6 +402,20 @@ export class DriveAudio {
     const source=c.createBufferSource(),gain=c.createGain(),filter=c.createBiquadFilter();source.buffer=buffer;gain.gain.value=.28;
     filter.type='highpass';filter.frequency.value=560;source.connect(filter).connect(gain).connect(this._g.master);
     source.onended=()=>{source.disconnect();filter.disconnect();gain.disconnect()};source.start()
+  }
+  pilotHorn(seconds) {
+    if (!this.enabled || this.paused || !this.ctx) return;
+    const held=seconds>0;
+    if (!!this._pilotHornHeld===held) return;
+    this._pilotHornHeld=held;
+    const now=this.ctx.currentTime,node=this._g.pilotHorn;
+    if (held) {
+      // Finite end even if the foreground frame loop stalls or exits.
+      const duration=clamp(seconds,.12,.9);
+      envelope(node,now,.235,duration,.013,Math.max(0,duration-.075));
+    } else {
+      target(node.gain,0,now,.012);
+    }
   }
   horn() {
     if (!this.enabled || this.paused || !this.ctx) return;
@@ -533,6 +550,7 @@ export class DriveAudio {
   }
   dispose() {
     this.enabled = false;
+    this._pilotHornHeld=false;
     if (this.ctx?.close) this.ctx.close().catch(() => {});
     this.ctx = null;
     this._g = null;
