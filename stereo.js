@@ -7,9 +7,9 @@ const icon=(id,name)=>$(id).querySelector('use').setAttribute('href','#i-'+name)
 const base=new URL('./assets/radio/',import.meta.url);
 const programs={road:'Байкал FM',beat:'Чиллхоп',air:'Эмбиент',files:'Моя музыка',irk:'Иркутский фонк',lake:'У Байкала',camp:'У костра'};
 const FADE=4.25;
-// Previously selected existing OpenLo-Fi CC0 catalogue tracks. Never fetch
-// external music, synthesize a replacement or change the station catalogue.
-const shoreTracks={approach:'polar-afterglow.mp3',camp:'almost-floating.mp3'};
+// One existing OpenLo-Fi CC0 track follows the approach, camp and credits.
+// Never fetch external music or change the station catalogue.
+const shoreTrack='polar-afterglow.mp3';
 function newDeck(){
  const el=new Audio();
  el.preload='none';
@@ -307,18 +307,20 @@ export class Stereo{
   let changed=false;
   if(this.pilotRadio){this.leavePilotRadio();changed=true}
   if(this.lakeDeclined||!this.list.length||!this.canPlay||(this.prefs.volume??.58)<=0)return changed;
-  // Do not restart the music every time the player stands up or sits again.
+  // Once cued, even approach→camp keeps the same deck, request, loop and
+  // playhead. Only the displayed station label changes when the player sits.
   const next=this.lakeRadio?.scene==='camp'||scene==='camp'?'camp':'approach';
-  if(this.lakeRadio?.scene===next)return changed;
-  const entry=this.catalog?.find(t=>t.filename===shoreTracks[next]);
+  if(this.lakeRadio){
+   if(this.lakeRadio.scene===next)return changed;
+   this.lakeRadio.scene=next;this.program='camp';return true
+  }
+  const entry=this.catalog?.find(t=>t.filename===shoreTrack);
   if(!entry){this.lakeDeclined=true;return changed}
-  if(!this.lakeRadio){
-   this.cancelNext();this.remember();
-   const old=this.deck;
-   this.lakeRadio={side:this.side,program:this.program,list:this.list,index:this.index,title:this.title,scene:next};
-   old.ticket++;old.waiting=false;old.el.pause();this.level(old,0);
-   this.side=1-this.side;
-  }else this.lakeRadio.scene=next;
+  this.cancelNext();this.remember();
+  const old=this.deck;
+  this.lakeRadio={side:this.side,program:this.program,list:this.list,index:this.index,title:this.title,scene:next};
+  old.ticket++;old.waiting=false;old.el.pause();this.level(old,0);
+  this.side=1-this.side;
   this.program=next==='camp'?'camp':'lake';this.list=[entry];this.index=0;
   this.element.loop=true;this.level(this.deck,1);this.cue(this.deck,entry);
   for(const n of document.querySelectorAll('[data-mix]'))n.setAttribute('aria-pressed','false');
