@@ -236,7 +236,68 @@ function amurskiy(b,g,o,H){
  pediment(b,p,center,H-.18,-.34,span+.11,1.56,0xd7cbbd,snow?0xeceef1:trim)
 }
 
+// Lenina 18, surviving Sibir wing. Follow the four mapped chords at
+// Kanadzavy. Photographs published by Verblud v ogne and Culture38 show
+// terracotta spandrels, two adjacent doors and a blue gabled hood.
+function sibirCorner(b,o,e,c){
+ const {p,l,j}=e,[levels,H,pitch]=c,S=b.solid;
+ const n=Math.round((l-.29)/pitch),span=l/n,w=2.09;
+ const chalk=0xefe9e1,clay=0xc47a59,trim=0xe6e5df,shadow=0x645953;
+ const strip=(...args)=>band(S,p,...args);
+ const glass=[0x4d5a61,0x697980,0x859499,0x58676e];
+ // Preserve the parcel seed for the unmodified return at the far end.
+ for(let i=0;i<levels*n;i++)o.rnd();
+ storey(b,p,l,-.11,H+.11,'lime',chalk,.94);
+ strip(0,-1.19,-.029,l,1.27,0x82766c);
+ strip(0,H-.34,-.03,l,.15,0xc3bcb0);
+ for(let i=0;i<n;i++){
+  const x=(i+.5)*span-l/2,door=j===8&&i>=1,hood=j===9&&i===0;
+  // Only the two upper gaps have the tall orange infill over the entrance.
+  const start=j<9||hood?5.1:1.04;
+  strip(x,start,-.041,w,15.46-start,clay);
+  for(let k=0;k<4;k++){
+   if(!k&&(door||hood))continue;
+   const y=1.04+k*4.06,h=2.24;
+   strip(x,y-.07,-.057,w+.09,h+.14,shadow);
+   strip(x,y,-.069,w,h,trim);
+   for(let a=-1;a<=1;a++){
+    const u=x+a*.675;
+    strip(u,y+.071,-.081,.61,h-.142,glass[(j+i*3+k+a)%4]);
+    if(a===-1&&(j+i+k)%3===0)strip(u,y+1.57,-.096,.62,.066,trim)
+   }
+   S.box(p,x,y-.102,-.072,w+.143,.091,.221,o.snow?0xe6eaec:shadow)
+  }
+  if(door){
+   strip(x,0,-.061,1.87,3.21,0x847970);
+   strip(x,.038,-.078,1.72,3.071,trim);
+   for(const k of [-1,1]){
+    const u=x+k*.397;
+    strip(u,.832,-.093,.736,2.139,0x43545b);
+    strip(u,.123,-.092,.716,.616,0xc6c6bf)
+   }
+   strip(x-.105,1.08,-.117,.051,.502,0x373c3d)
+  }
+  if(hood){
+   strip(x,.774,-.054,2.34,2.542,0xb6c1ca);
+   for(let t=-8;t<=8;t++)strip(x+t*.134,.79,-.079,.042,2.51,0xd3dbdf);
+   const v=(u,d)=>at(p,x+u,3.36+(1-Math.abs(u)/1.63)*.54,d);
+   for(const k of [-1,1]){
+    const points=[v(0,-.04),v(k*1.63,-.04),v(k*1.63,-1.07),v(0,-1.07)];
+    S.quad(...(k>0?points.reverse():points),o.snow?0xe0e7eb:0x264a7b)
+   }
+   S.tri(v(-1.63,-1.07),v(1.63,-1.07),v(0,-1.07),0x214371,undefined,[-p.fx,0,-p.fz]);
+   S.box(p,x,3.28,-.561,3.26,.084,1.04,0x203757)
+  }
+ }
+ if(j===8){
+  const mid=span/2;
+  steps(b,p,mid,-.49,-1.21,6.11,1.16,.52,3,o.snow);
+  for(const k of [-1,1])S.box(p,mid+k*3.165,-.72,-.63,.213,.904,1.2,0xa27d6a)
+ }
+}
+
 function frontSide(world,b,g,o,c,e){
+ if(o.id===103155582&&e.j>=7&&e.j<=10)return sibirCorner(b,o,e,c);
  if(o.id===80927151)return treasurySide(b,o,c,e);
  const [levels,H,pitch,wall,ground,glass,f]=c;
  const {p,l,front,alignment,setback,j}=e,main=o.main===e;

@@ -100,12 +100,26 @@ export class NavigatorPhone{
    stroke(ctx,block.roads,'#556068',6/scl);stroke(ctx,block.major,'#788086',12/scl)
   }
   const path=new Path2D(),past=new Path2D();
+  // Only the ground projection of Route.at is used by this polyline.
+  // At 4 m spacing the previous tangent's far sample is the next near one.
+  let far=NaN,farX,farZ;
   for(let j=-38;j<=158;j++){
    const l=s+j*4;
    if(l>goal)break;
-   const a=l>=PORT?approach(r,l):r.at(l,width(l).drive);
-   if(j===0)past.lineTo(a.x,a.z);
-   (j<0?past:path).lineTo(a.x,a.z)
+   let x,z;
+   if(l>=0&&l<=r.length&&l<PORT){
+    const near=l-2,d=width(l).drive;
+    const nx=near===far?farX:r.raw(near),nz=near===far?farZ:r.raw(near,1);
+    far=l+2;farX=r.raw(far);farZ=r.raw(far,1);
+    const ax=farX-nx,az=farZ-nz,len=Math.hypot(ax,az)||1;
+    x=r.raw(l)-az/len*d;z=r.raw(l,1)+ax/len*d
+   }else{
+    // Keep endpoint extrapolation and the surveyed village approach.
+    const a=l>=PORT?approach(r,l):r.at(l,width(l).drive);
+    x=a.x;z=a.z
+   }
+   if(j===0)past.lineTo(x,z);
+   (j<0?past:path).lineTo(x,z)
   }
   stroke(ctx,past,'#9b9ba0',23/scl);stroke(ctx,path,'#10231d',39/scl);stroke(ctx,path,'#9adb40',26/scl);
   stroke(ctx,path,'#c2ff48',13/scl);

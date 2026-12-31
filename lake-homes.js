@@ -70,6 +70,73 @@ const shops={
 };
 export const cottageIds=new Set(Object.keys(shops).map(Number));
 
+// Gorkogo 49, post office 664520. The two rows have different spacing.
+// Fit the photographed off-centre approach to the existing game plinth.
+function postOfficeFront(b,g,o,H,base,story){
+ const {p,l}=o.main,B=b.solid,M=b.metal,wall=0xe6e5dc,white=0xf1f1ec;
+ const navy=0x284979,trim=0x576478,cap=o.snow?0xf1f4f7:0x9ca8af;
+ const door=l*.085,belt=base+story+.62;
+ band(b.concrete,p,0,-.8,0,l,.81+base,stone,[0,0,l/2.5,.51]);
+ band(B,p,0,base,0,l,H-base,wall);
+ for(let y=base+.214;y<H-.01;y+=.214)band(B,p,0,y,-.008,l,.014,0xc0c1ba);
+ B.box(p,0,belt,-.154,l+.31,.153,.44,cap);
+ B.box(p,0,H-.21,-.117,l+.26,.14,.417,white);
+ const opening=(x,y,w,h,i)=>{
+  band(B,p,x,y,-.025,w+.17,h+.18,trim);
+  band(B,p,x,y+.05,-.042,w+.08,h+.093,white);
+  band(B,p,x,y+.1,-.059,w,h,i%3===0?0x8094a1:0x718493);
+  band(B,p,x,y+.1,-.07,w,h*.79,0x596f7d);
+  B.box(p,x,y,-.099,w+.21,.066,.213,o.snow?white:0xb6c1c6)
+ };
+ for(let i=0;i<9;i++)opening((i-4)*l*.104,belt+.327,1.016,1.989,i);
+ for(const [i,t] of [-.371,-.214,-.089,.197,.31,.422].entries())
+  opening(t*l,base+.72,.914,1.669,i);
+ // Glazed door, narrow flat hood and the independent sign to its right.
+ B.box(p,door,base,-.101,1.531,2.573,.22,white);
+ B.contact?.box(...at(p,door,base,-.101),p.h,1.531,.22,2.573,'post49-door');
+ band(B,p,door,base+.18,-.226,1.331,2.264,0x495d6e);
+ band(B,p,door+.31,base+.178,-.24,.069,2.27,white);
+ band(B,p,door,base+2.013,-.24,1.34,.067,white);
+ M.box(p,door+.199,base+.87,-.277,.044,.341,.074,steel);
+ B.box(p,door,base+2.754,-.852,2.963,.127,1.803,cap);
+ B.box(p,door,base+2.731,-1.747,2.991,.123,.068,navy);
+ for(const k of [-1,1]){
+  const x=door+k*1.114;
+  M.rod(at(p,x,base+2.09,-.054),at(p,x,base+2.776,-1.385),.039,white,6)
+ }
+ const sx=.303*l,sy=belt-.648;
+ B.box(p,sx,sy-.292,-.087,3.98,.584,.148,navy);
+ sign(g,p,sx,sy,-.172,3.856,.548,'ПОЧТА РОССИИ','#f8f8f7','','700 101px Arial',3);
+ addressPlate(b,g,p,door-1.42,2.48,-.088,o.address);
+ // The photograph gives the rail pair, not a surveyed grade. Tie the
+ // open end to yard() and the flat landing to the threshold. Only the
+ // actual top faces support feet. No collider spans the opening.
+ const run=3.79,pad=1.226,r=1.098,low=-.124-run*.003+.007;
+ const floor=o.snow?0xd4dce4:0x94938d;
+ const L=door-r,R=door+r;
+ const A=at(p,L,low,-run),D=at(p,R,low,-run),C=at(p,R,base,-pad),E=at(p,L,base,-pad);
+ B.quad(A,D,C,E,floor);
+ B.contact?.stepTop(B,B.idx.length-6);
+ B.quad(at(p,L,-.4,-run),A,E,at(p,L,-.4,-pad),stone);
+ B.quad(at(p,R,-.4,-pad),C,D,at(p,R,-.4,-run),stone);
+ B.box(p,door,-.4,-pad/2,r*2,base+.4,pad,floor);
+ B.contact?.stepTop(B);
+ for(const x of [L,R]){
+  const rail=(t,y)=>at(p,x,base+(low-base)*Math.max(0,(t-pad)/(run-pad))+y,-t);
+  for(const [from,to,n] of [[.055,pad,6],[pad,run,13]]){
+   for(const h of [.119,.984])
+    M.rod(rail(from,h),rail(to,h),.037,navy,6);
+   for(let j=0;j<n;j++){
+    const t=from+(to-from)*j/n;
+    M.rod(rail(t,j?.11:-.05),rail(t,.992),j?.017:.042,navy,5)
+   }
+  }
+  M.rod(rail(run,-.126),rail(run,1.01),.043,navy,6)
+ }
+ // Preserve the ten seeded shop/window variants consumed by front().
+ for(let j=0;j<10;j++)o.rnd()
+}
+
 function gallery(b,p,y,w,n,trim,snow){
  const B=b.solid,c=0x65402a,h=1.016;
  B.box(p,0,y-.197,-.72,w+.468,.215,1.52,c);
@@ -117,9 +184,91 @@ function peak(b,p,l,H,run,rise,color,trim,roof,snow,attic){
  B.rod(at(p,0,H+rise,-.52),at(p,0,H+rise,run+.55),.087,snow?0xedeef1:roof,5)
 }
 
+// Gorkogo 19. Photo-based proportions within the existing mapped facade.
+// Keep the two pairs of balconies separate from the glazed stair bay.
+function oberegFront(b,g,o,H,base,story){
+ const {p,l}=o.main,B=b.solid,wood=0x9b5635,dark=0x57321e,cap=o.snow?0xe8eff4:steel;
+ const half=l*.207,wing=l*.5-half,cx=half+wing*.5,first=base+story;
+ const log=(x,y,z,u,v,t,r,c=wood)=>B.rod(at(p,x,y,z),at(p,u,v,t),r,c,8);
+ const glass=(x,y,z,w,h,n)=>{
+  band(B,p,x,y,z,w+.22,h+.22,dark);
+  band(B,p,x,y+.11,z-.015,w,h,0x44647a);
+  band(B,p,x,y+.11+h*.61,z-.022,w,h*.39,0x7896a9);
+  for(let i=1;i<n;i++)band(B,p,x+w*(i/n-.5),y+.11,z-.041,.099,h,dark);
+  band(B,p,x,y+.11+h*.61,z-.047,w,.083,dark)
+ };
+ const gable=(y,r,rise,z,t,glazed)=>{
+  const face=[-p.fx,0,-p.fz],front=z+.19;
+  B.tri(at(p,-r,y,front),at(p,r,y,front),at(p,0,y+rise,front),glazed?0x7094a9:wood,undefined,face);
+  for(const a of [-1,1]){
+   const [u,v]=a<0?[-r,0]:[0,r],h=a<0?y:y+rise,k=a<0?y+rise:y;
+   B.quad(at(p,u,h,z),at(p,v,k,z),at(p,v,k,t),at(p,u,h,t),cap);
+   log(u,h,z,v,k,z,.127,dark)
+  }
+  B.box(p,0,y-.16,(z+t)/2,2*r,.18,t-z,dark);
+  if(glazed)band(B,p,0,y,front-.025,.22,rise,dark);
+  else for(let h=.2;h<rise;h+=.21)band(B,p,0,y+h,front-.02,2*r*(1-(h+.02)/rise),.02,dark)
+ };
+ band(b.concrete,p,0,-.8,0,l,.81+base,stone,[0,0,l/2.5,.51]);
+ storey(b,p,l,base,H-base,'log',wood,.95);
+ B.box(p,0,first-.24,-.48,2*half,H-first+.24,1.02,dark);
+ storey(b,p,2*half,first-.19,H-first+.19,'log',wood,.96,0,-1);
+ glass(-half*.59,first+.23,-1.03,1.64,H-first-.86,2);
+ band(B,p,-half*.59,first+story,-1.09,1.75,.15,dark);
+ for(const a of [-1,1]){
+  const x=a*cx;
+  glass(x,base+.14,-.045,wing-.98,2.38,4);
+  glass(a*2.7,base+.14,-.045,1.94,2.29,2);
+  for(const edge of [half+.1,l*.5-.24]){
+   const d=a*edge;
+   log(d,first-.26,-1.35,d,H,-1.35,.17);
+   B.box(p,d,H-.22,-.76,.36,.19,1.56,dark)
+  }
+  const joint=a*(half-.16);
+  B.box(p,joint,first,-1.065,.247,H-first,.166,dark);
+  for(let y=first+.025;y<H-.1;y+=.266){
+   const rim=t=>at(p,joint+.124*Math.cos(t),y+.124*Math.sin(t),-1.153);
+   for(let i=0;i<6;i++)B.tri(rim(0),rim((i+1)*Math.PI/4),rim((i+2)*Math.PI/4),0xb47c50,undefined,[-p.fx,0,-p.fz])
+  }
+  for(let j=1;j<=2;j++){
+   const y=base+j*story;
+   if(a>0)glass(half*.61,y+.53,-1.03,1.35,2.29,2);
+   glass(x,y+.13,-.05,wing-1.42,2.47,4);
+   B.box(p,x,y-.208,-.71,wing,.22,1.52,dark);
+   B.box(p,x,y+.01,-.71,wing,.052,1.52,o.snow?ivory:cedar);
+   for(const h of [.3,.67,1.045]){
+    log(x-wing*.49,y+h,-1.35,x+wing*.49,y+h,-1.35,.094,o.snow&&h>1?ivory:wood);
+    for(const k of [-1,1]){
+     const d=x+k*(wing*.5-.18);
+     log(d,y+h,-1.35,d,y+h,0,.088)
+    }
+   }
+   log(x,y,-1.35,x,y+1.09,-1.35,.108,dark)
+  }
+  log(a*2.73,-.44,-2.27,a*2.73,3.17,-2.27,.166)
+ }
+ gable(H,half+.28,2.94,-1.58,7.02,true);
+ gable(3.21,3.87,1.64,-2.71,.04,false);
+ B.box(p,0,base,-.103,2.22,2.55,.238,dark);
+ B.contact?.box(...at(p,0,base,-.103),p.h,2.22,.238,2.55,'obereg-door');
+ glass(0,base+.04,-.23,1.92,2.21,2);
+ steps(b,p,0,-.136,-2.05,3,1.56,base+.136,4,o.snow);
+ B.box(p,0,-.32,-.24,3,base+.32,.5,o.snow?0xc1c4c6:stone);
+ B.contact?.stepTop(B);
+ drain(b,p,l*.5-.25,H,-.216,grey);
+ addressPlate(b,g,p,-half+.06,2.28,-.109,o.address);
+ const h=base+story*2+.52;
+ B.box(p,-cx,h-.486,-1.556,4.35,.972,.139,0xe3c48e);
+ sign(g,p,-cx,h,-1.638,4.17,.883,'ОБЕРЕГ','#4b291b','','700 95px Georgia',4);
+ sign(g,p,0,3.827,-2.559,3.01,.78,'КАФЕ','#ffebbb','','700 105px Arial');
+ // Keep the side windows, roof and chimney on the same seeded sequence.
+ for(let k=0;k<15;k++)o.rnd()
+}
+
 function front(b,g,o,e,cfg,H,base,story){
  const [roof,wall,n,title,no,kind]=cfg,{p,l}=e,B=b.solid;
  const main=e===o.main,street=e.front||e.alignment>-.17&&e.setback<28;
+ if(main&&o.id===210754612)return postOfficeFront(b,g,o,H,base,story);
  const inn=kind==='inn'||kind==='post'||kind==='workshop',logs=!inn,privateHome=kind==='izba'||kind==='chalet';
  const obereg=kind==='obereg',galleryFloor=main&&n>1&&(kind==='lodge'||obereg)&&e.setback>7.5;
  const trim=obereg?0x683f26:o.id%5===1?0xb7d8d1:o.id%4?ivory:0x708e8f;
@@ -279,7 +428,10 @@ export function lakeHouse(world,b,g,id,point,poly){
  // the visible gap with a vertical collider. Its sloped roof follows TREAD.
  if(ownsContact)b.solid.contact?.house(id,poly,o.y-6,H+6+(id===418577797?.02:.25));
  footprint(world,b,o,H,coat);
- for(const e of o.edges)front(b,g,o,e,cfg,H,base,story);
+ for(const e of o.edges){
+  if(id===879815093&&e===o.main)oberegFront(b,g,o,H,base,story);
+  else front(b,g,o,e,cfg,H,base,story)
+ }
  let left=-l*.5,right=l*.5,run=0;
  for(const pt of o.outline){
   const x=pt.x-p.x,z=pt.y-p.z;
