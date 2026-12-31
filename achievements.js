@@ -235,7 +235,21 @@ export class Achievements{
   const empty=element('p','ach-empty','Пока ничего не открыто. Выбери «Все достижения», чтобы посмотреть условия.');this.empty=empty;
   const list=element('ul','ach-list');list.id='ach-collection';dialog.append(head,filters,empty,list);document.body.append(dialog);
   dialog.addEventListener('keydown',e=>{e.stopPropagation();if(e.code==='Escape'){e.preventDefault();dialog.close()}});
-  close.onclick=()=>dialog.close();dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close()});
+  close.onclick=()=>dialog.close();
+  // Native dialog padding and ::backdrop both retarget clicks to the dialog.
+  // Dismiss only for a gesture that starts and finishes outside its bounds.
+  let backdropDown=false;
+  const outside=e=>{
+   if(e.target!==dialog)return false;
+   const r=dialog.getBoundingClientRect();
+   return e.clientX<r.left||e.clientX>=r.right||e.clientY<r.top||e.clientY>=r.bottom
+  };
+  dialog.addEventListener('pointerdown',e=>{backdropDown=e.isPrimary&&e.button===0&&outside(e)});
+  dialog.addEventListener('pointercancel',()=>{backdropDown=false});
+  dialog.addEventListener('close',()=>{backdropDown=false});
+  dialog.addEventListener('click',e=>{
+   const dismiss=backdropDown&&outside(e);backdropDown=false;if(dismiss)dialog.close()
+  });
   dialog.addEventListener('close',()=>{this.opener?.focus({preventScroll:true});this.opener=null});
   close.autofocus=true;this.dialog=dialog;this.closeButton=close;this.count=count;this.list=list;
   this.toast=element('aside','ach-toast');this.toast.hidden=true;this.toast.setAttribute('role','status');this.toast.setAttribute('aria-live','polite');this.toast.setAttribute('aria-atomic','true');

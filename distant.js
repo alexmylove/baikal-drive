@@ -284,6 +284,15 @@ function landPattern(){
  return {offsets:new Uint8Array(offsets),indices:new Uint16Array(indices)}
 }
 const pattern=landPattern();
+// Inactive road tyre queries visit only their 20 m render cell (2 interior
+// triangles or one perimeter fan). The immutable tile pattern is shared.
+const streetFans=Array.from({length:64},()=>[]);
+for(let k=0;k<pattern.indices.length;k+=3){
+ let x=0,z=0;
+ for(let j=0;j<3;j++){const v=pattern.indices[k+j]*2;x+=pattern.offsets[v];z+=pattern.offsets[v+1]}
+ streetFans[Math.floor(x/60)+8*Math.floor(z/60)].push(k)
+}
+
 function landGeometry(count){
  const vertices=count*pattern.offsets.length/2,g=new T.BufferGeometry();
  for(const name of ['position','normal','uv','color']){
@@ -356,6 +365,43 @@ export class Distant{
  }
  mark(x,z){
   return this.marks[(Math.round(z*.4)&(SIZE-1))*SIZE+(Math.round(x*.4)&(SIZE-1))]
+ }
+ // A background street is drawn directly on the land triangles. The road
+ // atlas stores 244 for asphalt, 185 for dirt and <=128 for other pixels.
+ // Return null outside a loaded marked texel, or when the tile isn't drawn.
+ streetAt(x,z){
+  if(!this.data||!this.marks)return null;
+  const ix=Math.floor(x/TILE),iz=Math.floor(z/TILE),id=key(ix,iz),tile=this.data.tiles.get(id);
+  if(!tile?.patchSize||this.slots.get(((iz&(CYCLE-1))*SIZE+(ix&(CYCLE-1)))*PATCH)!==tile)return null;
+  const lx=x-tile.x,lz=z-tile.z;
+  // Match the magnified mask; don't claim soft fringes, footprint shadows
+  // or pixels from a neighbouring/aliased texture-cache slot.
+  const px=Math.round(lx*.4),pz=Math.round(lz*.4);
+  const mark=this.mark(x,z);
+  if(mark!==244&&mark!==185)return null;
+  if((px===PATCH||pz===PATCH)){
+   const nx=ix+(px===PATCH?1:0),nz=iz+(pz===PATCH?1:0);
+   if(this.slots.get(((nz&(CYCLE-1))*SIZE+(nx&(CYCLE-1)))*PATCH)!==this.data.tiles.get(key(nx,nz)))return null
+  }
+  if(water(this.classify(x,z)))return null;
+  const detailed=this.world.cells.get(ix+':'+iz)?.obj;
+  if(detailed?.material===this.mats.land)return {mark,height:null};
+  // Detailed geometry can exist with the original grass material if it
+  // predates the optional atlas. Its hidden coarse neighbour isn't a road.
+  const area=this.parts.get(region(ix,iz)),span=area?.spans.get(id);
+  if(detailed||!span||!area.g.visible)return null;
+  const land=area.g.children[0].geometry,positions=land.attributes.position.array;
+  const tileBase=area.full[span[0]]-pattern.indices[0];
+  const bucket=streetFans[Math.min(7,lx/20|0)+8*Math.min(7,lz/20|0)];
+  for(const k of bucket){
+   const ia=3*(tileBase+pattern.indices[k]),ib=3*(tileBase+pattern.indices[k+1]),ic=3*(tileBase+pattern.indices[k+2]);
+   const ax=positions[ia],az=positions[ia+2],bx=positions[ib]-ax,bz=positions[ib+2]-az;
+   const cx=positions[ic]-ax,cz=positions[ic+2]-az,dx=x-ax,dz=z-az,det=bx*cz-bz*cx;
+   const u=(dx*cz-dz*cx)/det,v=(dz*bx-dx*bz)/det;
+   if(u>=-1e-8&&v>=-1e-8&&u+v<=1.00000001)
+    return {mark,height:positions[ia+1]+u*(positions[ib+1]-positions[ia+1])+v*(positions[ic+1]-positions[ia+1])}
+  }
+  return null
  }
  groundMaterial(x,z){
   if(this.data?.tiles.has(key(Math.floor(x/TILE),Math.floor(z/TILE)))&&

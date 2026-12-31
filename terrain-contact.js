@@ -508,7 +508,11 @@ export class TerrainContact{
    base.nearCurb=nearWalk||off>-.34&&isTown(s);
    return base
   }
-  if(!kind)y=sedova?p.y-.041:this.earth(x,z,p);
+  if(!kind){
+   const street=this.world.distant?.streetAt?.(x,z);
+   if(street){kind=street.mark===244?ROAD:GRAVEL;y=street.height??this.earth(x,z,p)}
+   else y=sedova?p.y-.041:this.earth(x,z,p);
+  }
   else if(kind===FILL)y=Math.max(y,this.earth(x,z,p));
   if(tread>y){kind=SIDEWALK;y=tread}
   if(s>7510&&s<7700)y=ringLevel(x,z,y);
