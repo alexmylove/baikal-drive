@@ -67,7 +67,7 @@ body.touch #authorLinks a,html[data-mobile] #authorLinks a{min-height:44px;min-w
  font:610 clamp(16px,min(2.7vw,5.3svh),54px)/1.12 var(--am-display);
  font-size:round(nearest,clamp(16px,min(2.7vw,5.3svh),54px),1px);
  line-height:round(nearest,1.07em,1px);letter-spacing:round(nearest,-.069em,1px);
- word-spacing:round(nearest,.04em,1px);margin:0 0 .30em;color:#c0d8e8
+ word-spacing:round(nearest,.04em,1px);margin:0 0 .30em;color:var(--am-lime)
 }
 #shoreCredits b{font-weight:inherit;color:#fff;white-space:nowrap}
 #shoreCredits nav{
@@ -107,5 +107,4 @@ body.touch #arrivalButtons #walkOut kbd,html[data-mobile] #arrivalButtons #walkO
 #benchMarker[hidden]{display:none}
 #benchMarker svg{width:100%;height:100%}
 #walkUi[data-bench-ready="true"] #footRest:not([hidden]){position:absolute;bottom:max(24svh,85px);left:50%;transform:translateX(-50%);min-height:56px;width:max-content;max-width:85vw;padding:12px clamp(18px,4vw,36px);font:670 clamp(19px,2.5vw,30px)/1.1 var(--am-display);background:var(--am-lime);color:#152129;z-index:5;box-shadow:0 2px 15px #10182066}
-#shoreCredits p,#shoreCredits b{color:var(--am-lime)}
 @media(max-height:500px){#missionIntro h2,#arrived #arrivalText h2{font-size:clamp(26px,min(7vw,10svh),64px)}#arrived{padding-top:7svh;padding-bottom:3svh}#arrivalButtons #walkOut{min-height:50px;margin-bottom:0}#walkUi[data-bench-ready="true"] #footRest:not([hidden]){min-height:48px;bottom:max(29svh,80px)}}
