@@ -1,0 +1,201 @@
+/* R101. Geometry comes from the original departure.css and settings.css.
+   These rules scope the lake, menu palette and the few added .124 controls. */
+body.am-air{
+ --lake-ivory:#f6ecde;--lake-snow:#fffaf4;--lake-ink:#192330;--lake-mute:#e3e3e5;
+ --lake-outline:#fff4e95e;--lake-surface:#162234ba;--lake-radius:12px;--lake-gap:8px;
+ --lake-font:"Inter Tight Variable",system-ui,sans-serif;
+}
+#menuArt{position:fixed;inset:-1%;pointer-events:none;overflow:hidden;background:#293b52}
+body:not(:is([data-state=home],[data-state=help],[data-state=loading],[data-state=map])) #menuArt,
+body[data-opening] #menuArt,html[data-trip-active] body[data-state=map] #menuArt{display:none}
+#menuArt div,#menuArt img,#menuArt i{display:block;position:absolute;pointer-events:none}
+#menuArt .vista,#menuArt .framing,#menuArt .roadside{inset:0;overflow:hidden}
+#menuArt .vista img{left:-4.5%;top:0;width:109%;height:100%}
+#menuArt .framing{background:url(assets/menu-r100/frame.webp) center/100% 100% no-repeat}
+#menuArt.moving .framing{left:58%;background-position:right;background-size:238.09524% 100%}
+#menuArt .roadside{display:none}
+#menuArt.moving .roadside{display:block;overflow:visible}
+body[data-state=home] #menuArt.moving :is(.vista img,.roadside i,.verge,.rails,.asphalt,.markings,.grasses,.sedan,.hub){will-change:transform}
+#menuArt .roadside i{left:0;bottom:20.9%;height:62%;width:min(36vw,66vh);background:no-repeat center bottom/contain}
+#menuArt .roadside .pine{background-image:url(assets/menu-r101/pine.webp)}
+#menuArt .roadside .small{height:42%;width:min(22vw,42vh);opacity:.94}
+#menuArt .roadside .birch{height:72%;width:min(41vw,70vh);background-image:url(assets/menu-r101/birch.webp)}
+#menuArt .roadside .pole{width:9vh;height:69%;background-image:url(assets/menu-r101/pole.svg)}
+#menuArt .verge,#menuArt .rails,#menuArt .asphalt,#menuArt .grasses,#menuArt .markings{
+ left:calc(-1 * var(--period));width:calc(100% + var(--period) + 2px);background-size:var(--period) 100%;background-repeat:repeat-x;
+}
+#menuArt .verge{--period:50vw;background-image:url(assets/menu-r100/verge.webp);top:76.5%;height:5.2%;opacity:.94}
+#menuArt .rails{--period:13.3vw;background-image:url(assets/menu-r100/rail.webp);top:73.3%;height:7.25%;opacity:.88}
+#menuArt .asphalt{--period:50vw;top:80.15%;bottom:0;background-color:#393641;
+ background-image:linear-gradient(180deg,#655235 0%,#a58056 2%,#c9a06c 2.8%,#534949 4%,#7f6b66 7%,#ead4bf 8%,#eee0d5 9.5%,#987e734d 10%,#36363e33 32%,#242830aa 85%,#312f2d),url(assets/menu-r100/paving.webp)}
+#menuArt .markings{--period:25vw;top:85.35%;height:.65%;background-image:linear-gradient(90deg,transparent 36%,#dcc2ae96 46%,#f2ded3c4 78%,transparent 89%)}
+#menuArt .grasses{--period:50vw;height:11%;bottom:-1%;background-image:url(assets/menu-r100/grasses.webp);opacity:.87}
+#menuArt .auto-position{bottom:15.6%;width:min(28vw,55dvh);left:71.25%;transform:translateX(-50%)}
+#menuArt .sedan{position:relative;width:100%;aspect-ratio:3}
+#menuArt .sedan:before{content:"";position:absolute;left:-2%;bottom:-1.5%;width:105%;height:10%;border-radius:50%;background:radial-gradient(ellipse,#151519 35%,#14161bf2 55%,#1113199e 67%,transparent 72%)}
+#menuArt .bodywork{inset:0;width:100%;height:100%}
+#menuArt .hub{width:10.666667%;aspect-ratio:1}
+#menuArt .front{left:17.416667%;top:62.5%}
+#menuArt .rear{left:72.583333%;top:61.75%}
+#menuArt:after{content:"";position:absolute;inset:0;background:
+ linear-gradient(90deg,#0f19266b,#121d2c4d 29%,transparent 51%),
+ linear-gradient(0deg,#0d1626bf,transparent 16%)}
+
+/* R99 home rows and actions. Preserve the native 1:1 pointer targets. */
+#home,#loading,#modal,#achievements,[data-state=home] #tools{
+ --lime:var(--lake-ivory);--am-hover:#fff;--am-display:var(--lake-font);--am-text:var(--lake-font);color:var(--lake-snow);
+}
+#home{background:transparent;font-weight:500}
+#home:before,#home:after,#home #start svg,#home .menu-note>span{display:none}
+body:not([data-state=home]) #home.screen{display:none!important}
+#home .brand{font-size:clamp(18px,1.4vw,25px);font-weight:600;letter-spacing:-.04em}
+#home .launch{container-type:inline-size}
+#home h1.am-hero{
+ white-space:nowrap;letter-spacing:-.04em;word-spacing:0;font-weight:560;
+ font-size:clamp(24px,8cqw,42px);font-size:round(down,clamp(24px,8cqw,42px),1px);
+ margin-left:-.04em;text-shadow:0 2px 16px #08112255;
+}
+@media(min-height:661px) and (orientation:landscape){
+ #home h1.am-hero{display:flex;align-items:flex-end;min-height:calc(round(nearest,min(4.55vw,7.9svh,97px),1px)*1.08)}
+ #home .dep-time .dep-row{min-height:35px}
+}
+#home .trip-options{
+ border-color:transparent;border-radius:calc(var(--lake-radius) + var(--lake-gap));
+ background:linear-gradient(119deg,#142132d9,#172537b8);box-shadow:inset 0 0 0 1px #fff3,0 12px 40px #0e142224;
+ backdrop-filter:none;-webkit-backdrop-filter:none;
+}
+#home .pick{background:#0d172642;box-shadow:inset 0 0 0 1px var(--lake-outline);border-radius:var(--lake-radius)}
+#home .pick button{border-radius:calc(var(--lake-radius) - 3px);color:var(--lake-snow)}
+#home .pick button[aria-pressed=true],#home #start,#settings .panel-tabs button[aria-selected=true],
+#modal #settings #quality input:checked+span,#modal #pause-row #resume{
+ color:var(--lake-ink);background:var(--lake-ivory);border-color:transparent;
+}
+#home #clockRate{color:var(--lake-snow);box-shadow:inset 0 0 0 1px #fff3;background:#ffffff0b}
+#home #useDevice,#home :is(#phaseName,#powerText,.dep-vol output){color:var(--lake-mute)}
+#home #useDevice[aria-pressed=true]{color:var(--lake-ivory)}
+#home #chosenTime,#home .launch-actions button{font-weight:560;letter-spacing:-.02em}
+#home .launch-actions button{border-radius:var(--lake-radius);justify-content:center;text-align:center;transition:background .14s ease,box-shadow .14s ease;backdrop-filter:none}
+#home #continue{background:#111c2c69;color:var(--lake-snow);box-shadow:inset 0 0 0 1px #fff4e9cf}
+#home .home-bottom button{color:var(--lake-snow);font-weight:500;text-shadow:0 1px 5px #081321}
+#home :is(#departureTime,#startMusic,#startWorld),#settings #gameHour{--bar:linear-gradient(to right,var(--lake-ivory) 0 var(--filled,50%),#fff4e93d var(--filled,50%) 100%)}
+#home .menu-note{position:absolute;right:var(--edge);bottom:max(var(--bottom-space),env(safe-area-inset-bottom));display:flex;align-items:center}
+#home #immersion,#loading .load-tip{display:flex;align-items:center;gap:var(--lake-gap);text-align:left;justify-content:flex-start;min-height:36px;font:400 14px/1.28 var(--lake-font);letter-spacing:0;color:var(--lake-snow)}
+#home #immersion{text-shadow:0 1px 4px #070d18}
+#home #immersion kbd,#loading .load-tip kbd{
+ border-radius:6px;min-width:24px;border:1px solid #fff9;height:24px;color:inherit;
+ display:inline-grid;place-items:center;flex:none;font:500 14px/1 var(--lake-font);background:#16233866;
+}
+#loading .load-tip{margin:16px 0 0}
+#loading .rail i{background:var(--lake-ivory)}
+[data-state=home] #tools button{background:#18243866;border-color:var(--lake-outline);backdrop-filter:none;-webkit-backdrop-filter:none}
+#home .launch-actions button:focus-visible,#home .home-bottom button:focus-visible,
+#home :focus-visible,#modal :focus-visible,#achievements :focus-visible{
+ outline:2px solid #fff;outline-offset:3px;box-shadow:0 0 0 5px #102035b0;
+}
+
+/* Compact 840 × 646 settings window. Native selects retain the game handlers. */
+#modal{background:#0c162867;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+#modal .panel:has(#settings:not([hidden])){
+ background:linear-gradient(118deg,#142133fa,#1b273af5);border-radius:calc(var(--lake-radius) + var(--lake-gap));
+ box-shadow:inset 0 0 0 1px #fff3,0 16px 80px #0d142b55;
+}
+#modal h2,#modal h3{font-weight:560;letter-spacing:-.03em}
+#settings .panel-tabs{border-radius:calc(var(--lake-radius) + 4px);background:#263348;box-shadow:0 0 0 6px #172437}
+#settings .panel-tabs button,#settings #quality span,#modal #pause-row button,#settings footer button,#loading #retry{
+ border-radius:var(--lake-radius);font-weight:500;
+}
+#settings .panel-tabs button,#settings .traffic-option output,#settings .bindings summary{color:var(--lake-snow)}
+#settings .options label{border-color:#fff2}
+#settings .menu-time{position:relative}
+#settings .menu-time label.traffic-option{display:grid;grid-template-columns:auto 1fr;column-gap:12px}
+#settings .menu-time #gameHour{grid-column:1/-1}
+#settings .time-display{display:flex;gap:6px;align-items:center;justify-content:flex-start}
+#settings #gamePhase{color:#c6cddd;font-size:14px}
+#settings #currentTime{position:absolute;top:0;right:0;height:34px;padding-inline:8px;border-radius:8px;font:500 14px/1 var(--lake-font);color:var(--lake-ivory);background:#ffffff0d}
+#settings #currentTime[aria-pressed=true]{background:var(--lake-ivory);color:var(--lake-ink)}
+#settings #homeBack{background:var(--lake-ivory);color:var(--lake-ink)}
+[data-state=menu] #homeBack{display:none!important}
+#settings .fine{color:#c7cdd7}
+#settings input[type=checkbox]{background:#526176}
+#settings input[type=checkbox]:checked{background:var(--lake-ivory)}
+#settings .ach-settings-row button{font-weight:500;border-radius:var(--lake-radius)}
+#settings :is(select,input){accent-color:var(--lake-ivory)}
+#settings option,#home option{color:var(--lake-snow);background:#152132}
+@media(hover:hover){
+ #home #start:not(:disabled):hover,#modal #settings #homeBack:hover,#modal #pause-row #resume:hover{background:#fff}
+ #home #continue:hover,#home .pick button[aria-pressed=false]:hover,#settings #currentTime:not([aria-pressed=true]):hover{background:#ffffff2e}
+ #home .home-bottom button:hover,#home #immersion:hover,#home #useDevice:hover{color:#fff;text-decoration:underline;text-underline-offset:4px}
+}
+@media(max-width:1300px){
+ #home #immersion{font-size:13px;width:300px}
+}
+@media(max-width:970px),(orientation:portrait){
+ #home .menu-note{position:static;align-self:start;margin-top:8px}
+ #home #immersion{width:auto;max-width:100%;font-size:13px}
+}
+@media(max-height:700px) and (min-width:971px){
+ #home .menu-note{bottom:8px}
+}
+@media(orientation:landscape) and (max-height:540px) and (min-width:540px){
+ #home .launch{container-type:normal}
+ #home h1.am-hero,html[data-embedded] #home h1.am-hero{font-size:clamp(21px,4.2vw,28px)}
+ #home .brand{font-size:17px}
+ #home .menu-note{grid-column:2;grid-row:1/3;align-self:start;justify-self:start;margin:0;max-width:min(275px,calc(100% - 35px))}
+ #home #immersion{font-size:12px;line-height:1.28;max-width:100%}
+ #home .home-bottom{white-space:normal;line-height:1.15;display:grid;grid-template-columns:auto auto;justify-content:start;column-gap:16px}
+ #home .home-bottom button{width:max-content}
+ #home .home-bottom #homeMap{grid-row:2;grid-column:1}
+ #home .home-bottom #homeAchievements{grid-row:2;grid-column:2}
+ #home .home-bottom #homeSound{grid-row:1;grid-column:2;justify-self:start}
+ #home .home-bottom #homeHelp{justify-self:start}
+ #menuArt .auto-position{bottom:21%;width:min(29vw,57dvh);left:76%}
+ #menuArt .vista{bottom:7%}
+ #menuArt .roadside i{bottom:26%}
+ #menuArt .rails{top:68%}
+ #menuArt .verge{top:71%}
+ #menuArt .asphalt{top:75%}
+ #menuArt .markings{top:81%}
+ #menuArt .grasses{height:15%}
+ #menuArt:after{background:linear-gradient(90deg,#0f192690,#121d2c40 44%,transparent 68%),linear-gradient(180deg,#0d1626a1,transparent 43%),linear-gradient(0deg,#0d1626aa,transparent 25%)}
+ html[data-embedded]:not([data-trip-active]) #home{padding-bottom:max(8px,env(safe-area-inset-bottom))}
+}
+@media(orientation:landscape) and (max-height:540px) and (max-width:730px){
+ #home .menu-note{max-width:100%}
+ #home #immersion{font-size:11px}
+ #home .home-bottom{column-gap:10px;font-size:12px}
+ #home .launch-actions{align-self:end}
+ #menuArt .auto-position{left:77%;bottom:33%;width:25vw}
+ #menuArt .vista{bottom:21%}
+ #menuArt .roadside i{bottom:38%}
+ #menuArt .rails{top:56%}
+ #menuArt .verge{top:59%}
+ #menuArt .asphalt{top:63%}
+ #menuArt .markings{top:69%}
+ #menuArt .grasses{height:27%}
+ html[data-embedded] #home .menu-note{margin-top:36px}
+}
+@media(orientation:landscape) and (max-height:360px) and (min-width:540px){
+ html:not([data-embedded]) #home .brand{display:none}
+ html:not([data-embedded]) #home{--top-space:12px}
+ html:not([data-embedded]) #home .menu-note{margin-top:44px}
+ #home .home-bottom button{padding-block:3px}
+ #menuArt .auto-position{bottom:37%}
+ #menuArt .vista{bottom:26%}
+ #menuArt .roadside i{bottom:42%}
+ #menuArt .rails{top:52%}
+ #menuArt .verge{top:55%}
+ #menuArt .asphalt{top:59%}
+ #menuArt .markings{top:65%}
+}
+@media(max-width:620px){
+ #settings #gamePhase{display:none}
+}
+@media(orientation:portrait){
+ #home .launch{container-type:inline-size}
+ #home h1.am-hero{font-size:8cqw}
+ #menuArt .auto-position{width:55vw;left:63%}
+ #menuArt .vista img{width:180%;left:-62%}
+}
+@media(prefers-reduced-motion:reduce){
+ #home *,#modal *{transition:none!important}
+}

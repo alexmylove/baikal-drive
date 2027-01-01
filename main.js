@@ -32,10 +32,11 @@ try{
  reducedCar=recovery==='1'||recovery==='car'
 }catch{}
 const listening=false;
-let prefs={density:100,initialFuel:18.5,soundSetting:true,narrationLevel:.92,volume:.58,music:true,program:'air',ambience:.86,weather:null,assist:false,narration:false,hands:true,touchSetting:mobile||matchMedia('(pointer:coarse)').matches,quality:'auto',carQuality:'web',snow:false,...getKey('prefs')};
+let prefs={density:100,initialFuel:18.5,soundSetting:true,narrationLevel:.92,volume:.85,music:true,program:'air',ambience:.55,weather:null,assist:false,narration:false,hands:true,touchSetting:mobile||matchMedia('(pointer:coarse)').matches,quality:'auto',carQuality:'web',snow:false,...getKey('prefs')};
 if(!['auto','low','medium','high'].includes(prefs.quality))prefs.quality='auto';
 prefs.response=Number.isFinite(prefs.response)?clamp(prefs.response,60,140):100;
-prefs.volume=Number.isFinite(prefs.volume)?clamp(prefs.volume,0,1):.58;
+prefs.volume=Number.isFinite(prefs.volume)?clamp(prefs.volume,0,1):.85;
+prefs.ambience=Number.isFinite(prefs.ambience)?clamp(prefs.ambience,0,1):.55;
 prefs.carQuality=['standard','detail'].includes(prefs.carQuality)?'detail':'web';
 let pauseContext;
 let state='home',returnTo='home',pausedReturn='play',sim,stage,maps,hud,road,loadingJob;

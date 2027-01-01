@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {angle,mix,clamp,smooth} from './route.js';
 import {TOP,GATE,BOTTOM,STEP,N,WALL,OUT,tread} from './lake-steps.js';
-import {nearCastle,onCastleStairs,stairPosition,stairLength} from './port-access.js';
+import {nearCastle,onCastleStairs,stairPosition,stairLength,stairPoint} from './port-access.js';
 import {bench,stand,canRest} from './shore-rest.js';
 import {ShoreFlight,seatRoute} from './shore-flight.js';
 import {footPoint,ground,pathTo,via} from './foot-path.js';
@@ -74,6 +74,51 @@ function guideAhead(p,path,theta){
  }
  return theta
 }
+// First-person eye stabilisation; the feet, head input, route and all world
+// contacts remain authoritative. Do not lock the camera bob to a short
+// spatial sine (at 3.95 m/s that was more than five cycles every second).
+function eyeMotion(w,p,stairs,seat,dt){
+ const m=w.headMotion??={phase:0,speed:0,stairs:+stairs,y:w.y,vy:0,last:w.distance};
+ const t=clamp(Number.isFinite(dt)?dt:0,0,.1);
+ if(t>0){
+  const pace=clamp((w.distance-m.last)/t,0,4.2);
+  m.last=w.distance;
+  m.speed=mix(m.speed,pace,1-Math.exp(-7*t));
+  m.stairs=mix(m.stairs,+stairs,1-Math.exp(-8*t));
+  const cadence=mix(1.55,2.65,smooth(m.speed,.4,3.8));
+  m.phase=(m.phase+2*PI*mix(cadence,1.9,m.stairs)*t)%(4*PI);
+  let target=p.h;
+  if(stairs&&seat<.01){
+   if(onCastleStairs(p)){
+    // Follow the continuous rise of each physical flight and landing, not
+    // the instantaneous vertical offsets of individual concrete treads.
+    // Datum is read from the same existing terrain/contact solver.
+    const {along}=stairPosition(p),span=stairLength/6,going=.36,rise=.174,landing=(span-going*15)*.5;
+    const flight=Math.min(5,Math.floor(along/span)),u=clamp((along-flight*span-landing)/going,0,15);
+    m.stairTop??=stairPoint(w.sim.route,0).h;
+    // Centre the visual slope between successive tread levels, with a
+    // smooth zero correction on the first and last landing.
+    const centre=.5*rise*smooth(u,0,.75)*(1-smooth(u,14.25,15));
+    const linear=m.stairTop-(15*flight+u)*rise-centre;
+    if(Number.isFinite(linear)&&Math.abs(linear-p.h)<.24)target=linear
+   }else{
+    const linear=ground(w.sim,p.x,p.z,p,true,p.h);
+    if(Number.isFinite(linear)&&Math.abs(linear-p.h)<.32)target=linear
+   }
+  }
+  // Exact critically damped response for a constant frame target. The
+  // second-order eye follows ramp/ground with continuous velocity through
+  // changing frame times, landings, and the final slowdown.
+  const omega=mix(15,14.4,m.stairs),j=m.y-target,k=m.vy+omega*j,e=Math.exp(-omega*t);
+  m.y=target+(j+k*t)*e;m.vy=(m.vy-omega*k*t)*e;
+ }
+ const moving=smooth(m.speed,.045,.95),run=smooth(m.speed,1.1,3.8),fade=(1-seat)*(1-seat);
+ const amplitude=mix(.0058,.0102,run)*mix(1,.25,m.stairs)*moving*fade;
+ const bob=amplitude*Math.sin(m.phase);
+ const roll=mix(.0011,.00165,run)*mix(1,.25,m.stairs)*moving*fade*Math.sin(m.phase*.5);
+ return {y:mix(m.y,w.y,seat),bob,roll}
+}
+
 function local(c,dx,dz){
  const s=Math.sin(c.heading),u=Math.cos(c.heading);
  return {x:c.x+dx*u+dz*s,z:c.z+dx*s-dz*u}
@@ -145,7 +190,7 @@ export class Walk {
   this.returned=false;this.active=true;this.mode='exit';this.clock=0;this.side=side;this.age=0;this.msgUntil=0;
   this.slot=side>0?1:0;this.door=this.p=door;this.trailHome=[door];this.backIn=false;this.path=null;this.benchNav=null;
   this.yaw=this.body=c.heading+side*1.17;this.pitch=-.15;
-  this.turnToLook=false;this.seatLook=false;this.y=door.h;this.distance=0;this.speed=0;this.external=false;
+  this.turnToLook=false;this.seatLook=false;this.y=door.h;this.distance=0;this.speed=0;this.external=false;this.headMotion=null;
   this.here=false;this.shoot=false;this.stepId=0;this.puffDue=false;this.benchPoint=null;
   this.mesh??=createWalker();this.trail??=smokeTrail(scene);
   scene.add(this.mesh.root);this.mesh.root.visible=false;
@@ -412,8 +457,8 @@ export class Walk {
   const seat=smooth(this.pose||0,0,1),from=this.p,s=this.onSteps;
   const p=seat?{...from,x:mix(from.x,bench.x,seat),z:mix(from.z,bench.z,seat),h:mix(from.h,this.seatY,seat)}:from;
   this.y=mix(this.y,p.h,1-Math.exp(-dt*(s?10:17)));
-  const pulse=Math.sin(this.distance*8.81)*clamp(this.speed*.71,0,1);
-  const head=new V(p.x,this.y+1.656-.406*seat+.024*pulse+.004*Math.sin(this.clock*2.7),p.z);
+  const motion=this.mode==='walk'?eyeMotion(this,p,s,seat,dt):{y:this.y,bob:0,roll:0};
+  const head=new V(p.x,motion.y+1.656-.406*seat+motion.bob+.004*Math.sin(this.clock*2.7),p.z);
   const film=this.mode==='film',rig=this.mesh;
   if(film){
    const u=smooth(this.age,0,1.4),t=smooth(this.age,.38,10.8);
@@ -438,7 +483,7 @@ export class Walk {
    cam.lookAt(aim);cam.fov=54;cam.near=.077
   }else{
    cam.position.copy(head);
-   cam.rotation.set(this.pitch,-this.yaw,.006*pulse,'YXZ');
+   cam.rotation.set(this.pitch,-this.yaw,motion.roll,'YXZ');
    cam.fov=cam.aspect<1?78:66;cam.near=.016
   }
   const wasVisible=rig.root.visible;

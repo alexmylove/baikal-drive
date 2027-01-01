@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="48" height="48" viewBox="0 0 48 48">
+  <title>Графитовый диск</title>
+  <defs>
+    <radialGradient id="brake">
+      <stop stop-color="#131317"/>
+      <stop offset=".45" stop-color="#212027"/>
+      <stop offset=".65" stop-color="#363235"/>
+      <stop offset=".85" stop-color="#26252a"/>
+      <stop offset="1" stop-color="#0e1114"/>
+    </radialGradient>
+    <linearGradient id="spoke" x1="0" x2="1" y1=".9" y2="0">
+      <stop stop-color="#5a5554"/>
+      <stop offset=".22" stop-color="#373438"/>
+      <stop offset=".54" stop-color="#28282d"/>
+      <stop offset=".72" stop-color="#403e42"/>
+      <stop offset="1" stop-color="#6c6563"/>
+    </linearGradient>
+    <g id="pair">
+      <path d="M-1.6-2L-3.1-9L-8-20L-5.3-21L-.8-11L1-10L4.4-21.4L6.4-21.1L2.7-8L2.1-3Z" fill="url(#spoke)" stroke="#15151a" stroke-width=".58"/>
+      <path d="M-2-4L-3.3-11L-8-20L-6.7-20.4L-2.2-10.5Z" fill="#746a63" opacity=".58"/>
+      <path d="M-1-5L.7-9L4.4-21.4L5.1-21.2L2.2-10.1Z" fill="#8f8177" opacity=".43"/>
+      <path d="M-1-4.2L-4.6-17L-2.1-19.8L1-12Z" fill="#443f41" opacity=".47"/>
+      <circle cx="0" cy="-4" r=".75" fill="#14171a" stroke="#9d9287" stroke-width=".3"/>
+    </g>
+  </defs>
+  <g transform="translate(24 24)">
+    <circle r="23.6" fill="#25252b" stroke="#5b5452" stroke-width=".75"/>
+    <circle r="22.1" fill="url(#brake)" stroke="#100f14" stroke-width="1.5"/>
+    <circle r="16.5" fill="none" stroke="#4d4746" stroke-width=".5" opacity=".42"/>
+    <circle r="13.8" fill="none" stroke="#645d59" stroke-width=".4" opacity=".26"/>
+    <circle r="5.6" fill="#242329" stroke="#131519" stroke-width=".55"/>
+    <use xlink:href="#pair"/>
+    <use xlink:href="#pair" transform="rotate(72)"/>
+    <use xlink:href="#pair" transform="rotate(144)"/>
+    <use xlink:href="#pair" transform="rotate(216)"/>
+    <use xlink:href="#pair" transform="rotate(288)"/>
+    <circle r="3" fill="#262931" stroke="#a9a198" stroke-width=".72"/>
+    <path d="M-1.17-2.62L0-.26L1.17-2.62M-2.6-.4L-1.24 2.12L0 .15L1.24 2.12L2.6-.4" fill="none" stroke="#aea298" stroke-width=".58" stroke-linejoin="round"/>
+  </g>
+</svg>

@@ -235,13 +235,14 @@ export function makeLimb(parent,m,arm,side,driving){
     bone.matrixAutoUpdate=false;mesh.add(bone);return bone;
   });
   mesh.bind(new T.Skeleton(bones),new T.Matrix4());
-  // On the shore the avatar is ~40 km from the scene origin. Bone
-  // texture matrices are float32. Keeping the standing pose in mesh
-  // space avoids a visible millimetre-scale wobble in the stitching.
-  if(!driving){
-    mesh.bindMode=T.DetachedBindMode;
-    for(const bone of bones)bone.matrixWorldAutoUpdate=false;
-  }
+  // Both the seated and standing avatar travel tens of kilometres from
+  // the scene origin. World-space float32 bone textures quantize cuff and
+  // seam vertices before the inverse bind transform cancels translation.
+  // Poses are already expressed in mesh space; keep the bone matrices
+  // local for both rigs so the renderer's model-view matrix applies the
+  // vehicle/avatar transform once, at full CPU precision.
+  mesh.bindMode=T.DetachedBindMode;
+  for(const bone of bones)bone.matrixWorldAutoUpdate=false;
   mesh.frustumCulled=false;mesh.receiveShadow=true;mesh.castShadow=!driving;
   parent.add(mesh);
   const pivot=joint*length;
@@ -253,7 +254,7 @@ export function makeLimb(parent,m,arm,side,driving){
     align(bones[0],a,U,u/pivot,0);
     align(bones[1],c,B,Math.min(1,(u+w)/length),pivot,1+.046*(1-U.dot(W)));
     align(bones[2],c,W,w/(length-pivot),pivot);
-    if(!driving)for(const bone of bones)bone.matrixWorld.copy(bone.matrix);
+    for(const bone of bones)bone.matrixWorld.copy(bone.matrix);
   }
   return {mesh,pose};
 }
