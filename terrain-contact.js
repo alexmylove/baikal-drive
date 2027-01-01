@@ -56,6 +56,19 @@ function portalApron(part,b){
  part.triangles(road,ROAD,first,road.idx.length,true)
 }
 
+// Lenina / Zhelyabova. The two existing pavement rims diverge from
+// s=1232.15 to 1239.95. Recess just their small overlap below both tops.
+function kirovApron(part,b){
+ const route=part.world.route,road=b.road;
+ let a;
+ for(const [s,gap] of [[1232,.005],[1234,.030],[1236,.054],[1238,.076],[1240,.085]]){
+  const p=route.at(s),l=width(s).l;
+  const row=[l-gap,l+.005].map(d=>[p.x+p.rx*d,p.y-.006,p.z+p.rz*d]);
+  if(a)road.quad(a[0],a[1],row[1],row[0],part.world.winter?0xeef1f2:0xbfc0c0,[0,0,.015,.313],[0,1,0]);
+  a=row
+ }
+}
+
 class ContactSector{
  constructor(world,index){
   this.world=world;this.index=index;this.map=new Map();
@@ -435,6 +448,7 @@ export class TerrainContact{
  prepareRoads(part,b){
   if(part.roadsPrepared)return;
   part.roadsPrepared=true;
+  if(part.index===4)kirovApron(part,b);
   part.triangles(b.road,ROAD);part.triangles(b.sidewalk,SIDEWALK);part.triangles(b.gravel,GRAVEL);
   if(part.index===18){bindLeftCaps(part,b,4590,4626);portalApron(part,b)}
   if(part.index===36)bindLeftCaps(part,b,9090,9102)

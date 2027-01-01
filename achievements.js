@@ -354,8 +354,12 @@ export class Achievements{
   }
   if(this.toastSuppressed)this.suspendToast();
   if(next==='home')this.resetTrip(false);
-  if(previous==='walk'&&next!=='walk'&&next!=='history')this.snowWalk=this.benchTime=0;
-  if(next!=='history'&&previous!=='history'&&next!=='walk'){this.stairsSeen=false;this.stairStart=null}
+  // Esc/settings/map temporarily suspend the same pedestrian excursion.
+  // Retain already walked distance and a real stair descent without counting
+  // paused time. A true car return, relocation or new trip resets as before.
+  const sameWalk=!!this.context().stage?.walk?.active&&['menu','map','loading','history'].includes(next);
+  if(previous==='walk'&&next!=='walk'&&next!=='history'&&!sameWalk)this.snowWalk=this.benchTime=0;
+  if(next!=='history'&&previous!=='history'&&next!=='walk'&&!sameWalk){this.stairsSeen=false;this.stairStart=null}
   // Pauses and dialogs cannot stand in for time spent holding a view.
   this.babrTime=this.ringTime=this.ambientTime=0;
  }

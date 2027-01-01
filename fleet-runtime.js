@@ -373,6 +373,9 @@ export function attachFleet(root,id,{wire=false}={}){
    // Real middle body bridges asynchronous far/high. Never hide a live collider.
    const middle=decodedDetail.get(url(id,1));
    if(!live&&middle){installDesktop(1,middle);show(1,true)}
+   // A cold approach can cross 220 m before the far mesh finishes.
+   // Use that installed body while the requested mesh is still in flight.
+   else if(!live&&versions[2])show(2,true)
    if(retryDetail(id,k))return
   }
   if(id==='19'&&imprezaPin?.k===k&&imprezaPin.model){

@@ -92,7 +92,16 @@ html[data-mobile] #dash #seek{height:28px}
 html[data-mobile] #dash .media-screen{padding:9px 10px}
 html[data-mobile] #walkUi{padding:var(--mt) var(--mr) var(--mb) var(--ml)}
 html[data-mobile] #walkUi #footDrive{top:var(--mt);right:var(--mr)}
-html[data-mobile] #walkUi button{min-height:42px;padding:6px 10px}
+html[data-mobile] #walkUi button{min-width:44px;min-height:44px;padding:6px 10px}
+/* Keep the caption between pause and the cabin button, inside the existing matte. */
+html[data-mobile] body[data-state=walk] #walkUi:not(.filming) #footTitle{
+ align-self:center;width:max-content;max-width:calc(100% - 336px)
+}
+@media(max-width:720px),(max-height:350px){
+ html[data-mobile] body[data-state=walk] #walkUi:not(.filming) #footTitle{
+  margin-right:82px;max-width:calc(100% - 192px)
+ }
+}
 html[data-mobile] #walkUi #mobileRun{font-size:15px;min-width:58px}
 html[data-mobile] .mobile-hints{font:490 15px/1.32 var(--am-text);letter-spacing:0}
 html[data-mobile] .mobile-hints p{margin:10px 0 14px}

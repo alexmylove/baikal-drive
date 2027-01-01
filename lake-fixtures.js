@@ -50,6 +50,9 @@ export function pierHeight(r,x,z,p,level){
   let deck=null;
   r.obstacles?.(x,z,.01,o=>{
    if(o.source!=='pier-263772997'||o.kind!=='box')return;
+   // Only the open spans have a floor above lake level. A swimmer
+   // below them must still query the actual bed between the piles.
+   if(!r.winter&&level<0&&o.minY>0)return;
    const dx=x-o.x,dz=z-o.z,c=Math.cos(o.h),s=Math.sin(o.h);
    if(Math.abs(dx*c+dz*s)<=o.wid/2&&Math.abs(dx*s-dz*c)<=o.len/2)deck=o.maxY-.01
   });

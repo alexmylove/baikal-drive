@@ -53,7 +53,7 @@ function crash(b,at,d,len,sign,detail){
   }
 }
 function section(b,a,c,ya,yc,opt={}){
-  const {w=9.958,lanes=3,cover=true,median=false,bridge=false,detail=true,rail=true,
+  const {w=9.958,lanes=3,cover=true,median=false,bridge=false,exposedPiers=false,detail=true,rail=true,
     walk=1.644,sidewalk=true,slope=false,posts=false,phase=0,piers=[.084,.916]}=opt;
   const len=span(a,c),half=w*.5,theta=heading(a,c);
   const at=(t,d,h=0)=>b.xyz(lerp(a,c,t,d),ya+(yc-ya)*t+h,true);
@@ -125,8 +125,15 @@ function section(b,a,c,ya,yc,opt={}){
     for(const t of piers){
       const [x,y,z]=at(t,0);
       b.at(x,y,z,theta,()=>{
-        b.box(0,-1.625,0,1.241,.627,2*edge,concrete);
-        for(const s of sides)b.box(0,-9,s*edge*.613,.957,7.621,1.412,concrete);
+        // Only the two lagoon spans have accessible lower supports. Use
+        // the actual box axes and limits so traffic above stays clear.
+        const support=(dy,d,w,h,len)=>{
+          b.box(0,dy,d,w,h,len,concrete);
+          if(exposedPiers&&part)part.box(b.base.x+x+b.sin*d,b.base.y+y+dy,b.base.z+z+b.cos*d,
+            -theta,w,len,h,'solar-pier',0);
+        };
+        support(-1.625,0,1.241,.627,2*edge);
+        for(const s of sides)support(-9,s*edge*.613,.957,7.621,1.412);
       });
       if(cover)b.face(at(t-.003,edge,.008),at(t+.003,edge,.008),at(t+.003,-edge,.008),at(t-.003,-edge,.008),black);
     }
@@ -138,7 +145,7 @@ function dual(b,id){
   const ya=b.altitude(a),yc=b.altitude(c);
   const y0=both?Math.max(1.829,ya):ya,y1=both?Math.max(1.829,yc):yc;
   section(b,lerp(a,c,-.021),lerp(a,c,1.021),y0+.021,y1+.021,
-    {bridge:true,posts:true,phase:id%38});
+    {bridge:true,exposedPiers:both,posts:true,phase:id%38});
 }
 function wing(b,a,c,start,end,phase,detail=false){
   const len=span(a,c),n=Math.max(1,Math.ceil(len/13.506));
@@ -146,9 +153,13 @@ function wing(b,a,c,start,end,phase,detail=false){
   for(let i=0;i<n;i++){
     const u=i/n,v=(i+1)/n;
     const A=lerp(a,c,u),C=lerp(a,c,v),ya=level(u),yc=level(v);
-    section(b,A,C,ya,yc,{detail,rail:phase+len*u<46,phase:phase+len*u});
+    const rail=phase+len*u<46;
+    section(b,A,C,ya,yc,{detail,rail,phase:phase+len*u});
     if(len/n>7&&Math.floor((phase+len*u)/37)!==Math.floor((phase+len*v)/37)){
-      pole(b,...b.xyz(lerp(A,C,.54,5.71),ya*.46+yc*.54+.063,true),heading(a,c)+PI,9.86);
+      const point=lerp(A,C,.54,5.71),y=ya*.46+yc*.54+.063;
+      pole(b,...b.xyz(point,y,true),heading(a,c)+PI,9.86);
+      // The unguarded footway is reachable from both outer lanes.
+      if(!rail)b.shared?.solid.contact?.circle(point[0],y-.244,point[1],.153,9.86+.195,'solar-lamp');
     }
     if(phase+len*u>98)continue;
     for(const s of sides){
@@ -190,7 +201,33 @@ function tie(b,a,c,outbound){
     }
   }
 }
+// OSM 80362795 at the roundabout. X, asphalt Z, footway Z and
+// underside grade from the two clipped rims relative to (-14078,-11395).
+// Overlap both edges by 4 mm below the paving, keeping the kerb step.
+function solarApron(b){
+  const part=b.shared?.solid.contact;
+  const fill=q=>{
+    b.slab(...q.map(([x,y,z])=>b.xyz([x,z],y,true)),b.winter?snow:0xb8b3a5,
+      [0,0,.26,.016],'sidewalk');
+    part?.walkQuad({pos:q.flat(),idx:[0,1,2,0,2,3]},0);
+  };
+  const rows=[[-1.875,.342,.342,6.011],[-1.847,.328,.405,6.011],
+    [-.918,-.129,-.071,6.014],[-.872,-.148,-.095,6.024],
+    [.104,-.520,-.470,6.031],[.128,-.514,-.470,6.031],[.500,-.429,-.383,6.032]];
+  const point=([x,z,w,y],outer)=>[-14078+x,y,-11395+(outer?w+.004:z-.004)];
+  for(let i=1;i<rows.length;i++){
+    const a=rows[i-1],c=rows[i];
+    fill([point(a,true),point(c,true),point(c,false),point(a,false)]);
+  }
+  // Two quantised walk triangles diverge by 1.1 mm at the inside corner.
+  const tip=[-14080.671875,6.127,-11389.495117];
+  fill([tip,[-14077.868,6.136,-11395.51953],[-14077.901,6.136,-11395.46973],tip]);
+  // The next 1.82 m already have a solid kerb. Reuse its exact top only.
+  part?.walkQuad({pos:[-14077.47461,6.14559,-11395.54199,-14077.51855,6.14559,-11395.34766,
+    -14075.74414,6.14890,-11394.94727,-14075.70020,6.14890,-11395.14258],idx:[0,1,2,0,2,3]},0);
+}
 function firstApproach(b,id){
+  if(id===80362795)solarApron(b);
   const p=tracks[id],out=id===80362795;
   const A=out?p.at(-2):p[1],C=out?p.at(-1):p[0],a=lerp(A,C,-.897);
   const f=(t,d,h=.024)=>{

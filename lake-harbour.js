@@ -107,13 +107,11 @@ function ferryLanding(b,winter){
 function landing(r,b,row,winter){
  if(row[0]===263775273)return ferryLanding(b,winter);
  const [id,s,d,t,e,width,h,mode]=row,[p,len]=alignment(r,s,d,t,e);
- // Every wood-mode landing below is a thin deck on separate rendered
- // posts and braces, including the already-corrected OSM867218625.
- // Give the visible slab and plank caps contacts, never a full underwater
- // hull. Other construction modes retain their existing contact ownership.
- const openTimber=mode==='wood';
+ // Stone and mole have closed sides. The other decks stand on piles
+ // or floats, so their undersides must stay clear for a submerged swimmer.
+ const closed=mode==='stone'||mode==='mole';
  const [cx,,cz]=at(p,0,0,len*.5);
- if(!openTimber)b.solid.contact?.box(cx,-1.34,cz,p.h,width,len,h+1.35,'pier-'+id);
+ if(closed)b.solid.contact?.box(cx,-1.34,cz,p.h,width,len,h+1.35,'pier-'+id);
  if(id===263772997&&mode==='branch'&&len>24){
   // Retain the four existing benches. Place them lengthwise at the land
   // rail facing the lake. The middle of the spur remains walkable.
@@ -123,17 +121,15 @@ function landing(r,b,row,winter){
   }
   for(const k of [-1,1])rails(b,p,k*1.98,2,len-.41,h,h)
  }
- const wood=mode==='wood',floating=mode==='blue',solid=mode==='stone'||mode==='mole',ice=winter?0xc8d1d7:0;
+ const wood=mode==='wood',floating=mode==='blue',solid=closed,ice=winter?0xc8d1d7:0;
  const j=Math.ceil(len/(floating?1.75:solid?4.6:2.86)),n=len/j;
  const deck=ice||(floating?0x558192:wood?timber:solid?0x918c84:steel);
  const lip=solid?.36:.15,half=width*.5;
  b.solid.box(p,0,h-lip,len*.5,width,lip,len,deck);
- if(openTimber){
-  // Only the visible .15 m slab, without generic basement padding.
-  // Existing structural post/bracing contacts below the slab stay intact.
-  b.solid.contact?.box(cx,h-lip,cz,p.h,width,len,lip,'pier-'+id,0);
-  b.solid.contact?.stepTop(b.solid);
- }
+ // The old pier's foot query uses the existing 1 cm cap on its branches.
+ if(!closed)b.solid.contact?.box(cx,h-lip,cz,p.h,width,len,lip+(mode==='branch'&&id===263772997 ? .01 : 0),'pier-'+id,0);
+ // Index only the two visible top triangles with the standard height gate.
+ b.solid.contact?.stepTop(b.solid);
  if(solid){
   for(const side of [-1,1]){
    const x=side*half;
@@ -149,34 +145,42 @@ function landing(r,b,row,winter){
    b.solid.box(p,0,h-.006,i,width+.044,.026,.214,winter?0xe6e6e3:i%1.3<.5?0x92816d:0x887662);
    // Actual plank surfaces, with the stock TREAD reference-height gate;
    // no terrain or underwater support is changed.
-   if(openTimber)b.solid.contact?.stepTop(b.solid)
+   b.solid.contact?.stepTop(b.solid)
   }
  }
  for(let side of [-1,1]){
   const x=side*(half-.105);
   for(let i=0;i<=j;i++){
    const z=i*n;
+   // Three spans overlap at the old pier. Keep their support piles
+   // under the deck and leave the crossing free of duplicate heads.
+   const junction=id===263772997&&((mode==='branch'&&i===0)||(wood&&i===j&&side<0));
    if(floating){
     if(i===j)continue;
     const c=i%4===0?0xc5cacf:0x214c8d;
     b.solid.rod(at(p,x-.088*side,h-.4,z+.047),at(p,x-.088*side,h-.4,z+n-.047),.257,c,8);
+    // The .257 m cylinders exceed the auto-contact radius. Use one
+    // oriented box per visible pontoon segment, including the end inset.
+    const [u,,v]=at(p,x-.088*side,0,z+n*.5);
+    b.solid.contact?.box(u,h-.657,v,p.h,.514,n-.094,.514,'float-'+id,0);
     b.solid.box(p,0,h+.016,z+.041,width,.036,.044,0x243650)
    }else if(!solid){
-    b.metal.rod(at(p,x,-1.34,z),at(p,x,h+.126,z),.116,0x645c54,7);
+    b.metal.rod(at(p,x,-1.34,z),at(p,x,junction?h-.035:h+.126,z),.116,0x645c54,7);
     if(i<j)b.metal.rod(at(p,x,h-.511,z),at(p,x,h-.24,z+n),.079,steel,4)
    }
-   if(!floating&&(i%2===0||i===j)){
+   if(!floating&&!junction&&(i%2===0||i===j)){
     b.metal.rod(at(p,x,h,z),at(p,x,h+.271,z),.081,dark,7);
     b.metal.rod(at(p,x,h+.241,z),at(p,x,h+.291,z),.133,steel,7);
     // These 29 cm mooring heads sit below the generic rod-height threshold.
     // Index their visible cap only; keep the narrow deck and walking line free.
-    if(solid)b.metal.contact?.circle(...at(p,x,h,z),.133,.291,'mooring-'+id)
+    b.metal.contact?.circle(...at(p,x,h,z),.133,.291,'mooring-'+id)
     if(h>1.17&&i>0)tyre(b,p,side*(half+.169),h-.589,z-.26,.417)
    }
   }
  }
  if(mode==='truss'){
   b.metal.box(p,0,1.13,3.8,1.85,1.29,1.67,0x6a7074);
+  b.metal.contact?.box(...at(p,0,1.13,3.8),p.h,1.85,1.67,1.29,'truss-case',0);
   for(let side of [-1,1])rails(b,p,side*(half-.1),0,len,h,h,0x33404a);
  }
  if(mode==='mole'){
@@ -195,7 +199,7 @@ function rails(b,p,x,start,end,ha,hh,col=paint,contactSource=null){
   b.metal.rod(pos(t,-.12),pos(t,1.087),.038,col,5);
   if(k===n)continue;
   for(const h of [.46,1.047])b.metal.rod(pos(t,h),pos((k+1)/n,h),.034,col,5);
-  // Two steep measured gangways exceed the generic rod slope threshold.
+  // Steep gangways exceed the generic rod slope threshold.
   // Their visible bars must still stop a pedestrian or car. Subdivide only
   // the existing lower-to-upper rail interval: no collision below the rail
   // or across the stair centre, and no new rendered geometry.
@@ -207,20 +211,44 @@ function rails(b,p,x,start,end,ha,hh,col=paint,contactSource=null){
  }
 }
 function walkdown(r,b,s,d,t,e,y0,y1,w,winter,dual=true){
+ // At 69316 the return wall and raised coping share the stair axis.
+ // Step over their existing .278 m rise without cutting either contact.
+ const coping=s===69316;
+ if(coping)y0+=.278;
  const [p,len]=alignment(r,s,d,t,e),n=Math.max(1,Math.round((y0-y1)/.179));
- const step=len/n,thick=clamp((y0-y1)/n+.07,.11,.38);
+ // These four stair runs originally descended inside the quay. Start
+ // their descent beyond the lip, preserving both alignment endpoints.
+ const landing=s===68687 ? .99 : coping ? 1 : (s===70689.85||s===70946.12) ? .84 : 0;
+ const step=(len-landing)/n,thick=clamp((y0-y1)/n+.07,.11,.38);
+ if(coping){
+  b.solid.box(p,0,y0-.278,-.374,w,.148,.39,winter?0xc4c9c6:0x8c877d);
+  b.solid.contact?.stepTop(b.solid)
+ }
+ if(landing){
+  const inset=coping ? .18 : 0;
+  b.solid.box(p,0,y0-.164,(landing-inset)*.5,w,.176,landing+inset,winter?0xc4c9c6:0x8c877d);
+  b.solid.contact?.stepTop(b.solid)
+ }
  for(let i=0;i<n;i++){
-  const z=(i+.5)*step,h=mix(y0,y1,(i+1)/n);
+  const z=landing+(i+.5)*step,h=mix(y0,y1,(i+1)/n);
   b.solid.box(p,0,h-thick,z,w,thick,step+.011,winter?0xc4c9c6:i%6?0x8c877d:0xa8a297)
   b.solid.contact?.stepTop(b.solid);
  }
- // The rail-contact audit confirmed both visible rails missing at these
- // exact two steep stairs. Other approaches use their original contacts.
- const contactSource=s===70689.85?'pier-stair-867217157':s===70946.12?'pier-stair-867217158':null;
+ // Steep stair rails exceed the automatic slope threshold.
+ const contactSource=coping?'pier-stair-69316':s===70689.85?'pier-stair-867217157':s===70946.12?'pier-stair-867217158':null;
  for(const sign of [-1,1]){
-  if(dual||sign>0)rails(b,p,sign*(w*.5-.087),0,len,y0,y1,0x484745,contactSource);
+  if(dual||sign>0){
+   const x=sign*(w*.5-.087);
+   if(landing){
+    b.metal.rod(at(p,x,y0-.12),at(p,x,y0+1.087),.038,0x484745,5);
+    for(const h of [.46,1.047])b.metal.rod(at(p,x,y0+h),at(p,x,y0+h,landing),.034,0x484745,5);
+    // These short bars fall below the automatic rail length threshold.
+    b.metal.contact?.edge(at(p,x,y0+.46),at(p,x,y0+.46,landing),.034,.587,contactSource||'pier-stair-68687')
+   }
+   rails(b,p,x,landing,len,y0,y1,0x484745,contactSource)
+  }
   const u=sign*(w*.5-.09);
-  b.metal.rod(at(p,u,y0-.309),at(p,u,y1-.309,len),.138,steel,5)
+  b.metal.rod(at(p,u,y0-.309,landing),at(p,u,y1-.309,len),.138,steel,5)
  }
 }
 
@@ -233,6 +261,7 @@ function barge(r,b,g,winter){
  b.metal.box(p,0,-.58,len*.5,14.18,2.669,len,0x353943);
  b.metal.box(p,0,1.98,len*.5,14.48,.204,len+.12,charcoal);
  b.solid.box(p,0,2.18,len*.5,14.04,.126,len-.073,winter?0xc7d2d3:0x78797a);
+ b.solid.contact?.stepTop(b.solid);
  for(const side of [-1,1]){
   const x=side*7.07;
   for(let i=0;i<13;i++){
@@ -244,6 +273,7 @@ function barge(r,b,g,winter){
  }
  const grey=winter?0xe4e9e9:0xbdb9ad;
  b.metal.box(p,-2.047,2.269,18.79,4.987,2.27,8.29,grey);
+ b.metal.contact?.box(...at(p,-2.047,2.269,18.79),p.h,4.987,8.29,2.27,'barge-cabin',0);
  b.solid.box(p,-2.047,4.498,18.79,5.534,.176,8.814,steel);
  for(let i=0;i<5;i++)b.glass.box(p,-4.58,3.203,15.752+i*1.52,.118,.911,1.22,0x264252);
  for(const u of [4,35,57]){
@@ -289,6 +319,12 @@ function estuary(r,b,s,w,winter){
   if(s===67833&&b.concrete.contact){
    const u=.55,low=mix(top,.556,u);
    b.concrete.contact.edge(atD(k,-.7,a),atD(k+3.204*u,-.7,mix(a,c,u)),.025,low+.7-.075,'culvert-wing')
+  }else if(b.concrete.contact&&(s===69303||s===70207||s===71096)){
+   // Clip to the exposed concrete on each bank. One capsule per wing.
+   // The road above and the stream between the two wings stay open.
+   const start=s===69303 ? .53 : 0,end=s===69303?(side<0?.805:.66):s===70207?.34:.69;
+   const foot=t=>atD(k+3.204*t,-.615,mix(a,c,t));
+   b.concrete.contact.edge(foot(start),foot(end),.085,mix(top,.556,end)+.615,'culvert-wing')
   }
  }
  for(let step=0;step<n;step++){

@@ -157,6 +157,52 @@ export class IrkutskPilot{
   }
   return true
  }
+ // A pair of crawling rows can hide an empty third stripe. Only start
+ // after following the queue, on a stable divided stretch with room to
+ // steer across the tails of both rows. Recheck rear space while reversing.
+ queuedSweep(p,w,v,cars,gap,front){
+  const i=this.lane;
+  if(!w.tract||w.n<3||w.split<.35||this.route.winter||this.route.wetness||
+     v>3.1||front>3.2||gap>23||this.grip>.05||this.hold>0||this.arc||
+     Math.abs(p.d-laneD(w,i))>.5||this.curve<14)return false;
+  const dir=i<2?1:-1,middle=i+dir,far=i+2*dir;
+  if(far<0||far>=w.n)return false;
+  for(let ds=-12;ds<=132;ds+=8){
+   const q=width(p.s+ds);
+   if(!q.tract||q.n<=Math.max(i,far)||q.split<.35||
+      Math.abs(laneD(q,middle)-laneD(q,far))<3.0||
+      Math.abs(laneD(q,middle)-laneD(q,i))<3.0)return false
+  }
+  let room=gap,row=Infinity,rear=Infinity;
+  for(const a of cars){
+   if(!a.active)continue;
+   const ds=a.s-p.s;
+   if(ds< -255||ds>115)continue;
+   const aw=width(a.s),half=a.len*.5+2.35;
+   const match=n=>Math.abs(a.d-laneD(aw,n))<1.6+a.wid*.5||a.pass&&(a.index===n||a.pass.to===n);
+   const bridge=match(middle),target=match(far);
+   if(!bridge&&!target&&!match(i))continue;
+   if(a.street||a.dynamic||a.pass||a.dir<0)return false;
+   if(ds<=0){
+    rear=Math.min(rear,-ds-half-a.speed*(target?8:bridge?6.5:5));
+   }else if(target){
+    if(ds-half<75)return false
+   }else if(bridge){
+    if(ds-half<24)row=Math.min(row,a.speed);
+    room=Math.min(room,ds-half)
+   }
+  }
+  if(row>4||(room<.8&&front>row+1.6)||rear<Math.max(8,18-room)||this.trams.some(t=>t.active&&Math.abs(t.s-p.s)<125))return false;
+  if(room<11){
+   // With two moving lines, let them pull ahead. In a crawl use the
+   // existing reverse command only when the rear sweep is also clear.
+   if(Math.min(front,row)>2.05)this.cityRoom=Math.min(gap+.32*front,gap-room+11.8);
+   else this.backOut=true
+  }else{
+   this.lane=far;this.hold=1.65;this.cityGoal=null
+  }
+  return true
+ }
  // Divided fictional tract: use the space that will actually be available
  // during the lateral sweep, not a lane-wide 2-second occupancy penalty.
  // Positive-width lanes only; the virtual divider is never a candidate.
@@ -366,6 +412,8 @@ export class IrkutskPilot{
     }
    }
   }
+  if(blocked&&actor?.active&&actor.dir>0&&!actor.dynamic&&!actor.street&&
+     this.queuedSweep(p,w,v,cars,gap,front))return false;
   const divided=this.dividedWeave(p,w,v,cars,gap,front,blocked);
   if(divided!==null)return divided;
   if(this.hold>0)return false;

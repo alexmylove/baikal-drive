@@ -126,8 +126,19 @@ function bank(b){
       const u=j/count,v=(j+1)/count;
       const at=(t,d,y)=>b.xyz(lerp(a,c,t,d),y,true);
       b.face(at(v,0,-1.763),at(u,0,-1.763),at(u,0,1.861),at(v,0,1.861),0x8e8782);
-      b.slab(at(u,6.34,1.846),at(v,6.34,1.846),at(v,0,1.861),at(u,0,1.861),
-        b.winter?snow:0xb4a594,[0,0,len/count/4,1.585],'sidewalk');
+      const top=[at(u,6.34,1.846),at(v,6.34,1.846),at(v,0,1.861),at(u,0,1.861)];
+      b.slab(...top,b.winter?snow:0xb4a594,[0,0,len/count/4,1.585],'sidewalk');
+      const part=b.shared?.solid.contact;
+      if(part){
+        // This is the raised museum quay, including its water-facing
+        // wall. Approaching over the ice must not lift a car onto it.
+        const world=([x,y,z])=>[x+b.base.x,y+b.base.y,z+b.base.z];
+        part.walkQuad({pos:top.flatMap(world),idx:[0,1,2,0,2,3]},0,true);
+        const edgeAt=(d,lo,hi,r,id)=>part.edge(world(at(u,d,lo+r)),world(at(v,d,lo+r)),r,hi-lo-2*r,id);
+        edgeAt(0,-1.763,1.861,.012,'museum-quay');
+        edgeAt(.333,2.886,3,.057,'museum-rail');
+        for(const f of [u,u+(v-u)*.5])part.circle(...world(at(f,.333,1.834)),.065,1.154,'museum-post');
+      }
       b.rod(at(u,.333,2.943),at(v,.333,2.943),.057,black,4);
       for(const f of [u,u+(v-u)*.5])b.rod(at(f,.333,1.834),at(f,.333,2.988),.065,black,4);
     }
