@@ -110,7 +110,7 @@ function covered(part,x,z){
 // Offline verified secondary edges. No complete OSM edge scan for these.
 // The final pass runs after localDetails, so its footprint check also sees
 // the later forecourts and other explicit paving contacts.
-import {roadBatterEdges,joinedEdges} from './geo/road-batters.js';
+import {roadBatterEdges,joinedEdges,vergeFaces} from './geo/road-batters.js';
 function onCurrentPaving(part,x,y,z){
  const cell=part.map.get(Math.floor(x/12)*1e5+Math.floor(z/12));
  if(!cell)return false;
@@ -159,9 +159,10 @@ function clearFootprint(world,part,a,b,nx,nz,len,run){
 }
 function* verifiedRoadEdges(world,part){
  yield* measured(world,part,roadBatterEdges[part.index],false);
- yield* measured(world,part,joinedEdges[part.index],true)
+ yield* measured(world,part,joinedEdges[part.index],true);
+ yield* measured(world,part,vergeFaces[part.index],true,true)
 }
-function* measured(world,part,q,closed){
+function* measured(world,part,q,closed,faceOnly=false){
  if(!q)return;
  for(let k=0;k<q.length;k+=9){
   const a=[q[k],q[k+1],q[k+2]],b=[q[k+3],q[k+4],q[k+5]],nx=q[k+6],nz=q[k+7],runLimit=q[k+8],len=Math.hypot(b[0]-a[0],b[2]-a[2]);
@@ -171,7 +172,8 @@ function* measured(world,part,q,closed){
    const x=a[0]+(b[0]-a[0])*f,y=a[1]+(b[1]-a[1])*f,z=a[2]+(b[2]-a[2])*f;
    if(!onCurrentPaving(part,x-nx*.055,y,z-nz*.055)||covered(part,x+nx*.15,z+nz*.15)){valid=false;break}
   }
-  if(valid&&clearFootprint(world,part,a,b,nx,nz,len,Math.abs(runLimit)))yield {a,b,nx,nz,len,closed,runLimit:Math.abs(runLimit),wallOnly:runLimit<0,main:false}
+  // Unlike a sloping strip this face has zero horizontal footprint.
+  if(valid&&(faceOnly||clearFootprint(world,part,a,b,nx,nz,len,Math.abs(runLimit))))yield {a,b,nx,nz,len,closed,faceOnly,runLimit:Math.abs(runLimit),wallOnly:runLimit<0,main:false}
  }
 }
 
@@ -217,13 +219,14 @@ function* sealRoadEdges(world,b,part,edges){
    const gap=y-earth(x,z);
    // Conventional road layers need a few centimetres of thickness. Preserve
    // tiny curbs/texture offsets; no ramp for a nominal mesh separation.
-   if(gap<(e.closed?.05:e.main?.095:.21))continue;
+   if(gap<(e.faceOnly?.003:e.closed?.05:e.main?.095:.21))continue;
    let run=e.closed?e.runLimit:Math.min(clamp(.24+gap*1.6,.38,2.7),e.runLimit??2.7);
    while(run>.28&&covered(part,x+e.nx*run,z+e.nz*run))run*=.58;
    // Do not write a ramp across a neighbouring driveway/footway.
    const ramp=run>=.28&&!covered(part,x+e.nx*run*.5,z+e.nz*run*.5);
-   if(e.runLimit!==undefined&&!ramp)continue;
-   const L=[A[0],A[1]-.012,A[2]],R=[B[0],B[1]-.012,B[2]];
+   if(!e.faceOnly&&e.runLimit!==undefined&&!ramp)continue;
+   const inset=e.faceOnly?0:.012;
+   const L=[A[0],A[1]-inset,A[2]],R=[B[0],B[1]-inset,B[2]];
    // A narrow facing beneath the original edge also seals sharp convex
    // corners where neighbouring outward batters have different normals.
    const foot=P=>[P[0],Math.min(P[1]-.018,earth(P[0],P[2])-.035),P[2]];
@@ -271,7 +274,68 @@ export function* roadGroundSteps(world,b,part,primary=roadLimits(b),secondary=pr
 // Only a short precomputed list; no full edge walk and no yielding once
 // the shared contact sector has been committed.
 export function addVerifiedRoadGround(world,b,part){
- if(!b.turf||!part||(!roadBatterEdges[part.index]&&!joinedEdges[part.index]))return;
+ if(!b.turf||!part||(!roadBatterEdges[part.index]&&!joinedEdges[part.index]&&!vergeFaces[part.index]))return;
  const g=sealRoadEdges(world,b,part,verifiedRoadEdges(world,part));let t=g.next();while(!t.done)t=g.next();return t.value
 }
 export function addRoadGround(...args){const g=roadGroundSteps(...args);let t=g.next();while(!t.done)t=g.next();return t.value}
+
+// Sector 42. The downloaded walk and kerb cross both return lanes where
+// the through road splits. Subtract the actual main-road quads only from
+// the incoming map batches, before either render or contact geometry is built.
+export function trimTractWalk(b,main,start){
+ const road=b.road,quads=[];
+ for(let k=0;k<main[0];k+=6){
+  const poly=[0,1,2,5].map(j=>{const i=road.idx[k+j]*3;return [road.pos[i],road.pos[i+2]]});
+  const X=poly.map(p=>p[0]),Z=poly.map(p=>p[1]),lo=Math.min(...X),hi=Math.max(...X);
+  if(hi<-11239||lo>-11136||Math.hypot(X[0]-X[1],Z[0]-Z[1])<6)continue;
+  quads.push({lo,hi,z0:Math.min(...Z),z1:Math.max(...Z),poly})
+ }
+ const minus=(points,quad,out)=>{
+  const clipped=[];let remain=points;
+  for(let j=0;j<4;j++){
+   const [x,z]=quad[j],[u,v]=quad[(j+1)%4],side=p=>(p[0]-x)*(v-z)-(p[2]-z)*(u-x);
+   const inner=[],outer=[];
+   for(let i=0;i<remain.length;i++){
+    const a=remain[i],c=remain[(i+1)%remain.length],da=side(a),dc=side(c);
+    (da>=0?inner:outer).push(a);
+    if((da>=0)!==(dc>=0)){
+     const t=da/(da-dc),p=a.map((val,k)=>val+t*(c[k]-val));inner.push(p);outer.push(p)
+    }
+   }
+   if(inner.length<3){out.push(points);return}
+   if(outer.length>=3)clipped.push(outer);
+   remain=inner
+  }
+  out.push(...clipped)
+ };
+ for(const [mesh,first] of [[b.sidewalk,start[0]],[b.solid,start[1]]]){
+  const {idx,pos,nor,uv,color}=mesh,old=idx.splice(first);
+  const read=i=>[...pos.slice(3*i,3*i+3),...nor.slice(3*i,3*i+3),...uv.slice(2*i,2*i+2),...color.slice(3*i,3*i+3)];
+  for(let k=0;k<old.length;k+=3){
+   const ids=old.slice(k,k+3),X=ids.map(i=>pos[i*3]),Z=ids.map(i=>pos[i*3+2]);
+   const lo=Math.min(...X),hi=Math.max(...X),z0=Math.min(...Z),z1=Math.max(...Z);
+   if(hi<-11240||lo>-11134||z0>-11523||z1<-11562){idx.push(...ids);continue}
+   const tri=ids.map(read);let parts=[tri];
+   for(const q of quads){
+    if(q.hi<lo||q.lo>hi||q.z1<z0||q.z0>z1)continue;
+    const out=[];for(const p of parts)minus(p,q.poly,out);parts=out;
+    if(!parts.length)break
+   }
+   if(parts.length===1&&parts[0]===tri){idx.push(...ids);continue}
+   const added=new Map();
+   function vertex(v){
+    if(added.has(v))return added.get(v);
+    const n=pos.length/3;added.set(v,n);
+    pos.push(...v.slice(0,3));nor.push(...v.slice(3,6));uv.push(...v.slice(6,8));color.push(...v.slice(8));
+    return n
+   }
+   // Coplanar cut points may coincide at Float32 render precision.
+   for(const p of parts)for(let j=2;j<p.length;j++){
+    const A=p[0],B=p[j-1],C=p[j];
+    const delta=(v,k)=>Math.fround(v[k])-Math.fround(A[k]);
+    const x=delta(B,0),y=delta(B,1),z=delta(B,2),u=delta(C,0),v=delta(C,1),t=delta(C,2);
+    if(Math.hypot(y*t-z*v,z*u-x*t,x*v-y*u)>1e-7)idx.push(vertex(A),vertex(B),vertex(C))
+   }
+  }
+ }
+}

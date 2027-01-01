@@ -40,15 +40,27 @@ function column(b){
   b.turn(0,3.813,0,b.winter?snow:iron,[[0,1.867],[.108,1.876],[.109,.258]],32);
   b.turn(0,3.871,0,iron,[[0,.281],[.214,.196],[.294,.213],[.382,.149],[.487,.047]],12,true);
   // Scallops, spouts and tiered catch bowls.
-  for(let j=0;j<40;j++)b.at(0,3.304,0,j*TAU/40,()=>{
-    b.rod([0,-.116,1.055],[0,.055,1.762],.069,lip,4);
-    b.rod([0,.055,1.762],[0,.248,1.891],.074,lip,4);
+  // Swept iron ribs follow the underside rather than sinking into it.
+  for(let j=0;j<56;j++)b.at(0,3.304,0,j*TAU/56,()=>{
+    const profile=[[-.164,.902],[-.068,1.67],[.047,1.862],[.287,1.969]];
+    for(let i=1;i<profile.length;i++){
+      const [y,z]=profile[i-1],[u,v]=profile[i];
+      for(const s of sides){
+        const q=[[0,y,z+.046],[0,u,v+.046],[s*.054,u,v-.018],[s*.054,y,z-.018]];
+        if(s>0)q.reverse();
+        b.face(...q,s>0?lip:iron)
+      }
+    }
   });
   for(let j=0;j<8;j++)b.at(0,0,0,j*PI/4,()=>{
-    b.panel(0,1.612,1.021,.239,.094,.069,iron);
-    b.arch(0,1.694,1.095,0,.139,.032,iron,6);
-    b.arch(0,1.695,1.095,.133,.16,.036,lip,6);
-    b.panel(0,1.561,1.071,.201,.116,.045,iron);
+    // April 2026 drained basin: circular outlets over fluted cups.
+    // The octagonal pedestal tapers towards the collar.
+    const rim=(k,r,d)=>[r*Math.cos(TAU*k/12),1.632+r*Math.sin(TAU*k/12),d-.134*r*Math.sin(TAU*k/12)];
+    for(let j=0;j<12;j++){
+      b.face(rim(j,.156,1.053),rim(j+1,.156,1.053),rim(j+1,.109,1.076),rim(j,.109,1.076),lip);
+      b.face(rim(j,.109,1.076),rim(j+1,.109,1.076),rim(j+1,.109,1.046),rim(j,.109,1.046),iron);
+      b.face(rim(j,.109,1.046),rim(j+1,.109,1.046),[0,1.632,1.046],null,0x171515)
+    }
     b.turn(0,1.026,1.071,lip,[[0,.069],[.044,.178],[.16,.258],
       [.221,.293],[.265,.302],[.271,.241],[.231,0]],10,true);
     b.rod([0,3.874,1.77],[0,4.087,2.123],.047,lip,6);
@@ -62,7 +74,8 @@ function central(b){
     b.turn(0,-1.23,0,granite,[[0,r],[1.287,r],[1.299,r-.022],[1.641,r-.025],
       [1.657,r],[1.744,r],[1.774,r-.028],[1.776,r-.422]],54,true);
     b.turn(0,.546,0,stone,[[0,r-.422],[-.471,r-.485],[-.496,0]],54);
-    for(let i=0;i<48;i++)b.at(0,0,0,TAU*i/48,()=>b.box(0,.086,r-.216,.015,.462,.421,0x58372d));
+    // Carry the 54 cap joints down the same radial planes.
+    for(let i=0;i<54;i++)b.at(0,0,0,TAU*i/54,()=>b.panel(0,.086,r-.035,.021,.517,.028,0x58372d));
     if(b.winter){
       b.turn(0,.084,0,snow,[[0,r-.471],[.087,r-.424],[.118,0]],48);
       b.turn(0,.544,0,snow,[[0,r-.012],[.057,r-.066],[.069,r-.41]],48);

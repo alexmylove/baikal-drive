@@ -110,8 +110,23 @@ function altan(b,g,poly,p,y,winter){
   roofStrip(.73,4.14,.68,4.22,0x646560);
   if(i%3===0)B.rod(pt(i,1.06,3.82),pt(i,.735,4.16),.026,0x525450,4)
  }
- B.rod(at(q,0,4.19),at(q,0,4.26),.69,0xb7b9b8,12,.64);
- B.rod(at(q,0,4.24),at(q,0,4.39),.37,0x838981,12,.34);
+ // Close the two open sleeves of the existing roof lantern. Share the
+ // lower ring with the fabric and give the cap the same support as the roof.
+ for(let i=0;i<n;i++){
+  const band=(r,h,R,H,color)=>{
+   const start=B.idx.length;
+   B.quad(pt(i,r,h),pt(i+1,r,h),pt(i+1,R,H),pt(i,R,H),color);
+   B.contact?.stepTop(B,start)
+  };
+  band(.68,4.22,.64,4.26,0xb7b9b8);
+  band(.64,4.26,.37,4.26,winter?0xe4e9ef:0xa7aaa9);
+  band(.37,4.26,.34,4.39,0x838981)
+ }
+ for(let i=0;i<n;i+=2){
+  const start=B.idx.length;
+  B.quad(at(q,0,4.39),pt(i,.34,4.39),pt(i+1,.34,4.39),pt(i+2,.34,4.39),winter?0xe4e9ef:0x9ca19b);
+  B.contact?.stepTop(B,start)
+ }
  const door=axis(q.x,y,q.z,q.h-.34);
  altanDoor(B,door,radius);
  B.contact?.box(...at(door,0,.04,-radius-.12),door.h,1.33,.293,2.15,'altan-door');

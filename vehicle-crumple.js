@@ -101,6 +101,9 @@ function refine(layer){
   layer.geo=geo;
   const {position,normal,color}=geo.attributes;
   layer.rest=position.array.slice();layer.norm=normal?.array.slice();
+  // Keep the original coloured vertices for recoverable abrasion. Do not
+  // touch lenses with live optics, the registration or the interior.
+  layer.abrasion=!layer.paint&&/^(?:Frame_(?:BlackTrim|Seal|BlackPiano|Steel|Alloy|BrightChrome|Ruby|Amber|Garnet|Bezel|BlackMetal)|Door_[LR]_(?:BlackTrim|Steel|BrightChrome))$/.test(o.name);
   layer.rgb=layer.paint&&color?color.array.slice():null;
   layer.world=position.clone().applyMatrix4(frame).array;
   layer.normalFrame=new T.Matrix3().getNormalMatrix(frame);
@@ -111,6 +114,15 @@ function refine(layer){
   return geo;
 }
 
+// Same bounded response at all three normal samples. Interpolating tanh
+// at 1/1024 intervals keeps the position error below 0.1 micrometre.
+const response=Float32Array.from({length:4097},(_,i)=>Math.tanh(i/1024));
+function saturate(x){
+  const u=Math.abs(x)*1024;
+  if(u>=4096)return Math.tanh(x);
+  const i=u|0,a=response[i],y=a+(response[i+1]-a)*(u-i);
+  return x<0?-y:y
+}
 const put=(out,x,y,z)=>{out.x=x;out.y=y;out.z=z};
 function sheet(x,y,z,list,out){
   put(out,0,0,0);
@@ -118,14 +130,18 @@ function sheet(x,y,z,list,out){
   if(y>1.22){
     // Shared in-plane coordinates keep the roof and fabric together.
     // Fade before the bonded glass, door rails and rear screen.
-    const edge=smooth(.596,.435,ax)*smooth(-.32,-.15,z)*smooth(1.055,.775,z);
+    // The fixed textured console mount sits under the forward seam.
+    // Blend the steel, liner and trim around its common footprint.
+    const mount=1-smooth(.359,.055,ax)*smooth(.159,-.166,z);
+    const edge=smooth(.568,.401,ax)*smooth(-.278,-.126,z)*smooth(1.025,.775,z);
     if(!edge)return 0;
-    let dent=0,scuff=0;
+    let dent=0,scuff=0,collapse=0;
     for(const h of list)if(h.roof){
       const u=(x-h.roofX)/.62,v=(z-h.roofZ)/.78,q=1-u*u-v*v;
       if(q<=0)continue;
       const weight=q*q*edge*h.roofLoad;
       dent+=weight*(.202+.047*Math.cos(u*13+v*6));
+      collapse+=weight*h.collapse;
       const scratch=Math.abs(Math.sin(u*19-v*5+.42*Math.sin(4*v)));
       scuff=Math.max(scuff,weight*(.18+.68*smooth(.42,.07,scratch)))
     }
@@ -135,8 +151,12 @@ function sheet(x,y,z,list,out){
     const seat=smooth(.245,.128,Math.abs(ax-.36));
     const head=smooth(.274,.132,Math.abs(z+.07));
     const floor=1.242+(list.skin?.029:0)+seat*(.052*smooth(.324,.191,Math.abs(z-.06))+.043*head);
-    const travel=.158*Math.tanh(dent/.158);
-    out.y=-Math.min(Math.max(0,y-floor),travel);
+    // The compressed headliner follows the steel between the same rails.
+    // Leave room for different triangle spans at the windscreen seam.
+    const stroke=.158+.041*Math.min(1,collapse);
+    const travel=mount*stroke*Math.tanh((dent+.083*collapse)/stroke);
+    const reserve=list.liner?.005*smooth(0,.026,travel):0;
+    out.y=-Math.min(Math.max(0,y-floor),travel+reserve);
     return scuff*.8
   }
   if(y<.115||y>1.14||ax<.587&&az<1.267)return 0;
@@ -180,7 +200,9 @@ function sheet(x,y,z,list,out){
     }
     if(az<1.6){
       dx+=h.nx*load*((.37+.18*h.fold)*fold+.13*crease);
-      dz+=load*.17*(fold-crease);
+      // A hard door strike gathers metal along the belt, preserving
+      // the lateral limit at the inner door card and the wheel envelope.
+      dz+=load*(.17+h.gather*smooth(.98,.64,az))*(fold-crease);
     }else if(z>1.7&&h.nz>.45){
       dy+=load*(.53+.48*h.fold)*smooth(.63,.91,y)*Math.cos(11*u+3*v);
       // A second diagonal ridge fades before the rear glass and the
@@ -188,7 +210,9 @@ function sheet(x,y,z,list,out){
       if(y>.92&&z>1.82&&h.fold){
         const lid=smooth(.92,1.005,y)*smooth(1.82,2.01,z)*smooth(.62,.44,ax);
         const returnFold=smooth(.152,.012,Math.abs(z-2.058-.128*x*Math.sign(h.x||1)));
-        dy+=h.fold*lid*pressure*(.17*returnFold-.049)*smooth(1,.36,r)
+        const deck=lid*pressure*smooth(1,.36,r);
+        dy+=deck*(h.fold*(.17*returnFold-.049)+h.deck*(.29*returnFold-.069));
+        dz-=deck*h.deck*(.26+.087*returnFold)
       }
     }
     dark+=shape*scale*(.16+.225*crease+.093*fold)*clamp(h.depth/.139);
@@ -198,7 +222,10 @@ function sheet(x,y,z,list,out){
   // end zones have room to fold against the under-bumper structure.
   const limitX=.091+.128*apron,limitZ=z<0?.508:.431;
   const limitY=.083+.107*apron+.033*smooth(.65,.39,well);
-  put(out,limitX*Math.tanh(dx/limitX),limitY*Math.tanh(dy/limitY),limitZ*Math.tanh(dz/limitZ));
+  // Keep the wheel-contact region exact. Beyond 0.86 m even the
+  // maximum end travel cannot enter the 0.2705 m failure radius.
+  if(well<.86&&ax>.65)put(out,limitX*Math.tanh(dx/limitX),limitY*Math.tanh(dy/limitY),limitZ*Math.tanh(dz/limitZ));
+  else put(out,limitX*saturate(dx/limitX),limitY*saturate(dy/limitY),limitZ*saturate(dz/limitZ));
   return Math.min(.497,dark);
 }
 
@@ -228,10 +255,30 @@ function field(x,y,z,list,out){
 const D=new T.Vector3(),e1=new T.Vector3(),e2=new T.Vector3(),N=new T.Vector3();
 const dx=new T.Vector3(),dy=new T.Vector3(),offset=new T.Vector3();
 const eps=.00131;
+// Short streaks on trim and brightwork follow the tangent of the hit.
+// Sample only at displaced vertices, never in the normal stencil or the
+// render loop. The original UVs, textures and material programs survive.
+function abrade(x,y,z,list,dark){
+  if(y>.985||Math.abs(x)<.758&&Math.abs(z)<1.956)return 0;
+  let amount=0;
+  for(let i=0;i<list.length;i++){
+    const h=list[i];
+    if(h.roof)continue;
+    const a=x-h.x,b=z-h.z,v=y-h.y;
+    if(Math.abs(v)>.31||Math.abs(a*h.nx+b*h.nz)>.355)continue;
+    const u=(a*h.nz-b*h.nx)/h.width;
+    if(Math.abs(u)>.81)continue;
+    const line=v+.079*u+.013*u*u;
+    const edge=Math.min(Math.abs(line),Math.abs(line-.041),Math.abs(line+.057));
+    amount=Math.max(amount,smooth(.016,.002,edge)*smooth(.81,.25,Math.abs(u)))
+  }
+  return amount*Math.min(.74,.085+dark*2.7)
+}
 function displace(layer,list,focus,states){
   const geo=layer.geo||refine(layer);
   const {position,normal,color}=geo.attributes;
-  const {world,rest,norm,rgb}=layer;
+  const {world,rest,norm}=layer;
+  let rgb=layer.rgb;
   const partial=focus&&layer.dirty;
   const restored=layer.written&&!partial;
   const box=geo.boundingBox;
@@ -277,8 +324,12 @@ function displace(layer,list,focus,states){
     // Expand only for newly written vertices, in the same mesh-local
     // coordinates the renderer sees. Old extrema are safe on partial hits.
     box.expandByPoint(offset.fromArray(position.array,i));
+    // Untouched trim keeps its single original colour buffer. Allocate
+    // the undo copy on the first marked vertex, never on a frame tick.
+    const wear=layer.abrasion&&color?abrade(x,y,z,list,dark):0;
+    if(wear&&!rgb)rgb=layer.rgb=color.array.slice();
     if(rgb){
-      const j=i/3*color.itemSize,t=1-dark;
+      const j=i/3*color.itemSize,t=1-(layer.abrasion?wear:dark);
       color.array[j]=rgb[j]*t;color.array[j+1]=rgb[j+1]*t;color.array[j+2]=rgb[j+2]*t;
     }
     if(!norm)continue;
@@ -335,7 +386,7 @@ function draw(current,hits,parts,focus=null,restoring=false,strike=null){
     }
     if(focus&&!layer.box.intersectsBox(focus.bounds))continue;
     const local=hits.filter(h=>layer.box.intersectsBox(h.bounds)&&(!focus||h.bounds.intersectsBox(focus.bounds)));
-    local.front=front;local.rear=rear;local.skin=layer.paint;
+    local.front=front;local.rear=rear;local.skin=layer.paint;local.liner=layer.liner;
     if(local.length)displace(layer,local,focus,states);
     else undo(layer);
   }
@@ -463,6 +514,9 @@ export function createCrumple(){
     const power=clamp((impact-threshold)/15.4);
     const h={x:p.x,y:p.y,z:p.z,nx,nz,impact,
       fold:smooth(8,26,impact),
+      gather:.069*smooth(13,36,impact)*smooth(.95,.62,Math.abs(p.z))*Math.abs(nx),
+      deck:smooth(12,37,impact)*smooth(.45,.86,nz),
+      collapse:smooth(6,19,impact),
       arch:smooth(22,29,impact)*smooth(.55,.9,Math.abs(nx))*smooth(.55,.25,Math.abs(Math.abs(p.z)-1.3255)),
       depth:.011+.351*power**1.16+.247*smooth(10,30,impact),width:.373+.51*power,height:.257+.317*power,
       bounds:new T.Box3().setFromCenterAndSize(p,new T.Vector3(1.785,1.156,1.785))};

@@ -60,7 +60,10 @@ export function playerShadow(renderer,scene,sun,root){
  const onlyCar=[lamp],relative=new T.Matrix4(),inverse=new T.Matrix4();
  const lastDir=new T.Vector3(),localDir=new T.Vector3(),dir=new T.Vector3();
  const center=new T.Vector3(),previous=new T.Vector3();
- let system,age=Infinity,valid=false;
+ // A mirror sees this frame's chassis before the main colour pass.
+ // Carry the inverse through all read-only views of that exact pose.
+ const previewPose=new T.Matrix4();
+ let system,age=Infinity,valid=false,preview=false;
  function attach(){
   system=renderer.shadowMap;
   const render=system.render.bind(system);
@@ -74,7 +77,19 @@ export function playerShadow(renderer,scene,sun,root){
   system.render=function(lights,world,camera){
    if(world!==scene||!system.enabled||
       !lights.includes(lamp)||!lights.includes(sun))return render(lights,world,camera);
-   if(!system.autoUpdate)return;
+   const aligned=preview&&previewPose.equals(root.matrixWorld);
+   if(!system.autoUpdate){
+    // Reproject only the local lookup. Both depth textures and the
+    // world's shadow matrix stay untouched, even during cabin masking.
+    if(!aligned&&valid&&root.visible&&shadow.map){
+     previewPose.copy(root.matrixWorld);
+     inverse.copy(previewPose).invert();
+     shadow.matrix.multiplyMatrices(relative,inverse);
+     preview=true
+    }
+    return
+   }
+   preview=false;
    const main=sun.shadow,visible=root.visible;
    // Three prepares shadow state and restores the target even when every
    // light is cached. A car-only pass will do that work itself. Defer the
@@ -88,7 +103,7 @@ export function playerShadow(renderer,scene,sun,root){
    const low=main.mapSize.x<=1024,high=main.mapSize.x>2048;
    shadow.intensity=visible?main.intensity:0;
    shadow.radius=Math.min(3.5,main.radius*(low?1.12:.9));
-   inverse.copy(root.matrixWorld).invert();
+   if(!aligned)inverse.copy(root.matrixWorld).invert();
    center.setFromMatrixPosition(root.matrixWorld);
    dir.subVectors(sun.position,sun.target.position).normalize();
    localDir.copy(dir).transformDirection(inverse);
@@ -111,12 +126,13 @@ export function playerShadow(renderer,scene,sun,root){
     // With no car pass, preserve the renderer's usual state setup once.
     if(defer)renderWorld(lights,world,camera,visible);
     // Use the last captured transform, never integrate incremental deltas.
-    shadow.matrix.multiplyMatrices(relative,inverse)
+    if(!aligned)shadow.matrix.multiplyMatrices(relative,inverse)
    }
   }
  }
  attach();
  return function update(dt){
+  preview=false;
   if(system!==renderer.shadowMap){
    // Three replaces its shadow system on WebGL context restoration.
    shadow.map?.dispose();shadow.map=null;valid=false;

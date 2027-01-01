@@ -69,6 +69,15 @@ function clinicGallery(S,p,L,snow,compact){
   band(S,p,s*(L*.5-j*.96),4.963,-.174,.029,1.87,0x1a9ca8)
  }
  band(S,p,0,7.32,-.461,L,.032,deep);
+ // IDC facade, July 2025. Standing folds across the narrow upper
+ // turquoise band catch the sky between the rows of louvres.
+ if(!compact){
+  const n=Math.round(L/.34);
+  for(let i=0;i<n;i++){
+   const x=L*((i+.5)/n-.5);
+   band(S,p,x,6.954,-.478,.036,1.48,i%3?0x188894:0x5caeb2)
+  }
+ }
  for(let j=0;j<24;j++)wallGrille(S,p,L*(.0465+.036*j-.5),7.67);
  // Thin roof-edge guard visible against the sky. Flat strips in the
  // existing opaque batch keep these off the pole collision pass.
@@ -373,6 +382,12 @@ function portal(b,g,p,world){
  band(S,q,0,3.748,-2.418,7.25,.076,0x343a3b);
  for(const a of [-2.69,-1.77,-.893,0,.893,1.77,2.69])band(S,q,a,3.779,-2.412,.019,1.473,0x747c7e);
  band(S,q,0,4.714,-2.413,7.25,.067,0x424c51);
+ // The right-hand brass plate is independent of the memorial at left.
+ // Keep the text unresolved. It cannot be read in the wide view.
+ band(S,q,4.202,2.088,-.122,.965,.716,0x92745d);
+ band(S,q,4.202,2.125,-.132,.898,.649,0xc3a17a);
+ for(const [h,w] of [[2.27,.45],[2.378,.605],[2.492,.735],[2.606,.563]])
+  band(S,q,4.202,h,-.147,w,.032,0x72594d);
  // Granite plaque on the left pier between pharmacy and main entrance.
  // Abstract bronze inset only. The portrait and event banner are omitted.
  const plaque=-4.212;
@@ -472,17 +487,21 @@ function cascade(b,p,snow,compact){
  turn(1.59,.27,2.55,.13,slate);turn(2.22,.19,2.51,.75,slate);
  turn(2.51,.75,2.6,.76,grey);turn(2.6,.76,2.62,.001,snow?chalk:0x74969d);
  turn(2.56,.148,2.94,.152,slate);turn(2.92,.17,3.135,.018,snow?chalk:0x98bfd4);
- turn(.255,2.726,.305,2.809,0x353837);turn(.305,2.809,.369,2.754,0x696963);
+ // Rolled dark stone rim and lower moulding in the axial fountain view.
+ turn(.255,2.74,.305,2.79,0x353837);turn(.305,2.79,.369,2.754,0x696963);
+ turn(.366,2.754,.423,2.774,0x444246);turn(.423,2.774,.513,2.69,0x655f60);
+ turn(.041,2.7,.109,2.76,0x564f4b);turn(.109,2.76,.18,2.697,0x302e32);
+ turn(1.43,1.411,1.508,1.461,0x524e4e);turn(1.508,1.461,1.592,1.443,0x726f6d);
  if(!snow)for(let i=0;i<22;i++){
   const t=i*Math.PI/11,a=Math.cos(t),v=Math.sin(t);
   const high=at(p,a*1.43,1.56,v*1.43),low=at(p,a*1.69,.53,v*1.69);
-  S.rod(high,low,.013,0x9dbcc3,3,.025);
+  S.rod(high,low,.009,0x8c999d,3,.014);
   if(!compact){
    // Static drops occupy the bowl only, using the existing opaque batch.
-   for(let j=1;j<=6;j++){
-    const u=j/7,r=1.44+.278*u,theta=t+.094+.057*Math.sin(16*i+j*21);
-    const x=r*Math.cos(theta),z=r*Math.sin(theta),y=1.595-u*u*1.17;
-    S.tri(at(p,x-.017,y,z),at(p,x,y-.109,z+.024),at(p,x+.023,y,z-.011),j%3?0xb2c9ce:0xe1eeef)
+   for(let j=1;j<=11;j++){
+    const u=(j+.37*Math.sin(i*17+j))/12,r=1.451+.233*u,theta=t+.14+.12*Math.sin(16*i+j*21);
+    const x=r*Math.cos(theta),z=r*Math.sin(theta),y=1.597-u*u*1.064;
+    S.tri(at(p,x-.016,y,z),at(p,x,y-.081,z+.012),at(p,x+.021,y,z-.011),j%3?0xb2c9ce:0xe1eeef)
    }
   }
   if(i%2===0)S.rod(at(p,a*.74,2.57,v*.74),at(p,a*.98,1.61,v*.98),.02,0xacd7df,3,.031)

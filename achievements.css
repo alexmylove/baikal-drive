@@ -32,3 +32,10 @@
 .ach-empty{margin:0;padding:16px 0 24px;color:#c3cad4;font:500 15px/1.5 var(--am-text)}
 .ach-progress{display:block;width:min(180px,100%);height:6px;margin-top:8px;accent-color:var(--lime,#b7f000)}
 @media(max-height:500px){.ach-filters{margin-bottom:8px}.ach-filter{min-height:36px;font-size:13px}}
+
+/* BD-056: during the shoreline cinema, keep the native scrollable dialog
+   between the actual visible matte edges and outside device safe areas. */
+body[data-approach] #achievements{
+ --achievement-crop-pad:max(8px,env(safe-area-inset-top,0px),env(safe-area-inset-bottom,0px));
+ max-height:min(760px,calc(100dvh - 2*var(--cinema-matte,0px) - 2*var(--achievement-crop-pad)))
+}

@@ -34,7 +34,7 @@ const fleet=[
  ['sedan',0x912a26],['paz',0xf4f3e8],['paz',0xf7f7f7],['sedan',0xe9e8e1],
  ['pazVector',0xf6f6f2],['sedan',0x2d3e61],['van',0xd1d2d3],['pazVector',0xf6f6f2],
  ['sedan',0xc9c9b9],['suv',0x505568],['sedan',0x863e2f],['bus',0xeff1f2],
- ['sedan',0x1b2537],['sedan',0xadb2b4],['van',0x627f94],['suv',0xf3eddd]
+ ['suv',0x53817b],['sedan',0xadb2b4],['van',0x627f94],['suv',0xf3eddd]
 ];
 // END of the divided tract through to Nikola. The through road in
 // Bolshaya Rechka remains 1+1 even where the speed limit drops to 60.

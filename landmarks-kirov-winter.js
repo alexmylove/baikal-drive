@@ -81,9 +81,24 @@ function slide(b){
       const y=level(h,z),leg=s*1.93;
       solidAt(b,'park-slide-post',.19,y+.35,.18,leg,-.3,z);
       b.box(leg,-.7,z,.19,y+.75,.18,pine);
-      b.box(x,y-.19,z,2.08,.17,.22,pine);
+      // Even at the downhill corner the beam must stay under the ice.
+      b.box(x,y-.224,z,2.08,.17,.22,pine);
     }
-    b.rod([edge,h+.6,-3],[edge,.615,8],.094,pine,6);
+    // White ice cheeks face the runout on the December opening views.
+    b.rod([edge,h+.6,-3],[edge,.615,8],.094,snow,6);
+    const rim=(v,off,up)=>[edge+off,level(h,v)+up,v];
+    const front=[rim(-3,-.094,.561),rim(-3,.094,.561),rim(8,.094,.561),rim(8,-.094,.561)];
+    b.face(...front.slice().reverse(),ice);
+    const cap=[rim(8,-.094,-.119),rim(8,.094,-.119),rim(8,.094,.561),rim(8,-.094,.561)];
+    b.face(...cap,snow);
+    // Split the cheeks at the deck joints so a tall diagonal never
+    // registers as a separate flat wall across the whole slope.
+    for(let i=0;i<11;i++){
+      const a=i-3,d=-s*.081;
+      const face=[rim(a,d,-.102),rim(a+1,d,-.102),rim(a+1,d,.561),rim(a,d,.561)];
+      if(s<0)face.reverse();
+      b.face(...face,ice)
+    }
     b.at(s*2.039,0,0,s*PI/2,()=>{
       for(let i=0;i<11;i++){
         const z=i-3,a=level(h,z)+.205,c=level(h,z+1)+.205;
@@ -104,7 +119,7 @@ function slide(b){
     const z=i-2.5,y=level(low,z)+.57,gap=level(high,z)-.19-y;
     if(gap>0)solidAt(b,'park-slide-divider',.13,gap,1.003,0,y,z);
   }
-  b.rod([0,high+.6,-3],[0,.615,8],.094,pine,6);
+  b.rod([0,high+.6,-3],[0,.615,8],.094,ice,6);
   slideRoof(b,high,pine,orange);
 }
 // Municipal photograph, December 2026. The log gable faces the

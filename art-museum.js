@@ -80,12 +80,15 @@ export function artMuseum(world,b,g,o,H){
    const q=j*Math.PI/12,t=(j+1)*Math.PI/12;
    B.tri(at(p,x,h,z),at(p,x+rx*Math.cos(q),h+ry*Math.sin(q),z),at(p,x+rx*Math.cos(t),h+ry*Math.sin(t),z),c,undefined,[-p.fx,0,-p.fz])
   }
-  for(const a of [.25,.5,.75]){
-   const t=a*Math.PI;M.rod(at(p,x,h,z-.042),at(p,x+rx*Math.cos(t),h+ry*Math.sin(t),z-.042),.035,ivory,5)
+  // Two short spokes stop at the clear inner semicircle on Lenina.
+  // Keep the doorway's wooden fan separate from the five upper windows.
+  for(const a of [.25,.75]){
+   const t=a*Math.PI,dx=rx*Math.cos(t),dy=ry*Math.sin(t);
+   M.rod(at(p,x+dx*.512,h+dy*.512,z-.063),at(p,x+dx,h+dy,z-.063),.035,h>6?ivory:0x946249,5)
   }
   ogee(B,p,x,h,z-.026,rx,ry,.147,ivory,14);
   ogee(B,p,x,h,z-.014,rx+.161,ry+.161,.053,shade,14);
-  piece(x,h+ry-.09,z-.075,.296,.45,ivory)
+  if(h>6)piece(x,h+ry-.09,z-.075,.296,.45,ivory)
  };
  for(const e of o.edges.slice(0,2)){
   storey(b,e.p,e.l,-.08,5.92,'lime',0xf1ddae,.94);
@@ -102,7 +105,8 @@ export function artMuseum(world,b,g,o,H){
   piece(x,6.24,-.143,2.44,3.498,ivory);
   piece(x,6.35,-.213,2.23,3.25,j%2?0x587079:0x465e71);
   for(let i=-1;i<=1;i++)piece(x+i*.553,6.35,-.277,.053,3.29,ivory);
-  for(let n=1;n<=3;n++)piece(x,6.33+n*.813,-.277,2.27,.061,ivory);
+  for(let n=1;n<=3;n++)piece(x,6.33+n*.813,-.277,2.27,n===2?.091:.056,ivory);
+  band(B,p,x,9.522,-.344,2.356,.137,ivory);
   arch(x,9.735,1.145,1.107,-.27,0x3d596c);
   cornice(x,6.11,2.69,.127,ivory);
   if(j)for(const k of [-1,1]){
@@ -146,7 +150,9 @@ export function artMuseum(world,b,g,o,H){
    piece(m*.586,h,-.452,.89,1.166,0x562c1d);
    piece(m*.586,h+.072,-.51,.737,1.02,0x874d2b)
   }
-  piece(m*.131,1.48,-.563,.059,.411,0xd2b878);
+  // Mount the handles in front of the projecting bevelled panels.
+  piece(m*.131,1.48,-.672,.059,.411,0xc5944e);
+  for(const y of [1.507,1.855])piece(m*.131,y,-.619,.052,.049,0x906739,.121);
   piece(m*1.496,-.117,-.41,.455,4.79,ivory,.694);
   for(const h of [.16,4.26])piece(m*1.496,h,-.477,.62,.268,limestone,.732)
  }

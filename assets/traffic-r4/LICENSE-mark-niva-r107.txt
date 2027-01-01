@@ -1,0 +1,15 @@
+Дорожный трафик · Toyota Mark II и Lada Niva
+Toyota Mark II Jzx100 — own.guest (https://sketchfab.com/own.guest)
+https://sketchfab.com/3d-models/toyota-mark-ii-jzx100-383483429d0e43378b7e049804b08fc4
+Lada Niva Low Poly — kuwalol93 (https://sketchfab.com/kuwalol93)
+https://sketchfab.com/3d-models/lada-niva-low-poly-f685db8377ef4979839d7a99d63aeb8f
+Обе модели и их игровые адаптации — CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+Для игры изменены масштаб, материалы, оптика, контуры панелей, колёса и уровни детализации. Добавлены вымышленные номера.
+Модели получены через базу Objaverse, Allen Institute for AI, https://huggingface.co/datasets/allenai/objaverse
+База данных — ODC-By 1.0, https://opendatacommons.org/licenses/by/1-0/
+
+Toyota Mark II (9/mark-r107-LOD0.glb, LOD1, LOD2)
+https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-110/383483429d0e43378b7e049804b08fc4.glb
+Lada Niva (16/niva-r107-LOD0.glb, LOD1, LOD2)
+https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-091/f685db8377ef4979839d7a99d63aeb8f.glb
+Авторство исходных сеток принадлежит указанным авторам. Использование моделей не подразумевает одобрения игры авторами или автопроизводителями.

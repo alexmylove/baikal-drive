@@ -2446,6 +2446,14 @@
         {
           "title": "Первый иркутский планетарий: история его зала и инструментов",
           "url": "https://www.irkplanetarium.com/history"
+        },
+        {
+          "title": "Wikimapia.org: фотографии здания на Седова, 30 (CC BY-SA 3.0)",
+          "url": "https://wikimapia.org/32854800/ru/"
+        },
+        {
+          "title": "Wikimapia.org: условия использования фотографий",
+          "url": "https://wikimapia.org/terms_reference.html"
         }
       ],
       "photos": [
@@ -2468,6 +2476,36 @@
           "url": "https://commons.wikimedia.org/wiki/File:Trinity_Church_in_Irkutsk.jpg",
           "date": "2007-04-08",
           "modification": "Перевод в WebP без кадрирования."
+        },
+        {
+          "author": "Mankuta / Wikimapia.org",
+          "license": "CC BY-SA 3.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
+          "url": "https://wikimapia.org/32854800#/photo/5665910",
+          "date": "2016-07-12",
+          "src": "assets/history/r108-planetarium-2016-sedova.webp",
+          "caption": "Главный фасад планетария и музея «Ноосфера» на улице Седова: над входом видна собственная вывеска. Июль 2016 года.",
+          "modification": "Уменьшение при необходимости и перевод в WebP без кадрирования; CC BY-SA 3.0."
+        },
+        {
+          "author": "Anna Kudryavtseva / Wikimapia.org",
+          "license": "CC BY-SA 3.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
+          "url": "https://wikimapia.org/32854800#/photo/8850756",
+          "date": "2022-09-07",
+          "src": "assets/history/r108-planetarium-2022-dome.webp",
+          "caption": "Краснокирпичное здание с куполом обсерватории и площадью 130-го квартала. Сентябрь 2022 года.",
+          "modification": "Уменьшение при необходимости и перевод в WebP без кадрирования; CC BY-SA 3.0."
+        },
+        {
+          "author": "Anna Kudryavtseva / Wikimapia.org",
+          "license": "CC BY-SA 3.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
+          "url": "https://wikimapia.org/32854800#/photo/8850763",
+          "date": "2022-09-09",
+          "src": "assets/history/r108-planetarium-2022-sedova.webp",
+          "caption": "Планетарий со стороны улицы Седова через шесть лет: главный вход, остекление и соседняя застройка. Сентябрь 2022 года.",
+          "modification": "Уменьшение при необходимости и перевод в WebP без кадрирования; CC BY-SA 3.0."
         }
       ],
       "referenceObject": "https://www.openstreetmap.org/node/6813490494",
@@ -3892,7 +3930,13 @@
       "id": "listvyanka-memorial",
       "title": "Обелиски у улицы Чапаева",
       "routeM": 71056,
-      "bind": null,
+      "bind": {
+        "osm": 1338135943,
+        "anchor": [
+          21950.80856,
+          33379.70927
+        ]
+      },
       "text": "На небольшом участке у набережной легко увидеть один памятник вместо двух. Но охранное описание различает братскую могилу красногвардейцев, погибших в Гражданскую войну, и обелиск в память о земляках, не вернувшихся с Великой Отечественной. Они стоят на одной огороженной территории, обращённой лицевой стороной к улице Горького.\n\nУ одного обелиска видны пятиконечная звезда и памятная табличка; рядом находится стела другого времени. На первом снимке в галерее участок воспринимается как единое целое, но посвящения относятся к разным поколениям Листвянки. Поэтому возле этого места полезно остановиться и прочесть не только первую надпись.",
       "sources": [
         {

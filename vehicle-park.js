@@ -103,7 +103,13 @@ const mappedTractStops=[
 // The 2026 T-19B catalogue photo confirms the curved brown shelter; the
 // corresponding boarding node 14028685175 is on the traffic lane, not the canopy.
 // Keep this independent of route.meta.stops and vehicle/boarding behavior.
+// Centre-bound platforms. © OpenStreetMap contributors, 2026-12-25 extract.
+// Coordinates, name, shelter and bench are mapped. Plain frame, materials,
+// pad and connection lengths are estimates fitted to the game pavement.
 const mappedPlatforms=[...mappedTractStops,
+  [5429.62,-16061.6,-12565.5,-1,'Волжская',true,1165113214], // 2024-02-25
+  [6398,-15223.2,-12084.93,-1,'Лисиха',true,1165089044], // 2026-06-22
+  [7171.45,-14551.58,-11702.82,-1,'м/р Байкальский',true,1165089050], // 2024-02-25
   [5766.8,-15772.76,-12394.45,-1,'Цимлянская',true,1165106206]
 ];
 const stationCache=new WeakMap();
@@ -768,6 +774,8 @@ function mappedTractStop(route,world,row,b,winter){
   const [s,x,z,side,name,covered,id]=row,q=route.past(x,z,s),roundCity=id===1165106206;
   const h=q.h+(side<0?PI:0),ground=world.contactGround(x,z,q),p=axis(x,ground,z,h);
   const nameId=names.findIndex(([label])=>label===name);
+  const approach=id===1165113214?5.4:id===1165089044?5.95:id===1165089050?3.25:0;
+  const terrace=roundCity||approach>0;
   // A mapped boarding point is not a licence to invent a driveable lay-by.
   // Ground follows the existing DEM; only the actual shelter has a small pad.
   if(covered){
@@ -777,18 +785,18 @@ function mappedTractStop(route,world,row,b,winter){
     let floor=ground;
     for(const u of [-.86,0,.86])for(const v of [-1.62,0,1.62]){
       const [a,,c]=at(p,u,0,v);floor=Math.max(floor,world.contactGround(a,c,route.past(a,c)));
-      if(roundCity)floor=Math.max(floor,world.paving(a,c)+.115);
+      if(terrace)floor=Math.max(floor,world.paving(a,c)+.115);
     }
-    floor+=roundCity?.018:.07;
+    floor+=terrace?.018:.07;
     const base=axis(x,floor,z,h),frame=roundCity?0x57382e:0x51616a,roof=0x526576;
     const top=U.map(([u,v])=>at(base,u,0,v));
     const low=top.map(([u,,v])=>[u,Math.min(floor-.12,world.contactGround(u,v,route.past(u,v))),v]);
     for(let i=0;i<4;i++){const j=(i+1)%4;b.solid.quad(low[i],low[j],top[j],top[i],0x91948e)}
     b.sidewalk.quad(top[0],top[1],top[2],top[3],winter?0xf0f0ef:0xc2c3bd,[0,0,.7,1.3],[0,1,0]);
-    if(roundCity){
+    if(terrace){
       // A short, walkable upper-terrace connection to the mapped city shelter.
       // End elevations come from the existing paving, not a fictional staircase.
-      const a=-4.25,e=-.86,w=.90,tone=winter?0xf0f0ef:0xc2c3bd;
+      const a=-(approach||4.25),e=-.86,w=.90,tone=winter?0xf0f0ef:0xc2c3bd;
       const pt=(u,v)=>{
         const start=at(base,a,0,v),p=at(base,u,0,v);
         const t=(u-a)/(e-a),y=world.paving(start[0],start[2])+.116;
@@ -828,6 +836,7 @@ function mappedTractStop(route,world,row,b,winter){
       if(winter)b.snow.box(base,0,2.35,0,1.93,.071,3.36,0xe6e9ed);
       b.metal.box(base,-.83,2.05,0,.07,.224,3.26,frame);
       facingRoad(b,base,-.872,2.065,0,2.86,.19,'name'+nameId);
+      if(approach)bench(b,base,0,frame,false,-.15);
     }
   }
   // The pole/small sign is sized as an ordinary stop, and points along the

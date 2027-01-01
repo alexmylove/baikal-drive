@@ -208,7 +208,9 @@ function terminal(world,b,g){
   const color=0xbbf400,normal=[0,1,0];
   for(const [a,c,k] of [[0,1,5],[1,4,5],[1,2,4],[2,3,4]])b.paint.tri(v[a],v[k],v[c],color,undefined,normal)
  };
- for(const m of [RIGHT_BEND-9,RIGHT_BEND+3,GRAVEL+12])chevron(m)
+ for(const m of [RIGHT_BEND-9,RIGHT_BEND+3,GRAVEL+12,
+  // Game guidance through the wooded bend and past the left uphill fork.
+  72423,72468,72539,72557])chevron(m)
 }
 export function lakeRoad(world,b,g,i){
  if(i===286){terminal(world,b,g);lakeSteps(world,b);portShore(world,b)}

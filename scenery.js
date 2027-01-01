@@ -64,7 +64,7 @@ import {lakeRoad} from './listvyanka.js';
 import {branchNear} from './side-traffic.js';
 import {underSpanPlan} from './tract-spans.js';
 import {piers} from './lake-harbour.js';
-import {roadGroundSteps,roadLimits,addVerifiedRoadGround} from './road-ground.js';
+import {roadGroundSteps,roadLimits,addVerifiedRoadGround,trimTractWalk} from './road-ground.js';
 const shoreLot=(s,d)=>d>3.9&&(s>65520&&s<65625&&d<60||s>65665&&s<65752&&d<43||s>65750&&s<65842&&d<99||s>65993&&s<66057&&d<75||s>66724&&s<66895&&d<52||s>67496&&s<67543&&d<36||s>67029&&s<67162&&d<58)
  ||d< -3&&(s>67731&&s<67826&&d> -54||s>71392&&s<71494&&d> -38||s>71708&&s<71760&&d> -32);
 let plantingData;
@@ -587,7 +587,11 @@ export class Scenery{
    streetLife(g,r,i,this.winter,this.mats,b,this);
    const guide=chevrons(r,i,g);
    if(stream&&performance.now()-start>3&&await yieldFrame())return;
-   if(extra)layOut(this,b,extra);
+   if(extra){
+    const start=i===42?[b.sidewalk.idx.length,b.solid.idx.length]:null;
+    layOut(this,b,extra);
+    if(start)trimTractWalk(b,mainRoad,start)
+   }
    const mappedRoad=roadLimits(b);
    if(i===2)plazaMarkings(this,b);
    if(i===4)approachMarkings(this,b);

@@ -627,6 +627,17 @@ export class Walk {
    if(markVisible){marker.style.left=((q.x+1)*50).toFixed(2)+'%';marker.style.top=((1-q.y)*50).toFixed(2)+'%'}
   }
   marker.hidden=!markVisible;
+  // The driving HUD is hidden on foot. Keep explicit messages first,
+  // then briefly show a cleanup reminder with the resurfacing control.
+  const litter=this.swimming&&this.stage.dive?.nearTyre;
+  if(!litter)this.sawLitter=false;
+  if(litter&&!this.sawLitter&&!(this.msgUntil>this.clock)){
+   this.sawLitter=true;
+   if(this.litterClock===undefined||this.clock<this.litterClock||this.clock-this.litterClock>25){
+    this.litterClock=this.clock;
+    this.message('Берегите Байкал. Уносите мусор с собой · '+(document.body.classList.contains('touch')?'Смотрите вверх, чтобы всплыть':'Space · всплыть'),3.5)
+   }
+  }
   const text=film?'Байкал':this.mode==='enter'?'Возвращаемся в салон':!free?'Выходим из машины':
    this.seated?'У костра  ·  Байкал':this.sitPath?'К лавочке':this.msgUntil>this.clock&&(!destination||!this.msg.startsWith('Мышью'))?this.msg:
    destination?(canRest(this.p)?'Лавочка у костра':'Спуститесь к лавочке'):this.path?'WASD · Перейти на ручное управление':

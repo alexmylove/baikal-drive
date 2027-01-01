@@ -302,7 +302,10 @@ function rail(b,a,c){
     b.strip(-w/2,.345,w/2,.345,0,.084,0,iron);
     b.strip(-w/2,.976,w/2,.976,0,.094,0,iron);
     for(let i=-3;i<=3;i++)b.strip(i*w/8,.35,i*w/8,i%2?1.07:.96,0,.032,0,iron);
-    for(const s of sides)for(const v of sides)b.strip(0,.66+v*.29,s*w/4,.66,0,.086,0,iron);
+    // On the short western bend a 0.086 m strap fell below the
+    // middle LOD's area cut. Keep the diamond on every panel.
+    const strap=Math.max(.086,.056/Math.hypot(w/4,.29));
+    for(const s of sides)for(const v of sides)b.strip(0,.66+v*.29,s*w/4,.66,0,strap,0,iron);
     if(!compact)for(const s of sides){
      const x=s*w*.382;
      b.strip(x-.117,.664,x,.864,0,.034,0,iron);

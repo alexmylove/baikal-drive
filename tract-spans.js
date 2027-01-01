@@ -129,12 +129,13 @@ function draw(world,b,o,winter){
     for(const t of [0,.5]){
      const x=mix(p.x,v.x,t),z=mix(p.z,v.z,t),nx=mix(p.nx,v.nx,t),nz=mix(p.nz,v.nz,t);
      const post={x:x+k*(w-.16)*nx,y:mix(p.y,v.y,t),z:z+k*(w-.16)*nz,rx:nx,rz:nz,fx:nz,fz:-nx,h:Math.atan2(nz,nx)};
-     b.metal.box(post,0,.13,0,.085,.99,.085,steel);
+     b.metal.box(post,0,.125,0,.085,.995,.085,steel);
     }
    }else{
     // Earth-backed approach: skirts taper into the same local game terrain.
     const blend=Math.min(1,p.u/12,(L-p.u)/12),next=Math.min(1,v.u/12,(L-v.u)/12);
-    const topA=point(p,k*w,.10),topB=point(v,k*w,.10);
+    // Weld both outside edges to the raised kerb, including at the abutments.
+    const topA=point(p,k*w,.125),topB=point(v,k*w,.125);
     const widen=(r,t)=>{const ground=foot(r,k*w)[1];return Math.max(.12,Math.min(8,(r.y-ground)*.9))*t};
     const toeA=foot(p,k*(w+widen(p,blend))),toeB=foot(v,k*(w+widen(v,next)));
     const pts=k>0?[topB,topA,toeA,toeB]:[topA,topB,toeB,toeA];
@@ -152,8 +153,13 @@ function draw(world,b,o,winter){
  }
  for(const u of [a,end]){
   const p=rows.reduce((x,v)=>Math.abs(v.u-u)<Math.abs(x.u-u)?v:x,rows[0]);
-  const A=point(p,-w,.05),B=point(p,w,.05),C=foot(p,w),D=foot(p,-w);
+  const A=point(p,-w,.001),B=point(p,w,.001),C=foot(p,w),D=foot(p,-w);
   b.solid.quad(...(u===a?[A,B,C,D]:[B,A,D,C]),wall);
+  for(const k of [-1,1]){
+   const l=k<0?-w:drive,r=k<0?-drive:w;
+   const lip=[point(p,l,.001),point(p,r,.001),point(p,r,.125),point(p,l,.125)];
+   b.solid.quad(...(u===a?lip:lip.reverse()),wall)
+  }
   const low=Math.min(D[1],C[1]);D[1]=C[1]=low;
   b.solid.contact?.edge(D,C,.12,Math.max(.05,p.y-low-.55),'tract-abutment-'+o.id)
  }

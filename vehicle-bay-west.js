@@ -558,6 +558,24 @@ export function westFrontages(kit){
       const q=face(p,x+R*Math.sin(a),0,z-R*Math.cos(a),-a);
       trim(b,q,-1.378,4.557,-.038,.226,10.582,.332,edge);
       for(let k=0;k<4;k++)window(b,q,0,.973+k*3.437,1.432,2.252,7+(k+j+2)%9,false,-.028);
+      // Europa, OSM 133025378. Bukharov, Sep 2025, street view 0a1e4adb8.
+      // The arched lower openings and pale vertical mullions follow the
+      // existing drum. Keep thin painted details off the contact stream.
+      if(j>=0&&j<=3){
+        const border=0xf5ebdf;
+        for(let level=0;level<4;level++){
+          const y=.973+level*3.437;
+          for(const d of [-.708,0,.708])wall(b,q,d,y,-.089,d?.083:.057,2.252,border);
+          for(const u of [0,.715,2.201])wall(b,q,0,y+u,-.091,1.486,.051,border)
+        }
+        const arc=(a,r)=>at(q,Math.cos(a)*r,3.215+Math.sin(a)*r,-.098);
+        for(let k=0;k<10;k++){
+          const a=k*PI/10,c=(k+1)*PI/10;
+          b.solid.tri(arc(a,0),arc(a,.677),arc(c,.677),0x445667,undefined,[-q.fx,0,-q.fz]);
+          b.solid.quad(arc(a,.677),arc(a,.757),arc(c,.757),arc(c,.677),border);
+        }
+        for(const d of [-.342,0,.342])wall(b,q,d,3.2,-.111,.044,Math.sqrt(.677**2-d*d),border);
+      }
       halfMoon(b,q,0,16.214,-.228,.734,0x4c5968,.191,salt);
     }
     for(let i=0;i<6;i++){
@@ -574,6 +592,18 @@ export function westFrontages(kit){
         const tone=n%2===0?0xf3ebdf:roofTone(b,0x722334);
         b.solid.quad(pt(n,j),pt(n+1,j),pt(n+1,j+1),pt(n,j+1),tone);
       }
+    }
+    // Tapered lantern and narrow ribs at the apex. Dimensions estimated
+    // against the striped dome. Reuse its mesh and existing finial contact.
+    const tip=(a,h,r)=>at(p,x+Math.cos(a)*r,h,z+Math.sin(a)*r);
+    const profile=[[23.314,.93],[23.527,.94],[23.58,.786],[24.364,.58],[24.409,.635],[24.79,.084]];
+    for(let i=0;i<12;i++){
+      const a=i*TAU/12,c=(i+1)*TAU/12;
+      for(let k=1;k<profile.length;k++){
+        const [h,r]=profile[k-1],[H,R]=profile[k];
+        b.solid.quad(tip(a,h,r),tip(c,h,r),tip(c,H,R),tip(a,H,R),k===3?0x5c6369:k===5?roofTone(b,gunmetal):salt)
+      }
+      b.solid.quad(tip(a-.055,23.58,.798),tip(a+.055,23.58,.798),tip(a+.055,24.364,.596),tip(a-.055,24.364,.596),salt)
     }
     pillar(b.metal,p,x,z,23.433,1.342,.073,gunmetal,.024);
   }

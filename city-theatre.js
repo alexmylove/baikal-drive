@@ -77,7 +77,7 @@ function wing(b,p,path,top,winter){
 function foyerLetters(g,foy){
  const ink=boardTexture(2048,176,(c,w,h)=>{
   c.font='bold 150px Georgia, serif';c.textAlign='center';c.textBaseline='middle';
-  c.fillStyle='#fff';c.fillText('Музыкальный театр им. Н.М.Загурского',w*.5,h*.51,w*.99)
+  c.fillStyle='#fff';c.fillText('Музыкальный театр им. Н.М. Загурского',w*.5,h*.51,w*.99)
  });
  const relief=new Batch();
  const layer=(x,y,z,color)=>band(relief,foy,x,y,z,26.64,2.39,color);
@@ -155,6 +155,27 @@ function hall(world,b,g,p){
  for(let h of [2.91,4.8,7.18,9.56,11.75])M.box(foy,0,h,-.21,26.22,.119,.16,0xaca999);
  S.box(foy,0,3.79,-1.48,27.42,.78,3.37,0xf1ead7);
  M.box(foy,0,4.51,-1.49,27.56,.082,3.6,0x666456);
+ // Narrow mullions above a tiled lintel and a deep shaded soffit.
+ // All finish layers sit on the existing canopy and glazed foyer.
+ for(let i=0;i<32;i++){
+  const x=(i-15.5)*.81;
+  band(S,foy,x,4.59,-.193,.031,7.218,i%2?0x284050:0x374850);
+  band(S,foy,x,3.8,-3.176,.025,.761,0xa79e94)
+ }
+ for(const h of [3.839,4.174,4.478])band(S,foy,0,h,-3.181,27.34,.028,0xc0b6ac);
+ for(const side of [-1,1]){
+  const x=side*12.971;
+  band(S,foy,x,4.611,-.49,.288,7.188,0xcfc5b2);
+  band(S,foy,x+side*.209,4.611,-.493,.121,7.188,0xf3ebdb)
+ }
+ // Split the central door leaves and bring back the horizontal push bars.
+ for(let j=0;j<4;j++){
+  const x=(j-1.5)*1.62;
+  band(M,foy,x,.134,-.421,1.569,2.524,0x47372e);
+  band(M,foy,x,.365,-.432,1.356,2.062,0x252930);
+  band(M,foy,x,1.052,-.445,1.462,.148,0x614d42);
+  band(M,foy,x+.33,1.384,-.451,.131,.131,0xd1ad53)
+ }
  portico(world,b,p,foy);
  foyerLetters(g,foy);
  for(let j=0;j<11;j++)band(M,p,-72.8+j*.92,14.78,37.91,.54,8.94,glass);

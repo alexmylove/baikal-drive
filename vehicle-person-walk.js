@@ -236,7 +236,7 @@ export function onFoot(root,m,rig){
       .68*roll-.017*sin(age*.717)+.029*draw,'YXZ');
     rig.poseBase();rig.lipPoint(mouth);
     for(const f of g.feet){
-      const {hip,knee,ankle,leg,shoulder,elbow,wrist,arm,side,hand}=f.leg;
+      const {hip,knee,ankle,leg,shoe,shoulder,elbow,wrist,arm,side,hand}=f.leg;
       if(swim){
         const kick=sin(age*(2.8+2.7*swimPace)+side*PI*.5);
         ankle.set(side*.105,.10+.035*kick,.08+(.055+.09*swimPace)*kick);

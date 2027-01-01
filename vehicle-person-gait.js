@@ -289,8 +289,15 @@ export function footwork(root,limbs){
       // A seated root moves relative to its seat while the feet take
       // deliberate support steps, not an ordinary locomotion cycle.
       const resting=!!terrain?.seat;
-      const twist=resting?0:angle(yaw-rotation)/pieces;
-      for(let i=0;i<pieces;i++)tick(h,resting?0:lateral/dt,resting?0:forward/dt,twist);
+      const deltaYaw=angle(rotation-yaw),twist=resting?0:-deltaYaw/pieces;
+      // Each equal world displacement belongs to the intermediate root
+      // frame, not the final frame. This preserves a planted contact even
+      // when a moving body turns more than one gait substep in a frame.
+      for(let i=0;i<pieces;i++){
+        const a=rotation-deltaYaw*(pieces-1-i)/pieces,c=cos(a),s=sin(a);
+        const vx=(c*motion.x-s*motion.z)/dt,vf=(-s*motion.x-c*motion.z)/dt;
+        tick(h,resting?0:vx,resting?0:vf,twist);
+      }
     }
     const [left,right]=feet;
     const stairs=terrain?.stairs;

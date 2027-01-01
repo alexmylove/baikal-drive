@@ -94,11 +94,19 @@ export function scratches(entry,hits){
     // actual paint. Follow the crease onto the bonnet or rear deck.
     const nose=h.z<0;
     project(h.x*.77,nose?.84:1.034,nose?-1.63:2.028,p);
-    scrape(ctx,h,p.x*spanX,p.y*spanZ,.54*s,.26*h.nx,s*.8)
+    scrape(ctx,h,p.x*spanX,p.y*spanZ,.54*s,.26*h.nx,s*.8);
+    // Continue up the loaded shoulder. Move the second streak in the
+    // unfolded atlas so its fibres do not coincide with the first.
+    project(h.x*.9+sign*.063,nose?.79:1.021,nose?-1.874:2.169,p);
+    scrape(ctx,h,p.x*spanX,p.y*spanZ,.49*s,(nose?1.32:-1.17)*sign,s*.77)
    }else if(side){
     // Belt-line grazes above the door skin and wheel opening.
     project(sign*.839,clamp(h.y+.182,.53,.865),h.z+.073*h.nz,p);
-    scrape(ctx,h,p.x*spanX,p.y*spanZ,.42*s,1.48*sign,.56*s)
+    scrape(ctx,h,p.x*spanX,p.y*spanZ,.42*s,1.48*sign,.56*s);
+    if(Math.abs(h.z+.641)<.603&&h.impact>7){
+     project(sign*.957,1.046,-.66,p);
+     scrape(ctx,h,p.x*spanX,p.y*spanZ,.18*s,1.13*sign,.45*s)
+    }
    }
   }
   entry.paintedHits=hits.slice();

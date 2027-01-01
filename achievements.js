@@ -213,7 +213,7 @@ export class Achievements{
   });
  }
  mount(){
-  const link=element('link');link.rel='stylesheet';link.href=new URL('./achievements.css?v=r25-rc1',import.meta.url).href;document.head.append(link);
+  const link=element('link');link.rel='stylesheet';link.href=new URL('./achievements.css?v=r108-ach-crop1',import.meta.url).href;document.head.append(link);
   const home=element('button','quiet ach-button','Достижения'),pause=element('button','pill ach-button','Достижения');
   home.id='homeAchievements';pause.id='pauseAchievements';home.type=pause.type='button';
   document.querySelector('#home .home-bottom')?.append(home);

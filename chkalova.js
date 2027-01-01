@@ -108,12 +108,15 @@ function stopRoof(b,f,L,d,snow){
    const t=j/6-1,u=(j+1)/6-1;
    S.quad(point(t,a),point(u,a),point(u,e),point(t,e),snow?0xe1e7eb:j%2?0xa9bac2:0xb8c6c9);
    S.quad(point(t,e,-.045),point(u,e,-.045),point(u,a,-.045),point(t,a,-.045),0x726f61);
-   for(const z of [a,e])S.quad(point(t,z),point(u,z),point(u,z,-.139),point(t,z,-.139),0x57534c);
+   // The street edge faces -Z in the shelter frame.
+   S.quad(point(u,a),point(t,a),point(t,a,-.139),point(u,a,-.139),0x969990);
+   S.quad(point(t,e),point(u,e),point(u,e,-.139),point(t,e,-.139),0x787874);
    if(j%3===0)metal.rod(point(t,a,.014),point(t,e,.014),.027,0x7d7970,4)
   }
   for(const z of [a+.01,e-.01]){
    metal.rod(point(-1,z,-.137),point(1,z,-.137),.051,rail,5);
-   for(const t of [-.65,-.33,0,.33,.65])metal.rod(point(t,z,-.105),at(f,x+t*r,h-.141,z),.023,rail,4)
+   // Fan trusses on both exposed arch ends, above the clear opening.
+   for(const t of [-.76,-.44,0,.44,.76])metal.rod(point(t,z,-.052),at(f,x,h-.14,z),.023,0xbec5ba,4)
   }
  };
  for(const k of [-1,1])arch(k*(L-5.34)/2,2.77,3.03,.51);
@@ -166,11 +169,52 @@ function hallRoof(b,poly,y,winter){
   band(S,p,w*.329,8.486,-.058,1.35,.616,0x53504b)
  }
 }
+// Upper access on the short wall facing Lenina. The corner photo fixes
+// its orientation, not dimensions. Keep both landings clear of No. 8A.
+function hallStair(b,p,world){
+ const M=b.metal,steel=0x343338,z=-1.047,top=5.43,end=5.64,run=7.21,n=27;
+ const point=(x,h,v=z)=>at(p,x,h,v);
+ const [a,,c]=point(end+run,0),base=world.paving(a,c)+.064-p.y;
+ const tread=run/n,dh=(top-base)/n;
+ const deck=(x,h,w)=>{
+  M.box(p,x,h-.084,z,w,.084,1.52,world.winter?0xcbd1d1:0x555454);
+  M.contact?.stepTop(M);
+  M.contact?.box(...point(x,h-.084),p.h,w,1.52,.084,'r107-isu-tread',0)
+ };
+ for(let i=0;i<n;i++)deck(end+(i+.5)*tread,top-i*dh,tread+.003);
+ deck(end-.642,top,1.29);
+ const wire=(x,y,u,h,v,r)=>M.rod(point(x,y,v),point(u,h,v),r,steel,4);
+ for(const side of [-1,1]){
+  const v=z+side*.716;
+  for(const [dy,r] of [[-.058,.099],[.535,.023],[1.041,.033]]){
+   wire(end,top+dy,end+run,base+dy,v,r);
+   wire(end-1.28,top+dy,end,top+dy,v,r)
+  }
+  for(let i=0;i<=6;i++){
+   const x=end+run*i/6,h=top-(top-base)*i/6;
+   wire(x,h-.052,x,h+1.04,v,.025);
+   const length=run/6;
+   if(i<6)M.contact?.box(...point(x+length/2,h-n*dh/6-.096,v),p.h,length,.076,1.16+n*dh/6,'r107-isu-rail',0)
+  }
+  wire(end-1.22,-.28,end-1.22,top+1.04,v,.058);
+  if(side<0)wire(end,-.28,end,top,v,.058)
+ }
+ const cross=(x,h)=>M.rod(point(x,h,z-.72),point(x,h,z+.72),.034,steel,4);
+ cross(end-1.22,top+1.04);cross(end-1.22,top+.51);
+ M.contact?.box(...point(end-1.22,top),p.h,.076,1.5,1.07,'r107-isu-rail',0);
+ // Rainwater pipe and collars on the corner, tight to the existing wall.
+ const x=12.49;
+ M.rod(point(x,.25,-.183),point(x,10.64,-.183),.089,0x697477,6);
+ for(let k=1;k<=5;k++)band(M,p,x,k*1.93,-.28,.238,.072,0x353942)
+}
 function faculty(b,g,world,id,poly,y){
  const S=b.solid,link=id===122211165,high=id===122211172;
  const H=high?16.86:link?5.21:4.2;
  S.contact?.house(id,poly,y-6,H+6);
- if(link)hallRoof(b,poly,y,world.winter);
+ if(link){
+  hallRoof(b,poly,y,world.winter);
+  hallStair(b,edgeFrame(poly[2],poly[1],y)[0],world)
+ }
  const top=poly.map(([x,z])=>[x,y+H,z]);
  for(let j=1;j<3;j++)S.tri(top[0],top[j+1],top[j],world.winter?0xe3e8e8:0x6a7070);
  for(let j=0;j<4;j++){

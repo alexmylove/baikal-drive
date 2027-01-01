@@ -101,7 +101,10 @@ export function hinges(hits){
     if(h.id===FRONT||h.id===REAR){
       h.slack=Math.min(.159,h.energy*(.095+.071*corner));
     }
-    if(h.id===HOOD)h.force=smooth(10,30,h.impact);
+    if(h.id===HOOD){
+      h.force=smooth(10,30,h.impact);
+      h.collapse=smooth(15,38,h.impact)
+    }
     if(h.off)detach|=1<<h.id;
   }
   states.detach=detach;
@@ -126,9 +129,12 @@ export function bend(x,y,z,part,states,D){
     // A smaller return fold runs from the load point into the shoulder.
     // It stops short of the hinge, latch and far wing.
     const rib=smooth(.137,.012,Math.abs(t-.367+.193*h.sign*(x-h.x)));
-    const shoulder=force*crest*local*local*(.049*rib-.012);
+    // Compress the centre of the loaded half into a second pleat. Keep
+    // the hinge clear while the lip retreats towards the new fold.
+    const crush=h.collapse*local;
+    const shoulder=crest*local*(force*local*(.049*rib-.012)+crush*(.102*rib-.019));
     D.y=Math.min(.364,D.y+kink*(buckle+shoulder+.047*smooth(.292,1,t)));
-    D.z+=kink*((.102+.124*force)*smooth(.257,.996,t)+(.031+.056*force)*crest);
+    D.z+=kink*((.102+.124*force+.047*crush)*smooth(.257,.996,t)+(.031+.056*force+.092*crush)*crest);
     D.x-=kink*.017*h.x*t;
     // When the crushed leading edge reaches the top of the engine bay,
     // let the lip and its bonded seal ride over it together. Fade in

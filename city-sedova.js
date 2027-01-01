@@ -119,6 +119,8 @@ function lateral(b,o,e,c,H){
   const x=(j+.5-N/2)*pitch;
   for(let k=0;k<n;k++){
    const h=base+step*k,variant=Math.floor(o.rnd()*9);
+   // Leave the left upper bay clear for the actual veranda door.
+   if(o.id===255528547&&e===o.main&&k===1&&j===0)continue;
    if(k===0&&j===door){
     const y=base*.52;
     S.box(p,x,y-.07,-.086,1.53,2.52,.279,trim);
@@ -586,6 +588,56 @@ function kruzhalFront(world,b,p,l){
  const n=world.mobile?36:72;
  for(let j=0;j<n;j++)tri(l*((j+.5)/n-.5),7.183,1.86,l/n,-.109,cream)
 }
+// July 2026 view from Babr. The porch is reached from the right,
+ // parallel to the windows. The run is fitted to the in-game grade.
+function verandaStair(world,b,p){
+ const M=b.metal,wood=0x5e3a2a,pale=0xe6ddc9,top=4.456,z=-2.666;
+ const end=-4.89,run=7.86,n=28,w=1.48;
+ const v=(x,h,d=z)=>at(p,x,h,d);
+ const [a,,c]=v(end+run,0),base=world.contactGround(a,c,world.route.past(a,c))-p.y;
+ const dy=(top-base)/n,step=run/n;
+ const board=(x,y,d,width,depth)=>{
+  M.box(p,x,y-.143,d,width,.143,depth,world.winter?0xebe8e3:wood);
+  M.contact?.stepTop(M);
+  M.contact?.box(...v(x,y-.143,d),p.h,width,depth,.143,'r107-veranda-tread',0)
+ };
+ for(let i=0;i<n;i++){
+  const x=end+(i+.5)*step,h=top-i*dy;
+  board(x,h,z,step+.003,w);
+  M.box(p,x+step/2-.022,h-.04,z,.044,.043,w,world.winter?0xd4dce4:0xad8460)
+ }
+ board(end-1.11,top,z,2.22,1.63);
+ const porchStart=M.idx.length;
+ M.quad(v(end-2.22,top,-1.86),v(end,top,-1.86),v(end,top,-.11),v(end-2.22,top,-.11),pine);
+ M.contact?.stepTop(M,porchStart);
+ M.contact?.box(...v(end-1.11,4.16,-.985),p.h,2.22,1.75,.296,'r107-veranda-tread',0);
+ // Timber balustrade. Blocking edges follow the slope in short lengths,
+ // leaving the open air below the upper end accessible.
+ for(const s of [-1,1]){
+  const d=z+s*.705;
+  ribbon(M,p,end,top-.286,d,end+run,base-.286,d,.115,.315,wood);
+  ribbon(M,p,end,top+.914,d,end+run,base+.914,d,.096,.073,wood);
+  ribbon(M,p,end,top+.983,d,end+run,base+.983,d,.102,.027,world.winter?0xf0f0ee:pale);
+  for(let i=0;i<=n;i++){
+   const x=end+i*step,h=top-dy*i;
+   M.box(p,x,h-.019,d,.053,1.002,.053,wood);
+   if(i%4===0&&i<n)M.contact?.box(...v(x+step*2,h-4*dy-.286,d),p.h,4*step,.115,1.29+4*dy,'r107-veranda-rail',0)
+  }
+  for(const x of [end-2.13,end])M.box(p,x,-1.14,d,.149,top+1.173,.149,wood)
+ }
+ // Guard the outside corner, with a clear turn onto the porch.
+ for(let i=0;i<=8;i++)M.box(p,end-i*.27,top,z-.705,.047,.967,.047,wood);
+ M.box(p,end-1.09,top+.918,z-.705,2.245,.086,.099,wood);
+ M.contact?.box(...v(end-1.09,top,z-.705),p.h,2.245,.099,1.004,'r107-veranda-rail',0);
+ for(let i=0;i<=11;i++)M.box(p,end-2.16,top,-.33-i*.27,.047,.967,.047,wood);
+ M.box(p,end-2.16,top+.918,-1.821,.099,.086,3.151,wood);
+ M.contact?.box(...v(end-2.16,top,-1.821),p.h,.099,3.151,1.004,'r107-veranda-rail',0);
+ // Dark framed door on the previously blank log return.
+ band(M,p,-5.875,top,-.405,1.526,2.432,0x293f36);
+ band(M,p,-5.875,top+.06,-.416,1.344,2.27,wood);
+ for(const s of [-1,1])band(M,p,-5.875+s*.304,top+.734,-.435,.503,1.418,0x243639);
+ band(M,p,-5.875,top+1.739,-.442,1.24,.043,wood)
+}
 function entranceSquare(world,b,g){
  const r=world.route,winter=world.winter;
  const floor=(x,z)=>{
@@ -635,6 +687,7 @@ function entranceSquare(world,b,g){
   S.box(p,x,4.31,-1.65,.152,1.02,.159,ivory);
  }
  kruzhalFront(world,b,p,l);
+ verandaStair(world,b,p);
  S.box(p,0,7.264,-.809,l+.41,.183,2.22,winter?0xe1e1dc:pine);
  for(const m of [-1,1]){
   S.box(p,m*4.63,-.52,-1.429,.246,4.73,.254,0x684633);

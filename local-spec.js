@@ -12,9 +12,9 @@ const models={
 };
 const fleet={
  0:['camry70',0x353942],1:['cruiser',0xedece3],2:['lacetti',0xb7bdc0,'500'],
- 4:['seven',0x651e26],7:['camry40',0xe8e8e3],9:['camry70',0x252c39],
+ 4:['seven',0x651e26],7:['camry40',0xe8e8e3],9:['camry70',0xd4cfc5,'jzx100',[4.760,1.755,1490,2.730,1.400,.318,.155]],
  12:['kopek',0xe0d5aa],13:['gelik',0x171c20],14:['lacetti',0x6b879b,'leafze1',[4.515,1.790,1590,2.70781267,1.540,.32998291,.207]],
- 16:['camry40',0x171d24],17:['camry40',0xffc225,'700'],19:['c5',0x3166aa],
+ 16:['kopek',0x53817b,'niva',[3.740,1.680,1290,2.200,1.640,.343,.220]],17:['camry40',0xffc225,'700'],19:['c5',0x3166aa],
  20:['seven',0x284e45],21:['c5',0x667b7c,'crv25',[4.704,1.892,1670,2.758,1.704,.373,.197]],22:['camry40',0xc5c8cb,'accord18',[4.906,1.881,1600,2.8296,1.436,.331,.124]],
  23:['lacetti',0xb4a18b,'duster',[4.323,1.816,1450,2.675100,1.682,.33889225,.210]],24:['gelik',0x536e7d,'tucson',[4.534,1.833,1700,2.673345,1.661,.357143,.180]],25:['camry70',0x52758c,'model3',[4.846,1.872,1800,2.954791,1.457,.367333,.185]],
  26:['kopek',0xaeb3b1,'odyssey',[4.856,1.820,1850,2.850791,1.695,.339,.133]],27:['cruiser',0xb1b5b8],28:['camry40',0x60786a,'audiavant',[4.480,1.781,1500,2.615858,1.437,.31682017,.155]],
@@ -25,6 +25,6 @@ export function localSpec(id){
  const [model,color,extra]=row;
  const dimensions=row[3]??models[model];
  const [length,width,mass,base,height,radius,clearance]=dimensions;
- return {id,model,color,extra,dimensions,length,width,mass,base,height,radius,clearance,...(String(id)==='2'?{renderedModel:'Daewoo Nexia 2004 — такси 500–700'}:{})}
+ return {id,model,color,extra,dimensions,length,width,mass,base,height,radius,clearance,...(String(id)==='9'?{renderedModel:'Toyota Mark II JZX100'}:String(id)==='16'?{renderedModel:'Lada Niva'}:String(id)==='2'?{renderedModel:'Daewoo Nexia 2004 — такси 500–700'}:{})}
 }
 

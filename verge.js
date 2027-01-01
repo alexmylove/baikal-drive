@@ -2,6 +2,7 @@ import * as T from 'three';
 import {width,rng,clamp,smooth,isTown,onCoast,FUEL,LENGTH} from './route.js';
 import {twoLaneTract,roadEdge} from './road-edge.js';
 import {otherRoad} from './tract-world.js';
+import {underSpanPlan} from './tract-spans.js';
 import {exitNear} from './crossings.js';
 
 import {at} from './mesh.js';
@@ -114,7 +115,7 @@ export function undergrowth(b,r,world,seg,roads){
      const id=weed?(rnd()<.08?1:patch<.18||rnd()<.13?2:0):low?0:3+Math.floor(rnd()*3);
      const h=low?(weed?verge?.16:.31:.58)+rnd()*(weed&&verge?.32:.54):(town?.79:1.04)+rnd()*(town?1.36:2.22);
      // Maintain random consumption across both sides of the route.
-     if(clearingSite){rnd();rnd();rnd();continue}
+     if(clearingSite||seg===61&&underSpanPlan(x,z)){rnd();rnd();rnd();continue}
      const open=Math.abs(u-37500)<53||Math.abs(u-30250)<95;
      bush(b,[x,y,z],open&&dist<7?h*.48:h,id,rnd,!low)
     }
@@ -123,10 +124,13 @@ export function undergrowth(b,r,world,seg,roads){
     if(clearing(u,side)>0||exitNear(u,side,dist,4))continue;
     if(side<0&&u<22590&&(otherRoad(r,x,z)?.off??1e3)<2.71)continue;
     const y=dist>6?world.ground(x,z):p.y-.18;
-    if(rnd()<.48)birch(b,[x,y,z],1.28+rnd()*2.52,4,rnd,false,true);
+    // The small winter trees bypass the main forest clearance. Exclude
+    // only roots beneath 533725464 and consume the same random samples.
+    const vergeBatch=seg===61&&underSpanPlan(x,z)?omit:b;
+    if(rnd()<.48)birch(vergeBatch,[x,y,z],1.28+rnd()*2.52,4,rnd,false,true);
     else for(let j=-1;j<2;j++){
      const a=[x+j*.3,y-.29,z+j*.44];
-     b.solid.rod(a,[a[0]+(rnd()-.5)*.78,y+.37+rnd()*.84,a[2]+rnd()*.6],.021,0x726251,3,.008)
+     vergeBatch.solid.rod(a,[a[0]+(rnd()-.5)*.78,y+.37+rnd()*.84,a[2]+rnd()*.6],.021,0x726251,3,.008)
     }
    }
   }

@@ -4,6 +4,37 @@ import {makeTufts,growTuft} from './lake-bottom.js';
 import {portBank} from './port-cliff.js';
 import {waterAt,MAX_WATER_LEVEL} from './water-zones.js';
 
+// Closed tyre section and rolled can rims in the same two pooled meshes.
+// Vertex tint keeps the worn tread and bare metal readable under the lake fog.
+function turned(profile,segments){
+ const geo=new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),segments);
+ const shades=[],color=new T.Color();
+ for(let i=0;i<=segments;i++)for(const [,,c] of profile){
+  color.setHex(c);shades.push(color.r,color.g,color.b)
+ }
+ geo.setAttribute('color',new T.Float32BufferAttribute(shades,3));
+ return new T.Mesh(geo,new T.MeshStandardMaterial({vertexColors:true,roughness:.83}))
+}
+function lakeLitter(){
+ const tyre=turned([
+  [.205,-.074,0x15191a],[.353,-.091,0x303436],[.391,-.063,0x454947],
+  [.391,-.017,0x444843],[.378,-.012,0x131516],[.378,.012,0x131516],
+  [.391,.017,0x434844],[.391,.063,0x454946],[.355,.092,0x363936],
+  [.235,.094,0x282e2d],[.205,.074,0x252928],[.205,-.074,0x15191a]
+ ],20);
+ const can=turned([
+  [0,-.08,0x838981],[.042,-.08,0xbec5ba],[.047,-.072,0x939c96],
+  [.047,-.063,0xb65a36],[.047,.056,0xb65a36],[.039,.072,0xc0c1ae],
+  [.041,.08,0xe3e6dc],[.034,.076,0xa0aaa6],[0,.076,0x828e8a]
+ ],8);
+ return {tyre,can}
+}
+function settle(mesh,floor,x,z,y,r,lift){
+ const up=new T.Vector3(floor(x-r,z)-floor(x+r,z),2*r,floor(x,z-r)-floor(x,z+r)).normalize();
+ mesh.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),up);
+ mesh.position.set(x,y+lift/up.y,z)
+}
+
 // Small local tile only while submerged. All objects placed in world coordinates
 // on the same triangles the suspension samples. Litter is illustrative.
 export class Dive {
@@ -87,12 +118,12 @@ export class Dive {
    // allocation or retain hidden former locations in the HUD proximity list.
    let pair=this.litter[used++];
    if(!pair){
-    const tyre=new T.Mesh(new T.TorusGeometry(.298,.095,9,30),new T.MeshStandardMaterial({color:0x222322}));
-    const can=new T.Mesh(new T.CylinderGeometry(.047,.046,.16,8),new T.MeshStandardMaterial({color:0xb88658}));
-    tyre.rotation.x=1.48;can.rotation.z=1.57;pair={tyre,can};this.litter.push(pair);g.add(tyre,can)
+    pair=lakeLitter();this.litter.push(pair);g.add(pair.tyre,pair.can)
    }
    pair.tyre.visible=pair.can.visible=true;
-   pair.tyre.position.set(p.x,h+.073,p.z);pair.can.position.set(p.x+.54,canH+.037,p.z);
+   settle(pair.tyre,floor,p.x,p.z,h,.32,.073);
+   settle(pair.can,floor,p.x+.54,p.z,canH,.075,.037);
+   pair.can.rotateZ(Math.PI/2);
    this.tyres.push(pair.tyre)
   }
   for(let i=used;i<this.litter.length;i++)this.litter[i].tyre.visible=this.litter[i].can.visible=false;
