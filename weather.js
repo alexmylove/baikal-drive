@@ -172,10 +172,16 @@ export class Weather{
   this.snow=drift(this.snow,+(this.kind==='snow'),1.26,dt);
   this.cloud=drift(this.cloud,+(this.kind!=='sun'),1.01,dt);
   this.wet=drift(this.wet,this.rain,this.wet>this.rain?.119:.612,dt);
-  const {rain,snow,storm,wet,cloud}=this;
+  // The sky clears for the flight only. Keep the saved weather, the
+  // ground and the tyre model on the actual trip conditions.
+  const air=1-(L.flightDusk||0),wet=this.wet;
+  const rain=this.rain*air,snow=this.snow*air,storm=this.storm*air,cloud=this.cloud*air;
   const covered=(p.s>2878&&p.s<2886||p.s>2892&&p.s<2901||p.s>502&&p.s<510);
   const close=covered?.1:1;
   this.since+=dt;
+  // Finish any visible strike, but defer the next one until the player
+  // returns. No new flash during the shot or on the first frame back.
+  if(stage.walk?.finale?.active)this.next+=dt;
   if(t>=this.next){
    const ang=c.heading+(this.rand()-.5)*1.62;
    u.bolt.value.set(Math.sin(ang),.126,-Math.cos(ang)).normalize();
@@ -197,7 +203,7 @@ export class Weather{
   L.hemi.intensity=mix(base.hemi,(1.79+snow*.14-storm*.77)*shade,cloud)+flash*1.27;
   scene.environmentIntensity=mix(base.environment,(.46-.19*storm)*shade,cloud)+flash*.17;
   scene.backgroundIntensity=mix(base.sky,.53,cloud);
-  scene.fog.color.copy(base.fog).lerp(snow>.5?winterGrey:grey,cloud*shade).lerp(dark,storm*shade).lerp(cool,Math.min(.62,flash*.47));
+  scene.fog.color.copy(base.fog).lerp(this.snow>.5?winterGrey:grey,cloud*shade).lerp(dark,storm*shade).lerp(cool,Math.min(.62,flash*.47));
   scene.fog.density+=.0015*cloud+.0024*storm+.0026*snow;
   u.horizon.value.copy(scene.fog.color);
   u.time.value=t;u.snow.value=snow;u.storm.value=storm;u.rain.value=rain;
@@ -212,7 +218,7 @@ export class Weather{
   // draw range; windshield drops, weather, road grip and sound stay intact.
   const precip=this.particles.geometry;
   precip.setDrawRange(0,desktopTier===2?Math.min(precip.index.count,6*(desktopEco?2100:4000)):desktopTier===1?Math.min(precip.index.count,6*7500):precip.index.count);
-  sim.route.wetness=wet;sim.route.snowfall=snow;
+  sim.route.wetness=wet;sim.route.snowfall=this.snow;
   this.glass.update({dt,time:t,rain:rain*close,snow:snow*close,storm,speed:c.speed,cockpit:view.cockpit&&!stage.walk?.active,engine:sim.engine});
   this.contact.update(stage,dt);
   this.puddles.update(stage,dt,t,wet,storm);

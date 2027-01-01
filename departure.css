@@ -198,3 +198,12 @@ html[data-embedded]:not([data-trip-active]) .panel{max-height:calc(100dvh - var(
 }
 #departureSky{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:-2}
 @media(prefers-reduced-motion:reduce){#home .wall{transition:none}}
+/* A single clock for the shot and its title, including pause and orientation changes. */
+#tripOpening:not([hidden]){position:fixed;inset:0;z-index:24;touch-action:none;background:radial-gradient(ellipse 75% 34% at 0% 106%,#06121ee6 0%,#06121e91 51%,transparent 100%)}
+#tripOpening #missionIntro{animation:none;inset:auto auto max(8svh,env(safe-area-inset-bottom)) max(5vw,env(safe-area-inset-left));width:min(86vw,32rem);display:block;place-items:start;text-align:left;background:none;padding:0}
+#tripOpening #missionIntro h2{color:#fff;font:450 clamp(18px,1.65vw,34px)/1.22 var(--am-text);font-size:round(nearest,clamp(18px,1.65vw,34px),1px);letter-spacing:0;text-shadow:none;margin:0;text-wrap:balance}
+#tripOpening #missionIntro[hidden]{display:none}
+#tripOpening>div{position:absolute;display:flex;gap:8px;top:max(12px,env(safe-area-inset-top));right:max(16px,env(safe-area-inset-right))}
+#tripOpening button{font:500 15px/18px var(--am-text);border:1px solid #ffffff47;border-radius:32px;background:#0b1524ad;color:white;padding:10px 16px;min-height:44px;touch-action:manipulation;cursor:pointer}
+#tripOpening button:is(:hover,:focus-visible){background:#0b1524e6}
+#tripOpening button:focus-visible{outline:2px solid white;outline-offset:2px}

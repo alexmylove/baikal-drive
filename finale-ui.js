@@ -92,25 +92,64 @@ export function bindFilm(film,change){
    }
   }
  };
+ const mask=get('shoreCreditMask'),roll=get('shoreRoll'),signature=get('shoreSignature');
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+ const rows=[...roll.children],rowSeconds=1.65;
+ let clock=null,lastPhase=-1,maskH=0,rollH=0,lastRow=-1;
+ const measure=()=>{if(!titles.hidden&&!mask.hidden){maskH=mask.clientHeight;rollH=roll.offsetHeight}};
+ new ResizeObserver(measure).observe(mask);
+ const reset=()=>{
+  clock=null;lastPhase=-1;lastRow=-1;
+  delete dialog.dataset.endcard;delete dialog.dataset.still;
+  mask.hidden=false;signature.hidden=back.hidden=true;skip.hidden=false;
+  for(const row of rows)row.classList.remove('current');
+  roll.style.transform='';dialog.style.setProperty('--matte-off','100%')
+ };
+ const updateRoll=t=>{
+  if(clock===null||signature.hidden===false)return;
+  const age=Math.max(0,t-clock),p=Math.min(1,age/(rows.length*rowSeconds));
+  if(p<1){
+   if(reduced.matches){
+    dialog.dataset.still='';const row=Math.min(rows.length-1,Math.floor(age/rowSeconds));
+    if(lastRow!==row){if(lastRow>=0)rows[lastRow].classList.remove('current');rows[row].classList.add('current');lastRow=row}
+   }else{
+    delete dialog.dataset.still;
+    if(!rollH||!maskH)measure();
+    // Translate only the already measured list. No layout reads per frame.
+    roll.style.transform='translate3d(0,'+(maskH-(rollH+maskH)*p).toFixed(2)+'px,0)'
+   }
+  }else{
+   mask.hidden=true;signature.hidden=false;dialog.dataset.endcard='';
+  }
+ };
  let lastMist,lastDusk;
  film.onFrame=(mist,dusk)=>{
+  // Use flight time, not the credits timer: sit and smoke stay full frame.
+  if(film.lift!=null&&film.active){
+   const u=reduced.matches?1:Math.max(0,Math.min(1,(film.age-film.lift)/3.2));
+   if(lastPhase!==u){lastPhase=u;const p=u*u*(3-2*u);
+    dialog.style.setProperty('--matte-off',((1-p)*100).toFixed(3)+'%')}
+  }
+  updateRoll(film.age);
   const m=mist.toFixed(3),d=dusk.toFixed(3);
   if(lastMist!==m){lastMist=m;dialog.style.setProperty('--mist',m)}
   if(lastDusk!==d){lastDusk=d;dialog.style.setProperty('--dusk',d)}
  };
  film.onChange=event=>{
   if(event==='begin'){
-   document.body.dataset.shore='film';
+   reset();document.body.dataset.shore='film';
    if('pointerLockElement' in document)document.addEventListener('mousemove',lockedLook);
    actions.hidden=false;titles.hidden=true;
    film.onFrame(0,0);show()
   }
   if(event==='credits'){
-   titles.hidden=false; // Continue the flight; pause and skip remain available, focus stays put.
+   clock=film.age;titles.hidden=false;back.hidden=false;
+   if(document.activeElement===skip)back.focus({preventScroll:true});
+   skip.hidden=true;measure();updateRoll(clock);
   }
   if(event==='end'){
    if('pointerLockElement' in document)document.removeEventListener('mousemove',lockedLook);
-   dialog.close();delete document.body.dataset.shore;
+   dialog.close();reset();delete document.body.dataset.shore;
    get('view').focus({preventScroll:true})
   }
   pause.textContent=film.paused?'Продолжить':'Пауза';

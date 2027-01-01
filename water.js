@@ -36,7 +36,12 @@ const waveSource=`
    grad.y-=.55*a*k*sn;
  }
  void main(){
-   vec3 p=(modelMatrix*vec4(position,1.)).xyz;
+   // Keep the wave displacement in metres around the mesh origin. At Listvyanka
+   // world coordinates exceed 34 km; subtracting projected world positions loses
+   // more precision than the physical depth difference along the wet edge.
+   vec3 anchor=modelMatrix[3].xyz;
+   vec3 localPos=position;
+   vec3 p=anchor+position;
    vec2 q=p.xz+flow*time*vec2(.91,.42);
    vec2 du=p.xz-center;
    float si=clamp(dot(du,vec2(normalBank.y,-normalBank.x))/7.+12.,0.,23.999);
@@ -52,16 +57,17 @@ const waveSource=`
      anim*=smoothstep(.028,.48,-bankHeight);
    }
    vec3 g=vec3(0.,1.,0.);
-   swell(p,g,q,vec2(.8,-.6),10.5,anim*.092,3.54);
-   swell(p,g,q,vec2(.28,-.96),5.24,anim*.053,1.71);
+   swell(localPos,g,q,vec2(.8,-.6),10.5,anim*.092,3.54);
+   swell(localPos,g,q,vec2(.28,-.96),5.24,anim*.053,1.71);
    #ifndef MOBILE_WATER
-   swell(p,g,q,vec2(-.6,.8),2.18,anim*.019,.48);
-   swell(p,g,q,vec2(.96,-.28),1.25,anim*.011,.84);
+   swell(localPos,g,q,vec2(-.6,.8),2.18,anim*.019,.48);
+   swell(localPos,g,q,vec2(.96,-.28),1.25,anim*.011,.84);
    #endif
+   p=anchor+localPos;
    vWorld=p;
    vWave=vec3(shore,deep,nearEye);
    vFoam=(1.-smoothstep(.2,3.8,abs(shore)))*(.66+.27*sin(shore*2.7+time*2.41+.196*si));
-   gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+   gl_Position=projectionMatrix*(modelViewMatrix*vec4(localPos,1.));
    #ifdef MOBILE_WATER
    // Preserve the horizon beyond the short mobile clip distance.
    gl_Position.z=min(gl_Position.z,.999992*gl_Position.w);
@@ -79,7 +85,9 @@ const noise=`
  }`;
 const waterSource=`
  ${terminalSample}
- varying vec3 vWorld,vWave;
+ varying vec3 vWorld;
+ uniform vec2 center,normalBank;
+ uniform float shoreSamples[25];
  varying float vFoam;
  uniform float ice,flow,time,skyRot,dusk,storm,cloud,night,eveningRot,twilightAmount,dawn;
  uniform vec3 skySun;
@@ -130,7 +138,16 @@ const waterSource=`
    float d=length(v);
    v/=d;
    vec2 q=vWorld.xz;
-   float shoreAt=vWave.x,bedDepth=0.,waterAlpha=1.;
+   // The nonuniform, camera-following mesh previously interpolated this optical
+   // classification across large triangles. Compute it from the real fixed bank
+   // and the current world-space fragment, not a sector's three vertices.
+   vec2 offsetBank=q-center;
+   float sampleBank=clamp(dot(offsetBank,vec2(normalBank.y,-normalBank.x))/7.+12.,0.,23.999);
+   int bankIx=int(sampleBank);
+   float shoreAt=dot(offsetBank,normalBank)-mix(shoreSamples[bankIx],shoreSamples[bankIx+1],fract(sampleBank));
+   float bedDepth=0.,waterAlpha=1.;
+   // Derivatives must be computed while all fragment lanes are still live.
+   float footprint=max(length(dFdx(q)),length(dFdy(q)));
    // The camera is at the recreation shore, not merely in a terminal map tile.
    vec2 beachLocal=q-vec2(23093.35,34362.96);
    float clearShore=0.;
@@ -147,7 +164,6 @@ const waterSource=`
    vec2 wind=time*vec2(.4,-.23)*(1.-ice)+flow*time*vec2(.91,.42);
    vec2 uv=q+wind;
    float local=1.-smoothstep(26.,135.,d);
-   float footprint=max(length(dFdx(q)),length(dFdy(q)));
    float fine=1.-smoothstep(.056,.364,footprint);
    float mid=1.-smoothstep(.57,3.8,footprint);
    float k=n2(uv*vec2(1.7,4.3)),u=n2(uv.yx*vec2(1.7,5.3)-wind*1.6);
@@ -156,12 +172,15 @@ const waterSource=`
    if(fine>.01)ripples+=fine*vec2(n2(uv*12.7-wind*7.9)-.5,n2(uv.yx*15.3+wind*3.)-.5)*.51;
    #endif
    vec2 a=q+flow*time*vec2(.91,.42);
-   float surf=(1.-ice)*mix(1.,.36,flow)*(.43+.57*vWave.y)*(1.+storm*1.12);
+   float surf=(1.-ice)*mix(1.,.36,flow)*(.43+.57*smoothstep(-1.,15.,shoreAt))*(1.+storm*1.12);
    vec2 grad=slopeAt(a,vec2(.8,-.6),.5984,.092,3.54)+slopeAt(a,vec2(.28,-.96),1.1991,.053,1.71);
    #ifndef MOBILE_WATER
    grad+=mid*(slopeAt(a,vec2(-.6,.8),2.8822,.019,.48)+slopeAt(a,vec2(.96,-.28),5.02654,.011,.84));
    #endif
-   grad+=ripples*(.108+.047*local+storm*.078);
+   // Average unresolved optical slopes rather than letting a subpixel normal
+   // toggle the narrow sun highlight or choose an unrelated sky/mirror texel.
+   float ripplePass=1.-smoothstep(.085,.62,footprint);
+   grad+=ripples*ripplePass*(.108+.047*local+storm*.078);
    grad*=surf*(.21+.79*mid)*(1.-smoothstep(90.,509.,d));
    vec3 N=normalize(vec3(grad.x,1.,grad.y));
    vec3 r=reflect(-v,N);
@@ -177,7 +196,10 @@ const waterSource=`
    deep=mix(vec3(.026,.109,.115),deep,smoothstep(.04,13.,shoreAt))*(.84+.25*n2(q*.071));
    deep*=1.-cloud*.39;
    float sp=max(dot(r,sunlight),0.);
-   float glitter=(pow(sp,280.)*2.7+pow(sp,1850.)*9.)*(1.-cloud)*(.15+.85*mid);
+   // A broad resolved glint survives minification. Fade the needle glint once
+   // its projected footprint is subpixel instead of turning whole pixels white.
+   float narrow=ripplePass*ripplePass;
+   float glitter=(pow(sp,145.)*.74+pow(sp,280.)*1.7*mid+pow(sp,1550.)*3.4*narrow)*(1.-cloud)*(.15+.85*mid);
    #ifndef MOBILE_WATER
    if(sheen>.02){
     vec4 c=reflectedVP*vec4(vWorld,1.);
@@ -260,7 +282,10 @@ const cineWaterVertex=`
  varying vec3 vFilmWater;
  void main(){
   vFilmWater=position;
-  gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);
+  // Match Three's standard eye-space path, but explicitly remove the world
+  // origin before projection. Long hydro triangles no longer magnify cancellation.
+  vec3 relativeEye=mat3(viewMatrix)*(position-cameraPosition);
+  gl_Position=projectionMatrix*vec4(relativeEye,1.);
  }`;
 const cineWaterFragment=`
  uniform float time,ice,flow,storm,cloud,night,dusk,skyRot,eveningRot,twilightAmount,dawn;
@@ -452,7 +477,9 @@ export class Water{
   if(flight){
    this.remoteGeo=flightWaterGeometry(T);
    this.remoteMat=new T.ShaderMaterial({uniforms:this.u,vertexShader:cineWaterVertex,fragmentShader:cineWaterFragment,side:T.DoubleSide});
-   this.remoteMat.polygonOffset=true;this.remoteMat.polygonOffsetFactor=-.15;this.remoteMat.polygonOffsetUnits=-1;
+   // Authored beaches and quays own their dry pixels. Never use a slope-relative
+   // depth pull on the lake: at grazing angles it puts water through dry triangles.
+   this.remoteMat.polygonOffset=false;
    this.mesh.geometry=this.remoteGeo;this.mesh.material=this.remoteMat;
   }else{
    this.mesh.geometry=this.nearGeo;this.mesh.material=this.nearMat;

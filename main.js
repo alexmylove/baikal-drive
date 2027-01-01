@@ -38,7 +38,7 @@ prefs.volume=Number.isFinite(prefs.volume)?clamp(prefs.volume,0,1):.58;
 prefs.carQuality=['standard','detail'].includes(prefs.carQuality)?'detail':'web';
 let pauseContext;
 let state='home',returnTo='home',sim,stage,maps,hud,road,loadingJob;
-let last=0,carry=0,saveAt=0,refills=0,autopause=false,endLook=false;
+let last=0,carry=0,saveAt=0,refills=0,autopause=false,endLook=false,opening=null;
 let frameCount=0,frameSpan=0,fps=0;
 const keys=new Controls(action,()=>stage?.walk.active?stage.walk:stage?.view);
 // The finale radio starts at the actual gravel transition after the
@@ -169,6 +169,10 @@ function setMode(mode){
  $('#home').hidden=mode!=='home'&&!(mode==='loading'||!stage&&['help','map'].includes(mode));
  $('#loading').hidden=mode!=='loading';
  $('#hud').hidden=mode!=='play';
+ if(stage){
+  stage.view.lakeView=mode==='arrived'&&!endLook;
+  if(stage.view.lakeView&&stage.view.cockpit)stage.view.set(false)
+ }
  $('#arrived').hidden=mode!=='arrived'||endLook;
  $('#returnEnd').hidden=mode!=='arrived'||!endLook;
  $('#modal').hidden=!['menu','help','map'].includes(mode);
@@ -278,6 +282,7 @@ async function needRoute(){
  return loadingJob
 }
 function failed(error){
+ opening?.close(false);
  if(contextLost)return;
  activity(false);
  console.error(error);
@@ -291,18 +296,50 @@ function failed(error){
 // The mission card appears once, after a new zero-kilometre trip actually
 // loaded. Continue and all map/relocation/recovery paths bypass it.
 function missionIntro(){
- const card=$('#missionIntro');
- $('#home').hidden=true;$('#loading').hidden=true;card.hidden=false;keys.clear();
+ const shell=$('#tripOpening'),card=$('#missionIntro'),hold=$('#openingPause'),skip=$('#openingSkip');
+ $('#home').hidden=true;$('#loading').hidden=true;shell.hidden=card.hidden=false;keys.clear();
+ document.body.dataset.opening='';card.style.opacity='0';
  return new Promise(resolve=>{
-  let timer=0,done=false;
-  const finish=()=>{if(done)return;done=true;clearTimeout(timer);card.removeEventListener('animationend',end);card.hidden=true;keys.clear();resolve()};
-  const end=e=>{if(e.target===card)finish()};
-  card.addEventListener('animationend',end);timer=setTimeout(finish,3500)
+  let age=0,prev=null,paused=false;
+  const pause=value=>{
+   paused=value;prev=null;hold.textContent=paused?'Продолжить':'Пауза';
+   if(paused)card.style.opacity='1'
+  };
+  const close=(ready,code)=>{
+   if(!opening)return;
+   removeEventListener('keydown',key,true);hold.onclick=skip.onclick=null;
+   opening=null;stage.view.opening=null;delete document.body.dataset.opening;
+   shell.hidden=card.hidden=true;keys.clear();
+   resolve(ready?code||true:false)
+  };
+  const key=e=>{
+   if(e.altKey||e.ctrlKey||e.metaKey)return;
+   if((e.code==='Enter'||e.code==='Space')&&e.target.closest?.('button'))return;
+   if(!['Escape','Enter','Space','KeyW','ArrowUp','KeyC','KeyQ'].includes(e.code))return;
+   e.preventDefault();e.stopImmediatePropagation();
+   if(e.repeat)return;
+   if(e.code==='Escape'||paused)pause(!paused);
+   else close(true,e.code)
+  };
+  hold.onclick=()=>{hold.blur();pause(!paused)};skip.onclick=()=>close(true);
+  addEventListener('keydown',key,true);
+  opening={pause,close,frame(now){
+   if(paused)return;
+   if(prev!==null)age+=clamp(now-prev,0,100);
+   prev=now;
+   const t=Math.min(1,age/3450);
+   card.style.opacity=String(Math.min(1,t*9,(1-t)*7));
+   if(stage.motion)stage.view.opening=t;
+   if(t===1)close(true);
+   else if(stage.motion)stage.tick(0)
+  }};
+  pause(!!(document.hidden||phoneUI?.portrait()))
  })
 }
 async function start(s=0,opt={}){
  if(state==='loading'||phoneUI?.portrait())return;
  try{
+ const newTrip=state==='home'&&s===0&&!opt.keep&&!opt.resume;
  const previous=opt.keep?snapshot():null;
  const resume=opt.resume||previous;
  const auto=opt.keep&&sim?.automatic&&!sim.irkutsk;
@@ -368,8 +405,17 @@ async function start(s=0,opt={}){
   if(!reducedCar&&prefs.carQuality!==stage.jet.kind){prefs.carQuality=stage.jet.kind;applySettings()}
   if(!opt.keep&&!opt.resume)put('save',null);
   progress(1,'В путь');saveAt=sim.time+6;refills=sim.refills;
-  await nextFrame();stage.tick(0);hud.draw(sim,stage);
-  if(s===0&&!opt.keep&&!opt.resume)await missionIntro();
+  await nextFrame();if(contextLost)return;
+  if(newTrip&&stage.motion)stage.view.opening=0;
+  stage.tick(0);hud.draw(sim,stage);
+  if(newTrip){
+   const code=await missionIntro();
+   if(!code||contextLost)return;
+   if(code==='KeyC')stage.view.set(true);
+   if(code==='KeyQ')stage.view.cycle();
+   if(code==='KeyW'||code==='ArrowUp')keys.keys.add(code);
+   stage.tick(0)
+  }
   if(contextLost)return;
   achievements.begin(sim,stage,!resume&&s===0);
   setMode('play');
@@ -379,6 +425,7 @@ async function start(s=0,opt={}){
 }
 function menuFromPlay(){if(sim?.irkutsk)sim.auto(false);write();setMode('home')}
 function pause(){
+ if(opening){opening.pause(true);return}
  if(film()?.active){film().pause(true);return}
  if(state!=='play')return;
  write();returnTo='play';$('#modalHeading').textContent='Пауза';setMode('menu');$('.panel').scrollTop=0
@@ -513,10 +560,11 @@ function finish(){
  achievements.finish(sim,stage);
  // Keep the arrival/checkpoint and achievement, but hand the player to the mission, not a results board.
  stage.view.delay=0;stage.view.drag=false;keys.clear();
+ stage.view.arrivalSeat=stage.view.cockpit;
  stage.finishLight.root.visible=false;
  put('save',snapshot());endLook=false;setMode('arrived')
 }
-function driveOn(ignite=true,cockpit=stage.view.cockpit){
+function driveOn(ignite=true,cockpit=stage.view.lakeView?stage.view.arrivalSeat:stage.view.cockpit){
  stage.walk?.leave();
  sim.resumeDrive(ignite);
  stage.view.set(cockpit);keys.clear();returnTo='play';endLook=false;
@@ -590,6 +638,7 @@ function action(code){
   if(code==='Escape'){endLook=!endLook;setMode('arrived');return}
   if(['KeyG','KeyX','KeyU','KeyI','KeyY','Digit1','Digit2','Digit3','Digit4','KeyO','KeyK'].includes(code))driveOn(false,true);
   else if(code!=='KeyC')return
+  else if(!endLook){endLook=true;setMode('arrived')}
  }
  if(code==='KeyC'){
   if(mobile&&stereo.shown)stereo.show(false);
@@ -751,9 +800,9 @@ function refreshSize(){
 }
 if(!mobile)addEventListener('resize',refreshSize);
 document.addEventListener('fullscreenchange',()=>{$('#full use').setAttribute('href',document.fullscreenElement?'#i-exit':'#i-full');refreshSize()});
-addEventListener('blur',()=>{keys.clear();if(film()?.active)pause();else if(state==='play'){autopause=true;pause()}});
+addEventListener('blur',()=>{keys.clear();if(opening||film()?.active)pause();else if(state==='play'){autopause=true;pause()}});
 document.addEventListener('visibilitychange',()=>{
- if(document.hidden){keys.clear();if(state==='play'||film()?.active)pause();audio.pause(true)}
+ if(document.hidden){keys.clear();if(opening||state==='play'||film()?.active)pause();audio.pause(true)}
  else if(['arrived','walk'].includes(state))audio.pause(!!film()?.paused);
  stereo.refresh()
 });
@@ -772,6 +821,7 @@ $('#view').addEventListener('webglcontextlost',e=>{
  // The old shader graph, PMREM targets and in-flight streaming work must
  // not be resumed after a loss. Start a fresh renderer from the checkpoint.
  write();keys.clear();contextLost=true;activity(false);
+ opening?.close(false);
  if(mobile)try{sessionStorage.setItem('baikal:reduced','1')}catch{}
  setMode('loading');progress(0,'Графика остановлена');
  $('#loadHint').textContent='Перезапусти игру'+(mobile?' с облегчённой графикой':'')+(saved()?' и выбери «Продолжить».':'.');
@@ -797,6 +847,7 @@ function tick(now){
   if(now+1<nextFrameAt&&nextFrameAt-now<gap*2)return;
   nextFrameAt=(nextFrameAt>0&&now-nextFrameAt<gap*.8?nextFrameAt:now)+gap
  }
+ if(opening){opening.frame(now);return}
  if(!['play','arrived','walk'].includes(state)){
   if(state==='menu')keys.poll();
   if(state==='home')setup.update();
@@ -846,9 +897,10 @@ function tick(now){
  if(cinema?.active&&cinema.lift!=null&&!cinema.credits)stereo.syncCinematic(Math.max(0,cinema.course.creditsAt-(cinema.age-cinema.lift)));
  stereo.tick(stage.smoke,!!(guide.playing&&guide.gain>0));
  const p=sim.p,c=sim.car,b=sim.traffic;
+ const air=1-(stage.light.flightDusk||0);
  audio.update(c,{dt,throttle:c.throttle,brake:c.brake,engine:sim.engine,cockpit:stage.view.cockpit,winter:sim.winter,
   roughness:road.surface(c.x,c.z).roughness,water:stage.walk.active&&stage.walk.atWater?1:(1-clamp((p.bank-12)/88,0,1))*(sim.winter&&p.s>67289?.12:1),
-  snow:stage.weather.snow,rain:stage.weather.rain,storm:stage.weather.storm,thunder:stage.weather.thunder,open:stage.jet.air,
+  snow:stage.weather.snow*air,rain:stage.weather.rain*air,storm:stage.weather.storm*air,thunder:stage.weather.thunder*air,open:stage.jet.air,
   pass:b.pass,passPan:b.passPan});
  const adaptive=!mobile&&profile()==='auto';
  // Long pauses and tab restores are not a rendering benchmark. A single

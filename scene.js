@@ -81,6 +81,15 @@ export class DriverCamera{
  }
  update(sim,dt){
   const c=sim.car,cam=this.main,jet=this.car;
+  if(this.lakeView){
+   // Just beyond the foot of the stairs, clear of the waterfront
+   // trees. Show the real shore below the parking bays, regardless
+   // of where the vehicle stopped or which way it is facing.
+   cam.position.set(23094.7,5.75,34360.6);
+   cam.lookAt(aim.set(23098.2,0,34393.95));
+   cam.fov=cam.aspect<.9?63:cam.aspect>1.8?44:49;cam.near=.156;
+   cam.updateProjectionMatrix();cam.updateMatrixWorld();return
+  }
   const first=this.yaw===null;
   if(first){this.yaw=c.heading;this.pitch=c.slopePitch}
   const v=Math.abs(c.speed),wide=cam.aspect>1.55,vertical=cam.aspect<.9;
@@ -117,9 +126,8 @@ export class DriverCamera{
   const compose=park&&!this.drag&&this.delay<=0&&!this.back;
   this.arrivalFrame=follow(this.arrivalFrame||0,compose?1:0,2.5,dt);
   if(compose){
-   // Aim across the bay at the gabled wing of way 326525344. The
-   // waterfront tangent is unrelated to the last bend up the hill.
-   const relative=angle(Math.atan2(23057.95-c.x,c.z-34314.48)-c.heading);
+   // Free inspection still starts looking out over Lake Baikal.
+   const relative=angle(Math.atan2(23102.08-c.x,c.z-34392.5)-c.heading);
    this.orbit=arc(this.orbit,relative,2.28,dt);
    this.lift=follow(this.lift,-.117,2.14,dt)
   }
@@ -200,8 +208,23 @@ export class DriverCamera{
    const focus=park?2.3:((mode===1?3.7:mode===2?6.2:4.7)+this.zoom*2.7)*(1-.7*crossing);
    const look=h-this.yawLag*.32;
    aim.set(c.x+Math.sin(look)*focus-side*dz,y+focus*this.pitch*Math.cos(theta)+.11+this.arrivalFrame*1.295,c.z-Math.cos(look)*focus+side*dx);
-   cam.lookAt(aim);cam.rotateZ(this.sway*.00055*fx+bump*.24+shake*.014);
    cam.fov=(vertical?57:wide?45:49)+this.zoom*9.52+this.long*2.26+opening*4.2+this.arrivalFrame*(vertical?1:10);
+   let roll=this.sway*.00055*fx+bump*.24+shake*.014;
+   if(this.opening!=null){
+    // Front quarter, rise above the driver's side, then ease onto the
+    // actual chase rig. Blend only from the rear so the lens never cuts
+    // across the body. The last sample is exactly the live camera.
+    const t=this.opening,u=smooth(t,0,1),high=Math.sin(Math.PI*u)**2;
+    const swing=c.heading+mix(2.64,.23,u),join=smooth(t,.54,1);
+    const reach=5.47-high*.95+1.74*smooth(t,.4,.76)+Math.max(0,1.58-cam.aspect)*3.95+(vertical?1.35:0);
+    eye.set(c.x-Math.sin(swing)*reach,c.bodyHeight+1.23+high*4.25+u*.88,c.z+Math.cos(swing)*reach);
+    cam.position.lerp(eye,1-join);
+    eye.set(c.x+Math.sin(c.heading)*.39*(1-u),c.bodyHeight+.77,c.z-Math.cos(c.heading)*.39*(1-u));
+    aim.lerp(eye,1-smooth(t,.69,1));
+    cam.fov=mix((vertical?60:wide?42:49)+6*high,cam.fov,join);
+    roll+=.035*high*(1-join)
+   }
+   cam.lookAt(aim);cam.rotateZ(roll);
    cam.near=.156
   }
   cam.updateProjectionMatrix();cam.updateMatrixWorld()
@@ -589,6 +612,10 @@ export class Stage{
   cine?.scenery?.refreshNative?.();
   this.phone.tick(this,dt);
   const scenic=walk&&this.walk.finale.active&&this.walk.finale.viewPoint;
+  // The trip clock, pending manual time change and weather remain the
+  // player's. Let the sky settle during the three breaths, even on a
+  // carried puff or a genuinely empty pack. The bench cut restores it.
+  this.light.flightDusk=cine?smooth(cine.age,1.4,cine.noSmoke?7.6:cine.newCigarette?25:18):0;
   this.light.update(scenic||here,dt,this.camera,sim.clock?.minute,this.world);
   this.weather.update(this,dt);
   this.light.airForView(scenic||here,this.camera,!!(cine&&cine.lift!==null));

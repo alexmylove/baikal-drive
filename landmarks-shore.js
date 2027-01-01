@@ -112,8 +112,11 @@ function gravelRow(batch,seg,winter){
     const len=Math.hypot(slope,1);
     const norm=[p.rx*slope/len,1/len,p.rz*slope/len];
     const fleck=Math.sin(s*.147+d*.392)*.08+Math.cos(s*.469-d*.365)*.092;
-    const shade=(.405+.639*smooth(h,.011,1.172)+fleck)*(t<0?.45:1);
-    const color=winter?0xb7d7f0:h<.381?0x7fabc4:fleck>0?0x98cce8:0x90c5e1;
+    // On the long oblique shot, two-metre rows with a blue/black wetness step
+    // read as a second moving sheet of water. This is the existing pebble beach,
+    // not water: keep its stone texture, damp gradation and winter snow.
+    const shade=(.66+.31*smooth(h,-.16,1.22)+fleck*.23)*(t<0?.66:1);
+    const color=winter?0xb7d7f0:0xb1aaa0;
     const cross=d-h*.354,jitter=.211*Math.sin(d*.774+s*.541);
     batch.vertex(xyz(p,d,h),norm,color,(.789*cross-.615*s+jitter)/2.358,
       (.615*cross+.789*s-jitter)/2.358,winter?.974+fleck*.355:shade);

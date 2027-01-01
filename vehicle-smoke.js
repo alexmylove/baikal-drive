@@ -632,22 +632,25 @@ function makeProps(frame){
       right=true;
       const approach=1-smooth(0,.597,t),away=smooth(1.212,1.852,t);
       const hide=approach+away,flick=smooth(.384,.587,t)*(1-smooth(1.166,1.391,t));
-      const flicker=.947+.063*Math.sin(t*68)+.057*Math.sin(t*127);
+      // One deliberate thumb strike. The wrist then rests, following the breathing mouth.
+      const strike=smooth(.37,.515,t)*(1-smooth(.53,.73,t));
+      const width=1+.088*Math.sin(t*68)+.061*Math.sin(t*127);
       // The lighter stays in the driver's fist when the cigarette is knocked free.
       if(bump)bump.tip??=tip.clone();
       lighter.root.position.copy(bump?.tip??tip);
       lighter.root.position.x+=.0032+hide*(.057+.063*w);
       lighter.root.position.y-=.0197+.139*hide+.003*Math.sin(t*9.23)*approach;
       lighter.root.position.z-=.0058+.036*hide;
-      lighter.root.rotation.set(.126*hide,.371,.126+.041*Math.sin(8*t)-.213*hide);
+      lighter.root.rotation.set(.126*hide,.371,.126+.032*strike-.213*hide);
       lighter.thumb.rotation.z=.208*flick-.024;
       lighter.flame.visible=flame>.001;
-      lighter.flame.scale.set(1,flame*flicker,1);
-      lighter.flame.rotation.z=.077*Math.sin(t*52)-.053;
-      if(smoke.luckyInHand&&!bump){
-        // Put the hot part of the flame on the exposed tobacco, independent
-        // of the aspect ratio. Keep the original strike and burn clocks.
-        offset.set(.002,.018*lighter.flame.scale.y,0).applyQuaternion(lighter.flame.quaternion)
+      // The flame flutters about its core. Its visual flicker never drives the physical hand.
+      lighter.flame.rotation.z=-.053;
+      lighter.flame.scale.set(width,flame,1.08-.08*Math.cos(t*52));
+      lighter.flame.position.set(.002*(1-width),0,0).applyQuaternion(lighter.flame.quaternion);
+      if(!bump){
+        // A fixed physical contact on the burner, independent of animated flame geometry.
+        offset.set(.002,.018,0).applyQuaternion(lighter.flame.quaternion)
           .applyQuaternion(lighter.root.quaternion);
         lighter.root.position.lerp(aim.copy(tip).sub(offset),smooth(.39,.65,t)*(1-smooth(1.13,1.4,t)));
       }

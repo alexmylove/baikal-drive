@@ -68,7 +68,7 @@ const shader=`
 uniform sampler2D daytime,evening;
 uniform vec3 sun,moon;
 uniform vec3 horizon;
-uniform float angleDay,angleSet,dusk,night,brightness,solar,twilightAmount,dawn;
+uniform float angleDay,angleSet,dusk,night,brightness,solar,twilightAmount,dawn,flightDusk;
 ${twilightPaletteSource}
 ${twilightDetail}
 varying vec3 ray;
@@ -91,6 +91,12 @@ void main(){
   float textureTone=dot(min(gold,vec3(1.8)),vec3(.2126,.7152,.0722));
   palette*=.91+.16*smoothstep(.025,.64,textureTone);
   palette+=cloudVeil(n,sun,dawn);
+  // A low band of backlit rose mist. Retain the cool zenith, the
+  // direct amber core and the HDR structure seen through the belt.
+  float band=flightDusk*(1.-smoothstep(.075,.48,n.y));
+  float west=pow(max(0.,dot(n,sun)),6.);
+  palette*=mix(vec3(1.),vec3(1.16,.71,.96),band);
+  palette+=mix(vec3(.24,.012,.056),vec3(.16,.045,.099),west)*band;
   col=mix(col,palette,twilightAmount*.93);
  }
  float dotSun=clamp(dot(n,sun),0.,1.);
@@ -115,6 +121,7 @@ void main(){
 }`;
 const warm=new T.Color(0xff9a62),lunar=new T.Color(0x9ebeff),darkFog=new T.Color(0x243454),twilight=new T.Color(0xe4a395);
 const neutral=new T.Color(0xe4efff),blue=new T.Color(0x95b5fe);
+const eveningAir=new T.Color(0xe28c9d),mixedWarm=new T.Color(),mixedHaze=new T.Color();
 const morning=new T.Color(0xffb77d),eveningWarm=new T.Color(0xff9870),roseHaze=new T.Color(0xd6acaf),dawnHaze=new T.Color(0xdac6ba),twilightBlue=new T.Color(0xc5d5fd);
 const byLampDistance=(a,b)=>a.d-b.d;
 export class DayCycle{
@@ -122,7 +129,7 @@ export class DayCycle{
   this.light=light;
   const u=this.u={};
   for(const [k,v] of Object.entries({daytime:null,evening:null,sun:new T.Vector3(),moon:new T.Vector3(),
-   horizon:light.skyHaze??light.scene.fog.color,angleDay:0,angleSet:0,dusk:0,night:0,brightness:1,solar:1,twilightAmount:0,dawn:0}))u[k]={value:v};
+   horizon:light.skyHaze??light.scene.fog.color,angleDay:0,angleSet:0,dusk:0,night:0,brightness:1,solar:1,twilightAmount:0,dawn:0,flightDusk:0}))u[k]={value:v};
   const sky=this.dome=new T.Mesh(new T.SphereGeometry(light.mobile?380:3410,48,22),new T.ShaderMaterial({
    side:T.BackSide,depthWrite:false,uniforms:u,fragmentShader:shader,
    vertexShader:'varying vec3 ray;void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}'
@@ -140,12 +147,25 @@ export class DayCycle{
  frame(minute,p,cam,world){
   const l=this.light,u=this.u,scene=l.scene,b=l.baseline;
   if(!b||!cam||!Number.isFinite(minute))return;
-  const {hour,az,elevation:e,day,night,sunset}=timeOfDay(minute,l.winter);
+  const sky=timeOfDay(minute,l.winter),k=u.flightDusk.value=l.flightDusk||0;
+  let {az,elevation:e,day,night,sunset}=sky;
+  let solar=smooth(e,-.044,.086),low=smooth(e,-.055,.43);
+  let twilightAmount=(1-smooth(e,.045,l.winter?.29:.38))*smooth(e,-.158,-.047);
+  const dawn=sky.hour<12?1-k:0;
+  if(k){
+   // Blend the two light states instead of winding the clock through
+   // midday or midnight. Use the short azimuth arc in both seasons.
+   const end=timeOfDay(sky.down*60-11,l.winter),turn=end.az-az;
+   az+=Math.atan2(Math.sin(turn),Math.cos(turn))*k;
+   e=mix(e,end.elevation,k);day=mix(day,end.day,k);
+   night=mix(night,end.night,k);sunset=mix(sunset,end.sunset,k);
+   solar=mix(solar,smooth(end.elevation,-.044,.086),k);
+   low=mix(low,smooth(end.elevation,-.055,.43),k);
+   twilightAmount=mix(twilightAmount,1,k)
+  }
   const a=Math.cos(az),z=Math.sin(az),skyLight=l.winter?.735:.8;
-  const solar=smooth(e,-.044,.086),low=smooth(e,-.055,.43);
   const intensity=.172+.828*day;
   const tint=sunset*(1-night);
-  const twilightAmount=(1-smooth(e,.045,l.winter?.29:.38))*smooth(e,-.158,-.047),dawn=+(hour<12);
   const moon=az+Math.PI;
   u.sun.value.set(a,e,z).normalize();
   u.moon.value.set(Math.cos(moon),Math.max(.14,-e),Math.sin(moon)).normalize();
@@ -154,11 +174,13 @@ export class DayCycle{
   const orbit=az+Math.PI*night;
   l.direction.set(Math.cos(orbit),Math.max(.055,Math.abs(e)),Math.sin(orbit)).normalize();
   b.sun=solar*mix(1.78,l.winter?3.73:5.27,low)+.285*night;
-  b.sunColor.setHex(l.winter?0xffe6cf:0xffe6c6).lerp(warm,sunset).lerp(dawn?morning:eveningWarm,twilightAmount*sunset*.64).lerp(lunar,night);
+  const tone=k?mixedWarm.copy(eveningWarm).lerp(morning,dawn):dawn?morning:eveningWarm;
+  b.sunColor.setHex(l.winter?0xffe6cf:0xffe6c6).lerp(warm,sunset).lerp(tone,twilightAmount*sunset*.64).lerp(lunar,night);
   b.hemi=(l.winter?1.26:1.04)*intensity*(1-tint*.24);
   b.sky=mix(skyLight,.73,tint)*(.124+.876*day);
   b.environment=(l.winter?.52:.4)*(.111+.889*day);
-  b.fog.setHex(l.winter?0xcbd6e3:0xbacfe2).lerp(twilight,tint).lerp(dawn?dawnHaze:roseHaze,twilightAmount*tint*.8).lerp(darkFog,night);
+  const haze=k?mixedHaze.copy(roseHaze).lerp(dawnHaze,dawn):dawn?dawnHaze:roseHaze;
+  b.fog.setHex(l.winter?0xcbd6e3:0xbacfe2).lerp(twilight,tint).lerp(haze,twilightAmount*tint*.8).lerp(darkFog,night).lerp(eveningAir,k*.84);
   l.hemi.color.copy(neutral).lerp(twilightBlue,twilightAmount*.43).lerp(blue,night);
   l.hemi.groundColor.setHex(0x948174).lerp(darkFog,night);
   l.sun.intensity=b.sun;l.sun.color.copy(b.sunColor);l.hemi.intensity=b.hemi;
