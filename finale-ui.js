@@ -126,7 +126,7 @@ export function bindFilm(film,change){
  film.onFrame=(mist,dusk)=>{
   // Use flight time, not the credits timer: sit and smoke stay full frame.
   if(film.lift!=null&&film.active){
-   const u=reduced.matches?1:Math.max(0,Math.min(1,(film.age-film.lift)/3.2));
+   const u=reduced.matches?1:Math.max(0,Math.min(1,(film.age-film.lift)/9.6));
    if(lastPhase!==u){lastPhase=u;const p=u*u*(3-2*u);
     dialog.style.setProperty('--matte-off',((1-p)*100).toFixed(3)+'%')}
   }

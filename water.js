@@ -89,7 +89,7 @@ const waterSource=`
  uniform vec2 center,normalBank;
  uniform float shoreSamples[25];
  varying float vFoam;
- uniform float ice,flow,time,skyRot,dusk,storm,cloud,night,eveningRot,twilightAmount,dawn;
+ uniform float ice,flow,time,skyRot,dusk,storm,cloud,night,eveningRot,twilightAmount,dawn,flightDusk;
  uniform vec3 skySun;
  ${twilightPaletteSource}
  uniform sampler2D goldTex;
@@ -188,7 +188,7 @@ const waterSource=`
    vec3 sky=min(texture2D(env,st).rgb,vec3(2.4));
    if(dusk>.003)sky=mix(sky,min(texture2D(goldTex,vec2(fract(st.x+eveningRot),st.y)).rgb,vec3(2.4)),dusk);
    sky*=mix(.69,.46,dusk);
-   if(twilightAmount>.001)sky=mix(sky,twilightPalette(vec3(r.x,abs(r.y),r.z),skySun,dawn)*.74,twilightAmount*(1.-cloud));
+   if(twilightAmount>.001)sky=mix(sky,farewellPalette(twilightPalette(vec3(r.x,abs(r.y),r.z),skySun,dawn),vec3(r.x,abs(r.y),r.z),skySun,flightDusk)*.74,twilightAmount*(1.-cloud));
    sky=mix(sky,haze*(.49+.14*k),cloud*.81);
    sky=mix(mix(vec3(.091,.139,.17),sky*.72,twilightAmount*(1.-cloud)),sky,smoothstep(-.032,.13,r.y));
    float fres=.042+.82*pow(clamp(1.-dot(v,N),0.,1.),4.34);
@@ -288,7 +288,7 @@ const cineWaterVertex=`
   gl_Position=projectionMatrix*vec4(relativeEye,1.);
  }`;
 const cineWaterFragment=`
- uniform float time,ice,flow,storm,cloud,night,dusk,skyRot,eveningRot,twilightAmount,dawn;
+ uniform float time,ice,flow,storm,cloud,night,dusk,skyRot,eveningRot,twilightAmount,dawn,flightDusk;
  uniform vec3 skySun;
  ${twilightPaletteSource}
  uniform sampler2D env,goldTex;
@@ -312,7 +312,7 @@ const cineWaterFragment=`
   vec2 uv=vec2(fract(atan(r.z,r.x)*.159154943+.5+skyRot),.5+asin(clamp(abs(r.y),0.,1.))*.318309886);
   vec3 sky=min(texture2D(env,uv).rgb,vec3(1.7));if(dusk>.003)sky=mix(sky,min(texture2D(goldTex,vec2(fract(uv.x+eveningRot),uv.y)).rgb,vec3(1.7)),dusk);
   sky=mix(sky*.61,haze*.72,cloud*.81);
-  if(twilightAmount>.001)sky=mix(sky,twilightPalette(vec3(r.x,abs(r.y),r.z),skySun,dawn)*.79,twilightAmount*(1.-cloud));
+  if(twilightAmount>.001)sky=mix(sky,farewellPalette(twilightPalette(vec3(r.x,abs(r.y),r.z),skySun,dawn),vec3(r.x,abs(r.y),r.z),skySun,flightDusk)*.79,twilightAmount*(1.-cloud));
   float reflection=.065+.53*pow(1.-clamp(dot(v,N),0.,1.),3.8);
   vec3 deep=mix(vec3(.021,.079,.114),vec3(.023,.096,.106),flow)*(.965+.07*gust)*(1.-.31*cloud);
   float sun=pow(max(0.,dot(r,sunlight)),94.)*.56*(1.-cloud)*(1.-.6*ice)*(1.-smoothstep(290.,1120.,dist));
@@ -433,7 +433,7 @@ export class Water{
   const n=mobile?68:compact?132:224;
   const geo=surfaceMesh(n);this.baseSegments=n;this.gridSegments=n;
   const fog=light.skyHaze??scene.fog.color;
-  this.u=uniforms({time:0,storm:0,cloud:0,flow:0,ice:0,env:null,night:0,goldTex:null,eveningRot:0,sunlight:light.direction,haze:fog,skyRot:0,dusk:0,twilightAmount:0,dawn:0,skySun:new T.Vector3(),center:new T.Vector2(),normalBank:new T.Vector2()});
+  this.u=uniforms({time:0,storm:0,cloud:0,flow:0,ice:0,env:null,night:0,goldTex:null,eveningRot:0,sunlight:light.direction,haze:fog,skyRot:0,dusk:0,twilightAmount:0,dawn:0,flightDusk:0,skySun:new T.Vector3(),center:new T.Vector2(),normalBank:new T.Vector2()});
   this.u.shoreSamples={value:new Float32Array(25)};
   this.u.terminalEnabled={value:0};this.u.terminalMask={value:null};this.u.terminalRows={value:new Float32Array(5)};
   Object.assign(this.u,wetUniforms());
@@ -523,7 +523,7 @@ export class Water{
   }
   u.time.value=t;u.storm.value=L.storm||0;u.cloud.value=L.overcast||0;u.env.value=L.scene.environment;
   const aux=L.cycle?.u;
-  u.twilightAmount.value=L.twilightAmount||0;u.dawn.value=L.dawn||0;u.skySun.value.copy(aux?.sun.value??L.direction);
+  u.twilightAmount.value=L.twilightAmount||0;u.dawn.value=L.dawn||0;u.flightDusk.value=L.flightDusk||0;u.skySun.value.copy(aux?.sun.value??L.direction);
   u.skyRot.value=aux?.daytime.value?-aux.angleDay.value:L.scene.environmentRotation.y/(2*Math.PI);
   u.goldTex.value=aux?.evening.value??u.env.value;
   u.eveningRot.value=aux?aux.angleDay.value-aux.angleSet.value:0;

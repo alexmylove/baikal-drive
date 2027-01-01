@@ -36,6 +36,17 @@ export const twilightPaletteSource=
   result+=vec3(.36,.15,.045)*amber*pow(max(0.,dot(n,sun)),13.)*above;
   return result*mix(1.,.51,after);
  }
+
+ // The farewell is blue-violet overhead, lavender through the belt and
+ // peach in the western glow. The same color grade drives both the dome
+ // and the analytical fallback of the near/far water reflections.
+ vec3 farewellPalette(vec3 color,vec3 n,vec3 sun,float film){
+  float band=film*(1.-smoothstep(.055,.455,n.y));
+  float west=pow(max(0.,dot(n,sun)),6.);
+  color*=mix(vec3(1.),mix(vec3(1.09,.79,.99),vec3(1.12,.91,.94),west),band);
+  color+=mix(vec3(.185,.020,.049),vec3(.132,.059,.065),west)*band;
+  return color;
+ }
 `;
 const twilightDetail=
 `
@@ -93,10 +104,7 @@ void main(){
   palette+=cloudVeil(n,sun,dawn);
   // A low band of backlit rose mist. Retain the cool zenith, the
   // direct amber core and the HDR structure seen through the belt.
-  float band=flightDusk*(1.-smoothstep(.075,.48,n.y));
-  float west=pow(max(0.,dot(n,sun)),6.);
-  palette*=mix(vec3(1.),vec3(1.16,.71,.96),band);
-  palette+=mix(vec3(.24,.012,.056),vec3(.16,.045,.099),west)*band;
+  palette=farewellPalette(palette,n,sun,flightDusk);
   col=mix(col,palette,twilightAmount*.93);
  }
  float dotSun=clamp(dot(n,sun),0.,1.);
@@ -121,7 +129,7 @@ void main(){
 }`;
 const warm=new T.Color(0xff9a62),lunar=new T.Color(0x9ebeff),darkFog=new T.Color(0x243454),twilight=new T.Color(0xe4a395);
 const neutral=new T.Color(0xe4efff),blue=new T.Color(0x95b5fe);
-const eveningAir=new T.Color(0xe28c9d),mixedWarm=new T.Color(),mixedHaze=new T.Color();
+const eveningAir=new T.Color(0xd597a6),mixedWarm=new T.Color(),mixedHaze=new T.Color();
 const morning=new T.Color(0xffb77d),eveningWarm=new T.Color(0xff9870),roseHaze=new T.Color(0xd6acaf),dawnHaze=new T.Color(0xdac6ba),twilightBlue=new T.Color(0xc5d5fd);
 const byLampDistance=(a,b)=>a.d-b.d;
 export class DayCycle{

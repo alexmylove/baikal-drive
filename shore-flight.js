@@ -1,3 +1,4 @@
+import {createFlightTraffic} from './flight-traffic.js';
 import {createGull} from './gull-model.js';
 import {clamp,mix,smooth,LENGTH} from './route.js';
 import {createFlightCourse} from './flight-course.js';
@@ -135,6 +136,7 @@ export class ShoreFlight {
   this.scenery=makeLongFlightScenery(stage.world);stage.scene.add(this.scenery.group);
   this.prepared=shoreReady(stage.world,true);
   this.bird=createGull(stage.scene);
+  this.cars=createFlightTraffic(stage);stage.scene.add(this.cars.group);
   // Only the launch fade changes. Keep the model's actual animation clock,
   // pose, bearing and projected size through the entire reveal.
   this.fadeMaterials=new Set();
@@ -214,6 +216,13 @@ export class ShoreFlight {
    const q=stage.world.route.at(clamp(forward.s??0,0,LENGTH));
    this.nativeTarget={...q,eyeX:a.x,eyeZ:a.z,aerialStation:a.s,leadStation:q.s};
   }
+  if(this.lift!==null){
+   this.cars.show(t,a);
+   // Driving and its NPCs remain paused at the parked player. Only the
+   // airborne pass replaces their rendered actors; roadside parked props,
+   // the Jetta and the saved fleet are untouched. Stage restores next tick.
+   for(const trafficCar of stage.others??[])trafficCar.visible=false
+  }
   this.scenery.step(a,this.lift!==null,forward);
   const remote=this.scenery.usesScenery();
   this.viewPoint=remote?stage.world.route.at(clamp(a.s??0,0,LENGTH)):null;
@@ -267,6 +276,7 @@ export class ShoreFlight {
   this.markSpent(pack);
   this.active=false;this.paused=false;this.credits=false;this.haze=0;
   this.neck=this.release=this.plume=this.fadeMaterials=null;
+  this.cars?.dispose();this.cars=null;
   this.bird?.dispose();this.bird=null;this.relief?.dispose();this.relief=null;
   this.scenery?.dispose();this.scenery=null;this.course=null;this.viewPoint=null;this.nativeTarget=null;
   if(this.oldFar!=null){cam.far=this.oldFar;this.oldFar=null}
