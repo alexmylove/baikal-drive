@@ -187,9 +187,9 @@ export class ShoreFlight {
    if(!pack.action())return this.stop();
    if(++this.puffs===3)this.third=age
   }
-  if(this.third!==null&&this.lift===null&&(this.noSmoke?age>=this.third+5.1:pack.phase==='exhale'&&pack.elapsed>=1.8)){
-   if(this.prepared)this.lift=age;
-   else return this.stop()
+  if(this.third!==null&&this.lift===null&&this.prepared&&(this.noSmoke?age>=this.third+3.4:pack.phase==='exhale'&&pack.elapsed>=.40)){
+   // The actual final exhale is the cue. No extra wait after blowing out.
+   this.lift=age
   }
   if(age>46&&this.lift===null)return this.stop();
   // Start leaving the sitter on the last out-breath. The later lift is
@@ -226,7 +226,7 @@ export class ShoreFlight {
   this.scenery.step(a,this.lift!==null,forward);
   const remote=this.scenery.usesScenery();
   this.viewPoint=remote?stage.world.route.at(clamp(a.s??0,0,LENGTH)):null;
-  if(t>2.5)pack.cinematicHidden=true;
+  if(t>3.8)pack.cinematicHidden=true;
   if(t<4){
    if(w.mesh.root.visible&&blend>=.82){w.mesh.root.visible=false;w.trail(null)}
   }else if(!w.mesh.root.visible){
@@ -243,9 +243,11 @@ export class ShoreFlight {
   // The lens moves up and out through the smoke. The lips stay at the
   // bench. Blend the small displacement back into the accelerating course.
   if(out>0&&t<4){
-   const glide=ease(out,.16,2.5)*(1-ease(t,0,4));
-   cam.position.x+=bench.fx*.22*glide;cam.position.z+=bench.fz*.22*glide;
-   cam.position.y+=.11*glide
+   // Move with the breath while the cigarette stays anchored to the lips.
+   // The moving lens carries it outside its frustum before it is retired.
+   const glide=ease(out,.32,1.55)*(1-ease(t,0,4));
+   cam.position.x+=bench.fx*.42*glide;cam.position.z+=bench.fz*.42*glide;
+   cam.position.y+=.13*glide
   }
   cam.rotation.set(mix(-.326+breath,a.pitch,head),-a.yaw,a.roll,'YXZ');
   cam.quaternion.slerp(this.start.rotation,1-blend);
@@ -258,13 +260,11 @@ export class ShoreFlight {
   cam.fov=mix(this.start.fov,mix(fov,cam.aspect<1?67:55,a.lens),blend);
   cam.near=mix(this.start.near,.016,blend)+.31*smooth(t,.35,3.3);
   cam.updateProjectionMatrix();cam.updateMatrixWorld();
-  if(this.plume&&t<=2.5)this.plume.origin.set(bench.x,this.eye+breath,bench.z);
+  if(this.plume&&t<=3.8)this.plume.origin.set(bench.x,this.eye+breath,bench.z);
   this.bird?.update(t,cam,stage.light?.night,a);
-  if(this.plume&&this.bird.group.visible&&t<3.8){
-   const alpha=smooth(t,.48,1.53);
-   for(const m of this.fadeMaterials)m.opacity=Math.max(m.opacity,alpha)
-  }
-  const mist=this.plume?(.16-.11*this.plume.night)*smooth(out,.6,2.3)*(1-smooth(t,.65,2.5)):0;
+  // The gull is revealed by its own fade once the breath clears. The
+  // cigarette and plume remain on the stationary mouth until behind lens.
+  const mist=this.plume?(.16-.11*this.plume.night)*smooth(out,.44,1.4)*(1-smooth(t,.92,2.7)):0;
   const end=this.course.creditsAt;
   this.onFrame?.(mist,.55*smooth(t,Math.max(0,end-1.6),end+3.2));
   if(t>=end&&!this.credits){this.credits=true;this.onChange?.('credits')}

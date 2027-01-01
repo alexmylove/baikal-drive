@@ -10,6 +10,13 @@ export class Controls{
   this.action=action;this.view=view;this.keys=new Set();this.touch=new Map();this.previous=[];this.dragId=null;this.padDenied=false;
   addEventListener('keydown',e=>{
    if(e.altKey||e.ctrlKey||e.metaKey)return;
+   if(e.code==='KeyF'){
+    // Keep the advertised binding while a range, season or graphics
+    // selector has focus. Do not steal F from genuine text editing.
+    if(e.target.matches?.('textarea,[contenteditable=true],input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=button])'))return;
+    if(!e.repeat)this.action(e.code);
+    e.preventDefault();return
+   }
    if(e.code!=='Escape'&&(e.target instanceof HTMLSelectElement||e.target.matches('input,summary,[role=tab]')))return;
    if((e.code==='Enter'||e.code==='Space')&&e.target.matches('button:focus-visible, input:focus-visible,a:focus-visible'))return;
    // Shift is a walking modifier only. Leave the vehicle bindings intact.

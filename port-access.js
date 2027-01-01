@@ -300,6 +300,39 @@ function portAccess(b,world,g){
   return t+u<=1?vertex(a,d)*(1-t-u)+vertex(a+4,d)*t+vertex(a,d+4)*u:
    vertex(a+4,d+4)*(t+u-1)+vertex(a+4,d)*(1-u)+vertex(a,d+4)*(1-t)
  }
+ // 2026 panorama at 104.885429,51.841414: water stays open south.
+ // On the landward bank the planted crowns overlap around existing houses;
+ // two small landscape boards sit between the verge and the turquoise roof.
+ // No photo textures, duplicate footprints, new terrain or footpath cuts.
+ const woods=rng(104885429);
+ const picked=[];
+ for(const [cx,cz,w,d,count] of [[23114,34313,19,17,21],[23122,34291,26,23,30],
+  [23140,34324,29,20,23],[23147,34274,36,33,28],[23091,34249,51,28,21],
+  [23056,34281,28,15,12]]){
+  for(let j=0;j<count;j++){
+   const x=cx+(woods()-.5)*w,z=cz+(woods()-.5)*d;
+   const projected=world.route.past(x,z),p={...projected,x,z};
+   if(portClearing(p)||insideBuilding(x,z)||portSetback(p.s,p.d,p.bank)<6||
+     picked.some(a=>(a[0]-x)**2+(a[1]-z)**2<12.5))continue;
+   // The real landing looks through a break in the foliage to the lake.
+   // Preserve the hotel apron and the service way north of it.
+   if(x<23089&&z>34298||x<23105&&z>34323)continue;
+   const y=terrain(x,z);if(y<2)continue;
+   picked.push([x,z]);const k=woods(),kind=k<.43?3:k<.79?4:k<.91?1:2;
+   const nearby=x<23128&&z>34302,h=nearby?8+woods()*8:10+woods()*10;
+   drawTree(b,[x,y-.14,z],h,kind,woods,nearby,snow);
+   if(!snow&&nearby)bush(b,[x+.63,y-.05,z+.36],1.3+woods()*1.25,j%4,woods,false)
+  }
+ }
+ // Flat sign faces use simple original map-like marks, not the panorama.
+ for(const [x,z,a,tint] of [[23099.4,34315.5,-1.34,0x88a59c],[23100.5,34320.0,-1.19,0x8097a4]]){
+  const u=axis(x,terrain(x,z),z,a);
+  for(const d of [-.61,.61])M.box(u,d,-.19,0,.053,1.92,.061,0x5c635f);
+  S.box(u,0,.72,0,1.37,.91,.057,0x96968b);
+  S.box(u,0,.762,-.042,1.265,.82,.021,tint);
+  S.box(u,0,1.45,-.061,1.18,.084,.013,0xc1cabd);
+  S.box(u,-.19,.836,-.061,.73,.11,.013,0x657675)
+ }
  // The 2026 view shows a rectangular cut into the asphalt. Keep the
  // surveyed stair axis, upper landing and all six flights in place.
  // Continue the asphalt only beside the opening. Nothing spans the treads.
@@ -471,6 +504,20 @@ function portAccess(b,world,g){
    const h=.68+.48*rnd(),p=bank(sign*(1.59+.87*rnd()),18.41+.292*j);
    p[1]-=.185;bush(b,p,h,j%3===0?2:0,rnd,false)
   }
+ }
+ // Low shielded wayfinding lamps are a gameplay addition, not a feature
+ // claimed in the daytime panorama. Keep every footing outside the 1.68 m
+ // stair corridor. The segment already owns the nocturnal lamp field and
+ // point-light pool; register the shades there, do not add real lights.
+ for(const [d,z] of [[1.45,-.67],[-1.42,-.63],[1.23,span],[1.23,span*2],
+  [1.23,span*3],[1.23,span*4],[1.23,span*5],[1.23,run-.57]]){
+  const a=z<0?rim(d,z):bank(d,z);
+  const x=a[0],y=a[1],v=a[2],post=axis(x,y,v,q.h);
+  M.contact?.circle(x,y-.07,v,.085,.81,'partizanskaya-path-light');
+  M.box(post,0,-.106,0,.135,.736,.135,0x42494a);
+  S.box(post,0,.63,0,.136,.111,.136,0xe6d6b0);
+  M.box(post,0,.741,0,.177,.045,.177,0x373f40);
+  b.bulbs?.push([x,y+.791,v,true,.69,'stair-guide'])
  }
  // Three courses of iron rings. Shared vertices along each bay.
  const knot=(z,h=0)=>{const a=bank(-1.91,z);a[1]+=h;return a};

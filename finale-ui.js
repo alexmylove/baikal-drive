@@ -79,22 +79,19 @@ export function bindFilm(film,change){
  const toggle=()=>film.pause(!film.paused);
  pause.onclick=toggle;
  skip.onclick=back.onclick=()=>film.stop();
- dialog.oncancel=e=>{e.preventDefault();film.stop()};
+ dialog.oncancel=e=>{e.preventDefault();toggle()};
  dialog.onkeydown=e=>{
   if(e.ctrlKey||e.altKey||e.metaKey)return;
   // Focused buttons already activate on keyup, including touch keyboards.
   if(e.code==='Space'&&e.target.tagName==='BUTTON'){e.stopPropagation();return}
   if(e.code==='Escape'||e.code==='Space'&&e.target!==skip&&e.target!==back){
    e.preventDefault();e.stopPropagation();
-   if(!e.repeat){
-    if(e.code==='Escape')film.stop();
-    else toggle()
-   }
+   if(!e.repeat)toggle()
   }
  };
  const mask=get('shoreCreditMask'),roll=get('shoreRoll'),signature=get('shoreSignature');
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
- const rows=[...roll.children],rowSeconds=1.65;
+ const rows=[...roll.children],rowSeconds=2.0;
  let clock=null,lastPhase=-1,maskH=0,rollH=0,lastRow=-1;
  const measure=()=>{if(!titles.hidden&&!mask.hidden){maskH=mask.clientHeight;rollH=roll.offsetHeight}};
  new ResizeObserver(measure).observe(mask);
@@ -126,7 +123,7 @@ export function bindFilm(film,change){
  film.onFrame=(mist,dusk)=>{
   // Use flight time, not the credits timer: sit and smoke stay full frame.
   if(film.lift!=null&&film.active){
-   const u=reduced.matches?1:Math.max(0,Math.min(1,(film.age-film.lift)/9.6));
+   const u=reduced.matches?1:Math.max(0,Math.min(1,(film.age-film.lift)/12));
    if(lastPhase!==u){lastPhase=u;const p=u*u*(3-2*u);
     dialog.style.setProperty('--matte-off',((1-p)*100).toFixed(3)+'%')}
   }

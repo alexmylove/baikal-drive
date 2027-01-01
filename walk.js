@@ -236,7 +236,7 @@ export class Walk {
   if(code==='KeyH')return this.rest();
   if(this.seated&&(code==='Escape'||code==='KeyP')){this.seated=false;return}
   if(code==='KeyC')this.external=!this.external;
-  if(code==='KeyE'||code==='Digit5'||code==='Escape')this.follow(true);
+  if(code==='KeyE'||code==='Digit5')this.follow(true);
   if(code==='KeyP')this.atWater?this.shot():this.follow(false);
   if(code==='KeyX'){this.shoot=false;this.puffDue=false;pack.putOut()}
   if(code==='KeyG'){
@@ -285,9 +285,35 @@ export class Walk {
    if(nav)this.yaw=guideTurn(this.yaw,bench.h,nav,'head',dt,1.65,5.2);
    return
   }
-  // The foot solver still probes every 1/60 s, including during a slow
-  // render frame. Leave ordinary walking / waypoint pace untouched.
-  const p=this.p,s=this.onSteps,speed=s?(running?1.95:.86):running?3.95:this.path?1.87:1.55;
+  // Use the ordinary sprint/stair speeds for the long guided trip.
+  // Distance remaining along the *validated* path, not distance in a
+  // straight line through the hill. Stop accumulating beyond 5 metres.
+  const p=this.p,s=this.onSteps,guideRun=!!(nav&&this.path&&!this.backIn&&!this.sitPath);
+  let sprint=+(!!running);
+  if(guideRun){
+   const path=this.path;
+   let remaining=dist(p,path[0]);
+   for(let i=1;i<path.length&&remaining<5.2;i++)remaining+=dist(path[i-1],path[i]);
+   remaining+=dist(path.at(-1),bench);
+   sprint=Math.max(sprint,smooth(remaining,.85,5))
+  }
+  const paceWalk=s?.86:this.path?1.87:1.55;
+  let speed=mix(paceWalk,s?1.95:3.95,sprint);
+  if(guideRun&&!s){
+   // The long precise stair chord deliberately starts and ends just
+   // outside the stairs. Check its actual projected entrance as well
+   // as the ordinary waypoints, and slow before touching the first step.
+   const here=stairPosition(p),next=stairPosition(this.path[0]);
+   if(here.along<0&&here.along> -3.1&&Math.abs(here.side)<2.15&&next.along>here.along)
+    speed=Math.min(speed,mix(1.95,speed,smooth(-here.along,.0,2.8)));
+   let from=p,near=0;
+   for(const node of this.path){
+    near+=dist(from,node);from=node;if(near>2.8)break;
+    if(onCastleStairs(node)||node.s>TOP-.46&&node.s<BOTTOM+.5&&node.d>WALL&&node.d<OUT){
+     speed=Math.min(speed,mix(1.95,speed,smooth(near,.25,2.4)));break
+    }
+   }
+  }
   let theta=this.yaw+Math.atan2(side,fore),gap=Infinity;
   if(this.path){
    let q=this.path[0];gap=dist(q,p);
@@ -334,7 +360,7 @@ export class Walk {
    pace=Math.min(speed,Math.sqrt(exit*exit+3.8*gap))
   }
   const want=pace*clamp(mag,0,1)*corner;
-  const accel=nav&&path?(want>this.speed?5.8:9.5):want>this.speed?(running?8.8:11):19;
+  const accel=nav&&path?(want>this.speed?5.8:guideRun?7.2:9.5):want>this.speed?(running?8.8:11):19;
   this.speed=mix(this.speed,want,1-Math.exp(-dt*accel));
   // Automatic navigation keeps exact waypoints for stairs, car and bench.
   const heading=path?theta:this.body,delta=Math.min(gap,this.speed*dt*(path?corner:1));

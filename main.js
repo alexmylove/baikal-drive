@@ -19,6 +19,7 @@ import {SoundMenu} from './sound-menu.js';
 import {Controls} from './controls.js';
 import {Guide,Hud} from './hud.js';
 import {Maps,loadHydro,km} from './maps.js';
+import {RouteJourney} from './route-skip.js';
 const $=q=>document.querySelector(q);
 const getKey=k=>{try{return JSON.parse(localStorage.getItem('baikal:'+k)||'null')}catch{return null}};
 const put=(key,value)=>{try{localStorage.setItem('baikal:'+key,JSON.stringify(value))}catch{}};
@@ -37,7 +38,7 @@ prefs.response=Number.isFinite(prefs.response)?clamp(prefs.response,60,140):100;
 prefs.volume=Number.isFinite(prefs.volume)?clamp(prefs.volume,0,1):.58;
 prefs.carQuality=['standard','detail'].includes(prefs.carQuality)?'detail':'web';
 let pauseContext;
-let state='home',returnTo='home',sim,stage,maps,hud,road,loadingJob;
+let state='home',returnTo='home',pausedReturn='play',sim,stage,maps,hud,road,loadingJob;
 let last=0,carry=0,saveAt=0,refills=0,autopause=false,endLook=false,opening=null;
 let frameCount=0,frameSpan=0,fps=0;
 const keys=new Controls(action,()=>stage?.walk.active?stage.walk:stage?.view);
@@ -65,6 +66,9 @@ const mixer=new SoundMenu(prefs,()=>put('prefs',prefs),guide,audio,stereo);
 const achievements=new Achievements(()=>({sim,stage,state,prefs,stereo}));
 const click=(selector,fn)=>$(selector).addEventListener('click',e=>{e.currentTarget.blur();fn(e)});
 const nextFrame=()=>new Promise(ok=>requestAnimationFrame(ok));
+const journey=new RouteJourney($('#hud'),()=>({sim,available:state==='play'&&!opening&&!document.hidden&&!contextLost&&!stereo.shown&&!film()?.active&&!document.querySelector('dialog[open]')}),leg=>{
+ write();keys.clear();achievements.discontinuity();return start(leg.to,{keep:true,routeSkip:leg.metres})
+});
 const saved=()=>{
  const a=getKey('save');
  return a&&a.s>20&&a.s<=WHEEL_BAY&&Number.isFinite(a.s)&&a.winter===prefs.snow?a:null
@@ -169,10 +173,8 @@ function setMode(mode){
  $('#home').hidden=mode!=='home'&&!(mode==='loading'||!stage&&['help','map'].includes(mode));
  $('#loading').hidden=mode!=='loading';
  $('#hud').hidden=mode!=='play';
- if(stage){
-  stage.view.lakeView=mode==='arrived'&&!endLook;
-  if(stage.view.lakeView&&stage.view.cockpit)stage.view.set(false)
- }
+ // Arrival is a mission overlay in the current camera, not a cutscene.
+ if(stage)stage.view.lakeView=false;
  $('#arrived').hidden=mode!=='arrived'||endLook;
  $('#returnEnd').hidden=mode!=='arrived'||!endLook;
  $('#modal').hidden=!['menu','help','map'].includes(mode);
@@ -419,6 +421,8 @@ async function start(s=0,opt={}){
   if(contextLost)return;
   achievements.begin(sim,stage,!resume&&s===0);
   setMode('play');
+  if(newTrip||!opt.keep&&!opt.resume||opt.routeSkip)journey.showMap(sim.progress,opt.routeSkip||0);
+  if(opt.routeSkip)write();
   if(!sim.totaled&&sim.fuel<sim.requiredFuel&&s<71400)hud.notify('Бензина может не хватить · С запасом нужно '+litres(sim.requiredFuel)+(mobile?' · АЗС на карте':' · M  АЗС'),sim,6.6);
   if(document.hidden||phoneUI?.portrait())pause();
  }catch(e){failed(e)}
@@ -427,15 +431,17 @@ function menuFromPlay(){if(sim?.irkutsk)sim.auto(false);write();setMode('home')}
 function pause(){
  if(opening){opening.pause(true);return}
  if(film()?.active){film().pause(true);return}
- if(state!=='play')return;
- write();returnTo='play';$('#modalHeading').textContent='Пауза';setMode('menu');$('.panel').scrollTop=0
+ if(!['play','arrived','walk'].includes(state))return;
+ write();pausedReturn=state;returnTo=state;
+ if(stage.walk.active)stage.walk.input={};
+ $('#modalHeading').textContent='Пауза';setMode('menu');$('.panel').scrollTop=0
 }
 function help(sound=false){
  returnTo='home';$('#modalHeading').textContent='Настройки';setMode('help');$('.panel').scrollTop=0;
  if(sound===true)mixer.tab(true)
 }
 function close(){
- if(state==='map'&&returnTo==='menu'){returnTo='play';$('#modalHeading').textContent='Пауза';setMode('menu')}
+ if(state==='map'&&returnTo==='menu'){returnTo=pausedReturn;$('#modalHeading').textContent='Пауза';setMode('menu')}
  else{setMode(returnTo);autopause=false}
 }
 function toggleMap(quick=false){
@@ -559,15 +565,14 @@ function repair(){
 function finish(){
  achievements.finish(sim,stage);
  // Keep the arrival/checkpoint and achievement, but hand the player to the mission, not a results board.
- stage.view.delay=0;stage.view.drag=false;keys.clear();
- stage.view.arrivalSeat=stage.view.cockpit;
+ stage.view.drag=false;keys.clear();
  stage.finishLight.root.visible=false;
  put('save',snapshot());endLook=false;setMode('arrived')
 }
-function driveOn(ignite=true,cockpit=stage.view.lakeView?stage.view.arrivalSeat:stage.view.cockpit){
+function driveOn(ignite=true,cockpit=null){
  stage.walk?.leave();
  sim.resumeDrive(ignite);
- stage.view.set(cockpit);keys.clear();returnTo='play';endLook=false;
+ if(cockpit!==null)stage.view.set(cockpit);keys.clear();returnTo='play';endLook=false;
  setMode('play');write();
  if(sim.totaled)return hud.notify(sim.engine?'Тотал · Мотор работает':'Тотал · Можно завести мотор',sim,4);
  hud.notify(sim.engine?(sim.completed?'Свободная поездка · M  Карта':sim.progress>71997?'По улице Горького к «Хранителю Байкала»':'К повороту у колеса обозрения'):'1  Окно  ·  G  Закурить  ·  E  Завести мотор',sim,4)
@@ -580,7 +585,7 @@ function stepOutside(){
  }
  keys.clear();
  if(!stage.walk.begin()){
-  if(sim.arrived)driveOn(false,true);
+  if(sim.arrived)driveOn(false);
   hud.notify('Нет места у дверей. Переставь машину',sim);return
  }
  sim.park();setMode('walk');write()
@@ -598,13 +603,34 @@ function interact(engineOnly=false){
  hud.notify(({stop:'Сначала остановись',off:'Двигатель выключен',on:'Двигатель запущен',fuel:'АИ-95'})[result],sim);
  if(result==='finish')finish()
 }
+const fullscreenElement=()=>document.fullscreenElement||document.webkitFullscreenElement||document.mozFullScreenElement;
+let fullscreenBusy=false,fullscreenUntil=0,fullscreenNoticeTimer;
+function showFullscreenFallback(){
+ let note=$('#fullscreenStatus');
+ if(!note){
+  note=document.createElement('div');note.id='fullscreenStatus';note.role='status';
+  note.style.cssText='position:fixed;z-index:2147483647;top:18px;left:50%;transform:translateX(-50%);max-width:90vw;padding:12px 16px;background:#1a1b1b;color:white;border:1px solid #ffffff44;font:14px/1.45 system-ui,sans-serif;text-align:center;border-radius:6px;pointer-events:auto;';
+  document.body.append(note)
+ }
+ note.replaceChildren(document.createTextNode('Браузер не разрешил полный экран. '));
+ if(parent!==window){
+  const link=document.createElement('a');link.textContent='Открыть игру отдельно';link.href=location.href;link.target='_blank';link.rel='noopener noreferrer';link.style.color='white';note.append(link,document.createTextNode(' и нажать F.'))
+ }else note.append(document.createTextNode('Используй полноэкранный режим браузера (F11).'));
+ const overlay=document.querySelector('dialog[open]');if(overlay&&note.parentElement!==overlay)overlay.append(note);else if(!overlay&&note.parentElement!==document.body)document.body.append(note);
+ note.hidden=false;clearTimeout(fullscreenNoticeTimer);fullscreenNoticeTimer=setTimeout(()=>note.hidden=true,9000)
+}
 async function fullscreen(){
- if(phoneUI)return phoneUI.toggle();
+ if(fullscreenBusy)return;
+ fullscreenBusy=true;fullscreenUntil=performance.now()+900;
  try{
-  if(document.fullscreenElement)await document.exitFullscreen();
-  else if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();
-  else if(document.documentElement.webkitRequestFullscreen)document.documentElement.webkitRequestFullscreen();
- }catch(e){if(state==='play')hud.notify('Полный экран недоступен в этом окне',sim)}
+  if(phoneUI){await phoneUI.toggle();return}
+  const elem=document.documentElement,full=fullscreenElement();
+  const request=full?(document.exitFullscreen||document.webkitExitFullscreen||document.mozCancelFullScreen):
+    (elem.requestFullscreen||elem.webkitRequestFullscreen||elem.mozRequestFullScreen);
+  if(!request){showFullscreenFallback();return}
+  await request.call(full?document:elem);
+ }catch(e){showFullscreenFallback()}
+ finally{fullscreenBusy=false}
 }
 const beams=['Свет выключен','Габариты','Ближний свет','Дальний свет'];
 const fogModes=['ПТФ выкл.','Передние ПТФ','ПТФ + задний'];
@@ -619,13 +645,14 @@ function lampReadout(){
  }
 }
 function action(code){
+ if(code==='KeyF'){fullscreen();return}
  if(film()?.active){
-  if(code==='Escape')film().stop();
+  if(code==='Escape')film().pause(!film().paused);
   return
  }
  if(state==='loading'||state==='history')return;
+ if(code==='Escape'&&(state==='walk'||state==='arrived')){pause();return}
  if(state==='walk'&&!['KeyF','KeyV'].includes(code)){stage.walk.key(code);return}
- if(code==='KeyF'){fullscreen();return}
  if(code==='KeyV'){prefs.soundSetting=!prefs.soundSetting;applySettings(true);return}
  if(code==='KeyM'||code==='KeyJ'){toggleMap(code==='KeyJ');return}
  if(state==='home'){if(code==='Enter')start();return}
@@ -635,7 +662,6 @@ function action(code){
  }
  if(state==='arrived'){
   if(['Enter','KeyE','Digit5'].includes(code)){stepOutside();return}
-  if(code==='Escape'){endLook=!endLook;setMode('arrived');return}
   if(['KeyG','KeyX','KeyU','KeyI','KeyY','Digit1','Digit2','Digit3','Digit4','KeyO','KeyK'].includes(code))driveOn(false,true);
   else if(code!=='KeyC')return
   else if(!endLook){endLook=true;setMode('arrived')}
@@ -670,7 +696,7 @@ function action(code){
    cabinReadout();break
   }
   case 'KeyN':stereo.toggle();break;
-  case 'Escape':if(stereo.shown)stereo.show(false);else pause();break;
+  case 'Escape':if(stereo.shown)stereo.show(false);pause();break;
   case 'KeyR':reset();break;
   case 'Digit6':{
    const modes=['auto','low','high','off'];
@@ -796,13 +822,23 @@ function refreshSize(){
  if(contextLost)return;
  stage?.resize();
  if(state==='map')maps?.chart(returnTo==='home'?0:sim.progress,undefined,undefined,returnTo!=='home'&&sim.completed);
- if(stage&&sim&&!['home','play','arrived','loading','history'].includes(state))stage.tick(film()?.active?0:.001)
+ if(stage&&sim&&!['home','play','arrived','loading','history'].includes(state))stage.tick(film()?.active||stage.walk.active?0:.001)
 }
 if(!mobile)addEventListener('resize',refreshSize);
-document.addEventListener('fullscreenchange',()=>{$('#full use').setAttribute('href',document.fullscreenElement?'#i-exit':'#i-full');refreshSize()});
-addEventListener('blur',()=>{keys.clear();if(opening||film()?.active)pause();else if(state==='play'){autopause=true;pause()}});
+for(const event of ['fullscreenchange','webkitfullscreenchange','mozfullscreenchange'])document.addEventListener(event,()=>{
+ const full=!!fullscreenElement(),button=$('#full');
+ button?.querySelector('use')?.setAttribute('href',full?'#i-exit':'#i-full');
+ button?.setAttribute('aria-pressed',String(full));
+ if(button)button.title=full?'Выйти из полного экрана (F)':'Полный экран (F)';
+ if($('#fullscreenStatus'))$('#fullscreenStatus').hidden=true;
+ fullscreenUntil=performance.now()+650;refreshSize()
+});
+for(const event of ['fullscreenerror','webkitfullscreenerror','mozfullscreenerror'])document.addEventListener(event,()=>{
+ if(!phoneUI&&performance.now()<fullscreenUntil)showFullscreenFallback()
+});
+addEventListener('blur',()=>{keys.clear();if(fullscreenBusy||performance.now()<fullscreenUntil)return;if(opening||film()?.active)pause();else if(['play','walk','arrived'].includes(state)){autopause=true;pause()}});
 document.addEventListener('visibilitychange',()=>{
- if(document.hidden){keys.clear();if(opening||state==='play'||film()?.active)pause();audio.pause(true)}
+ if(document.hidden){keys.clear();if(opening||['play','walk','arrived'].includes(state)||film()?.active)pause();audio.pause(true)}
  else if(['arrived','walk'].includes(state))audio.pause(!!film()?.paused);
  stereo.refresh()
 });
@@ -889,12 +925,12 @@ function tick(now){
  if(state==='walk'&&stage.walk.returned){driveOn(false,true);return}
  if(stage.dropped){hud.notify(mobile?'Сигарета выпала':'Сигарета выпала · R вернёт на дорогу',sim);stage.dropped=false}
  if(state==='play'&&!$('#keyList').hidden)cabinReadout();
- if(state==='play')hud.draw(sim,stage);
+ if(state==='play'){hud.draw(sim,stage);journey.update(now)}
  // Walking/arrival are still visible gameplay, including the seated shore.
  // Keep the music phrase aligned to the actual advancing film clock.
  // Pause/hidden mode skips these ticks, and filmChanged clears on stop.
  const cinema=film();
- if(cinema?.active&&cinema.lift!=null&&!cinema.credits)stereo.syncCinematic(Math.max(0,cinema.course.creditsAt-(cinema.age-cinema.lift)));
+ if(cinema?.active&&cinema.lift!=null&&!cinema.credits)stereo.syncCinematic(Math.max(0,7-(cinema.age-cinema.lift)));
  stereo.tick(stage.smoke,!!(guide.playing&&guide.gain>0));
  const p=sim.p,c=sim.car,b=sim.traffic;
  const air=1-(stage.light.flightDusk||0);
@@ -929,7 +965,7 @@ function frame(now){
  try{tick(now)}catch(e){failed(e)}
  requestAnimationFrame(frame)
 }
-if(!document.documentElement.requestFullscreen&&!document.documentElement.webkitRequestFullscreen)$('#full').hidden=true;
+// If element fullscreen is unavailable, the button still explains the browser fallback.
 if(mobile){
  $('#touchSetting').parentElement.hidden=true;
  $('#touchSetting').checked=true;

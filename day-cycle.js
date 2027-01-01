@@ -258,12 +258,12 @@ export class DayCycle{
    const lamp=list[j],pt=candidates[j];
    if(!pt){lamp.intensity=0;continue}
    const [x,y,z,old]=pt.a;
-   const camp=pt.a[5]==='campfire';
+   const camp=pt.a[5]==='campfire',guide=pt.a[5]==='stair-guide';
    lamp.position.set(x,camp?y:y-.22,z);
    lamp.color.setHex(camp?0xff993e:old?0xffc583:0xffe2b9);
    // Warm falling light on pebble normals, bench and clothing; no glow decal,
    // transparent overdraw, shadow pass or separate lamp on economy devices.
-   lamp.distance=camp?13.5:24;lamp.decay=camp?1.86:1.72;
+   lamp.distance=camp?13.5:guide?4.8:24;lamp.decay=camp?1.86:1.72;
    const d=Math.sqrt(pt.d);
    // Include the other currently lit sources, too. The Nth smallest
    // fade is continuous when second and third place trade positions.
@@ -287,7 +287,7 @@ export class DayCycle{
     // Low-amplitude variation around a steady bed of coals, not a strobe.
     const flicker=1+.049*Math.sin(5.2*t)+.028*Math.sin(8.7*t+.4)+.015*Math.sin(12.1*t+1.1);
     lamp.intensity=k*34*flicker*(1-smooth(d,24,44))*weight
-   }else lamp.intensity=k*(old?42:148)*(1-smooth(d,19,45))*weight
+   }else lamp.intensity=k*(guide?8:old?42:148)*(1-smooth(d,19,45))*weight
   }
   monumentLight(world.poi,k);
   const m=world.mats;

@@ -166,7 +166,7 @@ export class Drive{
   this.arrived=false;this.idle=true;this.engine=ignite&&this.fuel>0;
   this.stopped=0;this.automatic=false;this.pilot.reset()
  }
- get stoppedAtLake(){return this.parking&&Math.abs(this.car.speed)<.35}
+ get stoppedAtLake(){return this.parking&&this.canExit&&Math.max(Math.abs(this.car.speed),Math.hypot(this.car.vx,this.car.vz))<.35}
  get winter(){return this.route.winter}
  saved(){
   return {hotelRoute:1,routeMetres:this.progress,hill:uphill(this.route,this.p),s:clamp(this.p.s,0,WHEEL_BAY),sport:this.sport,minute:this.clock.minute,rate:this.clock.speed,clockFade:this.clock.fade,completed:this.completed,bay:this.stoppedAtLake&&!this.engine,winter:this.winter,time:this.time,travel:this.travel,fuel:this.fuel,usedFuel:this.usedFuel,refills:this.refills}
@@ -180,7 +180,10 @@ export class Drive{
    this.engine=false;this.automatic=false;this.idle=true;this.refueling=4;
    return 'fuel'
   }
-  if(!engineOnly&&this.stoppedAtLake&&!this.completed){
+  // The engine-only button and E agree at the final parking spot. A
+  // completed player may switch off again after returning here, but merely
+  // remaining seated with a stopped motor never retriggers this transition.
+  if(this.stoppedAtLake&&(this.engine||!engineOnly&&!this.completed)){
    this.completed=true;
    this.park();
    return 'finish'

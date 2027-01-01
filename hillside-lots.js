@@ -10,7 +10,7 @@ const white=0xe3ded0,iron=0x455056,slate=0x707a7e,oak=0x735038,ink=0x292b2c;
 const snow=0xe4e9ef;
 const styles={
  // Partizanskaya. OSM contours, schematic cladding and pitches.
- 302910881:[0,0x9b5947,0xe2dfcc,0x536e80,3.54,false],
+ 302910881:[0,0x9b5947,0xe2dfcc,0x54a1a1,3.54,false],
  326525339:[0,0x92745f,0x889390,0x765947,2.77,true],
  326525340:[0,0x94684e,0xadd0d0,0x663f33,3.27,false],
  326525342:[2,0xb7aa86,0x4c6066,0x57616a,3.37,true],

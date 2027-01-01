@@ -5,7 +5,9 @@ const weather={sun:'Ясно',rain:'Дождь',storm:'Гроза',snow:'Сне�
 const num=t=>Math.max(0,Math.min(1439,Math.floor(t)));
 export function departure(prefs,save,change,mixer,sim,onPower){
  const preview=departureSky($('home'));
- let manual=null,last=-1;
+ // Fresh trips start in daylight, even when local time is night. The
+ // existing device-time button remains a separate explicit choice.
+ let manual=12*60,last=-1;
  const time=()=>manual??localMinute();
  const active=(node,v)=>node.setAttribute('aria-pressed',String(!!v));
  const setSport=value=>{

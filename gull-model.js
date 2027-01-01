@@ -86,13 +86,14 @@ export function createGull(scene){
  scene.add(group);
  const displacement=new T.Vector3(),euler=new T.Euler(0,0,0,'YXZ');
  return {group,update(t,cam,night,frame){
-  group.visible=t>.48;if(!group.visible)return;
+  group.visible=t>1.0;if(!group.visible)return;
   // A smoother asymmetric stroke: every pulse shares the same phase.
   // Glide intervals fade in/out gradually, and the outer hand lags the
   // shoulder by a fraction of a beat, never changing pose abruptly.
   const phi=TAU*2.15*t+.27*Math.sin(t*.38),beat=Math.sin(phi);
   const packet=smooth(Math.sin(t*.253+.72),.44,.95);
-  const launch=1-smooth(t,4.6,10.5),flap=mix(.26*packet,.44,launch);
+  // First the lake breeze carries the bird with open wings.
+  const launch=1-smooth(t,8.0,11.5),flap=mix(.26*packet,.40,launch)*smooth(t,5.1,8.3);
   const gliding=.024*Math.sin(t*.48);
   for(const {inner,outer,d,a,inside,outside} of wings){
    const rootStroke=flap*(beat+.12*Math.sin(2*phi-.55));
@@ -113,7 +114,7 @@ export function createGull(scene){
   }
   // Keep the new direct course and its actual travel-heading coupling;
   // restore the old bird's outline, not the old circular camera path.
-  const enter=smooth(t,.48,6),dist=mix(3.35,4.55,enter),bob=Math.sin(phi-.4)*.036*flap;
+  const enter=smooth(t,1.0,6),dist=mix(3.35,4.55,enter),bob=Math.sin(phi-.4)*.036*flap;
   displacement.set(dist*(.125+.038*Math.sin(t*.47)),dist*(-.051+.019*Math.sin(t*.73))+bob,-dist);
   group.position.copy(displacement.applyQuaternion(cam.quaternion).add(cam.position));
   if(frame&&Number.isFinite(frame.heading)){
@@ -122,6 +123,6 @@ export function createGull(scene){
   }else{
    group.quaternion.copy(cam.quaternion);group.rotateX(.08);group.rotateY(-.08*Math.sin(t*.38))
   }
-  mat.color.setScalar(1-.66*(night||0));mat.opacity=smooth(t,.48,3.8)
+  mat.color.setScalar(1-.66*(night||0));mat.opacity=smooth(t,1.0,2.4)
  },dispose(){group.removeFromParent();group.traverse(o=>{if(o.isMesh)o.geometry.dispose()});mat.dispose()}}
 }

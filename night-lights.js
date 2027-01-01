@@ -2,13 +2,15 @@ import * as T from 'three';
 
 const bulbVS=`
  uniform float size;
+ attribute float lampScale;
  varying float fade;
  void main(){
   vec4 v=modelViewMatrix*vec4(position,1.);
   float d=max(.2,-v.z);
   fade=smoothstep(.04,4.,d)*(1.-smoothstep(160.,435.,d));
   gl_Position=projectionMatrix*v;
-  gl_PointSize=clamp(size/d,7.,122.);
+  gl_PointSize=clamp(size/d,7.,122.)*lampScale;
+  fade*=mix(.54,1.,lampScale);
  }`;
 const bulbFS=`
  uniform float intensity;
@@ -23,13 +25,14 @@ const bulbFS=`
 export function lightPoints(g,bulbs,r,segment){
  // Promenade globes now register once at their actual model position.
  if(!bulbs.length)return;
- const coords=[];
+ const coords=[],sizes=[];
  for(const a of bulbs){
   a.mount=a[4]??Math.max(2.8,Math.min(10,a[1]-r.past(a[0],a[2]).y));
-  coords.push(a[0],a[1]-.116,a[2])
+  coords.push(a[0],a[1]-.116,a[2]);sizes.push(a[5]==='stair-guide'?.30:1)
  }
  const geo=new T.BufferGeometry();
  geo.setAttribute('position',new T.Float32BufferAttribute(coords,3));
+ geo.setAttribute('lampScale',new T.Float32BufferAttribute(sizes,1));
  const u={size:{value:1600},intensity:{value:0}};
  const mat=new T.ShaderMaterial({uniforms:u,vertexShader:bulbVS,fragmentShader:bulbFS,
   depthWrite:false,transparent:true,blending:T.AdditiveBlending});
@@ -180,7 +183,7 @@ function stamp(data,lamp,ox,oy,oz,cache,epoch){
  const [x,y,z,old]=lamp;
  const cx=(x-ox)/step-.5,cz=(z-oz)/step-.5;
  if(outside(cx,cz))return;
- const h=lamp.mount-.22,h2=h*h,power=(old?42:148)*h/Math.PI;
+ const h=lamp.mount-.22,h2=h*h,power=(lamp[5]==='stair-guide'?8:old?42:148)*h/Math.PI;
  const ground=Math.min(255,Math.max(0,Math.round((y-lamp.mount-oy)*2+128)));
  const l=Math.max(0,Math.ceil(cx-16)),r=Math.min(side-1,Math.floor(cx+16));
  const a=Math.max(0,Math.ceil(cz-16)),b=Math.min(side-1,Math.floor(cz+16));

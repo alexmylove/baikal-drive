@@ -36,7 +36,7 @@ body:has(#dash:not([hidden])) #authorLinks,body[data-shore] :is(#authorLinks,#wa
 body.touch #authorLinks,html[data-mobile] #authorLinks{font-size:12px;line-height:15px}
 body.touch #authorLinks a,html[data-mobile] #authorLinks a{min-height:44px;min-width:76px}
 #shoreFilm{
- --matte-h:10.1%;--matte-off:100%;--inset-x:max(18px,3vw,env(safe-area-inset-left));
+ --matte-h:11.6%;--matte-off:100%;--inset-x:max(18px,3vw,env(safe-area-inset-left));
  --type-size:clamp(12px,.85vw,17px);
  position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;overflow:hidden;overflow:clip;
  margin:0;padding:0;border:0;background:transparent;color:#fff;isolation:isolate;
@@ -76,22 +76,30 @@ body.touch #authorLinks a,html[data-mobile] #authorLinks a{min-height:44px;min-w
 #shoreRoll{position:absolute;top:0;left:0;width:100%;margin:0;padding:0;list-style:none;transform:translateY(100%)}
 #shoreRoll li{margin:0;line-height:1.55;padding:.35em 0;max-width:100%;overflow-wrap:break-word}
 #shoreSignature{
- position:absolute;inset:auto 0 0;min-height:44px;height:100%;display:flex;gap:clamp(20px,3vw,60px);align-items:center;
- animation:shoreSignatureIn 1.8s ease-out both
+ position:absolute;inset:auto 0 0;min-height:100%;height:auto;display:grid;
+ grid-template-columns:minmax(0,1fr) auto;column-gap:clamp(16px,2.4vw,48px);align-content:center;align-items:center;
+ padding:.35em 0;box-sizing:border-box;animation:shoreSignatureIn 1.8s ease-out both
 }
-#shoreSignature p{margin:0;white-space:nowrap}#shoreSignature p span{color:var(--am-lime)}
-#shoreSignature nav{display:flex;column-gap:clamp(12px,1.6vw,32px);pointer-events:auto}
+#shoreFarewell{display:grid;gap:.22em;min-width:0}
+#shoreSignature p{margin:0;white-space:normal;overflow-wrap:break-word}#shoreSignature p span{color:var(--am-lime)}
+#shoreSignature nav{display:flex;flex-wrap:wrap;column-gap:clamp(12px,1.6vw,28px);justify-content:flex-end;pointer-events:auto}
 @keyframes shoreSignatureIn{from{opacity:0}to{opacity:1}}
 #shoreFilm.paused #shoreSignature{animation-play-state:paused}
 #shoreFilm[data-still] #shoreCreditMask{display:flex;align-items:center;mask-image:none}
 #shoreFilm[data-still] #shoreRoll{position:static;transform:none!important}
 #shoreFilm[data-still] #shoreRoll li:not(.current){display:none}
-@media(max-width:680px){
+/* On compact screens the final thanks/links may sit just above the lower
+   matte. Keep the 11.6% moving bars exactly the same throughout the flight. */
+@media(max-width:1120px),(max-height:500px){
  #shoreFilm{--type-size:13px}
- #shoreSignature{flex-direction:column;align-items:flex-start;justify-content:center;gap:0;top:auto;height:auto;min-height:100%}
- #shoreFilm[data-endcard] #shoreSignature p{padding:.35em 0 .2em}
- #shoreFilm[data-endcard] #shoreDusk{background:linear-gradient(to top,#000 0%,#000b var(--matte-h),transparent calc(var(--matte-h) + 65px));opacity:1}
- #shoreSignature nav{gap:16px}
+ #shoreSignature{grid-template-columns:1fr;gap:0;align-items:start}
+ #shoreSignature nav{justify-content:flex-start;gap:0 16px}
+ #shoreFilm[data-endcard] #shoreDusk{background:linear-gradient(to top,#000 0%,#000b var(--matte-h),#0007 calc(var(--matte-h) + 48px),transparent calc(var(--matte-h) + 105px));opacity:1}
+}
+@media(max-width:400px){
+ #shoreFilm{--type-size:12px;--inset-x:max(10px,2vw,env(safe-area-inset-left))}
+ #shoreSignature nav{column-gap:10px}
+ #shoreSignature a{min-height:44px}
 }
 @media(max-height:500px){#shoreFilm{--type-size:13px}#shoreActions{height:44px}}
 @media(prefers-reduced-motion:reduce){#shoreSignature{animation:none}}

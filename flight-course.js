@@ -35,7 +35,7 @@ export function createFlightCourse(route){
  // Three overlapping, always rising C2 lofts feel like successive lift
  // from the lake breeze. No descent or abrupt lift correction on takeoff.
  const seaCruise=96;
- const takeoffHeight=(t,eye)=>eye+(32-eye)*blend(t/10)+33*blend((t-4)/18)+31*blend((t-17)/35);
+ const takeoffHeight=(t,eye)=>eye+.8*blend(t/2.5)+(31.2-eye)*blend(t/10)+33*blend((t-4)/18)+31*blend((t-17)/35);
  const shoreHeight=s=>seaCruise+3.3*blend((S-s)/1200)+4.8*blend((S-s-2200)/2600)+2.5*blend((S-s-5100)/1600);
  function along(s){
   const q=meanRoute(route,s),a=meanRoute(route,s-35),b=meanRoute(route,s+35);
@@ -66,8 +66,11 @@ export function createFlightCourse(route){
   if(t<LAUNCH){
    // Lift from the bench toward open water; make a single continuous
    // left-hand bank into the return coast, never a circle or retrace.
-   return {x:hermite(t,LAUNCH,bench.x,launch.x,0,startVX,bench.fx*.94,startAX),
-    z:hermite(t,LAUNCH,bench.z,launch.z,0,startVZ,bench.fz*.94,startAZ),
+   // A small forward glide carries the lens out through the smoke. The
+   // offset and both of its derivatives are zero again before the join.
+   const glide=.85*blend(t/2.3)*(1-blend((t-3.6)/8.6));
+   return {x:hermite(t,LAUNCH,bench.x,launch.x,0,startVX,bench.fx*.94,startAX)+bench.fx*glide,
+    z:hermite(t,LAUNCH,bench.z,launch.z,0,startVZ,bench.fz*.94,startAZ)+bench.fz*glide,
     y:takeoffHeight(t,eye),s:S}
   }
   if(t<join){
@@ -98,12 +101,12 @@ export function createFlightCourse(route){
   // A small glance inland once over the open lake; tunnel-like sharp
   // turns are avoided and the visible bird remains on the travel bearing.
   const view=heading(t+Math.min(1,Math.max(0,t*.06)),eye);
-  const yaw=bench.h+aDelta(bench.h,view)*blend(t/5.5);
+  const yaw=bench.h+aDelta(bench.h,view)*blend(t/4.2);
   const vx=heading(t+.08,eye),near=point(Math.max(0,t-.11),eye),ahead=point(t+.11,eye);
   const bodyPitch=clamp(Math.atan2(ahead.y-near.y,Math.hypot(ahead.x-near.x,ahead.z-near.z)), -.26,.34);
   return {...p,yaw:yaw+.105*smooth(t,LAUNCH+9,join+5)*(1-smooth(64500-(p.s??0),0,1000)),
    pitch:.17-.326*blend(t/19)-.108*blend((t-38)/30)+.082*smooth(bodyPitch,.045,.30)+.009*Math.sin(t*.10),
-   roll:clamp(-1.25*turn,-.27,.27)*blend(t/5.8),
+   roll:clamp(-mix(1.25,3.2,1-blend((t-8)/5))*turn,-mix(.27,.44,1-blend((t-8)/5)),mix(.27,.44,1-blend((t-8)/5)))*blend(t/3.1),
    lens:blend(t/9),haze:smooth(t,0,9),heading:vx,bodyPitch}
  }}
 }

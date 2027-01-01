@@ -1,0 +1,29 @@
+/* A small optional route prompt. Its measured position avoids the existing
+   HUD/touch controls rather than moving or collapsing them. */
+#hud .route-journey{position:absolute;z-index:3;box-sizing:border-box;pointer-events:none;
+ padding:10px 12px;color:#f5f7f8;background:#111a24e6;border-radius:12px;
+ text-shadow:none;font-family:var(--am-text);letter-spacing:0;
+ opacity:0;transform:translateY(4px);
+ transition:opacity .32s ease,transform .32s ease;overflow-wrap:anywhere}
+#hud .route-journey[data-shown="1"]{opacity:1;transform:translateY(0)}
+.route-journey p{margin:0}
+.route-journey .journey-heading{font:630 13px/1.26 var(--am-text)}
+.route-journey .journey-detail{font:470 11.5px/1.32 var(--am-text);margin-top:4px;color:#d9dddf;font-variant-numeric:tabular-nums}
+#hud .journey-skip{width:100%;margin-top:7px;min-height:44px;padding:7px 8px;display:flex;align-items:center;justify-content:space-between;gap:4px;color:#f5f7f8;background:#ffffff15;border-radius:8px;
+ font:590 12px/1.18 var(--am-text);letter-spacing:0;text-align:left;white-space:normal;pointer-events:auto}
+#hud .journey-skip:disabled{pointer-events:none}
+#hud .journey-skip:hover,#hud .journey-skip:focus-visible{color:var(--lime)}
+#hud .journey-skip:focus-visible{outline:2px solid var(--lime);outline-offset:1px}
+#hud .journey-skip kbd{flex:none;color:inherit}
+html[data-mobile] #hud .journey-skip kbd,body.touch #hud .journey-skip kbd{display:none}
+.route-journey .journey-strip{height:3px;position:relative;background:#b9c3c781;border-radius:2px;margin:12px 4px 8px}
+.route-journey .journey-tick{position:absolute;top:50%;width:4px;height:4px;border-radius:50%;background:#c9d0d44d;transform:translate(-50%,-50%)}
+.route-journey .journey-dot{position:absolute;top:50%;width:9px;height:9px;border-radius:50%;background:var(--lime);box-shadow:0 0 0 2px #172025;transform:translate(-50%,-50%)}
+.route-journey .journey-ends{display:flex;justify-content:space-between;font:520 11px/1.2 var(--am-text);color:#e2e5e6}
+@media (max-height:430px) and (orientation:landscape){
+ #hud .route-journey{padding:7px 9px;border-radius:10px}
+ .route-journey .journey-heading{font-size:12px}
+ .route-journey .journey-detail{font-size:11px;margin-top:3px}
+ #hud .journey-skip{margin-top:5px}
+}
+@media(prefers-reduced-motion:reduce){#hud .route-journey{transition:none;transform:none}}
