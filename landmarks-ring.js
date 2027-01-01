@@ -44,7 +44,7 @@ export function makeRing(route,winter=false,index=30,mats=null,world=null,shared
   if(index===259)lodging(b);
   if(index>=260&&index<=264)oktyabrskaya(b);
   if(index===267)entrance(b,g);
-  if(index===268)mark(b,'shaman-rock',()=>shamanRock(b));
+  if(index===268)shamanRock(b);
   if(index===270)vampilov(b);
   if(index>=284&&index<=286)stationPlots(b,g);
   if(index===286){nerpinary(b);harbourDistrict(b)}

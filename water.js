@@ -1,5 +1,7 @@
 import * as T from 'three';
 import {twilightPaletteSource} from './day-cycle.js';
+import {baikalIceSource,baikalMacroSource,loadBaikalIce,configureBaikalIce} from './baikal-ice.js';
+import {lakeIceSigned,baikalFreezeSource} from './baikal-freeze.js';
 import {flightWaterGeometry,releaseFlightHydro} from './flight-hydro.js';
 import {terminalNear,terminalTexture,terminalSample,terminalCoverage} from './terminal-water.js';
 import {Puddles,wetUniforms} from './puddles.js';
@@ -19,7 +21,8 @@ const waveSource=`
  ${terminalSample}
  uniform float time;
  uniform float flow,storm;
- uniform float ice;
+ uniform float winterIce;
+ ${baikalFreezeSource}
  uniform vec2 center;
  uniform vec2 normalBank;
  uniform float shoreSamples[25];
@@ -42,6 +45,7 @@ const waveSource=`
    vec3 anchor=modelMatrix[3].xyz;
    vec3 localPos=position;
    vec3 p=anchor+position;
+   float ice=winterIce*smoothstep(-1.6,1.6,lakeIceSigned(p.xz));
    vec2 q=p.xz+flow*time*vec2(.91,.42);
    vec2 du=p.xz-center;
    float si=clamp(dot(du,vec2(normalBank.y,-normalBank.x))/7.+12.,0.,23.999);
@@ -83,29 +87,7 @@ const noise=`
    vec2 p=floor(v);vec2 f=fract(v);f=f*f*(3.-2.*f);
    return mix(mix(hash(p),hash(p+vec2(1.,0.)),f.x),mix(hash(p+vec2(0.,1.)),hash(p+vec2(1.,1.)),f.x),f.y);
  }`;
-const waterSource=`
- ${terminalSample}
- varying vec3 vWorld;
- uniform vec2 center,normalBank;
- uniform float shoreSamples[25];
- varying float vFoam;
- uniform float ice,flow,time,skyRot,dusk,storm,cloud,night,eveningRot,twilightAmount,dawn,flightDusk;
- uniform vec3 skySun;
- ${twilightPaletteSource}
- uniform sampler2D goldTex;
- uniform vec3 sunlight;
- uniform vec3 haze;
- uniform sampler2D env;
- uniform sampler2D reflected;
- uniform mat4 reflectedVP;
- uniform float sheen;
- vec2 slopeAt(vec2 q,vec2 d,float k,float amp,float lag){
-   return -d*amp*k*cos(dot(q,d)*k-sqrt(9.81*k)*time+lag);
- }
- ${noise}
- // An original, world-locked shingle detail in the *existing* terrain depth field.
- // No lake-bed mesh, new sampler or second scene render. Each staggered cell has
- // one rounded, varied stone; derivative-based attenuation keeps fine gravel still.
+const strandStoneSource=`
  vec3 strandStone(vec2 p,float px,vec3 under,float coverage){
    vec2 g=p;g.x+=.5*mod(floor(g.y),2.);
    vec2 id=floor(g),r=fract(g)-.5;
@@ -122,6 +104,34 @@ const waterSource=`
    tint=mix(tint,vec3(.29,.295,.278),smoothstep(.20,.46,jitter.x));
    return mix(under,tint*shade,mask);
  }
+`;
+const waterSource=`
+ ${terminalSample}
+ varying vec3 vWorld;
+ uniform vec2 center,normalBank;
+ uniform float shoreSamples[25];
+ varying float vFoam;
+ uniform float winterIce,flow,time,skyRot,dusk,storm,cloud,night,eveningRot,twilightAmount,dawn,flightDusk;
+ uniform vec3 skySun;
+ ${twilightPaletteSource}
+ uniform sampler2D goldTex;
+ uniform vec3 sunlight;
+ uniform vec3 haze;
+ uniform sampler2D env;
+ uniform sampler2D reflected;
+ uniform mat4 reflectedVP;
+ uniform float sheen;
+ vec2 slopeAt(vec2 q,vec2 d,float k,float amp,float lag){
+   return -d*amp*k*cos(dot(q,d)*k-sqrt(9.81*k)*time+lag);
+ }
+ ${noise}
+ // An original, world-locked shingle detail in the *existing* terrain depth field.
+ // No lake-bed mesh, new sampler or second scene render. Each staggered cell has
+ // one rounded, varied stone; derivative-based attenuation keeps fine gravel still.
+ ${strandStoneSource}
+ ${baikalFreezeSource}
+ ${baikalMacroSource}
+ ${baikalIceSource}
  float cracks(vec2 x){
    vec2 f=fract(x),p=floor(x);
    float second=4.,first=4.;
@@ -138,6 +148,8 @@ const waterSource=`
    float d=length(v);
    v/=d;
    vec2 q=vWorld.xz;
+   float iceEdge=lakeIceSigned(q);
+   float ice=winterIce*smoothstep(-1.6,1.6,iceEdge);
    // The nonuniform, camera-following mesh previously interpolated this optical
    // classification across large triangles. Compute it from the real fixed bank
    // and the current world-space fragment, not a sector's three vertices.
@@ -147,7 +159,8 @@ const waterSource=`
    float shoreAt=dot(offsetBank,normalBank)-mix(shoreSamples[bankIx],shoreSamples[bankIx+1],fract(sampleBank));
    float bedDepth=0.,waterAlpha=1.;
    // Derivatives must be computed while all fragment lanes are still live.
-   float footprint=max(length(dFdx(q)),length(dFdy(q)));
+   vec2 iceDx=dFdx(q),iceDy=dFdy(q);
+   float footprint=max(length(iceDx),length(iceDy));
    // The camera is at the recreation shore, not merely in a terminal map tile.
    vec2 beachLocal=q-vec2(23093.35,34362.96);
    float clearShore=0.;
@@ -247,6 +260,7 @@ const waterSource=`
      col=mix(col,resolved,clearShore)/max(.001,waterAlpha);
    }
    col=mix(col,haze*vec3(.29,.375,.42),.72*smoothstep(56.,560.,d));
+   if(winterIce>.5)col=baikalFloes(col,q,iceDx,iceDy,iceEdge);
    if(ice>.01){
      float f=n2(q*.53),snow=n2(q*.088)+f*.48+n2(q*6.7)*.18;
      float fracture=0.;
@@ -260,10 +274,18 @@ const waterSource=`
      #endif
      vec3 sheet=mix(vec3(.018,.083,.15),sky,.35+.37*fres)+fracture;
      sheet=mix(sheet,vec3(.65,.77,.88),smoothstep(.91,1.34,snow));
+     sheet=baikalMacroIce(q,v,sky,iceDx,iceDy,iceEdge,sheet);
+     float closeWeight=closeIceReady*(1.-smoothstep(41.,60.,length(q-closeIceCenter)))*(1.-smoothstep(18.,27.,cameraPosition.y))*(1.-smoothstep(.35,1.9,footprint));
+     if(closeWeight>.001){
+       vec3 detail=localBaikalIce(q,v,sky,shoreAt,bedDepth,footprint,iceDx,iceDy);
+       sheet=mix(sheet,detail,closeWeight);
+     }
      col=mix(col,sheet,ice);
    }
    col*=mix(vec3(1.),vec3(.037,.067,.136),night);
-   col=mix(col,haze,mix(.63*smoothstep(185.,2250.,d),smoothstep(66.,602.,d),cloud));
+   float air=mix(.63*smoothstep(185.,2250.,d),smoothstep(66.,602.,d),cloud);
+   if(ice>.001)air=mix(air,mix(1.-exp(-.00069*.00069*d*d),1.-exp(-.0021*.0021*d*d),cloud),ice*macroIceReady);
+   col=mix(col,haze,air);
    gl_FragColor=vec4(col,waterAlpha);
    #include <tonemapping_fragment>
    #include <colorspace_fragment>
@@ -288,12 +310,20 @@ const cineWaterVertex=`
   gl_Position=projectionMatrix*vec4(relativeEye,1.);
  }`;
 const cineWaterFragment=`
- uniform float time,ice,flow,storm,cloud,night,dusk,skyRot,eveningRot,twilightAmount,dawn,flightDusk;
+ uniform float time,winterIce,flow,storm,cloud,night,dusk,skyRot,eveningRot,twilightAmount,dawn,flightDusk;
  uniform vec3 skySun;
  ${twilightPaletteSource}
  uniform sampler2D env,goldTex;
  uniform vec3 sunlight,haze;
  varying vec3 vFilmWater;
+ ${terminalSample}
+ uniform vec2 center,normalBank;
+ uniform float shoreSamples[25];
+ ${noise}
+ ${strandStoneSource}
+ ${baikalFreezeSource}
+ ${baikalMacroSource}
+ ${baikalIceSource}
  vec2 band(vec2 p,vec2 axis,float k,float amp,float phase){
   float t=dot(p,axis)*k+phase;
   // Average out features before fewer than two screen samples cover a cycle.
@@ -302,6 +332,8 @@ const cineWaterFragment=`
  }
  void main(){
   vec3 eye=cameraPosition-vFilmWater;float dist=length(eye);vec3 v=eye/max(dist,.001);vec2 q=vFilmWater.xz;
+  vec2 iceDx=dFdx(q),iceDy=dFdy(q);
+  float iceEdge=lakeIceSigned(q),ice=winterIce*smoothstep(-1.6,1.6,iceEdge);
   float gust=.5+.5*sin(dot(q,vec2(.0043,.0017))-.27*time);
   vec2 slope=band(q,vec2(.8,-.6),.195,.021,-.77*time)+
              band(q,vec2(.31,.951),.472,.012,-1.15*time)+
@@ -319,7 +351,25 @@ const cineWaterFragment=`
   vec3 col=mix(deep,sky,reflection)+sun*mix(vec3(1.,.88,.69),vec3(1.,.57,.29),dusk);
   if(twilightAmount>.001)col+=mix(vec3(.78,.28,.085),vec3(.80,.41,.169),dawn)*pow(max(0.,dot(r,skySun)),28.)*.172*twilightAmount*(1.-cloud)*(1.-ice)*smoothstep(-.06,.02,skySun.y)*(1.-smoothstep(600.,1850.,dist));
   float snow=.5+.5*sin(q.x*.0087+q.y*.0053+.9*sin(q.y*.006))*cos(q.y*.014-q.x*.007);
-  col=mix(col,mix(vec3(.15,.23,.29),vec3(.42,.52,.62),snow*.48+.26*reflection),ice);
+  if(winterIce>.5)col=baikalFloes(col,q,iceDx,iceDy,iceEdge);
+  vec3 legacy=mix(vec3(.15,.23,.29),vec3(.42,.52,.62),snow*.48+.26*reflection);
+  if(ice>.001){
+   vec3 sheet=baikalMacroIce(q,v,sky,iceDx,iceDy,iceEdge,legacy);
+   float footprint=max(length(iceDx),length(iceDy));
+   float nearEye=closeIceReady*(1.-smoothstep(41.,60.,length(q-closeIceCenter)))*(1.-smoothstep(18.,27.,cameraPosition.y))*(1.-smoothstep(.35,1.9,footprint));
+   if(nearEye>.001){
+    vec2 qb=q-center;
+    float sb=clamp(dot(qb,vec2(normalBank.y,-normalBank.x))/7.+12.,0.,23.999);
+    int ix=int(sb);
+    float shore=dot(qb,normalBank)-mix(shoreSamples[ix],shoreSamples[ix+1],fract(sb)),depth=0.;
+    if(terminalInside(q)){
+     float land=terminalLand(q);
+     shore=max(0.,-land*2.54);depth=max(0.,vFilmWater.y-land);
+    }
+    sheet=mix(sheet,localBaikalIce(q,v,sky,shore,depth,footprint,iceDx,iceDy),nearEye);
+   }
+   col=mix(col,sheet,ice);
+  }
   col*=mix(vec3(1.),vec3(.043,.072,.135),night);
   float air=mix(1.-exp(-.00069*.00069*dist*dist),1.-exp(-.0021*.0021*dist*dist),cloud);
   gl_FragColor=vec4(mix(col,haze,air),1.);
@@ -436,7 +486,8 @@ export class Water{
   this.u=uniforms({time:0,storm:0,cloud:0,flow:0,ice:0,env:null,night:0,goldTex:null,eveningRot:0,sunlight:light.direction,haze:fog,skyRot:0,dusk:0,twilightAmount:0,dawn:0,flightDusk:0,skySun:new T.Vector3(),center:new T.Vector2(),normalBank:new T.Vector2()});
   this.u.shoreSamples={value:new Float32Array(25)};
   this.u.terminalEnabled={value:0};this.u.terminalMask={value:null};this.u.terminalRows={value:new Float32Array(5)};
-  Object.assign(this.u,wetUniforms());
+  Object.assign(this.u,wetUniforms(),{winterIce:{value:0},macroIceReady:{value:0},closeIceCenter:{value:new T.Vector2()},closeIceMap:{value:null},closeIceReady:{value:0},closeIceBudget:{value:mobile?2:compact?1:0}});
+  this.iceMask=null;this.iceMaskLoaded=false;this.iceMaskLoadAt=0;
   this.mesh=new T.Mesh(geo,new T.ShaderMaterial({defines:mobile?{MOBILE_WATER:1}:{},uniforms:this.u,vertexShader:waveSource,fragmentShader:waterSource,side:T.DoubleSide}));
   // A single opaque-queue draw stays depth-writing; only local wet pixels blend
   // with the actual opaque ground drawn earlier. No DoubleSide transparent pass.
@@ -450,6 +501,7 @@ export class Water{
   this.hills.renderOrder=4;scene.add(this.hills)
  }
  setBudget(tier){
+  this.u.closeIceBudget.value=mobile?2:tier;
   if(mobile)return;const n=tier===2?76:tier===1?112:this.baseSegments;
   if(n===this.gridSegments)return;this.nearGeo.dispose();this.nearGeo=surfaceMesh(n);if(!this.viewWater)this.mesh.geometry=this.nearGeo;this.gridSegments=n
  }
@@ -507,14 +559,14 @@ export class Water{
   if(!near)return;
   // Lazily bind only within sight of the finish peninsula. Elsewhere
   // the existing shader follows its original station projection.
-  const terminal=!remote&&p.s>71500&&terminalNear(camera.position)&&terminalCoverage(this.route?.contacts?.world?.cells,u.terminalRows.value);
+  const terminal=(L.winter||!remote)&&p.s>71500&&terminalNear(camera.position)&&terminalCoverage(this.route?.contacts?.world?.cells,u.terminalRows.value);
   if(terminal&&!u.terminalMask.value)u.terminalMask.value=terminalTexture();
   u.terminalEnabled.value=+terminal;
   this.nearMat.blending=terminal&&!L.winter&&camera.position.y>.035?T.CustomBlending:T.NormalBlending;
   if(remote)this.mesh.position.set(0,0,0);else this.mesh.position.set(camera.position.x,river?RIVER_LEVEL:LAKE_LEVEL,camera.position.z);
   u.center.value.set(p.x+p.rx*(p.bank-p.d),p.z+p.rz*(p.bank-p.d));
   u.normalBank.value.set(p.rx,p.rz);
-  if(this.route&&!remote){
+  if(this.route&&(!remote||L.winter&&camera.position.y<27)){
    const heights=u.shoreSamples.value;
    for(let j=0;j<25;j++){
     const q=this.route.at(p.s+(j-12)*7);
@@ -527,7 +579,19 @@ export class Water{
   u.skyRot.value=aux?.daytime.value?-aux.angleDay.value:L.scene.environmentRotation.y/(2*Math.PI);
   u.goldTex.value=aux?.evening.value??u.env.value;
   u.eveningRot.value=aux?aux.angleDay.value-aux.angleSet.value:0;
-  u.ice.value=L.winter?smooth(p.s,66929,67889):0;
+  u.winterIce.value=+L.winter;
+  u.ice.value=L.winter?smooth(lakeIceSigned(camera.position.x,camera.position.z),-1.6,1.6):0;
+  // Preload ahead of the fully frozen lake. No new resource request while
+  // driving in summer. This shader never adds a mesh or a water surface.
+  if(L.winter&&p.s>65289&&!this.iceMask){
+   this.iceMask=loadBaikalIce(map=>{
+    configureBaikalIce(map);u.closeIceMap.value=map;
+    this.iceMaskLoaded=true;this.iceMaskLoadAt=performance.now();
+   },()=>{this.iceMaskLoaded=false;u.closeIceReady.value=0},u.closeIceBudget.value>=2);
+  }
+  u.closeIceCenter.value.set(p.x,p.z);
+  u.macroIceReady.value=L.winter&&this.iceMaskLoaded?smooth(performance.now()-this.iceMaskLoadAt,0,800):0;
+  u.closeIceReady.value=u.macroIceReady.value;
   u.flow.value=river?1:1-smooth(p.s,65289,67089);u.dusk.value=+L.dusk
  }
 }

@@ -2,6 +2,7 @@
 // No new water bodies, collision objects or render-time scans.
 import {tracks,reservoir} from './landmarks-ring-paths.js';
 import {streams} from './coast-level.js';
+import {lakeIceAt} from './baikal-freeze.js';
 export const RIVER_LEVEL=-32.8, RESERVOIR_LEVEL=-.174, LAKE_LEVEL=0;
 export const BASIN_UPPER=-1.94,BASIN_LOWER=-34.76;
 const channel=[[-13839.614,-11522.773],[-13812.211,-11522.773],[-13812.114,-11484.391],[-13839.196,-11483.029]];
@@ -46,7 +47,7 @@ const upperBasin=zone('mapped-upper',BASIN_UPPER),upperBasinIce=zone('mapped-upp
 export function waterAt(route,p,x=p.x,z=p.z,padding=27){
  const {s,d,bank}=p,winter=route.winter;
  const estuary=estuaryAt(route,s,x,z,winter);if(estuary)return estuary;
- if(s>=64420&&d>(s>=72300?bank-padding:Math.max(4,bank-padding)))return winter&&s>=67889?lakeIce:lake;
+ if(s>=64420&&d>(s>=72300?bank-padding:Math.max(4,bank-padding)))return winter&&lakeIceAt(x,z)?lakeIce:lake;
  if(contains(upper,x,z))return winter?upIce:up;
  if(contains(lower,x,z))return river;
  if(s<630&&d>Math.max(4,bank-5))return river;

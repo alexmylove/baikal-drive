@@ -391,7 +391,8 @@ async function start(s=0,opt={}){
    };
    bindFilm(stage.walk.finale,filmChanged,approachFilm);
    stage.walk.onLake=()=>guide.play(47,sim);
-   stage.walk.sound=kind=>audio.foot?.(kind);
+   const iceMoving=()=>state==='walk' && !!stage.walk.onIce && stage.walk.speed>.15;
+   stage.walk.sound=kind=>audio.foot?.(kind,iceMoving);
   }
   prefs.weather=resume?.weather||((winter?!['snow','sun'].includes(prefs.weather):!['rain','storm','sun'].includes(prefs.weather))?(winter?'snow':'sun'):prefs.weather);
   stage.weather.set(prefs.weather,true);weatherReadout();
@@ -939,7 +940,7 @@ function tick(now){
  const p=sim.p,c=sim.car,b=sim.traffic;
  const air=1-(stage.light.flightDusk||0);
  audio.update(c,{dt,throttle:c.throttle,brake:c.brake,engine:sim.engine,cockpit:stage.view.cockpit,winter:sim.winter,
-  roughness:road.surface(c.x,c.z).roughness,water:stage.walk.active&&stage.walk.atWater?1:(1-clamp((p.bank-12)/88,0,1))*(sim.winter&&p.s>67289?.12:1),
+  roughness:road.surface(c.x,c.z).roughness,water:stage.walk.onIce?0:stage.walk.active&&stage.walk.atWater?1:(1-clamp((p.bank-12)/88,0,1))*(sim.winter&&p.s>67289?.12:1),
   snow:stage.weather.snow*air,rain:stage.weather.rain*air,storm:stage.weather.storm*air,thunder:stage.weather.thunder*air,open:stage.jet.air,
   pass:b.pass,passPan:b.passPan});
  const adaptive=!mobile&&profile()==='auto';

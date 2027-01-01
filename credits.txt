@@ -205,3 +205,13 @@ Toyota Camry XV40 (ID7, 2006–2011): existing Baikal Drive game mesh and existi
 
 R58 additions
 ID5 — ПАЗ-32054, маршрут 65, original game model, plate, route and cream/green livery; R58 restores original-geometry grille and 10 vent-window divider spans at LOD2. No new outside mesh, original photos, signs or branding; existing credit unchanged and prior provenance retained.
+
+Зимний лёд: девять разных фрагментов полевых записей. Это не записи с Байкала.
+Pierrot Desperes — Klondike Park Lake Ice Booms, штат Миссури (radio aporee, Public Domain Mark 1.0).
+https://archive.org/details/aporee_51900_59267
+miegantizeme — Lake ice Andromeda, Утена, Литва (radio aporee, Public Domain Mark 1.0).
+https://archive.org/details/aporee_55411_63316
+National Park Service / Jennifer Jerrett — Singing Lake, Йеллоустонское озеро, Вайоминг (public domain).
+https://www.nps.gov/yell/learn/photosmultimedia/sounds-singinglake.htm
+https://www.nps.gov/yell/learn/photosmultimedia/soundlibrary.htm
+Записи нарезаны, переведены в моно, отфильтрованы и выровнены по уровню; исходники и интервалы: assets/ice-audio/sources.json.

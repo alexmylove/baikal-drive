@@ -157,17 +157,36 @@ export class HistoryPicker{
   const t=performance.now(),stage=this.stage,rect=stage.renderer.domElement.getBoundingClientRect();
   ndc.set((x-rect.left)/rect.width*2-1,-(y-rect.top)/rect.height*2+1);
   ray.setFromCamera(ndc,camera);ray.near=camera.near;ray.far=Math.min(camera.far,850);
-  const groups=this.sync();let best=null,indices=0;
+  const groups=this.sync();let best=null,snap=null,indices=0;
   for(const group of groups)indices+=group.indices;
   // Small scenes are already cheap to crop; keep their original path.
   const broadPick=indices>=30000;
   for(const entry of this.items.values()){
    if(!entry.bind||Math.abs(entry.routeM-stage.sim.p.s)>850)continue;
+   // Offshore rocks are physically tiny (1.5 m, >550 m from the road).
+   // Save an on-screen aim only; a real, visible triangle still has to be hit.
+   const aim=entry.bind.distantAim;
+   if(aim && !snap && camera.position.distanceTo(v.fromArray(aim))>180){
+    v.project(camera);
+    if(v.z>=-1 && v.z<=1 && Math.abs(v.x)<=1 && Math.abs(v.y)<=1 &&
+       Math.hypot((v.x-ndc.x)*rect.width/2,(v.y-ndc.y)*rect.height/2)<=8)
+     snap={id:entry.id,uv:new T.Vector2(v.x,v.y)};
+   }
    for(const obj of this.parts(entry.id,groups,broadPick)){
     sphere.copy(obj.geometry.boundingSphere).applyMatrix4(obj.matrixWorld);
     if(!ray.ray.intersectsSphere(sphere)||ray.ray.origin.distanceTo(sphere.center)-sphere.radius>ray.far)continue;
     hits.length=0;obj.raycast(ray,hits);for(const h of hits)if(h.distance<ray.far){
      ray.far=h.distance;const p=h.point.clone().project(camera);best={id:entry.id,ndc:p,world:h.point.clone(),distance:h.distance,x,y}
+    }
+   }
+  }
+  if(!best&&snap){
+   ray.setFromCamera(snap.uv,camera);
+   for(const obj of this.parts(snap.id,groups,broadPick)){
+    hits.length=0;obj.raycast(ray,hits);
+    for(const h of hits)if(h.distance<ray.far){
+     ray.far=h.distance;const world=h.point.clone();
+     best={id:snap.id,ndc:world.clone().project(camera),world,distance:h.distance,x,y}
     }
    }
   }

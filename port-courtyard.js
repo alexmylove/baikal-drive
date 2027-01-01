@@ -1,3 +1,4 @@
+import {shoreMeadow} from './shore-meadow.js';
 import {verges,finishStreet,skin,sheetMetal,pier,fittings} from './port-frontage.js';
 // Gorkogo 121–125. Small fittings use the sector's existing materials.
 // Only structural contacts, never a collider per spindle or mural stroke.
@@ -275,6 +276,7 @@ export function courtyard(world,b,g,ground){
    pair=row
   }
  }
+ shoreMeadow(world,b,g,ground);
  finishStreet(S,g,world);
  vegetation()
  function vegetation(){

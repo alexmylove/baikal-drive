@@ -1,4 +1,5 @@
-// All signals are made locally. The graph is created on the first enabled
+import {IceFieldAudio} from './ice-field-audio.js';
+// The field SFX are local assets. The graph is created on the first enabled
 // gesture and its size is independent of trip length, speed and frame rate.
 const sat = x => Math.max(0, Math.min(1, x || 0));
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -324,6 +325,7 @@ export class DriveAudio {
   get output(){return this._g?.output}
   setVolume(level){
     this.level=sat(level);
+    if(this.level===0)this._iceField?.stop();
     if(this.ctx&&!this.paused&&this.enabled)target(this._g.master.gain,.84*this.level,this.ctx.currentTime,.025)
   }
   enable(enabled = true) {
@@ -358,6 +360,7 @@ export class DriveAudio {
       ctx.resume().catch(() => {});
       target(g.master.gain, 0.84*(this.level??1), now, 0.018);
     } else {
+      this._iceField?.stop();
       this._pilotHornHeld=false;
       // Silence after the compressor to avoid leaking delayed transients.
       for (const voice of [g.master, g.horn, g.pilotHorn, g.bump, g.crash, g.shift, g.motor, g.tick,
@@ -372,8 +375,12 @@ export class DriveAudio {
       if (!this.enabled) ctx.suspend().catch(() => {});
     }
   }
-  foot(kind) {
+  foot(kind, iceMoving) {
     if (!this.enabled || this.paused || !this.ctx) return;
+    if(kind==='ice'){
+      if(this.ctx.state!=='running'||this.level===0||!iceMoving?.())return;
+      (this._iceField??=new IceFieldAudio(this)).step(iceMoving);
+    }else this._iceField?.stop();
     const c=this.ctx, src=c.createBufferSource(), gain=c.createGain(), tone=c.createBiquadFilter();
     const stone=kind==='stone',gravel=kind==='gravel';
     const b=c.createBuffer(1,Math.floor(c.sampleRate*.209),c.sampleRate),values=b.getChannelData(0);
@@ -451,6 +458,7 @@ export class DriveAudio {
   }
 
   update(car, state = {}) {
+    this._iceField?.update();
     if (!this.enabled || this.paused || !this.ctx) return;
     const g = this._g, now = this.ctx.currentTime, elapsed = now - this._last;
     if (this._last >= 0 && elapsed < 0.006) return;
@@ -549,6 +557,7 @@ export class DriveAudio {
     this._shock = shock;
   }
   dispose() {
+    this._iceField?.dispose();this._iceField=null;
     this.enabled = false;
     this._pilotHornHeld=false;
     if (this.ctx?.close) this.ctx.close().catch(() => {});

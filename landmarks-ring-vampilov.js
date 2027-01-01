@@ -9,6 +9,7 @@ import {black,salt,silver,span,heading} from './landmarks-ring-tools.js';
 import {paving} from './landmarks-ring-entrance.js';
 
 export const memorialPoint=[19193.06,31251.44];
+// OSM node 957145955, WGS84 51.871847 N, 104.820803 E (Angara outflow).
 export const shamanPoint=[18612.69,30950.08];
 const wood=0xb36a33,plank=0xd79352,rail=sheet(0x563627),dark=sheet(0x292f33);
 const bone=0xe3ded3,marble=0xeee9df,bronze=metal(0x786146),concrete=0xada7a1;
@@ -39,12 +40,15 @@ export function shamanRock(b){
         b.face(rings[5][i],rings[5][m],[x+offset,h+.096,z],null,b.winter?snow:0xbdb099);
       }
     };
-    rock(-.763,.128,1.068,1.447,.134,12);
-    rock(.933,-.059,.827,.883,-.436,11);
-    for(let i=0;i<7;i++){
-      const a=i/6,r=.128+b.random()*.248;
-      rock(-1.728+3.611*a,-.521-b.random()*.222,r,r*.696,.006,6);
-    }
+    // Visual faces only: no solid, walk surface, obstacle or physics fixture.
+    mark(b,'shaman-rock',()=>{
+      rock(-.763,.128,1.068,1.447,.134,12);
+      rock(.933,-.059,.827,.883,-.436,11);
+      for(let i=0;i<7;i++){
+        const a=i/6,r=.128+b.random()*.248;
+        rock(-1.728+3.611*a,-.521-b.random()*.222,r,r*.696,.006,6);
+      }
+    });
     for(let j=0;j<3;j++)for(let i=0;i<34;i++){
       if((j+3*i)%7===0)continue;
       const at=(k,r)=>{

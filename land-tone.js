@@ -1,6 +1,12 @@
+import {meadowTone} from './shore-meadow.js';
 // Linear vertex colours shared by the road ribbon, 4 m terrain and the
 // perimeter of its 20 m LOD. All three sample the same metric UV field.
 export function landTone(x,z,winter=false,city=0){
+ if(x>22583&&x<22834&&z>34142&&z<34406)
+  return meadowTone(baseTone(x,z,winter,city),x,z,winter);
+ return baseTone(x,z,winter,city)
+}
+function baseTone(x,z,winter,city){
  const small=Math.sin(x*.341+z*.233)*Math.cos(.336*z-.163*x);
  const edge=Math.sin(x*.038+z*.094)*Math.cos(z*.13);
  if(winter){

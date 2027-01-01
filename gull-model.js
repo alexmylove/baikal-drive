@@ -69,6 +69,10 @@ function flexState(o,span){
   a.needsUpdate=true
  }}
 }
+function glide(t,a,b){
+ const u=clamp((t-a)/(b-a),0,1);
+ return u*u*u*(10+u*(6*u-15))
+}
 export function createGull(scene){
  const group=new T.Group();group.name='Переход в чайку';group.visible=false;
  // The familiar white/silver graphic design and night treatment are
@@ -112,17 +116,29 @@ export function createGull(scene){
    const distal=.044*flap*Math.sin(phi-1.60)+.0045*Math.sin(t*.67);
    outside.move(distal,.11*flap*Math.sin(phi-1.05))
   }
-  // Keep the new direct course and its actual travel-heading coupling;
-  // restore the old bird's outline, not the old circular camera path.
+  // A close pass from below the lower right edge. Express the entry in
+  // lens space so wide screens see the same sweeping arc as narrower ones.
+  // Hand back to the existing course with zero residual speed/acceleration.
   const enter=smooth(t,1.0,6),dist=mix(3.35,4.55,enter),bob=Math.sin(phi-.4)*.036*flap;
   displacement.set(dist*(.125+.038*Math.sin(t*.47)),dist*(-.051+.019*Math.sin(t*.73))+bob,-dist);
+  let approach=0;
+  if(t<16.5){
+   const settle=glide(t,10.2,16.5),depth=mix(1.86,3.54,glide(t,2.15,10.6));
+   const lens=cam.projectionMatrix.elements;
+   const x=.30+.86*(1-glide(t,.9,5.5))+.023*Math.sin(t*.77);
+   const y=-.12-1.14*(1-glide(t,.75,5.2))+.18*glide(t,4,9)+.029*Math.sin(t*.73);
+   displacement.set(mix(depth*x/lens[0],displacement.x,settle),
+    mix(depth*y/lens[5]+bob,displacement.y,settle),-mix(depth,dist,settle));
+   approach=1-glide(t,2.4,6.45)
+  }
   group.position.copy(displacement.applyQuaternion(cam.quaternion).add(cam.position));
   if(frame&&Number.isFinite(frame.heading)){
    euler.set(clamp((frame.bodyPitch??0)*.62,-.23,.29)+.025*flap*beat,-frame.heading-.045*Math.sin(t*.38),clamp((frame.roll??0)*1.12,-.36,.36)+.022*Math.sin(t*.52),'YXZ');
+   if(approach){euler.y+=.23*approach;euler.x+=.085*approach;euler.z-=.115*approach}
    group.quaternion.setFromEuler(euler)
   }else{
    group.quaternion.copy(cam.quaternion);group.rotateX(.08);group.rotateY(-.08*Math.sin(t*.38))
   }
-  mat.color.setScalar(1-.66*(night||0));mat.opacity=smooth(t,1.0,2.4)
+  mat.color.setScalar(1-.66*(night||0));mat.opacity=1
  },dispose(){group.removeFromParent();group.traverse(o=>{if(o.isMesh)o.geometry.dispose()});mat.dispose()}}
 }

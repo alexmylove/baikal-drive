@@ -300,12 +300,52 @@ function estuary(r,b,s,w,winter){
    atD(v,l+.657,side*(w+.9)),atD(u,h+.634,side*(w+.9)),0xb7bcc7,[0,u/2,1,v/2],null,.55)
  }
 }
+// Summer beach staging east of the wheel. The 2021/2023 beach views
+// show a low open deck and white circular fenders. Approximate offset
+// from the blue fence, separate from the mapped finger at s=72187.
+function beachStage(r,b){
+ const s=72151,bank=r.at(s).bank;
+ const [p,len]=alignment(r,s,bank-1.08,s-1.32,bank+11.64);
+ const B=b.solid,H=.425,W=1.38,lip=.132;
+ B.box(p,0,H-lip,len*.5,W,lip,len,0x514b44);
+ B.contact?.stepTop(B);
+ B.contact?.box(...at(p,0,H-lip,len*.5),p.h,W,len,lip,'wheel-beach-deck',0);
+ // Plank tops in the existing batch. Only the thin deck carries feet.
+ const pitch=len/52;
+ const tones=[0x726860,0x847970,0x726b65,0x7d746a,0x645e58];
+ for(let j=0;j<52;j++){
+  const a=j*pitch,z=a+pitch-.012;
+  B.quad(at(p,-W/2,H+.004,a),at(p,W/2,H+.004,a),at(p,W/2,H+.004,z),
+   at(p,-W/2,H+.004,z),tones[j%5])
+ }
+ // Individual legs leave the underside open. The outer rubber rings
+ // stand proud of the sides and have a matching narrow contact.
+ for(const side of [-1,1]){
+  const x=side*.57;
+  for(const z of [1.32,3.98,6.82,9.58,len-.25]){
+   b.metal.rod(at(p,x,-3.65,z),at(p,x,H-lip,z),.061,0x414244,6)
+  }
+  for(const z of [len-.36,len-2.91,len-5.31]){
+   const X=side*(W/2+.102),y=.245;
+   const point=(k,r,d)=>at(p,X+side*d,y+r*Math.cos(k),z+r*Math.sin(k));
+   for(let j=0;j<10;j++){
+    const a=side*j*Math.PI/5,c=side*(j+1)*Math.PI/5;
+    B.quad(point(a,.291,-.113),point(a,.291,.099),point(c,.291,.099),point(c,.291,-.113),0xc7c8bf);
+    B.quad(point(a,.291,.099),point(a,.168,.099),point(c,.168,.099),point(c,.291,.099),0xf0f0e4);
+    B.quad(point(a,.168,.099),point(a,.168,-.113),point(c,.168,-.113),point(c,.168,.099),0x52565a)
+   }
+   B.contact?.box(...at(p,X,y-.291,z),p.h,.212,.582,.582,'wheel-beach-fender',0)
+  }
+ }
+}
+
 export function piers(world,b,g,index,boats){
  const lo=index*250,r=world.route,here=s=>s>=lo&&s<lo+250;
  for(const row of berths)if(here(row[1]))landing(r,b,row,world.winter);
  // Two short mapped spans beyond the wheel. Only S286 is built here.
  // Keep the offshore gap at 864525030. No invented approach or broad hull.
  if(index===286){
+  if(!world.winter)beachStage(r,b);
   landing(r,b,[864525030,72235.613,63.789,72235.552,66.88,1.31,.57,'blue'],world.winter);
   landing(r,b,[864525029,72305.088,67.543,72307.619,69.893,1.28,.68,'wood'],world.winter)
  }

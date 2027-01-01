@@ -737,6 +737,17 @@ export class VehicleSmoke {
     if(this.disposed||!['smoke','puff','exhale'].includes(this.phase))return false;
     this.stage('finish');return true;
   }
+  // Swimming interrupts extraction, ignition, drag or smoke without
+  // touching the reserved last cigarette or creating another pack.
+  extinguishWater(){
+    if(this.disposed)return false;
+    const active=this.phase!=='idle';
+    this.stage('idle');this.remaining=0;this.shed=0;this.fall=null;this.luckyInHand=false;
+    this.cinematicHold=false;this.cinematicHidden=false;this.cinematicSlow=false;this.cinematicPlume=null;
+    this.frame.visible=false;this.props?.clouds.clear();this.sound.stop();this.hold();
+    this.driver?.userData.smoking?.(0,0);this.external=false;
+    return active
+  }
   // Only an explicit collision event can dislodge a cigarette. Neither
   // braking nor a missed physics frame can trigger it. action() reserved
   // one cigarette at pack opening, so dropping it must not debit another.

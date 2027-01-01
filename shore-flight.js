@@ -137,12 +137,7 @@ export class ShoreFlight {
   this.prepared=shoreReady(stage.world,true);
   this.bird=createGull(stage.scene);
   this.cars=createFlightTraffic(stage);stage.scene.add(this.cars.group);
-  // Only the launch fade changes. Keep the model's actual animation clock,
-  // pose, bearing and projected size through the entire reveal.
-  this.fadeMaterials=new Set();
-  this.bird.group.traverse(o=>{
-   if(o.material?.transparent&&o.material.opacity===0)this.fadeMaterials.add(o.material)
-  });
+  pack.sound.finalBreath=false;
   this.relief=makeFlightRelief(stage.world);this.relief.group.visible=false;stage.scene.add(this.relief.group);
   this.onChange?.('begin')
  }
@@ -185,7 +180,7 @@ export class ShoreFlight {
   }
   if(this.rolling&&pack.canPuff&&this.puffs<3&&age>=2.6&&pack.elapsed>.65){
    if(!pack.action())return this.stop();
-   if(++this.puffs===3)this.third=age
+   if(++this.puffs===3){this.third=age;pack.sound.finalBreath=true}
   }
   if(this.third!==null&&this.lift===null&&this.prepared&&(this.noSmoke?age>=this.third+3.4:pack.phase==='exhale'&&pack.elapsed>=.40)){
    // The actual final exhale is the cue. No extra wait after blowing out.
@@ -209,6 +204,13 @@ export class ShoreFlight {
   const t=this.lift===null?0:age-this.lift;
   const head=this.third===null?0:ease(age-this.third,0,4.6);
   const a=this.course.frame(t,this.eye);
+  // The climb bearing changes quickly as speed rises from rest. Carry
+  // the seated gaze through the exhale before picking up that pitch.
+  if(t===0)this.departurePitch=a.pitch;
+  else if(t<1.35)a.pitch=mix(this.departurePitch,a.pitch,ease(t,0,1.35));
+  // Keep the horizon steady on the opening bend. Rejoin the unmodified
+  // bank as the turn levels out, leaving course, yaw and clocks untouched.
+  if(t<16.5)a.roll*=mix(.18,1,ease(t,13.4,16.5));
   // Stream the existing driven world from the future road position, not
   // from the seated avatar. New sectors enter ahead of the visible shore.
   const forward=this.course.frame(t+(stage.world.mobile?34:39),this.eye);
@@ -245,7 +247,13 @@ export class ShoreFlight {
   if(out>0&&t<4){
    // Move with the breath while the cigarette stays anchored to the lips.
    // The moving lens carries it outside its frustum before it is retired.
-   const glide=ease(out,.32,1.55)*(1-ease(t,0,4));
+   // Let the first wisps get ahead before the camera passes the ember.
+   // These offsets vanish before the bird has crossed the frame.
+   const follow=.24+.76*ease(t,0,2.15);
+   cam.position.x=mix(bench.x,cam.position.x,follow);
+   cam.position.z=mix(bench.z,cam.position.z,follow);
+   cam.position.y=mix(this.eye+breath,cam.position.y,follow);
+   const glide=ease(out,.54,1.95)*(1-ease(t,0,4));
    cam.position.x+=bench.fx*.42*glide;cam.position.z+=bench.fz*.42*glide;
    cam.position.y+=.13*glide
   }
@@ -262,8 +270,7 @@ export class ShoreFlight {
   cam.updateProjectionMatrix();cam.updateMatrixWorld();
   if(this.plume&&t<=3.8)this.plume.origin.set(bench.x,this.eye+breath,bench.z);
   this.bird?.update(t,cam,stage.light?.night,a);
-  // The gull is revealed by its own fade once the breath clears. The
-  // cigarette and plume remain on the stationary mouth until behind lens.
+  // The plume stays on the stationary mouth. The gull flies in from below.
   const mist=this.plume?(.16-.11*this.plume.night)*smooth(out,.44,1.4)*(1-smooth(t,.92,2.7)):0;
   const end=this.course.creditsAt;
   this.onFrame?.(mist,.55*smooth(t,Math.max(0,end-1.6),end+3.2));
@@ -275,7 +282,8 @@ export class ShoreFlight {
   const w=this.walk,{camera:cam,smoke:pack}=w.stage;
   this.markSpent(pack);
   this.active=false;this.paused=false;this.credits=false;this.haze=0;
-  this.neck=this.release=this.plume=this.fadeMaterials=null;
+  this.neck=this.release=this.plume=null;
+  pack.sound.finalBreath=false;
   this.cars?.dispose();this.cars=null;
   this.bird?.dispose();this.bird=null;this.relief?.dispose();this.relief=null;
   this.scenery?.dispose();this.scenery=null;this.course=null;this.viewPoint=null;this.nativeTarget=null;

@@ -29,25 +29,28 @@ export function ground(sim,x,z,p,linear=false,referenceY=sim.car.height){
  if(s>72050&&s<72117.1&&d>=-10&&d<=7)return 3.315;
  return r.surface(x,z,referenceY,s).height
 }
+export function footClear(sim,x,z,h,traffic=true,height=1.79){
+ const c=sim.car,r=sim.route,pad=traffic?0:.22;
+ if(box(x,z,c,c.heading,1.81+pad,4.7+pad)&&Math.abs(c.height-h)<2.7)return false;
+ if(traffic)for(const v of sim.traffic.renderCars){
+  if(v.active&&Math.abs(v.y-h)<2&&box(x,z,v,v.h,v.wid,v.len))return false
+ }
+ let hit=false;
+ r.obstacles?.(x,z,.39,o=>{
+  if(hit||o.maxY<h+.21||o.minY>h+height)return;
+  // A foot can cross low kerbs and shallow roadside drains.
+  if(inside(x,z,o))hit=true
+ });
+ return !hit
+}
 export function footPoint(sim,x,z,seed,y,traffic=true){
- const c=sim.car,r=sim.route;
- const pad=traffic?0:.22;
+ const c=sim.car,r=sim.route,pad=traffic?0:.22;
  if(box(x,z,c,c.heading,1.81+pad,4.7+pad))return null;
  const p=r.past(x,z,seed),{s,d,bank}=p;
  if(s<590&&d>bank-1.6)return null;
  const h=s>64450&&d>bank-.31?pierHeight(r,x,z,p,y):ground(sim,x,z,p,false,y);
- if(h===null)return null;
- if(Math.abs(h-y)>.317)return null;
- if(traffic)for(const v of sim.traffic.renderCars){
-  if(v.active&&Math.abs(v.y-h)<2&&box(x,z,v,v.h,v.wid,v.len))return null
- }
- let hit=false;
- r.obstacles?.(x,z,.39,o=>{
-  if(hit||o.maxY<h+.21||o.minY>h+1.79)return;
-  // A foot can cross low kerbs and shallow roadside drains.
-  if(inside(x,z,o))hit=true
- });
- return hit?null:{x,z,h,s,d,bank,yaw:p.h}
+ if(h===null||Math.abs(h-y)>.317||!footClear(sim,x,z,h,traffic))return null;
+ return {x,z,h,s,d,bank,yaw:p.h}
 }
 
 // Local walk mesh search. Sample just the near field around an obstacle,

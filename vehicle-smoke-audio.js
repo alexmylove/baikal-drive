@@ -98,7 +98,7 @@ function synth(ctx,phase,speed=1){
 }
 
 export class SmokeAudio{
-  constructor(){this.audio=null;this.bank=new Map()}
+  constructor(){this.audio=null;this.bank=new Map();this.finalBreath=false}
   setAudio(audio){
     if(this.audio===audio)return;
     this.stop();this.audio=audio;this.bank.clear();this.ctx=null;
@@ -106,7 +106,7 @@ export class SmokeAudio{
   stop(){
     if(!this.source)return;
     try{this.source.stop()}catch{}
-    this.source.disconnect();this.panner?.disconnect();
+    this.source.disconnect();this.panner?.disconnect();this.accent?.disconnect();this.accent=null;
     this.panner=null;this.source=null;this.phase=null;
   }
   update(phase,t,play,slow=false){
@@ -126,10 +126,18 @@ export class SmokeAudio{
     if(!this.bank.has(key))this.bank.set(key,synth(ctx,phase,speed));
     const source=ctx.createBufferSource();
     source.buffer=this.bank.get(key);
+    // The existing buffer already carries the inhale / air attack and tail.
+    // Accent only the final pair, upstream of normal limiting, mute and pause.
+    let output=source;
+    if(this.finalBreath&&slow&&(phase==='puff'||phase==='exhale')){
+      this.accent=ctx.createGain();
+      this.accent.gain.value=phase==='puff'?1.38:1.48;
+      output=source.connect(this.accent)
+    }
     if(ctx.createStereoPanner){
       this.panner=ctx.createStereoPanner();this.panner.pan.value=pan[phase];
-      source.connect(this.panner).connect(sink);
-    }else source.connect(sink);
+      output.connect(this.panner).connect(sink);
+    }else output.connect(sink);
     this.phase=key;this.started=now-t;this.source=source;
     source.start(now,Math.max(0,t));
   }

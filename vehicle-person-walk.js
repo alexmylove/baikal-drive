@@ -166,6 +166,7 @@ export function onFoot(root,m,rig){
     swing=mix(swing,g.travel,fade(34));
     turn=mix(turn,g.turn,fade(31));
     roll=mix(roll,g.sway,fade(31));
+    const swim=!!terrain?.swim,swimPace=clamp((terrain?.swimSpeed||0)/1.8);
     const seat=clamp(terrain?.seat??0);
     const run=g.run*(1-g.stairs)*(1-seat);
     const gaitLean=.054*movement+.104*run+.038*draw+.031*g.stairs+.091*seat;
@@ -236,6 +237,12 @@ export function onFoot(root,m,rig){
     rig.poseBase();rig.lipPoint(mouth);
     for(const f of g.feet){
       const {hip,knee,ankle,leg,shoulder,elbow,wrist,arm,side,hand}=f.leg;
+      if(swim){
+        const kick=sin(age*(2.8+2.7*swimPace)+side*PI*.5);
+        ankle.set(side*.105,.10+.035*kick,.08+(.055+.09*swimPace)*kick);
+        shoe.position.copy(ankle);shoe.rotation.set(-.31+.22*kick,-side*.035,0);
+        f.leg.contact.material.opacity=0;
+      }
       pole.set(.118*side,0,-1);
       solveJoint(hip,ankle,pole,.419,.408,knee);
       cuff.copy(ankle).lerp(knee,.138);
@@ -253,6 +260,10 @@ export function onFoot(root,m,rig){
         wrist.x=mix(wrist.x,side*.176,seat);
         wrist.y=mix(wrist.y,.651+.007*fidget,seat);
         wrist.z=mix(wrist.z,-.292,seat)
+      }
+      if(swim){
+        const phase=age*(1.15+1.78*swimPace)+(side<0?0:PI),stroke=.5+.5*cos(phase);
+        wrist.set(shoulder.x+side*(.08+.31*stroke),shoulder.y-.26+.51*stroke,shoulder.z-.15-.17*sin(phase));
       }
       if(rightHand){
         raised.copy(chest.quaternion).multiply(head.g.quaternion).multiply(drawing);
