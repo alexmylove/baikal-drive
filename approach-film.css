@@ -5,7 +5,12 @@
 #approachMatte::before,#approachMatte::after{content:"";position:absolute;left:0;right:0;height:var(--approach-matte,0%);background:#000;pointer-events:none}
 #approachMatte::before{top:0}#approachMatte::after{bottom:0}
 body[data-approach] :is(#distance,#shortcuts,#map-box,.meter,#marker){opacity:var(--approach-ui,1);transition:none}
-body[data-approach] #authorLinks{opacity:calc(.4 * var(--approach-ui,1));transition:none}
+body[data-approach] #authorLinks{
+ opacity:calc(.4 * var(--approach-ui,1));transition:none;
+ /* Keep the credit inside the new picture even before its next scheduled
+    obstacle-layout measurement (e.g. a direct walk→drive state change). */
+ top:clamp(calc(var(--cinema-matte) + 12px + env(safe-area-inset-top)),var(--author-top,0px),calc(100dvh - var(--cinema-matte) - 12px - env(safe-area-inset-bottom) - var(--author-height,59px)))!important
+}
 body[data-approach] #tools{opacity:var(--approach-tool,1);transition:none}
 body[data-approach]:not(.touch) :is(#footSmoke,#footOut,#footCamera){opacity:var(--approach-ui,1);transition:none}
 body[data-approach] :is(#distance,#shortcuts,#map-box,#authorLinks,#tools,#footSmoke,#footOut,#footCamera):focus-within,
@@ -29,4 +34,17 @@ html[data-mobile] body[data-approach-ui=hidden] #shortcuts :is(button,input,sele
 body.touch[data-approach-ui=hidden] #shortcuts,
 body.touch[data-approach-ui=hidden] #shortcuts :is(button,input,select,a){pointer-events:auto!important}
 #settings .approach-option{cursor:pointer}
-@media(prefers-reduced-motion:reduce){#approachMatte{display:none!important}}
+/* All interactive overlays are inset into the actual picture, not drawn on
+   the bars. dvh is the same fixed height used by #approachMatte and shoreFilm. */
+body[data-approach] :is(#hud,#arrived,#modal){top:var(--cinema-matte);bottom:var(--cinema-matte);height:auto}
+body[data-approach] #walkUi{top:var(--cinema-matte);bottom:var(--cinema-matte)}
+body[data-approach] #tools{top:calc(var(--cinema-matte) + var(--pad) + env(safe-area-inset-top))}
+body[data-approach] #dash{top:calc(var(--cinema-matte) + var(--pad) + env(safe-area-inset-top) + 52px);max-height:calc(100dvh - 2*var(--cinema-matte) - var(--pad) - 74px)}
+body[data-approach] #modal .panel{max-height:calc(100dvh - 2*var(--cinema-matte) - 2*var(--pad))}
+body[data-approach] #returnEnd{bottom:calc(var(--cinema-matte) + var(--pad))}
+body[data-approach] #arrived{padding-top:clamp(10px,4dvh,48px);padding-bottom:clamp(10px,3dvh,36px)}
+html[data-mobile] body[data-approach] #tools{top:calc(var(--cinema-matte) + var(--mt))}
+html[data-mobile] body[data-approach] #dash{top:calc(var(--cinema-matte) + var(--mt) + var(--mh) + 6px);max-height:calc(100dvh - 2*var(--cinema-matte) - var(--mt) - var(--mh) - var(--mb) - var(--ms) - 12px)}
+html[data-mobile] body[data-approach] #walkUi #footTitle{align-self:center;max-width:calc(100% - 300px);width:max-content}
+@media(max-width:600px){html[data-mobile] body[data-approach] #walkUi #footTitle{max-width:calc(100% - 235px)}}
+@media(prefers-reduced-motion:reduce){body[data-approach] :is(#distance,#shortcuts,#map-box,.meter,#marker,#tools,#footSmoke,#footOut,#footCamera){opacity:1!important;transition:none}}

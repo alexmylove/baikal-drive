@@ -287,7 +287,7 @@ export class Achievements{
   if(!['home','menu','help'].includes(this.context().state)||this.dialog.open)return;
   this.filter='earned';this.opener=document.activeElement;this.dialog.showModal();this.refresh();this.closeButton.focus({preventScroll:true});
  }
- unlock(id){
+ unlock(id,deferToast=false){
   if(!ids.has(id)||this.unlocked.has(id))return false;
   // Storage events can be delayed. Avoid showing an already earned badge
   // as new while waiting for another tab's notification.
@@ -297,7 +297,7 @@ export class Achievements{
   const observed=retainBadge(this.unlocked,id);
   saveBadges(this.unlocked);
   if(observed||this.unlocked.get(id)<time){this.refresh();return false}
-  this.pending.push(id);this.refresh();this.present();return true
+  this.pending.push(id);this.refresh();if(!deferToast)this.present();return true
  }
  present(){
   if(this.toastSuppressed||this.timer||!['play','walk','arrived'].includes(this.context().state)||document.hidden)return;
@@ -351,7 +351,7 @@ export class Achievements{
  resetTrip(pristine){
   this.isPristine=pristine;this.history=new Set();this.smoked=0;this.smokeStart=null;this.smokePhase=null;
   this.redIndex=-2;this.redCount=0;this.redWait=-1;this.babrTime=0;this.ringTime=0;this.ringArmed=false;
-  this.branch=null;this.snowWalk=0;this.walkPrevious=null;this.stairsSeen=false;this.stairStart=null;this.benchTime=0;
+  this.branch=null;this.snowWalk=0;this.walkPrevious=null;this.walkSample=null;this.swimX=this.swimZ=0;this.stairsSeen=false;this.stairStart=null;this.benchTime=0;
   this.ambientTime=0;this.ambientArmed=false;this.radioPrevious=null;this.weatherStep=0;this.weatherTravel=null;
   this.total=false;this.totalWalk=0;this.repairTravel=null;
   this.acc=0;this.prevPos=null;this.floodSeen=false;
@@ -367,7 +367,7 @@ export class Achievements{
  discontinuity(){
   this.isPristine=false;this.branch=null;this.redWait=-1;this.redIndex=-2;this.redCount=0;
   this.smoked=0;this.smokeStart=null;this.ringTime=0;this.ringArmed=false;
-  this.repairTravel=null;this.totalWalk=0;this.walkPrevious=null;this.stairsSeen=false;this.stairStart=null;this.snowWalk=0;
+  this.repairTravel=null;this.totalWalk=0;this.walkPrevious=null;this.walkSample=null;this.swimX=this.swimZ=0;this.stairsSeen=false;this.stairStart=null;this.snowWalk=0;
   this.weatherStep=0;this.weatherTravel=null;this.radioPrevious=null;this.ambientArmed=false;this.ambientTime=0;this.babrTime=0;this.benchTime=0;this.prevPos=null;
   this.cameraStop=null;this.cameraMask=0;this.reverseAttempt=null;this.reverseBlocked=false;this.prevBay=null;this.reverseLast=null;
  }
@@ -398,6 +398,13 @@ export class Achievements{
   if(kind==='total'){this.isPristine=false;this.total=true;this.totalWalk=0;this.repairTravel=null}
   if(kind==='repaired-total'){this.total=false;this.totalWalk=0;this.repairTravel=sim.travel;this.repaired()}
  }
+ // Only the seated, unpaused part of the greeting can advance this clock.
+ // A new unlock is persisted immediately but its notice waits until the film ends.
+ bench(dt,walk,deferToast=false){
+  const seated=walk?.active&&walk.mode==='walk'&&walk.seated&&walk.pose>=.99&&walk.first&&Math.cos(walk.body-walk.yaw)>.86;
+  this.benchTime=seated&&this.stairsSeen?this.benchTime+dt:0;
+  if(this.benchTime+1e-9>=15)this.unlock('bench',deferToast)
+ }
  // Cheap exact edge checks once per rendered gameplay frame. No DOM, raycasts,
  // route search, allocation-heavy geometry or storage work in this path.
  tick(dt,hadImpact){
@@ -406,7 +413,7 @@ export class Achievements{
   const c=sim.car,p=sim.p,parked=stationary(sim),walk=stage.walk,walking=state==='walk'&&walk?.active;
   if(this.isPristine&&(hadImpact||sim.hit>0)&&damage(stage)!==null)this.isPristine=false;
   if(this.isPristine&&(sim.flooded||c.overturned))this.isPristine=false;
-  if(sim.flooded&&!this.floodSeen&&p.s>=64420)this.unlock('flood');
+  if(sim.flooded&&!this.floodSeen)this.unlock('flood');
   this.floodSeen=sim.flooded;
   // A refuel edge must occur in this trip: a restored count/full tank is not proof.
   if(!this.unlocked.has('doctor')&&this.refillsSeen!==null&&sim.refills>this.refillsSeen&&!sim.refueling&&sim.fuel>=54.8&&sim.gas)this.unlock('doctor');
@@ -464,12 +471,23 @@ export class Achievements{
   if(!this.unlocked.has('local')&&p.s>=TURN-75&&state==='play')this.checkBranch(sim);
   if(walking){
    const active=walk.mode==='walk',delta=active&&this.walkPrevious!==null?Math.max(0,walk.distance-this.walkPrevious):0;
+   const swimming=active&&(walk.swimming||walk.waterMode==='swim'||walk.p.waterMode==='swim'),previous=this.walkSample;
+   // The transition sample can span both water and land; conservatively omit
+   // a single mixed interval from foot totals. Walking on ice and wading count.
+   const onFoot=active&&!swimming&&!previous?.swimming;
+   if(active){
+    if(swimming||previous?.swimming){
+     const origin=previous??c;this.swimX+=walk.p.x-origin.x;this.swimZ+=walk.p.z-origin.z
+    }
+    this.walkSample={x:walk.p.x,z:walk.p.z,swimming};
+   }else{this.walkSample=null;this.swimX=this.swimZ=0}
    this.walkPrevious=walk.distance;
-   if(active&&!this.unlocked.has('walk')&&dist(walk.p,c)>=500)this.unlock('walk');
+   if(onFoot&&!this.unlocked.has('walk')&&dist(walk.p,c)>=500&&
+      Math.hypot(walk.p.x-c.x-this.swimX,walk.p.z-c.z-this.swimZ)>=500)this.unlock('walk');
    if(active&&delta<=elapsed*4.5+.25){
-    if(prefs.weather==='snow'&&stage.weather.snow>.1){this.snowWalk+=delta;if(this.snowWalk>=200)this.unlock('snow')}
-    else this.snowWalk=0;
-    if(this.total){this.totalWalk+=delta;if(this.totalWalk>=100)this.unlock('totalwalk')}
+    if(prefs.weather==='snow'&&stage.weather.snow>.1){if(onFoot){this.snowWalk+=delta;if(this.snowWalk>=200)this.unlock('snow')}}
+    else if(onFoot)this.snowWalk=0;
+    if(this.total&&onFoot){this.totalWalk+=delta;if(this.totalWalk>=100)this.unlock('totalwalk')}
    }
    // The badge says descend: grazing the first tread or going up is not proof.
    // Use actual movement and ground height, not elapsed time or button presses.
@@ -478,10 +496,8 @@ export class Achievements{
     if(!this.stairStart||h>this.stairStart.h||travel<this.stairStart.travel)this.stairStart={h,travel};
     else if(this.stairStart.h-h>=.30&&travel-this.stairStart.travel>=.8){this.stairsSeen=true;this.stairStart=null}
    }else this.stairStart=null;
-   const seated=active&&walk.seated&&walk.pose>=.99&&walk.first&&Math.cos(walk.body-walk.yaw)>.86;
-   this.benchTime=seated&&this.stairsSeen?this.benchTime+elapsed:0;
-   if(this.benchTime>=15)this.unlock('bench')
-  }else{this.walkPrevious=null;this.benchTime=0}
+   this.bench(elapsed,walk)
+  }else{this.walkPrevious=null;this.walkSample=null;this.swimX=this.swimZ=0;this.benchTime=0}
   if(!this.unlocked.has('ambient')){
    const near=nearWater(sim,walk),still=walking?walk.mode==='walk'&&walk.speed<.04:parked;
    const sound=prefs.soundSetting&&prefs.ambience>.01;

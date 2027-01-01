@@ -73,11 +73,14 @@ export function freeRead(p){
  if(!p||p.freed)return;p.freed=true;
  p.gl.deleteSync(p.fence);p.gl.deleteBuffer(p.buffer);p.target.dispose()
 }
-export function pollRead(p){
+export function pollRead(p,permitCopy=()=>false){
  const gl=p.gl;if(gl.isContextLost())return false;
  const ready=gl.clientWaitSync(p.fence,0,0);
  if(ready===gl.TIMEOUT_EXPIRED)return null;
  if(ready!==gl.ALREADY_SIGNALED&&ready!==gl.CONDITION_SATISFIED)return false;
+ // Polling a fence is nonblocking; copying a signaled pack buffer is not.
+ // Only healthy idle time may perform this synchronous main-context copy.
+ if(!permitCopy())return null;
  const raw=new Uint8Array(p.w*p.h*4),old=gl.getParameter(gl.PIXEL_PACK_BUFFER_BINDING);
  try{gl.bindBuffer(gl.PIXEL_PACK_BUFFER,p.buffer);gl.getBufferSubData(gl.PIXEL_PACK_BUFFER,0,raw)}
  finally{gl.bindBuffer(gl.PIXEL_PACK_BUFFER,old)}

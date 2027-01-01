@@ -7,7 +7,7 @@ export function installAuthorLinks(){
  const bar=get('authorLinks'),meter=document.querySelector('.meter');
  const obstacles=[...document.querySelectorAll(
   '#tools,.destination,#map-box,.meter,#lampReadout,#keyCard,#jump,#recoveryHints,#routeAction,#note,#subtitle,'+
-  '.steer-pad,.pedal-pad,#footTitle,#footDrive,#footBar,#footRest,#footMove,#arrivalText,#arrivalButtons,#returnEnd'
+  '.steer-pad,.pedal-pad,#footTitle,#footDrive,#mobileFootPause,#footBar,#footRest,#footMove,#arrivalText,#arrivalButtons,#returnEnd'
  )];
  let frame=0;
  function arrange(){
@@ -15,7 +15,9 @@ export function installAuthorLinks(){
   if(!bar.offsetWidth)return;
   const edge=getComputedStyle(bar),pad=k=>12+(parseFloat(edge.getPropertyValue('--safe-'+k))||0);
   const W=document.body.clientWidth,w=bar.offsetWidth,h=bar.offsetHeight,l=pad('l'),r=W-pad('r')-w;
-  const top=pad('t'),bottom=document.body.clientHeight-pad('b')-h;
+  const matte=get('approachMatte');
+  const crop=matte&&!matte.hidden?(parseFloat(getComputedStyle(matte,'::before').height)||0):0;
+  const top=crop+pad('t'),bottom=document.body.clientHeight-crop-pad('b')-h;
   const occupied=obstacles.filter(o=>o.offsetWidth&&getComputedStyle(o).visibility!=='hidden').map(o=>o.getBoundingClientRect());
   const fits=(x,y)=>x>=l&&x<=r&&y>=top&&y<=bottom&&
    !occupied.some(o=>o.right>x-6&&o.left<x+w+6&&o.bottom>y-6&&o.top<y+h+6);
@@ -40,7 +42,8 @@ export function installAuthorLinks(){
    }
   }
   bar.style.visibility=best?'visible':'hidden';
-  if(best){bar.style.left=best[0]+'px';bar.style.top=best[1]+'px'}
+  if(best){bar.style.left=best[0]+'px';bar.style.top=best[1]+'px';
+   bar.style.setProperty('--author-top',best[1]+'px');bar.style.setProperty('--author-height',h+'px')}
  }
  const schedule=()=>{frame||=requestAnimationFrame(arrange)};
  if(typeof ResizeObserver==='function'){
@@ -48,8 +51,9 @@ export function installAuthorLinks(){
   for(const node of [document.body,bar,...obstacles])observer.observe(node)
  }
  const mode=new MutationObserver(schedule);
- mode.observe(document.body,{attributes:true,attributeFilter:['class','data-state','data-shore']});
+ mode.observe(document.body,{attributes:true,attributeFilter:['class','data-state','data-shore','data-approach']});
  mode.observe(get('dash'),{attributes:true,attributeFilter:['hidden']});
+ if(get('approachMatte'))mode.observe(get('approachMatte'),{attributes:true,attributeFilter:['hidden']});
  addEventListener('resize',schedule);schedule()
 }
 
@@ -92,15 +96,15 @@ export function bindFilm(film,change,approach){
  const mask=get('shoreCreditMask'),roll=get('shoreRoll'),signature=get('shoreSignature');
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
  const rows=[...roll.children],rowSeconds=2.0;
- let clock=null,lastPhase=-1,maskH=0,rollH=0,lastRow=-1,leadMatte=0;
+ let clock=null,maskH=0,rollH=0,lastRow=-1;
  const measure=()=>{if(!titles.hidden&&!mask.hidden){maskH=mask.clientHeight;rollH=roll.offsetHeight}};
  new ResizeObserver(measure).observe(mask);
- const reset=(lead=0)=>{
-  clock=null;lastPhase=-1;lastRow=-1;leadMatte=lead;
+ const reset=(active=false)=>{
+  clock=null;lastRow=-1;
   delete dialog.dataset.endcard;delete dialog.dataset.still;
   mask.hidden=false;signature.hidden=back.hidden=true;skip.hidden=false;
   for(const row of rows)row.classList.remove('current');
-  roll.style.transform='';dialog.style.setProperty('--matte-off',((1-leadMatte)*100).toFixed(3)+'%')
+  roll.style.transform='';dialog.style.setProperty('--matte-off',active?'0%':'100%')
  };
  const updateRoll=t=>{
   if(clock===null||signature.hidden===false)return;
@@ -121,13 +125,8 @@ export function bindFilm(film,change,approach){
  };
  let lastMist,lastDusk;
  film.onFrame=(mist,dusk)=>{
-  // Preserve the already introduced approach matte during the seated scene.
-  // Flight time blends from that exact height, never from a second set of bars.
-  if(film.lift!=null&&film.active){
-   const u=reduced.matches?1:Math.max(0,Math.min(1,(film.age-film.lift)/12));
-   if(lastPhase!==u){lastPhase=u;const p=u*u*(3-2*u);
-    dialog.style.setProperty('--matte-off',((1-leadMatte)*(1-p)*100).toFixed(3)+'%')}
-  }
+  // The final matte is already in place from the first film frame. The
+  // flight clock, credit roll and smoke timing remain independent.
   updateRoll(film.age);
   const m=mist.toFixed(3),d=dusk.toFixed(3);
   if(lastMist!==m){lastMist=m;dialog.style.setProperty('--mist',m)}
@@ -135,7 +134,7 @@ export function bindFilm(film,change,approach){
  };
  film.onChange=event=>{
   if(event==='begin'){
-   reset(approach?.beginFilm()??0);document.body.dataset.shore='film';
+   approach?.beginFilm();reset(true);document.body.dataset.shore='film';
    if('pointerLockElement' in document)document.addEventListener('mousemove',lockedLook);
    actions.hidden=false;titles.hidden=true;
    film.onFrame(0,0);show()

@@ -93,6 +93,9 @@ function applyLens(mesh,scale,state){
  m.customProgramCacheKey=()=> 'jetta6-eu-optics-1';
  m.needsUpdate=true
 }
+// Dip the inner reflector briefly if high beams are already selected.
+// Side markers, dipped beams and rear lamps follow the steady switch.
+const highBeam=car=>car.highBeamFlash?car.beam!==3:car.beam===3;
 export function attachOptics(get){
  const state={controls:{value:new T.Vector4(0,0,0,0)},signals:{value:new T.Vector4(0,0,0,0)},
   liveL:{value:new T.Vector3(1,1,1)},liveR:{value:new T.Vector3(1,1,1)}};
@@ -113,7 +116,7 @@ export function attachOptics(get){
   let brake=!sim.idle&&car.brake>.047?1:0;
   if(car.handbrake&&!car.brake)brake=0;
   const signal=sim.time%.745<.36?(sim.blinker||0):0;
-  state.controls.value.set(+(level>0),+(level>=2),+(level===3),+(fog>0));
+  state.controls.value.set(+(level>0),+(level>=2),+highBeam(car),+(fog>0));
   state.signals.value.set(brake,+(sim.engine&&(sim.reverse||car.gear<0)),+(fog===2),signal);
   for(const {low,fog,tail,live} of lenses)live.set(+!low.userData.broken,+!fog.userData.broken,+!tail.userData.broken);
   stop.material.emissiveIntensity=brake*3.24;
@@ -154,7 +157,7 @@ export function createBeams(jet){
  const beamMask=new T.Vector4(),cone=new T.Vector4();
  function tick(c){
   if(!jet.rig)return;
-  const high=c.beam===3;
+  const high=highBeam(c);
   const opt=jet.rig.optics.lenses;
   const a=profiles[+high];
   cone.set(a.pitch,Math.tan(a.angle),high?.021:.073,+high);
@@ -162,7 +165,7 @@ export function createBeams(jet){
    const fog=i>=2,side=i%2?1:-1;
    const beam=lamps[i],id=fog?2:+high,profile=profiles[id];
    const live=opt[i%2].live;
-   const on=fog?c.fogs>0&&live.y:c.beam>1&&live.x;
+   const on=fog?c.fogs>0&&live.y:(high||c.beam>1)&&live.x;
    beamMask.setComponent(i,+on);
    if(beam.map!==maps[id])beam.map=maps[id];
    beam.intensity=on?(fog?159:high?3260:1350):0;

@@ -7,7 +7,7 @@ const live=m=>m==='play'||m==='arrived'||m==='walk';
 const HUD='#distance,#shortcuts,#map-box,.meter,#marker,#authorLinks,#footSmoke,#footOut,#footCamera';
 const TOOL='#tools';
 const FINAL_MATTE=.116; // #shoreFilm's existing relative matte (each edge).
-const FIRST_MATTE=30/1080, DEEP_MATTE=54/1080;
+// The same final matte is used as soon as the last scenic section starts.
 
 export class ApproachFilm {
  constructor(prefs,store,scene,radio){
@@ -15,14 +15,14 @@ export class ApproachFilm {
   this.age=0;this.ui=0;this.matte=0;this.wait=0;this.revealUntil=0;
   this.modeName='home';this.finishedVisit=false;this.inFilm=false;
   this.reduced=matchMedia('(prefers-reduced-motion: reduce)');
-  const css=document.createElement('link');css.rel='stylesheet';css.href=new URL('./approach-film.css',import.meta.url);document.head.append(css);
+  const css=document.createElement('link');css.rel='stylesheet';css.href=new URL('./approach-film.css?v=r107-letterbox1',import.meta.url);document.head.append(css);
   const matte=this.overlay=document.createElement('div');matte.id='approachMatte';matte.setAttribute('aria-hidden','true');matte.hidden=true;
   document.getElementById('glass').after(matte);
   // Reversible experiment setting, no duplicate control handling or index markup.
   const row=document.createElement('label');row.className='approach-option';row.htmlFor='approachCinematic';
   const title=document.createElement('span');title.textContent='Кинорежим у Байкала';
   const input=this.setting=document.createElement('input');input.type='checkbox';input.id='approachCinematic';input.checked=this.enabled;
-  input.title='Плавные чёрные поля и скрытие интерфейса в конце поездки';
+  input.title='Кинематографические чёрные поля и скрытие интерфейса в конце поездки';
   row.append(title,input);
   document.querySelector('#gamePanel .trip-grid .options')?.append(row);
   input.addEventListener('change',()=>{prefs.approachFilm=input.checked;store();if(!input.checked)this.reset()});
@@ -36,27 +36,32 @@ export class ApproachFilm {
    if(e.pointerType!=='mouse'||document.pointerLockElement||!this.age)return;
    if(e.clientX<24||e.clientX>innerWidth-24||e.clientY<20||e.clientY>innerHeight-20||e.target.closest?.(TOOL))reveal()
   },{passive:true});
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)this.reset()});
-  this.reduced.addEventListener?.('change',()=>{if(this.reduced.matches)this.reset()});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)this.revealUntil=0});
+  this.reduced.addEventListener?.('change',()=>{if(this.reduced.matches){this.ui=0;this.paint()}});
  }
  get enabled(){return this.prefs.approachFilm!==false}
  reset(){
   this.age=this.ui=this.matte=this.wait=0;this.revealUntil=0;this.paint()
  }
  mode(mode){
-  this.modeName=mode;
-  if(mode==='home'||mode==='loading'){this.finishedVisit=false;this.inFilm=false}
-  if(!live(mode))this.reset();
+  const previous=this.modeName;this.modeName=mode;
+  // Pause, map and historical overlays retain the existing picture crop.
+  // Only a new load/home or explicit exit to free driving resets it.
+  if(mode==='home'||mode==='loading'&&previous!=='menu'){this.finishedVisit=false;this.inFilm=false;this.reset()}
   if(this.setting)this.setting.checked=this.enabled
  }
  // Synchronous handoff: the old overlay is removed and the exact relative
  // height is installed into the modal in the same event, before paint.
  beginFilm(){
-  const start=this.enabled&&!this.reduced.matches?clamp(this.matte/FINAL_MATTE):0;
-  this.inFilm=true;this.reset();return start
+  this.inFilm=true;this.reset();return 1
  }
  endFilm(){
   this.inFilm=false;this.finishedVisit=true;this.reset()
+ }
+ leave(){
+  // Explicit return to the car/free drive, or a successful road reset.
+  // Do not immediately reopen the crop while still on the same shoreline.
+  this.finishedVisit=true;this.reset()
  }
  paint(){
   const body=document.body,active=this.matte>.000001||this.ui>.000001;
@@ -65,15 +70,17 @@ export class ApproachFilm {
   this.overlay.hidden=!active;
   if(!active){
    delete body.dataset.approach;delete body.dataset.approachUi;
-   body.style.removeProperty('--approach-matte');body.style.removeProperty('--approach-ui');body.style.removeProperty('--approach-tool');return
+   body.style.removeProperty('--approach-matte');body.style.removeProperty('--cinema-matte');body.style.removeProperty('--approach-ui');body.style.removeProperty('--approach-tool');return
   }
   body.dataset.approach='';body.dataset.approachUi=this.ui>=.995?'hidden':'visible';
-  body.style.setProperty('--approach-matte',(this.matte*100).toFixed(4)+'%');
+  body.style.setProperty('--cinema-matte',(this.matte*100).toFixed(4)+'dvh');
+  body.style.setProperty('--approach-matte','var(--cinema-matte)');
   body.style.setProperty('--approach-ui',(1-this.ui).toFixed(4));
   body.style.setProperty('--approach-tool',mix(1,.24,this.ui).toFixed(4))
  }
  tick(dt){
-  if(this.inFilm||!live(this.modeName)||!this.enabled||this.reduced.matches||document.hidden){if(this.age||this.matte||this.ui)this.reset();return}
+  if(this.inFilm||!live(this.modeName)||document.hidden)return;
+  if(!this.enabled){if(this.age||this.matte||this.ui)this.reset();return}
   const location=this.scene();
   if(!location){this.finishedVisit=false;this.wait=0}
   const r=this.radio;
@@ -88,15 +95,12 @@ export class ApproachFilm {
   const focus=document.activeElement?.closest?.(HUD+','+TOOL);
   const controls=this.modeName==='play'&&(!document.getElementById('dash')?.hidden||!document.getElementById('recoveryHints')?.hidden);
   const reveal=!!(focus||controls||performance.now()<this.revealUntil);
-  const aim=active&&!reveal?smooth((this.age-1)/8.5):0;
+  const aim=active&&!reveal&&!this.reduced.matches?smooth((this.age-1)/8.5):0;
   const rate=aim>this.ui?1.8:4.6;
   this.ui+=clamp(aim-this.ui,-dt*rate,dt*rate);
   if(Math.abs(this.ui-aim)<.00001)this.ui=aim;
-  const first=FIRST_MATTE*smooth(this.age/5);
-  const extra=(DEEP_MATTE-FIRST_MATTE)*smooth((this.age-5)/5)*this.ui;
-  const target=first+extra;
-  // If UI is explicitly woken, the second stage retracts smoothly as well.
-  this.matte=target;
+  // Static final crop, not coupled to control opacity or pause state.
+  this.matte=active?FINAL_MATTE:0;
   this.paint()
  }
 }

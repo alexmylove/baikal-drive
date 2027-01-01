@@ -3,11 +3,15 @@
 const home = document.getElementById('home');
 const settings = document.getElementById('settings');
 const fields = [];
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 let opened;
 
 function close() {
   if (!opened) return;
-  const {button, list} = opened;
+  const {button, list, motion} = opened;
+  motion?.cancel();
+  list.style.removeProperty('transform-origin');
+  opened.motion = null;
   opened = null;
   button.setAttribute('aria-expanded', 'false');
   button.removeAttribute('aria-activedescendant');
@@ -29,15 +33,19 @@ function sync() {
 
 function position({button, list}) {
   const box = button.getBoundingClientRect();
-  const top = document.documentElement.hasAttribute('data-embedded') &&
+  const shellTop = document.documentElement.hasAttribute('data-embedded') &&
     !document.documentElement.hasAttribute('data-trip-active')
     ? parseFloat(getComputedStyle(home).getPropertyValue('--shell-top')) || 0 : 0;
-  const below = innerHeight - box.bottom - 12, above = box.top - top - 12;
+  const matte = document.getElementById('approachMatte');
+  const crop = matte && !matte.hidden ? parseFloat(getComputedStyle(matte,'::before').height) || 0 : 0;
+  const top = Math.max(shellTop, crop);
+  const below = innerHeight - crop - box.bottom - 12, above = box.top - top - 12;
   list.style.minWidth = box.width + 'px';
   const up = below < list.scrollHeight && above > below;
   list.style.maxHeight = Math.max(44, up ? above : below) + 'px';
   list.style.left = Math.max(8, Math.min(box.right - list.offsetWidth, innerWidth - list.offsetWidth - 8)) + 'px';
   list.style.top = (up ? box.top - 4 - list.offsetHeight : box.bottom + 4) + 'px';
+  return up;
 }
 
 function highlight(index) {
@@ -78,8 +86,18 @@ function open(field) {
   list.showPopover?.();
   button.setAttribute('aria-expanded','true');
   field.anchorY = button.getBoundingClientRect().top;
-  position(field);
+  const up = position(field);
   highlight(options.findIndex(o => o.selected));
+  // The actual list is already in its final fixed-layout rectangle. Opening
+  // changes only paint, so adjacent settings and the native value never jump.
+  if (!reducedMotion.matches && list.animate) {
+    list.style.transformOrigin = up ? 'center bottom' : 'center top';
+    const offset = up ? 5 : -5;
+    field.motion = list.animate([
+      {opacity:0, transform:`translateY(${offset}px) scaleY(.96)`},
+      {opacity:1, transform:'translateY(0) scaleY(1)'}
+    ], {duration:180, easing:'cubic-bezier(.2,.8,.2,1)', fill:'none'});
+  }
 }
 
 function choose(option) {
@@ -167,6 +185,13 @@ document.addEventListener('scroll', e => {
 }, true);
 window.addEventListener('resize', close);
 window.addEventListener('blur', close);
+reducedMotion.addEventListener?.('change', () => {
+  if (reducedMotion.matches && opened?.motion) {
+    opened.motion.cancel();
+    opened.motion = null;
+    opened.list.style.removeProperty('transform-origin');
+  }
+});
 sync();
 
 

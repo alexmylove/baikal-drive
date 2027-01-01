@@ -15,6 +15,7 @@ import {powerLines,spanWire} from './trolley-wire.js';
 import {signalState,stopOffset} from './traffic.js';
 import {serviceArea,pavedAt} from './fuel-stops.js';
 import {mark} from './history-tags.js';
+import {trimRingMedian} from './city-junction-clearance.js';
 export {signalState};
 function pedestrian(ctx,w,h){
  ctx.fillStyle='#cedf2f';ctx.fillRect(0,0,w,h);ctx.fillStyle='#e7e9ef';ctx.fillRect(18,18,w-36,h-36);
@@ -341,6 +342,7 @@ export function streets(seg,r,b,group,lampList,winter){
   }
   s=t
  }
+ if(seg===29)trimRingMedian(r,winter?b.snow:b.turf);
  for(const s of r.signals)if(within(s)){
   const stop=s===4638?4644.9:s,a=r.at(stop),w=width(stop);
   newSignal({...a,s},w,b,group,lampList,r);zebra(r,stop,b,winter)

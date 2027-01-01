@@ -166,6 +166,26 @@
           "url": "https://commons.wikimedia.org/wiki/File:Иркутск._Набережная_Ангары_Московские_триумфальные_ворота.jpg",
           "date": "1910-е годы",
           "modification": "Кадрирование уже использованной в карточке Московских ворот исторической открытки для показа самостоятельного объекта. Исходная копия невысокого разрешения, вырезка 288×170 px, не дорисовывали и не увеличивали. Полный отпечаток — по ссылке."
+        },
+        {
+          "src": "assets/history/r107-seminary-2025-river.webp",
+          "caption": "1 сентября 2025 года. Бывшее духовное училище с набережной: сохранившиеся арочные окна верхнего яруса и красная крыша. Нижний этаж частично закрыт зеленью.",
+          "author": "Вячеслав Бухаров (Vyacheslav Bukharov)",
+          "license": "CC BY-SA 4.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+          "url": "https://commons.wikimedia.org/wiki/File:Moscow_arches_in_Irkutsk_(September_2025)_-_0.jpg",
+          "date": "2025-09-01",
+          "modification": "Кадрирование исходного фото (4095, 1000, 5707, 1780 пикселей), пропорциональное уменьшение при необходимости, WebP Q90. Автоматическая дорисовка, фильтры, ретушь или подмена объектов не применялись. Лицензия производной фотографии сохранена."
+        },
+        {
+          "src": "assets/history/r107-seminary-2014-side.webp",
+          "caption": "12 сентября 2014 года. Боковой фасад бывшего духовного училища по пути к Московским воротам, вид со стороны улицы.",
+          "author": "Александр Зыков (Aleksandr Zykov)",
+          "license": "CC BY-SA 2.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+          "url": "https://commons.wikimedia.org/wiki/File:Irkutsk_(15858788682).jpg",
+          "date": "2014-09-12",
+          "modification": "Кадрирование исходного фото (915, 1080, 1450, 2180 пикселей), пропорциональное уменьшение при необходимости, WebP Q90. Автоматическая дорисовка, фильтры, ретушь или подмена объектов не применялись. Лицензия производной фотографии сохранена."
         }
       ],
       "gameCoordinate": [
@@ -473,7 +493,7 @@
           104.281622
         ],
         "nearestRouteM": 380,
-        "lateralDistanceM": 23.0
+        "lateralDistanceM": 23
       },
       "photoReference": {
         "title": "Рассмотреть фигуру основателя и постамент · Wikimedia Commons",
@@ -1854,7 +1874,7 @@
           104.281099
         ],
         "nearestRouteM": 2076,
-        "lateralDistanceM": 162.0
+        "lateralDistanceM": 162
       },
       "photoReference": {
         "title": "Рассмотреть памятник Вампилову у театра · Wikimedia Commons",
@@ -2458,7 +2478,7 @@
           104.289769
         ],
         "nearestRouteM": 2830,
-        "lateralDistanceM": 70.0
+        "lateralDistanceM": 70
       },
       "photoReference": {
         "title": "Фотографии Иркутского планетария",
@@ -2647,9 +2667,24 @@
         {
           "title": "Краеведческий календарь: передача кинотеатра «Мир» в 1985 году",
           "url": "https://xn--80afqy.xn--p1ai/upload/iblock/085/w3t3upkeokj52grlg4yifvv03j7qccoe.pdf#page=53"
+        },
+        {
+          "title": "Wikimapia.org — источник фотографий (CC BY-SA 3.0)",
+          "url": "https://wikimapia.org/"
         }
       ],
-      "photos": [],
+      "photos": [
+        {
+          "src": "assets/history/r107-aistenok-2022-facade.webp",
+          "caption": "7 сентября 2022 года. Театр кукол «Аистёнок»: сохранившийся колонный портик бывшего кинотеатра «Мир».",
+          "author": "Anna Kudryavtseva / Wikimapia.org",
+          "license": "CC BY-SA 3.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
+          "url": "https://wikimapia.org/12249286/Baykalskaya-ulitsa-32#/photo/8838689",
+          "date": "2022-09-07",
+          "modification": "Кадрирование исходного фото (4, 4, 1276, 958 пикселей), пропорциональное уменьшение при необходимости, WebP Q90. Ретушь, генерация и дорисовка не применялись. Лицензия CC BY-SA 3.0 сохранена."
+        }
+      ],
       "gameCoordinate": [
         52.275332,
         104.302836
@@ -2702,9 +2737,24 @@
         {
           "title": "Глагол: история кинотеатра и постановление горсовета от 5 января 1972 года",
           "url": "https://glagol38.ru/text/09-01-2022/002"
+        },
+        {
+          "title": "Wikimapia.org — источник фотографий (CC BY-SA 3.0)",
+          "url": "https://wikimapia.org/"
         }
       ],
-      "photos": [],
+      "photos": [
+        {
+          "src": "assets/history/r107-barguzin-2016-facade.webp",
+          "caption": "12 июля 2016 года. Кинотеатр «Баргузин» после реконструкции: вид с противоположной стороны Байкальской улицы.",
+          "author": "Mankuta / Wikimapia.org",
+          "license": "CC BY-SA 3.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
+          "url": "https://wikimapia.org/120758/Baykalskaya-ulitsa-107#/photo/5666341",
+          "date": "2016-07-12",
+          "modification": "Кадрирование исходного фото (1200, 260, 3400, 1730 пикселей), пропорциональное уменьшение при необходимости, WebP Q90. Ретушь, генерация и дорисовка не применялись. Лицензия CC BY-SA 3.0 сохранена."
+        }
+      ],
       "gameCoordinate": [
         52.26659,
         104.309837
@@ -2753,9 +2803,54 @@
         {
           "title": "Иркутская городская библиотека: открытие храма 30 сентября 2008 года",
           "url": "https://cbs-irkutsk.ru/9602/"
+        },
+        {
+          "title": "Wikimapia.org — источник фотографий (CC BY-SA 3.0)",
+          "url": "https://wikimapia.org/"
         }
       ],
-      "photos": [],
+      "photos": [
+        {
+          "src": "assets/history/r107-sofia-2015-front.webp",
+          "caption": "5 мая 2015 года. Храм Веры, Надежды, Любови и матери их Софии в Нижней Лисихе: фасад и купол со стороны парка.",
+          "author": "xmixa / Wikimapia.org",
+          "license": "CC BY-SA 3.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
+          "url": "https://wikimapia.org/18933025/ru/#/photo/4839222",
+          "date": "2015-05-05",
+          "modification": "Без кадрирования, пропорциональное уменьшение при необходимости, WebP Q90. Ретушь, генерация и дорисовка не применялись. Лицензия CC BY-SA 3.0 сохранена."
+        },
+        {
+          "src": "assets/history/r107-sofia-2016-cupola.webp",
+          "caption": "11 июля 2016 года. Золочёный купол и крест храма; архитектурная деталь.",
+          "author": "Mankuta / Wikimapia.org",
+          "license": "CC BY-SA 3.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
+          "url": "https://wikimapia.org/18933025/ru/#/photo/5665029",
+          "date": "2016-07-11",
+          "modification": "Без кадрирования, пропорциональное уменьшение при необходимости, WebP Q90. Ретушь, генерация и дорисовка не применялись. Лицензия CC BY-SA 3.0 сохранена."
+        },
+        {
+          "src": "assets/history/r107-sofia-2016-entrance.webp",
+          "caption": "11 июля 2016 года. Волнообразные линии лестницы и входного портала храма; летом часть фасада скрывает зелень.",
+          "author": "Mankuta / Wikimapia.org",
+          "license": "CC BY-SA 3.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
+          "url": "https://wikimapia.org/18933025/ru/#/photo/5665037",
+          "date": "2016-07-11",
+          "modification": "Без кадрирования, пропорциональное уменьшение при необходимости, WebP Q90. Ретушь, генерация и дорисовка не применялись. Лицензия CC BY-SA 3.0 сохранена."
+        },
+        {
+          "src": "assets/history/r107-sofia-2015-park.webp",
+          "caption": "5 мая 2015 года. Подход к храму через Лисихинский парк и мощёная площадка — вид среди деревьев.",
+          "author": "xmixa / Wikimapia.org",
+          "license": "CC BY-SA 3.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
+          "url": "https://wikimapia.org/18933025/ru/#/photo/4839221",
+          "date": "2015-05-05",
+          "modification": "Без кадрирования, пропорциональное уменьшение при необходимости, WebP Q90. Ретушь, генерация и дорисовка не применялись. Лицензия CC BY-SA 3.0 сохранена."
+        }
+      ],
       "gameCoordinate": [
         52.258244,
         104.328875
@@ -3602,7 +3697,7 @@
           104.852949
         ],
         "nearestRouteM": 69410,
-        "lateralDistanceM": 13.0
+        "lateralDistanceM": 13
       },
       "photoReference": {
         "label": "Архивное фото готовой композиции (2018)",

@@ -146,3 +146,16 @@ html[data-mobile] #dash #mobileCar #mobileFull{grid-column:span 2}
 @media(max-width:470px){
  html[data-mobile] [data-state=play] #distance{min-width:0;max-width:calc(100dvw - var(--ml) - var(--mr) - 293px);overflow:hidden}
 }
+/* Walking has no #tools bar on a phone. Keep a direct Escape affordance. */
+html[data-mobile] #walkUi #mobileFootPause{
+ position:absolute;top:var(--mt);left:var(--ml);z-index:5;display:grid;place-items:center;
+ width:44px;height:44px;min-height:44px;padding:0;border-radius:14px;
+ background:#101925e8;border:1px solid #fff2;touch-action:manipulation
+}
+html[data-mobile] #walkUi #mobileFootPause svg{
+ width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round
+}
+html[data-mobile] #walkUi.filming #mobileFootPause{display:none}
+/* Keep the longer Cyrillic swim label within its touch target. */
+html[data-mobile] #walkUi[data-foot-water=swim] #mobileRun{width:88px;min-width:88px;white-space:nowrap;font-size:13px;padding:6px}
+

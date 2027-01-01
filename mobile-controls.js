@@ -30,7 +30,21 @@ export function mobileControls({action,keys,getState,getStage,getSim,stereo,pref
  };
  hold('mobileRear','back','Назад',document.querySelector('.steer-pad')).setAttribute('aria-label','Взгляд назад, удерживать');
  hold('mobileHandbrake','handbrake','Ручник',document.querySelector('.pedal-pad'),true);
- hold('mobileRun','handbrake','Бег',byId('footMove'));
+ const walkUI=byId('walkUi'),run=hold('mobileRun','handbrake','Бег',byId('footMove'));
+ // A touch-only walker has the same Escape command as the keyboard.
+ // Do not route pause through the return-to-car buttons.
+ const footPause=icon(button('mobileFootPause','Пауза',()=>action('Escape')),'Пауза','M8 5v14m8-14v14');
+ footPause.className='round';footPause.setAttribute('aria-keyshortcuts','Escape');walkUI.append(footPause);
+ // The held input stays handbrake: walking consumes it as run, swimming
+ // consumes it as vertical ascent. Only the visible/accessibility label changes.
+ const waterControl=()=>{
+  const swimming=walkUI.dataset.footWater==='swim';
+  label(run,swimming?'Всплыть':'Бег');
+  const name=swimming?'Всплыть, удерживать':'Бег, удерживать';
+  if(run.getAttribute('aria-label')!==name)run.setAttribute('aria-label',name)
+ };
+ new MutationObserver(waterControl).observe(walkUI,{attributes:true,attributeFilter:['data-foot-water']});
+ waterControl();
  byId('footCamera').textContent='Вид';byId('footOut').textContent='Потушить';
  document.querySelector('#touch [data-control=brake]').setAttribute('aria-label','Тормоз, удерживать для заднего хода');
  // One shared car panel. Keep the existing radio and global controls in

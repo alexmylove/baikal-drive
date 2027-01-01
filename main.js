@@ -579,6 +579,7 @@ function reset(){
  const achievementDamageBefore=stage?.jet?.snapshotDamage?.()??null;
  if(!sim.recover()){setMode('play');return hud.notify(sim.refueling?'Идёт заправка':'Дорога занята. Попробуй ещё раз',sim)}
  stage.speedCameras?.discontinuity(); // successful recovery really relocates the car
+ approachFilm.leave();
  achievements.recovered(achievementDamageBefore,stage);
  stage.view.reset();stage.fx?.reset();
  hud.reset(sim);setMode('play');hud.notify('Снова на дороге',sim);write()
@@ -598,7 +599,7 @@ function finish(){
  put('save',snapshot());endLook=false;setMode('arrived')
 }
 function driveOn(ignite=true,cockpit=null){
- stage.walk?.leave();
+ stage.walk?.leave();approachFilm.leave();
  sim.resumeDrive(ignite);
  if(cockpit!==null)stage.view.set(cockpit);keys.clear();returnTo='play';endLook=false;
  setMode('play');write();
@@ -940,16 +941,17 @@ function tick(now){
  }
  const submitStart=mobile?performance.now():0;
  const achievementImpact=!!(sim.car.lastImpact||sim.car.roofImpact);
- // Temporary high-beam pulse (dip if already on high), never change the
- // manual switch or the automatic dusk setting. No wall-time callbacks.
+ // Pulse only the front high beams. Keep the driver's switch, tail
+ // lamps and automatic dusk setting unchanged, even if rendering fails.
  const jokester=state==='play'&&sim.irkutsk&&sim._irkutsk;
  audio.pilotHorn(jokester?.hornSeconds||0);
  if(jokester?.flash){
-  const savedBeam=stage.beam;
-  stage.beam=savedBeam===3?2:3;
-  try{stage.tick(dt)}finally{stage.beam=savedBeam}
+  const car=sim.car;
+  car.highBeamFlash=true;
+  try{stage.tick(dt)}finally{car.highBeamFlash=false}
  }else stage.tick(dt);
  if(!film()?.active){achievements.tick(dt,achievementImpact);stage.speedCameras?.tick(state==='play')}
+ else if(film().lift===null&&!film().paused)achievements.bench(dt,stage.walk,true);
  sim.hit=0;
  if(mobile)submitMs+=Math.min(50,performance.now()-submitStart);
  if(state==='walk'&&stage.walk.returned){driveOn(false,true);return}

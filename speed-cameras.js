@@ -1,5 +1,5 @@
 import {createCard,beginPixels,pixelStep,display} from './ticket-gallery.js';
-import {snapshot,stillValid,photoSizes,buildPhoto,submit,pollRead,freeRead,warm,releaseBuild,disposeWarm} from './ticket-capture.js';
+import {snapshot,stillValid,photoSizes,buildPhoto,submit,pollRead,freeRead,warm,releaseBuild,disposeWarm} from './ticket-capture.js?v=r107-readback-guard';
 import {NOTICE_DELAY,MIN_RENDER_GAP,nextPhotoAction,boundedItems,activate,frameHealth} from './ticket-budget.js';
 import {sites} from './speed-camera-data.js';
 import {Gate} from './speed-camera-gate.js';
@@ -139,10 +139,10 @@ export class SpeedCameras{
     const action=nextPhotoAction(j,now,safe());
     if(action==='finish')this.finish(j,now);
     else if(action==='poll'){
-     const t=performance.now(),raw=pollRead(j.read);if(raw)j.readMs.push(performance.now()-t);
+     const t=performance.now(),raw=pollRead(j.read,safe);if(raw)j.readMs.push(performance.now()-t);
      if(raw===false){freeRead(j.read);j.read=null;j.index++;j.nextRender=now+MIN_RENDER_GAP}
      else if(raw){const p=j.read;freeRead(p);j.read=null;j.pixels=beginPixels(raw,p.w,p.h)}
-    }else if(action==='pixels'){
+    }else if(action==='pixels'&&safe()){
      const t=performance.now(),frame=pixelStep(j.pixels);j.pixelMs=Math.max(j.pixelMs,performance.now()-t);
      if(frame){j.photos[j.index++]=frame;j.pixels=null;j.nextRender=now+MIN_RENDER_GAP}
     }else if(action==='build'&&safe()){
