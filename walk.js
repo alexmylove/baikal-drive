@@ -290,7 +290,7 @@ export class Walk {
   }
   if(this.mode!=='walk')return;
   if(this.wetFoot&&['KeyH','KeyP','KeyE','Digit5'].includes(code)){this.message('Сначала вернитесь на берег');return}
-  if(this.swimming&&code==='KeyG'){this.message('В воде нельзя курить');return}
+  if(this.swimming&&code==='KeyG')return;
   if(code==='KeyH')return this.rest();
   if(this.seated&&(code==='Escape'||code==='KeyP')){this.seated=false;return}
   if(code==='KeyC')this.external=!this.external;
@@ -632,7 +632,7 @@ export class Walk {
   this.finale.settle(cam)
  }
  ui(pack){
-  const film=this.mode==='film',free=this.mode==='walk';
+  const film=this.mode==='film',free=this.mode==='walk',touch=document.body.classList.contains('touch')||document.documentElement.hasAttribute('data-mobile');
   const set=(id,txt)=>{
    if(document.body.classList.contains('touch'))txt=txt.replace(/^[GPEH] · /,'').replace(/^(WASD|Мышью).*/,'Веди пальцем для обзора');
    if($(id).textContent!==txt)$(id).textContent=txt};
@@ -650,22 +650,23 @@ export class Walk {
    if(markVisible){marker.style.left=((q.x+1)*50).toFixed(2)+'%';marker.style.top=((1-q.y)*50).toFixed(2)+'%'}
   }
   marker.hidden=!markVisible;
-  // The driving HUD is hidden on foot. Keep explicit messages first,
-  // then briefly show a cleanup reminder with the resurfacing control.
+  // The driving HUD is hidden on foot. Keep actionable messages and the
+  // exact requested Baikal litter observation; no routine water instructions.
   const litter=this.swimming&&this.stage.dive?.nearTyre;
   if(!litter)this.sawLitter=false;
   if(litter&&!this.sawLitter&&!(this.msgUntil>this.clock)){
    this.sawLitter=true;
    if(this.litterClock===undefined||this.clock<this.litterClock||this.clock-this.litterClock>25){
     this.litterClock=this.clock;
-    this.message('Берегите Байкал. Уносите мусор с собой · '+(document.body.classList.contains('touch')?'Смотрите вверх, чтобы всплыть':'Space · всплыть'),3.5)
+    this.message('Увы, мы засрали Байкал',3.5)
    }
   }
   const text=film?'Байкал':this.mode==='enter'?'Возвращаемся в салон':!free?'Выходим из машины':
    this.seated?'У костра  ·  Байкал':this.sitPath?'К лавочке':this.msgUntil>this.clock&&(!destination||!this.msg.startsWith('Мышью'))?this.msg:
    destination?(canRest(this.p)?'Лавочка у костра':'Спуститесь к лавочке'):this.path?'WASD · Перейти на ручное управление':
    this.atWater?'Листвянка  ·  На берегу Байкала':this.onSteps?'Спуск к воде':'WASD  Ходьба  ·  Shift  Бег  ·  C  Вид';
-  set('footTitle',this.wetFoot&&this.msgUntil>this.clock?this.msg:this.swimming?(document.body.classList.contains('touch')?'Плывите стрелками · смотрите вниз, чтобы нырнуть, вверх — всплыть':'WASD · плыть по взгляду · Space · всплыть'):this.onIce?'Лёд Байкала · WASD · Shift — бег':this.waterMode==='wade'?'Мелководье · идите дальше, чтобы плыть':text);
+  const title=this.wetFoot?(this.msgUntil>this.clock?this.msg:''):text;
+  set('footTitle',title);$('footTitle').hidden=!title;
   $('footRest').hidden=!free||this.wetFoot||!(this.seated||this.sitPath||canRest(this.p));
   set('footRest',this.seated?'H · Встать':this.sitPath?'H · Остановиться':benchReady?'H · Сесть на лавку':'H · Сесть у костра');
   $('footBar').hidden=!free&&!film;
@@ -673,12 +674,12 @@ export class Walk {
   set('footGo',this.path&&!this.backIn?'Остановиться':this.atWater?'P · Панорама':destination&&!canRest(this.p)?'P · К лавочке':'P · К воде');
   set('footSmoke',pack.phase==='idle'?(pack.reservedOnly?'G · Последняя сигарета':'G · Закурить ('+pack.count+')'):'G · Затяжка');
   $('footSmoke').disabled=this.swimming;
-  if(this.swimming)set('footSmoke','В воде нельзя курить');
+  $('footSmoke').hidden=this.swimming&&!touch;
   $('footOut').hidden=this.swimming||pack.phase==='idle';
   $('footGo').hidden=film||this.seated||!(destination||this.atWater||nearCastle(this.door,this.p)||this.p.s>71606&&this.p.s<71693||this.p.s>=71812&&this.p.s<72115);
   $('footBack').hidden=this.wetFoot;
   if(this.wetFoot)$('footGo').hidden=true;
-  $('footCamera').hidden=film;
+  $('footCamera').hidden=film||(this.wetFoot&&!touch);
   $('footDrive').hidden=!free;
   $('footMove').hidden=!free||this.seated
  }

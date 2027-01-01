@@ -123,6 +123,15 @@ body[data-shore]{--cinema-matte:11.6dvh}
 @media(max-height:380px) and (min-width:741px){
  #shoreSignature{font-size:clamp(9.25px,min(1.48vw,calc((var(--matte-h) - env(safe-area-inset-bottom)) / 2.45)),13px)}
 }
+/* Exact three-line sign-off; retain the existing matte and compact controls. */
+@media(max-height:520px) and (orientation:landscape){
+ #shoreSignature{font-size:clamp(8px,min(1.48vw,calc((var(--matte-h) - env(safe-area-inset-bottom)) / 3.8)),13px);line-height:1.16}
+ #shoreFarewell{gap:0}
+}
+@media(orientation:portrait) and (max-width:780px){
+ #shoreSignature{font-size:clamp(8px,min(2.9vw,calc((var(--matte-h) - env(safe-area-inset-bottom) - 4px) / 7.2)),13px);line-height:1.16}
+ #shoreSignature nav a{line-height:1.1}
+}
 #shoreActions{font-size:clamp(12px,min(1.7vw,3.2dvh),16px)}
 
 /* Quiet white mission titles; only the original blue credits accent is portfolio lime. */
