@@ -59,6 +59,71 @@ export function kirovPose(r,s,inner,contact=true){
  return {x,z,h,y,d:a.d+(b.d-a.d)*f,scale:a.scale+(b.scale-a.scale)*f}
 }
 
+// #080. Clip only the walk over the short extension laid by streets().
+// The split is made before tyre triangles are registered. Preserve the
+// authored UVs, winding and height of every surviving piece.
+function kirovTip(r,b,color){
+ const walk=b.sidewalk,mid=r.at(1225);
+ const ref=(s,d,y=0)=>{const p=r.at(s,d);return [p.x,p.y+y,p.z]};
+ const a=ref(1222,-9.2),c=ref(1228,-9.2);
+ const start=r.at(1222),end=r.at(1228);
+ const planes=[
+  v=>(v[0]-start.x)*start.fx+(v[2]-start.z)*start.fz-.005,
+  v=>(end.x-v[0])*end.fx+(end.z-v[2])*end.fz-.005,
+  v=>(v[0]-a[0])*(a[2]-c[2])+(v[2]-a[2])*(c[0]-a[0]),
+  v=>-5-(v[0]-mid.x)*mid.rx-(v[2]-mid.z)*mid.rz
+ ];
+ const N=walk.idx.length;
+ for(let j=0;j<N;j+=3){
+  const k=3*walk.idx[j];
+  if(Math.abs(walk.pos[k]-mid.x)>24||Math.abs(walk.pos[k+2]-mid.z)>24)continue;
+  const ids=walk.idx.slice(j,j+3);
+  let poly=ids.map(i=>[...walk.pos.slice(i*3,i*3+3),walk.uv[i*2],walk.uv[i*2+1]]);
+  if(planes.some(f=>poly.every(v=>f(v)<=0)))continue;
+  const saved=[];
+  for(const f of planes){
+   const keep=[],cut=[];
+   let p=poly.at(-1);
+   for(const q of poly){
+    const u=f(p),v=f(q);
+    if((u<0)!==(v<0)){
+     const m=p.map((x,i)=>x+(q[i]-x)*u/(u-v));
+     keep.push(m);cut.push(m)
+    }
+    (v<0?keep:cut).push(q);p=q
+   }
+   if(keep.length>=3)saved.push(keep);
+   poly=cut;
+   if(!poly.length)break
+  }
+  if(poly.length<3)continue;
+  const first=walk.idx.length;
+  for(const face of saved){
+   const base=walk.pos.length/3;
+   for(const v of face){
+    walk.pos.push(v[0],v[1],v[2]);walk.nor.push(0,1,0);walk.uv.push(v[3],v[4]);
+    walk.color.push(...walk.color.slice(k,k+3))
+   }
+   for(let i=2;i<face.length;i++)walk.idx.push(base,base+i-1,base+i)
+  }
+  // Keep the boundary of the pre-existing mapped batch stable.
+  const n=walk.idx.length;
+  for(let i=0;i<3;i++)walk.idx[j+i]=n>first?walk.idx[n-3+i]:ids[0];
+  if(n>first)walk.idx.length=n-3
+ }
+ // Close the exposed sidewalk sides without a cap crossing the paint.
+ const face=(p,q)=>b.solid.quad(p,q,[q[0],q[1]+.118,q[2]],[p[0],p[1]+.118,p[2]],0xa9a7a4);
+ face(ref(1222,-6.58),a);face(a,c);face(c,ref(1228,-6.32));
+ // Estimated outline from the recorded near-tip bounds, no physical mesh.
+ const line=(p,q)=>{
+  const dx=q[0]-p[0],dz=q[2]-p[2],w=.065/Math.hypot(dx,dz);
+  const edge=(v,i)=>[v[0]-i*w*dz,v[1],v[2]+i*w*dx];
+  b.paint.quad(edge(p,-1),edge(p,1),edge(q,1),edge(q,-1),color,undefined,[0,1,0])
+ };
+ const tip=ref(1222.2,-6.53,.022),left=ref(1227.53,-8.87,.022),right=ref(1227.53,-4.81,.022);
+ line(tip,left);line(left,right);line(right,tip)
+}
+
 // Broken guides through the shared asphalt. Their ends stop before the
 // existing crosswalk on Lenina. Both are nonphysical pigment.
 export function approachMarkings(world,b){
@@ -74,7 +139,7 @@ export function approachMarkings(world,b){
   };
   directionArrow(b.paint,sample,color,lane<2?-1:0,lane!==0)
  }
- // Split guide only. No painted gore, raised divider or fictitious kerb.
+ kirovTip(r,b,color);
  const branch=[[-18366.65,-15199.18],[-18358.1,-15187.54],[-18348.63,-15180.6],
   [-18340.94,-15178.31],[-18330.98,-15178.55],[-18318.92,-15182.6]];
  sideLine(world,b.paint,branch,0,50.4,color,true,9.3);

@@ -47,19 +47,19 @@ function span(b,a,c,side,winter,seed){
  }
  if(Math.max(a.f,c.f)>.22)b.metal.contact?.edge(at(A,a.d+side*.097,a.h+.411),at(C,c.d+side*.097,c.h+.411),.11,.361,'barrier');
 }
-// [s0,s1,side (0=both),absolute d (negative=offset from road edge),base,taper,post pitch]
+// [s0,s1,side (0=both),absolute d (negative=offset from road edge),base,taper,post pitch,first post number]
 export function guardRails(r,b,lo,hi,runs,winter){
  for(const run of runs){
-  const [start,end,which,,,,pitch=2]=run;
+  const [start,end,which,,,,pitch=2,first=0]=run;
   if(end<=lo||start>=hi)continue;
   for(const side of which?[which]:[-1,1]){
    const finish=Math.min(end,hi);
    let a=section(r,Math.max(start,lo),run,side),id=Math.floor((a.p.s-start)/pitch);
    while(a.p.s<finish-1e-4){
     const t=Math.min(finish,start+(id+1)*pitch);
-    if(Math.abs(a.p.s-start-id*pitch)<.0001)bracket(b,a,side,id);
+    if(Math.abs(a.p.s-start-id*pitch)<.0001)bracket(b,a,side,id+first);
     const c=section(r,t,run,side);
-    span(b,a,c,side,winter,id>>1);a=c;id++
+    span(b,a,c,side,winter,(id+first)>>1);a=c;id++
    }
   }
  }

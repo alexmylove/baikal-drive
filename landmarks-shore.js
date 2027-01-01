@@ -325,7 +325,16 @@ function foreshore(world,b,index,start,finish){
     const base=mid<71577||Math.max(a.edge,c.edge)>17.13;
     if(clear&&base){
       const dry=shoreGaps.some(([u,v,d])=>s<v+.3&&c.s>u-.3&&d<Math.max(a.head,c.head)+1);
-      if(!dry)beachStrip(b.gravel??b.concrete??b.solid,a,c,winter);
+      if(!dry){
+        const layer=b.gravel??b.concrete??b.solid;
+        beachStrip(layer,a,c,winter);
+        // Under the existing truss, a lower walkway overlaps the shingle.
+        // Reuse only the three visible rows across that seam as top faces.
+        // The high deck and the last submerged row stay separate.
+        if(a.s===68418||a.s===68420){
+          for(let j=4;j<=6;j++)b.solid.contact?.stepTop(layer,layer.idx.length-(8-j)*6)
+        }
+      }
       if(a.retained&&c.retained){
         retainingWall(b,a,c,winter,Math.floor(s/2));
         const raised=hasParapet(mid);

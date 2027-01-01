@@ -43,7 +43,7 @@ import {leninaIds,makeLenina,lenina13a} from './city-lenina.js';
 import {outerIds,outerStreet,forecourtNoise} from './outskirts.js';
 import {bayApartments,hospitalElevation,retail126,panelRowTone,panelRowEnd} from './city-bay-fronts.js';
 import {bayIds,bayStreet} from './vehicle-bay.js';
-import {birch as drawTree,courtyard,undergrowth,bush,clearing} from './verge.js';
+import {birch as drawTree,courtyard,undergrowth,bush,clearing,nikolaRoadTree} from './verge.js';
 import {makeQuay,quayIds} from './landmarks-quay.js';
 import {curbReserved,streetLife,onStopPad} from './vehicle-park.js';
 import {streetFile,pavingLevel,layOut,chevrons,exitNear} from './crossings.js';
@@ -76,6 +76,7 @@ function cinemaCourt(x,z){
  return u> -44.27&&u<21.16&&v> -15.71&&v<4||u>=21.16&&u<42.8&&v> -15.71&&v<31.59||u>38&&u<58&&Math.abs(v+10.94+.95*(u-48.4))<2.75
 }
 function tree(b,p,h,idx,rnd,near,winter){
+ if(nikolaRoadTree(p[0],p[2]))return drawTree(consumeTree,p,h,idx,rnd,near,winter);
  // Keep seeded positions everywhere else identical; omit geometry AND its collider.
  if((Math.abs(p[0]+17923.22)<.42&&Math.abs(p[2]+13997.71)<.41)||(Math.abs(p[0]+18322.10)<.37&&Math.abs(p[2]+14922.00)<.38)||stairCorridor(p[0],p[2])||cinemaCourt(p[0],p[2])||sedovaVerge(p[0],p[2])||cutting(p[0],p[2])||clinicPlaza(p[0],p[2])||underSpanPlan(p[0],p[2],2.7)||insideBuilding(p[0],p[2]))return drawTree(consumeTree,p,h,idx,rnd,near,winter);
  b.metal.contact?.circle(p[0],p[1]-.25,p[2],clamp(.015*h,.065,.37),h+.35,'tree');
@@ -90,6 +91,11 @@ function plantStands(world,i,b,list,from=0,to=list?.length??0,rnd=rng(i*61+991))
   const [x,z,height,kind,d]=list[idx];
   const p=r.past(x,z),w=width(p.s),gap=d<0?w.l-d:d-w.edge;
   if(shoreLot(p.s,d))continue;
+  // Do not seed trees or hidden trunk contacts inside the fenced worksite.
+  // Consume the same foliage stream so later positions remain deterministic.
+  if(i===2&&p.s>637&&p.s<696&&p.d>11&&p.d<40&&kind<6){
+   drawTree(consumeTree,[x,p.y,z],height,kind,rnd,Math.abs(d)<31,world.winter);continue
+  }
   if(x>-18431&&x<-18258&&z>-15504&&z<-15466)continue;
   if(gap<3.6&&curbReserved(r,p.s,Math.sign(d)))continue;
   const y=world.ground(x,z,p);

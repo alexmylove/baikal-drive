@@ -1,3 +1,4 @@
+import {retainingEnd,retainingSection} from './quay-retaining.js';
 import {solidAt,padAt} from './landmarks-square.js';
 // Pedestrian crossing of Nizhnyaya Naberezhnaya and the Eternal Flame axis.
 // OSM 44123742, 80927131, 80927125. The crossing is lifted, not the road.
@@ -104,15 +105,16 @@ function mulberry(b,x,y,z,h){
 }
 
 function abutments(b){
-  const lo=397,hi=601;
-  const scale=s=>Math.max(0,1-((s-506)/(s>506?96:109))**2);
+  const lo=397;
   for(const side of sides){
-    const high=s=>.14+scale(s)*4.387;
-    const top=(s,offset,h=0)=>b.point(s,side*offset,high(s)+h);
+    const hi=retainingEnd(side);
+    const high=s=>retainingSection(s,side).h;
+    const offset=s=>retainingSection(s,side).d-7.916;
+    const top=(s,d,h=0)=>b.point(s,side*(d+offset(s)),high(s)+h);
     for(let i=lo;i<hi;i+=3){
       const a=i,c=Math.min(hi,i+3);
       if(a>=c)break;
-      const l=b.point(a,7.61*side,-.413),m=b.point(c,7.61*side,-.413);
+      const l=b.point(a,(7.61+offset(a))*side,-.413),m=b.point(c,(7.61+offset(c))*side,-.413);
       const q=top(c,7.916),p=top(a,7.916);
       const inside=side>0?[m,l,p,q]:[l,m,q,p];
       b.face(...inside,grey,.847+.112*b.random());
@@ -123,9 +125,10 @@ function abutments(b){
       const depth=side>0?14.731:22.847;
       const low0=b.point(a,side*depth,-.155),low1=b.point(c,side*depth,-.155);
       const back=side>0?[u,t,low0,low1]:[t,u,low1,low0];
+      if(c===hi)b.face(m,q,u,low1,grey);
       if(b.mats?.turf)b.lawn.quad(...back,b.winter?0xebf0ed:0xb8ccac,[a/6,0,c/6,1]);
       else b.face(...back,b.winter?snow:0x6e8644);
-      if(side===1&&(i<499||i>512)&&i>418&&i<561&&i%2){
+      if(side===1&&(i<499||i>512)&&i>418&&i<521&&i%2){
         const [x,y,z]=top(a,9.689,-high(a)*.219-.107);
         mulberry(b,x,y,z,1.084+b.random()*.669);
       }

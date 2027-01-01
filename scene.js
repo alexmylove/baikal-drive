@@ -472,6 +472,15 @@ export class Stage{
   // Begin physical admission only once the close representation is decoded.
   // A cold start can time out; omit the unseen first placement, not its mesh.
   const initialFleet=sim.traffic.renderCars??sim.traffic.cars;
+  // The civilian Camry starts close on some dual-road resumes. Start its
+  // existing first middle request before the parked rows, never another tier.
+  if(!refresh&&!phone&&!desktopTier&&this.style==='high'){
+   const i=initialFleet.findIndex(v=>v.active&&v.variantId===0&&v.s>sim.p.s&&v.s-sim.p.s<75);
+   if(i>=0&&this.others[i].userData.fleetLoading){
+    const v=initialFleet[i],d=Math.hypot(v.x-sim.car.x,v.z-sim.car.z);
+    if(d>=34&&d<=68)this.others[i].userData.setDistance?.(d)
+   }
+  }
   await Promise.all([this.world.prepare(sim.p),ready,waitFirstImpreza(),waitFirstDetailedFleet(initialFleet,sim.p.s)]);
   sim.traffic.canSpawnFleet=canSpawnFleet;
   if(!refresh){

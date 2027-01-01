@@ -101,6 +101,9 @@ function lights(world,b,g,index){
  for(let s=64643;s<68400;s+=33.84){
   if(s>67427&&s<67730)pole(s,5.969,s<67510);
   else if(s>66970&&s<67152)pole(s,4.484,true);
+  // The oblique exit of way 82212646 crosses the standard lamp pitch.
+  // Keep the entire fixture and its light together on the inland verge.
+  else if(Math.abs(s-67384.04)<.01)pole(s-2,width(s-2).l-1.98,true);
   else pole(s,width(s).l-1.98,s<66690||s>67183)
  }
  for(let i=0;i<125;i++){

@@ -191,12 +191,12 @@ function landing(r,b,row,winter){
   }
  }
 }
-function rails(b,p,x,start,end,ha,hh,col=paint,contactSource=null){
+function rails(b,p,x,start,end,ha,hh,col=paint,contactSource=null,endPost=true){
  const n=Math.max(1,Math.ceil((end-start)/2.58));
  const pos=(t,k)=>at(p,x,mix(ha,hh,t)+k,mix(start,end,t));
  for(let k=0;k<=n;k++){
   const t=k/n;
-  b.metal.rod(pos(t,-.12),pos(t,1.087),.038,col,5);
+  if(k<n||endPost)b.metal.rod(pos(t,-.12),pos(t,1.087),.038,col,5);
   if(k===n)continue;
   for(const h of [.46,1.047])b.metal.rod(pos(t,h),pos((k+1)/n,h),.034,col,5);
   // Steep gangways exceed the generic rod slope threshold.
@@ -269,7 +269,15 @@ function barge(r,b,g,winter){
    b.metal.box(p,x,.053,k,.258,1.962,.226,charcoal);
    tyre(b,p,side*7.386,1.41,k,.508)
   }
-  rails(b,p,side*6.858,0,len,2.31,2.31,0x8e988d)
+  if(side<0){
+   // The gangway ends on this deck. Trim only the crossing portions
+   // of the two shore-side rail spans. Keep the remaining post pitch.
+   const end=r.at(68420,27.12),centre=(end.x-p.x)*p.fx+(end.z-p.z)*p.fz;
+   const half=3.33*.5-.087,next=2*len/Math.ceil(len/2.58);
+   rails(b,p,-6.858,0,centre-half,2.31,2.31,0x8e988d,'pier-rail-barge');
+   rails(b,p,-6.858,centre+half,next,2.31,2.31,0x8e988d,null,false);
+   rails(b,p,-6.858,next,len,2.31,2.31,0x8e988d)
+  }else rails(b,p,side*6.858,0,len,2.31,2.31,0x8e988d)
  }
  const grey=winter?0xe4e9e9:0xbdb9ad;
  b.metal.box(p,-2.047,2.269,18.79,4.987,2.27,8.29,grey);
@@ -289,7 +297,9 @@ function barge(r,b,g,winter){
   ctx.textAlign='center';ctx.fillText('ВСРП   № 2501',w*.5,h*.754)
  }));
  const top=r.at(68420).y+.118;
- walkdown(r,b,68420,8.5,68420,12.95,top,2.47,2.72,winter);
+ // Start over the existing flush cap. The second tread must clear
+ // the outer quay face plus the pedestrian radius.
+ walkdown(r,b,68420,8.86,68420,12.95,top,2.47,2.72,winter);
  walkdown(r,b,68420,24.25,68420,27.12,2.47,2.31,3.33,winter)
 }
 function moor(r,g,boats,type,s,d,angle){

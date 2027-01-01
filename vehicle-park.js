@@ -6,6 +6,7 @@ import {axis,at,Batch,boardTexture} from './mesh.js';
 import {width,isTown,clamp,smooth,mix,rng} from './route.js';
 import {desktopTier} from './desktop-quality.js';
 import {stopInsets} from './city-bay-fronts.js';
+import {quayWorks} from './quay-works.js';
 import {parked,palette,parkingInstances} from './vehicle-lot.js';
 
 const PI=Math.PI,TAU=2*PI;
@@ -858,12 +859,12 @@ export function streetLife(group,route,segment,winter,mats,b,world=null){
   const stops=stations(route).filter(p=>here(p.s)),parking=bays.filter(row=>here(row[0]));
   pedestrianDetail(route,segment,b,winter,world);
   const mapped=mappedPlatforms.filter(row=>here(row[0]));
-  parkingRows(group,route,parking,winter,b,world,stops,mapped);
+  parkingRows(group,route,parking,winter,b,world,stops,mapped,segment===2?quayWorks:null);
 }
 
 // rows: [station, offset, spaces, perpendicular, OSM way id, sign?].
-export function parkingRows(group,route,rows,winter,b,world=null,stops=[],mapped=[]){
-  if(!stops.length&&!rows.length&&!mapped.length)return;
+export function parkingRows(group,route,rows,winter,b,world=null,stops=[],mapped=[],extraRow=null){
+  if(!stops.length&&!rows.length&&!mapped.length&&!extraRow)return;
   const types=assets(),extra={};
   for(const name in types)extra[name]=new Batch();
   const shelter={...b,paper:extra.paper,shelterGlass:extra.shelterGlass,autoGlass:extra.autoGlass};
@@ -871,6 +872,7 @@ export function parkingRows(group,route,rows,winter,b,world=null,stops=[],mapped
   for(const row of mapped)mappedTractStop(route,world,row,shelter,winter);
   const cars={...b,...extra,parked:[]};
   for(const row of rows)lot(cars,route,row,winter,world);
+  if(extraRow)extraRow(route,cars,winter,group,palette,uv,trafficBoard,b.bulbs);
   parkingInstances(group,cars.parked);
   for(const [name,batch] of Object.entries(extra)){
     const o=batch.emit(group,types[name],name==='paint'||name==='autoGlass',name!=='shade');
@@ -878,7 +880,7 @@ export function parkingRows(group,route,rows,winter,b,world=null,stops=[],mapped
       o.name='Street · '+name;
       if(name==='shade'){
         o.renderOrder=-2;
-        if(cars.parked.some(v=>v.roofY!==undefined))o.userData.parkedRoofY=cars.parked.map(v=>v.roofY)
+        if(cars.quayRoofs?.length||cars.parked.some(v=>v.roofY!==undefined))o.userData.parkedRoofY=cars.parked.map(v=>v.roofY).concat(cars.quayRoofs||[])
       }
     }
   }

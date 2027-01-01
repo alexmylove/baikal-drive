@@ -1,4 +1,4 @@
-import {angle,clamp,FINISH,width} from './route.js';
+import {angle,clamp,FINISH,LENGTH,width} from './route.js';
 import {PORT,approach,progress} from './port-road.js';
 import {twoLaneTract} from './road-edge.js';
 
@@ -137,7 +137,11 @@ export class IrkutskPilot{
   for(const a of cars){
    if(!a.active)continue;
    const ds=a.s-p.s, aw=width(a.s);
-   if(ds< -12||ds>515||Math.abs(a.d-urbanLine(aw))>1.3+a.wid*.5)continue;
+   if(ds< -12||ds>515)continue;
+   // An oncoming lane across a taper reaches the borrowed stripe as
+   // the median ends. Compare lane offsets in the same cross-section.
+   const offset=a.dir<0&&!a.dynamic?aw.split:0;
+   if(Math.abs(a.d-urbanLine(aw))>1.3+a.wid*.5&&Math.abs(a.d+offset-urbanLine(aw))>1.3+a.wid*.5)continue;
    const range=ds-(a.len*.5+3.4);
    if(a.dir<0?range<travel+Math.max(9,a.speed)*eta+12:range<15+v*.5)return false
   }
@@ -653,8 +657,10 @@ export class IrkutskPilot{
   const v=Math.hypot(car.speed,car.lateralSpeed),port=p.s>=PORT,m=port?progress(p):p.s;
   if(m>=FINISH-16)return null;
   const w=port?null:width(m);
-  if(w){
-   this.corridor(car,p,w,cars,gap,lead);
+  // NPCs still occupy the quay after the steering path changes to
+  // approach(). Track their actual positions until the fleet despawns.
+  if(!port||m<=LENGTH+103){
+   this.corridor(car,p,w||width(p.s),cars,gap,lead);
    gap=this.gap;lead=this.front
   }
   if(m>=this.best+2){this.best=m;this.stale=0}
@@ -759,7 +765,7 @@ export class IrkutskPilot{
    if(!this.urban&&this.arc&&(open||v>4&&gap>26&&!this.lane&&!this.nearby)){
     const nose=this.arc>0?Math.abs(this.arc):0;
     const inset=dest.fw<4.2?Math.min(dest.fw*.5+.27,2.1):
-      2.48+clamp((nose-.45)*.7,0,.72);
+      (alongside&&!this.lane&&dest.split>.02&&dest.n>1?1.95:2.48)+clamp((nose-.45)*.7,0,.72);
     const left=dest.nb===0?dest.l+(this.lane>=2&&this.nearby?1.87:2.28):dest.n===1?dest.l+2.03:dest.c+(dest.split>.02?2.23:1.12);
     d=clamp(d,Math.min(left,dest.r-inset),dest.r-inset)
    }

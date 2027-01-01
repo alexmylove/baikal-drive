@@ -221,7 +221,7 @@ const westMerge=[.093,.658,1.354,1.686,1.596,1.336,.921,.422];
 export function streets(seg,r,b,group,lampList,winter){
  const start=seg*250,end=start+250,lo=seg===0?-90:start,hi=end>LENGTH?71696:end;
  const within=s=>s>=lo&&s<hi;
- const breaks=[...r.signals,...r.crossings,636,2450,2946,3140,3816,4175,4566,5120,7559,7899,FUEL-56,FUEL+88].filter(s=>s>lo-22&&s<hi+22);
+ const breaks=[...r.signals,...r.crossings,2450,2946,3140,3816,4175,4566,5120,7559,7899,FUEL-56,FUEL+88].filter(s=>s>lo-22&&s<hi+22);
  const cuts=breaks.map(s=>[s-5.3,s+5.3]);
  if(seg===18)cuts.push([4640,4648]);
  if(seg===20)cuts.push([5066,5088]);
@@ -249,6 +249,9 @@ export function streets(seg,r,b,group,lampList,winter){
   }else quadRoad(b.road,a,q,A.l,A.edge,B.l,B.edge,0,0,roadColor,[(A.l-A.c)/6.4,s/6.4,(A.edge-A.c)/6.4,t/6.4]);
   for(let side of [-1,1]){
    const edge=side>0?A.edge:A.l,edge2=side>0?B.edge:B.l;
+   // At the works the asphalt shoulder replaces the old curb and walk.
+   // The four original lanes, their marks and their widths are untouched.
+   if(side>0&&s>=542&&s<670)continue;
    const stop=side<0&&serviceArea(s,-4.35);
    const mouth=stop&&(pavedAt(stop,s,-4.35)||pavedAt(stop,t,-4.35));
    const rightLot=side>0&&((s<66748&&t>66738)||(s<66885&&t>66876));
@@ -268,6 +271,12 @@ export function streets(seg,r,b,group,lampList,winter){
    }else if(nearGas&&side===1){
     const far1=A.r+fuelDepth(s),far2=B.r+fuelDepth(t);
     stationPad(b.road,a,q,edge,edge2,far1,far2,winter)
+   }else if(side<0&&s>=1222&&s<1228){
+    // #080. Continue the pavement at road grade to the recessed walk.
+    // Keep the downstream snow sequence unchanged.
+    if(winter)rnd();
+    quadRoad(b.road,a,q,-9.2,edge,-9.2,edge2,0,0,roadColor,
+     [(-9.2-edge)/6.4,s/6.4,0,t/6.4])
    }else if(ringMouth){
     // The true return roadway is drawn across this opening by ringPaint.
    }else if(!noCurb&&city){
@@ -369,6 +378,8 @@ export function streets(seg,r,b,group,lampList,winter){
   if(breaks.some(v=>Math.abs(v-s)<9)||s<18&&s>=0||Math.abs(s-FUEL)<102)continue;
   const p=r.at(s),w=width(s);
   if(s<545)lamp(b,p,p.bank-2.6,true);
+  // Double-arm posts at the actual corners are built with the enclosure.
+  if(s===578)continue;
   const post=d=>{
    if(s>12000&&s<15500&&underSpanPlan(p.x+p.rx*d,p.z+p.rz*d,2.4))return;
    if(s>1086&&s<2020){legacyLamp(b,p,d,winter);b.bulbs?.push([...at(p,d,6.8),true])}
@@ -378,16 +389,18 @@ export function streets(seg,r,b,group,lampList,winter){
    }
   };
   const stop=serviceArea(s,-4.35);
-  if(!(stop&&pavedAt(stop,s,-4.35))&&!exitNear(s,-1,.85,1.3)&&!(s>=7886&&s<=7954))post(w.l-.85);
-  if(town&&!exitNear(s,1,.92,1.35)&&s>640&&s<10499&&w.fw>6&&!(s>2945&&s<2975))post(w.r+.92);
+  // Keep both the lamp foot and its span anchor on the remaining walk.
+  const wireWidth=s===1224?{...w,l:-9.51}:w;
+  if(!(stop&&pavedAt(stop,s,-4.35))&&!exitNear(s,-1,.85,1.3)&&!(s>=7886&&s<=7954))post(wireWidth.l-.85);
+  if(town&&!exitNear(s,1,.92,1.35)&&s>670&&s<10499&&w.fw>6&&!(s>2945&&s<2975))post(w.r+.92);
   if(s<7503&&(s+pitch<400||s>=606)){
    const q=r.at(s+pitch);
    if(s<1120)for(let k of [-.65,.65]){const pt=r.at(s+pitch*.5),h=6.9;const x=at(pt,k,h-.34);b.metal.rod(at(p,k,h),x,.012,0x292928,3);b.metal.rod(x,at(q,k,h),.012,0x292928,3)}
-   spanWire(b,p,w)
+   if(s!==612)spanWire(b,p,s===646?{...wireWidth,r:12.28}:wireWidth)
   }
  }
  for(const [s,t,light] of signs)if(within(s)){
-  const p=r.at(s),d=width(s).edge+2.9;
+  const p=r.at(s),d=width(s).edge+(s===545?5.78:2.9);
   for(let k of [-1.34,1.34])b.metal.rod(at(p,d+k,-.3),at(p,d+k,3.1),.065,metal);
   const board=()=>roadSign(group,p,d,2.82,-.09,4.84,1.03,signTexture(t,light),.07);
   if(s===48219||s===53839)mark(b,s===48219?'taltsy':'bolshaya-rechka',board,group);else board();

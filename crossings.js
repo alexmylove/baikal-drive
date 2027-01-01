@@ -227,14 +227,22 @@ export function layOut(world,b,bin){
   const kind=int(),count=int(),n=int()+65536*int(),verts=[];
   const surface=kind===2?b.sidewalk:b.road;
   const scale=kind===2?3.9:6.4;
+  // Mapped sidewalk triangles in this cell used to poke up through the
+  // asphalt of the parking bays. Clip only complete triangles inside them.
+  const covered=kind===2&&station>749&&station<751?new Uint8Array(count):null;
   const color=(world.winter?[0xeef1f4,0xe9ebed,0xe0e2e5]:[0xc4c5c6,0xb9babb,0xdedcda])[kind];
   const base=surface.pos.length/3;
   for(let k=0;k<count;k++){
    const pt=position(kind);verts.push(pt);
+   if(covered&&pt[0]>-18516&&pt[0]<-18465&&pt[2]>-15816&&pt[2]<-15724){
+    const t=world.route.past(pt[0],pt[2]);
+    covered[k]=t.s>=586&&t.s<670.12&&t.d>6.66&&t.d<11.94
+   }
    surface.vertex(pt,up,color,(pt[0]-cx)/scale,(pt[2]-cz)/scale)
   }
   for(let k=0;k<n;k+=3){
    const a=int(),d=int(),c=int(),p=verts[a],q=verts[d],r=verts[c];
+   if(covered&&covered[a]&&covered[d]&&covered[c])continue;
    if(shoreCell&&(kind===2||station>71400&&kind===1)){
     const x=(p[0]+q[0]+r[0])/3,z=(p[2]+q[2]+r[2])/3;
     if(kind===2&&quay(x,z))continue;
@@ -369,7 +377,8 @@ export function chevrons(r,i,group){
  for(const e of openings(i)){
   const [s,side,half,t,grade,guide]=e;
   // OSM 80362795 now continues to the built Solnechny spans.
-  if(!guide||Math.floor(s/250)!==i||s===7459.3||s===7756.7)continue;
+  // A physical hoarding now closes the old service drive in this view.
+  if(!guide||Math.floor(s/250)!==i||s===7459.3||s===7756.7||s===622.2)continue;
   const n=clamp(Math.round(1.19*half),4,9);
   const height=guide>1?1.44:1.12;
   const data=new T.Color().setRGB(s,guide-1,side);

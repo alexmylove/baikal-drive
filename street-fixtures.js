@@ -1,22 +1,23 @@
 // Additional physical contacts for the existing paved approach, lamp
 // bases, retaining walls and raised paths. No changes to visible facades.
 // The sector owns and unloads these exactly like other ContactSector data.
+import {retainingEnd,retainingSection} from './quay-retaining.js';
 import {fixtureSites} from './geo/fixture-sites.js';
 
 function approach(part){
  const r=part.world.route;
  // Same 3 m intervals and parabolic crest as abutments() on the quay.
  const point=(s,side)=>{
-  const q=r.at(s,side*7.916);
-  const a=(s-506)/(s>506?96:109);
-  return {...q,top:q.y+.258+4.387*Math.max(0,1-a*a)}
+  const {d,h}=retainingSection(s,side),q=r.at(s,side*d);
+  return {...q,top:q.y+.118+h}
  };
  for(const sign of [-1,1]){
   let u=point(397,sign);
-  for(let i=397;i<601;i+=3){
-   const v=point(Math.min(i+3,601),sign);
+  const end=retainingEnd(sign);
+  for(let i=397;i<end;i+=3){
+   const v=point(Math.min(i+3,end),sign);
    const y=Math.min(u.y,v.y)-.295;
-   part.edge([u.x,y,u.z],[v.x,y,v.z],.076,Math.max(u.top,v.top)-y,'quay-retaining');
+   part.edge([u.x,y,u.z],[v.x,y,v.z],i>=520?.29:.076,Math.max(u.top,v.top)-y,'quay-retaining');
    u=v
   }
  }
