@@ -448,6 +448,26 @@ export class TerrainContact{
  prepareRoads(part,b){
   if(part.roadsPrepared)return;
   part.roadsPrepared=true;
+  // The mapped sidewalk at the north end of Vostsibugol is in tile 4.
+  // Close the taper only while both paving rims and their common tip
+  // are present. The same visible face feeds the contact mesh below.
+  if(part.index===4){
+   const {pos}=b.sidewalk;
+   let left,right,tip;
+   for(let i=0;i<pos.length;i+=3){
+    const x=pos[i],z=pos[i+2];
+    if(Math.abs(x+18332.495)<.002&&Math.abs(z+15105.965)<.002)left=pos.slice(i,i+3);
+    if(Math.abs(x+18332.070)<.002){
+     if(Math.abs(z+15108.790)<.002)right=pos.slice(i,i+3);
+     if(Math.abs(z+15101.940)<.002)tip=pos.slice(i,i+3)
+    }
+   }
+   if(left&&right&&tip){
+    const t=(left[2]-right[2])/(tip[2]-right[2]);
+    const rim=[right[0],right[1]+(tip[1]-right[1])*t,left[2]];
+    b.sidewalk.tri(left,tip,rim,part.world.winter?0xe0e2e5:0xdedcda,[0,0,.109,1.032,.109,0])
+   }
+  }
   if(part.index===4)kirovApron(part,b);
   part.triangles(b.road,ROAD);part.triangles(b.sidewalk,SIDEWALK);part.triangles(b.gravel,GRAVEL);
   if(part.index===18){bindLeftCaps(part,b,4590,4626);portalApron(part,b)}

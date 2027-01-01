@@ -1,4 +1,5 @@
-// Sukhbaatar St. looking south, before the temporary construction hoardings.
+import {solidAt,padAt} from './landmarks-contact.js';
+// The Sukhbaatar elevation remains intact behind the Lenina works.
 // 3 original levels of Vostsibugol and two open corner turrets. The proposed
 // higher central tower shown in project renderings is not in this model.
 import {PI,TAU,sides,glass,sheet,metal,bronze,snow} from './landmarks-masonry.js';
@@ -143,6 +144,65 @@ function central(b,w){
   b.panel(0,16.251,.022,w+.769,.137,2.173,eaves);
   b.at(0,0,1.441,0,()=>miners(b,16.407));
 }
+// Lenina, 2026. Temporary frontage only. Local +Z points toward the road.
+// Keep the recessed strip behind the hoarding and both ends of the
+// covered walk open. A removable sill bridges a narrow paving joint.
+function leninaWorks(b,w){
+  const half=w*.5,frame=sheet(0x394142),rim=sheet(0x565c59);
+  const hoard=sheet(0x454d4e),top=b.winter?snow:sheet(0x383e40);
+  const rear=3.21,front=5.64,span=(w-.18)/6;
+  function block(x,y,z,width,height,depth,finish,source){
+    b.box(x,y,z,width,height,depth,finish);
+    solidAt(b,source,width,height,depth,x,y,z);
+  }
+  // The mapped paving has a tapering 0.34 m drop at the north portal.
+  // Cover just the joint within the frontage. Do not edit the bank or road.
+  const sill=-half+.79;
+  b.box(sill,-.086,4.62,1.58,.037,.42,rim);
+  padAt(b,1.58,.42,sill,-.049,4.62);
+  // Returns follow only the depth of the works, clear of the public path.
+  block(0,-.52,rear,w,3.38,.104,hoard,'works-fence');
+  for(const s of sides)block(s*(half-.052),-.52,1.58,.104,3.38,3.2,hoard,'works-end');
+  for(let i=1;i<30;i++){
+    const x=(i/30-.5)*w;
+    b.panel(x,-.1,rear+.054,.033,2.875,0,rim);
+    b.panel(x+.025,-.1,rear+.055,.017,2.875,0,frame,.67);
+  }
+  // Overhead slab, fascia and six open bays. All dimensions are local
+  // estimates, not measured construction clearances.
+  block(0,2.86,3.325,w,.133,5.05,top,'works-roof');
+  b.box(0,2.694,front+.123,w,.332,.177,frame);
+  b.panel(0,2.937,front+.215,w,.046,0,rim);
+  for(let i=-3;i<=3;i++){
+    const x=i*span;
+    block(x,-.14,front,.126,2.928,.126,frame,'works-post');
+    b.box(x,2.712,(front+rear)*.5,.117,.148,front-rear+.13,rim);
+    b.panel(x,-.082,rear+.057,.111,2.85,.057,frame);
+  }
+
+  // Loose ochre scaffold screen. Folded strips and narrow open laps leave
+  // glimpses of the intact three-storey shell. No texture or extra draw.
+  const cloth=[0xc4934d,0xc79550,0xbe8d49,0xc99651],binding=0x946735;
+  const z=1.154,base=2.978,height=12.92;
+  for(let j=0;j<6;j++){
+    const y=base+j*height/6;
+    for(let i=0;i<6;i++){
+      const left=w*(i/6-.5),right=w*((i+1)/6-.5);
+      const mid=(left+right)*.5+.136*Math.sin(11*i+5*j);
+      const fold=z+.082+.047*Math.sin(7*i+3*j),m=cloth[(3*i+j)%4];
+      const p=[left,y,z],q=[mid,y-.034,fold],r=[right,y,z];
+      const u=[left,y+height/6-.056,z],v=[mid,y+height/6-.09,fold],t=[right,y+height/6-.056,z];
+      b.face(p,q,v,u,m);b.face(q,r,t,v,m,.94);
+    }
+    for(const s of sides){
+      const x=s*half;
+      b.face([x,y,s>0?z:0],[x,y,s>0?0:z],[x,y+height/6-.058,s>0?0:z],
+        [x,y+height/6-.058,s>0?z:0],cloth[j%4],.87);
+    }
+  }
+  for(let i=-3;i<=3;i++)b.panel((w-.045)*i/6,base,z+.018,.045,height,0,binding);
+}
+
 export function colliery(b,id){
   b.shell(id,15.069,ochre,{skirt:4.421,stone:brick,roof:eaves,lift:.144},(i,w,h)=>{
     if(i===4)return central(b,w);
@@ -168,6 +228,7 @@ export function colliery(b,id){
     }
     if(i===2||i===6||i===17)b.pipe(w/2-.293,h,.19,ironwork);
     if(i===17)b.address(w/2-2.125,3.515,.187,'СУХЭ-БАТОРА','4');
+    if(i===17&&id===864549669)leninaWorks(b,w);
   });
 }
 

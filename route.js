@@ -66,7 +66,10 @@ export function width(s,shared=false){
   Math.max(1.05*smooth(railMargin(s),-10,10),12*smooth(s,7417,7449)*(1-smooth(s,7503,7529))):
   smooth(s,9198,9223)*(1-smooth(s,22339,22504))*1.05;
  const park=s>68225?lakeParking(s):0;
- const r=c+fw, l=c-back-split;
+ // Lenina at Gorkogo. Keep the lane centres and rail alignment. The
+ // right kerb reaches the narrow profile only at the existing corner.
+ const r=s>1670&&s<1719?Math.max(c+fw,s<=1706?
+  mix(6.2,5.39,(s-1670)/36):mix(5.39,2.45,(s-1706)/13)):c+fw, l=c-back-split;
  const n=s>=636&&s<2428?(s<911?2:s<1220.3?4:s<1310.9?3:s<1984?2:3):clamp(Math.round(fw/3.6),1,4);
  const nb=s>=1311&&s<2593?(s>=2479&&s<2556?3:2):Math.round(back/3.6);
  // Target lane for guidance and incoming traffic. Interpolate through lane merges.

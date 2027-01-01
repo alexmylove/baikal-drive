@@ -11,7 +11,7 @@ export function graphicsHint(renderer,compact=false){
  try{
   const gl=renderer.getContext(),info=gl.getExtension('WEBGL_debug_renderer_info');
   const name=String(info&&gl.getParameter(info.UNMASKED_RENDERER_WEBGL)||gl.getParameter(gl.RENDERER)||'');
-  entry=/swiftshader|llvmpipe|software adapter|microsoft basic render|intel.*(?:uhd|\bhd\b).*graphics|radeon.*(?:vega [35678]\b|r[23457] graphics|610m\b)/i.test(name);
+  entry=/swiftshader|llvmpipe|software adapter|microsoft basic render|intel.*(?:uhd|\bhd\b).*graphics|\bintel(?:\(r\))?\s+u?hd\s*620\b|radeon.*(?:vega [35678]\b|r[23457] graphics|610m\b)/i.test(name);
   shared=/intel.*iris|radeon\(tm\) graphics|radeon.*vega|intel.*graphics/i.test(name)&&!/\barc\b|geforce|radeon.*\brx\b/i.test(name)
  }catch{} // Debug renderer may be disabled. Frame timing still works.
  const cores=globalThis.navigator?.hardwareConcurrency||8,ram=globalThis.navigator?.deviceMemory||8;

@@ -178,12 +178,21 @@ export function footwork(root,limbs){
   function liftOff(f,duration,rest){
     Object.assign(f.take,{x:f.x,z:f.z,yaw:f.yaw,pitch:f.pitch,lift:f.lift});
     f.goal.x=f.x;f.goal.z=f.z;f.goal.yaw=f.yaw;
+    // The correction of a newly landed, overextended front foot can
+    // leave the trailing leg behind when the trunk changes direction.
+    f.walking=gait.run<.5;
+    f.urgentTransfer=false;
+    f.take.dx=f.dx;f.take.dz=f.dz;f.reach=0;
     f.swing=true;f.stance=false;f.swingU=0;f.duration=duration;f.recover=rest;f.armed=false;
   }
-  function tick(h,vx,vf,twist){
+  function tick(h,vx,vf,twist,plain){
     const c=cos(twist),s=sin(twist),dx=-vx*h,dz=vf*h;
     for(const f of feet){
       drift(f,c,s,dx,dz,twist);
+      // Carry the lateral adjustment as a vector in the same rotating
+      // frame. Translation is already in drift(), so the sum stays planted.
+      const offset=f.swing?f.take:f,px=offset.dx;
+      offset.dx=px*c+offset.dz*s;offset.dz=-px*s+offset.dz*c;
       if(f.swing){drift(f.take,c,s,dx,dz,twist);drift(f.goal,c,s,dx,dz,twist)}
       else f.stanceAge+=h;
     }
@@ -237,6 +246,26 @@ export function footwork(root,limbs){
         f.pitch=damp(f.pitch,pitch,22,h);
         continue
       }
+      // Predict where the planted foot will be in the trunk frame at
+      // touchdown. Only shorten a repeat step that would strand it across
+      // the midline. Advance the same swing continuously, never snap it.
+      // Decide at lift-off. An established step keeps its timing even
+      // when the next bend begins while the boot is already in flight.
+      const repeat=f.swingU===0&&f.walking&&!f.recover&&f.take.z<-.275&&f.stanceAge<.08;
+      if((repeat||f.urgentTransfer)&&plain&&pivot>1.3&&vf>.08&&run<.5){
+        const rear=feet[f===feet[0]?1:0];
+        if(rear.stance&&rear.side*twist<0&&rear.z>0){
+          const omega=twist/h,a=omega*((1-f.swingU)*f.duration);
+          const x=rear.x+rear.dx,z=rear.z+rear.dz;
+          const endX=x*cos(a)+z*sin(a)+(vf*(1-cos(a))-vx*sin(a))/omega;
+          if(repeat)f.urgentTransfer=rear.side*endX<-.018;
+          if(f.urgentTransfer&&rear.side*endX<0){
+            const margin=rear.side*x;
+            const ratio=clamp((margin-.018)/Math.max(.001,margin-rear.side*endX));
+            f.duration=Math.min(f.duration,Math.max(.07,f.duration*ratio));
+          }
+        }
+      }
       const t=f.swingU=Math.min(1,f.swingU+h/f.duration),u=t*t*(3-2*t),bell=sin(PI*t);
       const settle=rest||f.recover,future=settle?0:(1-t)*f.duration+reachT;
       const toX=settle?neutralX(sd):sd*clamp(spread+sd*vx*future,.074,.228);
@@ -254,6 +283,18 @@ export function footwork(root,limbs){
       f.x=airborneX+correction;
       f.z=mix(f.take.z,clamp(f.goal.z,-.40,.38),u);
       f.yaw=angle(f.take.yaw+angle(f.goal.yaw-f.take.yaw)*u);
+      // Lead a tight walking turn during the swing only. Integrate the
+      // planar twist over the next 180 ms of support and aim for 6 cm
+      // clearance. Limit widening to 85 mm and lateral speed to 0.8 m/s.
+      if(f.walking&&run<.5&&!settle&&plain&&pivot>1.8&&vf>.08&&t>.25){
+        const omega=twist/h,arc=clamp(omega*.18,-1,1),cs=cos(arc),sn=sin(arc);
+        const sweep=clamp(f.goal.z,-.4,.38)*sn+(vf*(1-cs)-vx*sn)/omega;
+        const want=clamp((.06-sd*sweep)/cs,.068,.179);
+        const extra=clamp(want-clamp(sd*f.goal.x,.068,.235),0,.085);
+        f.reach+=clamp(extra-f.reach,-h*.8,h*.8);
+      }
+      f.dx=mix(f.take.dx,sd*f.reach,u);
+      f.dz=f.take.dz*(1-u);
       f.lift=mix(f.take.lift,0,u)+(settle?.042:mix(.085,.213,run))*bell*bell;
       f.air=bell*bell;
       f.pitch=mix(f.take.pitch,settle?0:.115+.072*run,u)-(.29+.27*run)*bell*bell;
@@ -274,12 +315,16 @@ export function footwork(root,limbs){
   }
   function update(dt,stride,terrain){
     age+=dt;
+    // The nominal stride drives cadence and reach checks. Feeding the
+    // extra landing width into those checks could lift the same foot twice.
+    if(!initial)for(const f of feet){f.x=f.planX;f.z=f.planZ}
     const rotation=root.rotation.y;
     motion.subVectors(root.position,origin);
     const cy=cos(rotation),sy=sin(rotation),lateral=cy*motion.x-sy*motion.z,forward=-sy*motion.x-cy*motion.z;
     const d=Math.hypot(lateral,forward),jump=initial||dt<=0||terrain?.rebase||d>.06+4.5*dt;
     if(jump){
       phase=.08;speed=energy=gait.run=0;idle=.2;weight=0;
+      for(const f of feet)f.dx=f.dz=f.reach=0;
       // No plant from a previous view/position is valid on re-entry. This also
       // handles a first-person pivot about a stationary root without a position jump.
       gait.travel=gait.sway=gait.turn=gait.bob=gait.effort=0;
@@ -289,6 +334,7 @@ export function footwork(root,limbs){
       // A seated root moves relative to its seat while the feet take
       // deliberate support steps, not an ordinary locomotion cycle.
       const resting=!!terrain?.seat;
+      const plain=!resting&&!terrain?.swim&&!terrain?.stairs&&!terrain?.steppedGround&&!stairBlend;
       const deltaYaw=angle(rotation-yaw),twist=resting?0:-deltaYaw/pieces;
       // Each equal world displacement belongs to the intermediate root
       // frame, not the final frame. This preserves a planted contact even
@@ -296,8 +342,11 @@ export function footwork(root,limbs){
       for(let i=0;i<pieces;i++){
         const a=rotation-deltaYaw*(pieces-1-i)/pieces,c=cos(a),s=sin(a);
         const vx=(c*motion.x-s*motion.z)/dt,vf=(-s*motion.x-c*motion.z)/dt;
-        tick(h,resting?0:vx,resting?0:vf,twist);
+        tick(h,resting?0:vx,resting?0:vf,twist,plain);
       }
+    }
+    for(const f of feet){
+      f.planX=f.x;f.planZ=f.z;f.x+=f.dx;f.z+=f.dz;
     }
     const [left,right]=feet;
     const stairs=terrain?.stairs;

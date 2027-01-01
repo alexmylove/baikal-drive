@@ -218,7 +218,16 @@ export function layOut(world,b,bin){
   return p.d>3.3&&p.d<11&&isRetained(p.s,p.bank)
  };
  const position=kind=>{
-  const x=cx+sgn()/40,z=cz+sgn()/40;
+  let x=cx+sgn()/40,z=cz+sgn()/40;
+  // Follow the revised Gorkogo kerb with the existing inner sidewalk
+  // vertices only. Leave the outer walk, crossing, rails and fences fixed.
+  if(kind===2&&x>-18331&&x<-18324&&z>-14748&&z<-14706){
+   const p=world.route.past(x,z),w=width(p.s);
+   if(p.s>1676&&p.s<1715&&Math.abs(p.d-w.c-w.fw)<.17){
+    const a=world.route.at(p.s,w.r);
+    x=a.x;z=a.z
+   }
+  }
   const y=cached?cached[vertex]:(levels[vertex]=pavingLevel(world,x,z));
   vertex++;
   return [x,y+(kind===2?.103:kind===1?.018:0),z]
@@ -268,6 +277,14 @@ export function layOut(world,b,bin){
     const dx=-z/len,dz=x/len;
     const edge=(pt,d,h)=>[pt[0]+dx*d,pt[1]+h,pt[2]+dz*d];
     const tape=(batch,d,span,h,col)=>batch.quad(edge(a,d-span/2,h),edge(a,d+span/2,h),edge(q,d+span/2,h),edge(q,d-span/2,h),col,undefined,up);
+    // Three isolated two-point curb remnants at the eastern exit,
+    // 7904–7911 return lane. Keep connected edges and painted lines.
+    if(type===0&&n===2&&len<.29&&a[0]>-13974&&a[0]<-13968){
+     const stub=(x,z,end)=>Math.abs(a[0]-x)<.005&&Math.abs(a[2]-z)<.005&&Math.abs(q[0]-end)<.005&&Math.abs(q[2]-z)<.03;
+     if(stub(-13968.747,-11501.270,-13969.022)||stub(-13969.322,-11501.295,-13969.572)||stub(-13973.547,-11501.395,-13973.822)){
+      a=q;continue
+     }
+    }
     if(type===0){
      b.solid.quad(raise(a,-.135),raise(q,-.135),raise(q,.099),raise(a,.099),0x9b9792,undefined,undefined,.54);
      tape(b.solid,0,.2,.107,world.winter?0xe0e2df:0xaca8a2)
