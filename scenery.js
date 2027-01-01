@@ -256,6 +256,12 @@ function house(b,r,world,d,detail,g){
  if(s>68000&&id===418577797&&lakeHouse(world,b,g,id,point,poly))return;
  // This one hillside building owns the surveyed-model wall/roof contact.
  if(s>71900&&id===287000357&&hillsideLot(b,world,id,poly))return;
+ // The three mall wings own their boxes in sector 11. Four overlapping
+ // survey outlines in sector 10 extended into open space behind them.
+ // In Nikola the hillside cuts through the modelled roofs. Register those
+ // houses once in wings(), with the same transformed plan and wall heights.
+ if(id===727086191||id===727086189||id===232983995||id===232983999||
+    id===255534491||id===255534492||id===255534495||id===255534488)return;
  b.solid.contact?.house(id,poly,y-drop,drop+h);
  if(s>5700&&s<5885&&tsimlyanskayaPlot(world,b,g,id,poly))return;
  if(s>71900&&hillsideLot(b,world,id,poly))return;

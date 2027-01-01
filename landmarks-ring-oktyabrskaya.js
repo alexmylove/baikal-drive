@@ -20,6 +20,13 @@ function wings(b,id,y,floors,body,roof,balcony=false,publicUse=false){
   b.site([x,z],yaw,()=>{
     const H=.976+floors*3.082;
     const ring=shape??[[-w/2,d/2],[w/2,d/2],[w/2,-d/2],[-w/2,-d/2]];
+    // These four hillside wings previously used the terrain at the plan
+    // centre as their building datum. Keep the existing far-plan 2 m cap,
+    // but terminate each wall at its visible eaves even on the uphill side.
+    if(id===255534491||id===255534492||id===255534495||id===255534488){
+      const plan=ring.map(([u,v])=>[b.base.x+b.x+b.cos*u+b.sin*v,b.base.z+b.z+b.cos*v-b.sin*u]);
+      b.shared?.solid.contact?.house(id,plan,y-7.72,H+7.72);
+    }
     const school=id===255534489,admin=id===255534492;
     shell(b,ring,H,body,b.winter?snow:roof,(i,width)=>{
       const front=shape?i===7||i===9||i===11:i===0;

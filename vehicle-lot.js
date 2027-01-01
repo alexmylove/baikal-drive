@@ -67,7 +67,7 @@ export function parked(b,origin,yaw,grade,bank,style,tint,reg,uv){
   const [kind,length,w,height]=entries[style],[L,W,H]=TYPES[kind];
   euler.set(Math.atan(grade),-yaw,Math.atan(bank),'YXZ');
   const matrix=new T.Matrix4().compose(v.fromArray(origin),quat.setFromEuler(euler),scale.set(w/W,height/H,length/L));
-  b.parked.push({kind,style,matrix:new T.Matrix4().compose(v,quat,new T.Vector3(1,1,1)),tint,roofY:style===2?origin[1]+matrix.elements[5]*H:undefined});
+  b.parked.push({kind,style,matrix:new T.Matrix4().compose(v,quat,new T.Vector3(1,1,1)),tint,roofY:origin[1]+matrix.elements[5]*H});
   const project=(x,y,z)=>v.set(x,y,z).applyMatrix4(matrix).toArray();
   const ao=(side,sign)=>project(side*W*1.49,.0182,sign*L*.609);
   b.shade.quad(ao(-1,-1),ao(1,-1),ao(1,1),ao(-1,1),0xffffff);

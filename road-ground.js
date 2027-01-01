@@ -110,7 +110,7 @@ function covered(part,x,z){
 // Offline verified secondary edges. No complete OSM edge scan for these.
 // The final pass runs after localDetails, so its footprint check also sees
 // the later forecourts and other explicit paving contacts.
-import {roadBatterEdges} from './geo/road-batters.js';
+import {roadBatterEdges,joinedEdges} from './geo/road-batters.js';
 function onCurrentPaving(part,x,y,z){
  const cell=part.map.get(Math.floor(x/12)*1e5+Math.floor(z/12));
  if(!cell)return false;
@@ -158,7 +158,10 @@ function clearFootprint(world,part,a,b,nx,nz,len,run){
  return true
 }
 function* verifiedRoadEdges(world,part){
- const q=roadBatterEdges[part.index];
+ yield* measured(world,part,roadBatterEdges[part.index],false);
+ yield* measured(world,part,joinedEdges[part.index],true)
+}
+function* measured(world,part,q,closed){
  if(!q)return;
  for(let k=0;k<q.length;k+=9){
   const a=[q[k],q[k+1],q[k+2]],b=[q[k+3],q[k+4],q[k+5]],nx=q[k+6],nz=q[k+7],runLimit=q[k+8],len=Math.hypot(b[0]-a[0],b[2]-a[2]);
@@ -168,7 +171,7 @@ function* verifiedRoadEdges(world,part){
    const x=a[0]+(b[0]-a[0])*f,y=a[1]+(b[1]-a[1])*f,z=a[2]+(b[2]-a[2])*f;
    if(!onCurrentPaving(part,x-nx*.055,y,z-nz*.055)||covered(part,x+nx*.15,z+nz*.15)){valid=false;break}
   }
-  if(valid&&clearFootprint(world,part,a,b,nx,nz,len,Math.abs(runLimit)))yield {a,b,nx,nz,len,runLimit:Math.abs(runLimit),wallOnly:runLimit<0,main:false}
+  if(valid&&clearFootprint(world,part,a,b,nx,nz,len,Math.abs(runLimit)))yield {a,b,nx,nz,len,closed,runLimit:Math.abs(runLimit),wallOnly:runLimit<0,main:false}
  }
 }
 
@@ -187,24 +190,35 @@ const checkedSecondary={
  122:[[1944.65,1611.99,16]],
  220:[[12772.02,21592.30,16],[12644.02,21496.8,16],[12877.79,21675.75,16],[12763.84,21646.56,16],[12619.75,21479.69,16],[12684.09,21577.54,16],[12987.12,21687.64,16]]
 };
+// Along a measured strip, split at every terrain triangle boundary
+// crossed by its outer edge. A single chord over a dip can hang in air.
+function toeCuts(e){
+ const reach=e.wallOnly?0:e.runLimit,x=e.a[0]+e.nx*reach,z=e.a[2]+e.nz*reach;
+ const dx=e.b[0]-e.a[0],dz=e.b[2]-e.a[2],cuts=[0,1];
+ for(const [a,d] of [[x,dx],[z,dz],[x+z,dx+dz]]){
+  const hi=Math.max(a,a+d);
+  for(let k=Math.floor(Math.min(a,a+d)/4)+1;k*4<hi;k++)cuts.push((k*4-a)/d)
+ }
+ return cuts.sort((a,b)=>a-b).filter((t,i,v)=>!i||t===1||t-v[i-1]>.000001&&t<.999999)
+}
 function* sealRoadEdges(world,b,part,edges){
  const earth=earthSampler(world),route=world.route,skirts=b.turf;
  let n=0,steps=0,work=0;
  const colour=(x,z,p)=>landTone(x,z,world.winter,isTown(p.s)?1-smooth(p.dist,7,23):0);
  for(const e of edges){
   // Most two-metre main-road edges and small OSM edges take a single pass.
-  const chunks=Math.ceil(e.len/5.5);
+  const cuts=e.closed?toeCuts(e):null,chunks=cuts?cuts.length-1:Math.ceil(e.len/5.5);
   for(let j=0;j<chunks;j++){
    if(!(work++%24))yield;
-   const A=blend(e.a,e.b,j/chunks),B=blend(e.a,e.b,(j+1)/chunks),x=(A[0]+B[0])*.5,y=(A[1]+B[1])*.5,z=(A[2]+B[2])*.5,p=route.past(x,z);
+   const A=blend(e.a,e.b,cuts?cuts[j]:j/chunks),B=blend(e.a,e.b,cuts?cuts[j+1]:(j+1)/chunks),x=(A[0]+B[0])*.5,y=(A[1]+B[1])*.5,z=(A[2]+B[2])*.5,p=route.past(x,z);
    // Sector cut edges are not the ends of the road.
    if(Math.min(Math.abs(p.s-part.index*250),Math.abs(p.s-(part.index+1)*250))<1.6&&Math.abs(p.fx*e.nx+p.fz*e.nz)>.65)continue;
    if(!permitted(world,x,z,p)||covered(part,x+e.nx*.15,z+e.nz*.15))continue;
    const gap=y-earth(x,z);
    // Conventional road layers need a few centimetres of thickness. Preserve
    // tiny curbs/texture offsets; no ramp for a nominal mesh separation.
-   if(gap<(e.main?.095:.21))continue;
-   let run=Math.min(clamp(.24+gap*1.6,.38,2.7),e.runLimit??2.7);
+   if(gap<(e.closed?.05:e.main?.095:.21))continue;
+   let run=e.closed?e.runLimit:Math.min(clamp(.24+gap*1.6,.38,2.7),e.runLimit??2.7);
    while(run>.28&&covered(part,x+e.nx*run,z+e.nz*run))run*=.58;
    // Do not write a ramp across a neighbouring driveway/footway.
    const ramp=run>=.28&&!covered(part,x+e.nx*run*.5,z+e.nz*run*.5);
@@ -234,6 +248,17 @@ function* sealRoadEdges(world,b,part,edges){
    if(front<0)skirts.idx.push(base,base+1,base+2,base,base+2,base+3);
    else skirts.idx.push(base,base+3,base+2,base,base+2,base+1);
    part.soilTop(skirts,start);steps++
+   if(e.closed){
+    // Close only the two exposed ends. The adjoining halves share their
+    // exact toe. These vertical faces add no wheel floor or solid wall.
+    const cap=(top,foot,toe,sign)=>{
+     const n=[sign*(e.b[0]-e.a[0])/e.len,0,sign*(e.b[2]-e.a[2])/e.len],j=skirts.pos.length/3;
+     vertex(top,n,true);vertex(foot,n,true);vertex(toe,n,true);
+     if(sign*front<0)skirts.idx.push(j,j+1,j+2);else skirts.idx.push(j,j+2,j+1)
+    };
+    if(!j)cap(L,D,E,-1);
+    if(j===chunks-1)cap(R,C,F,1)
+   }
   }
  }
  return {sealed:n,ramps:steps}
@@ -246,7 +271,7 @@ export function* roadGroundSteps(world,b,part,primary=roadLimits(b),secondary=pr
 // Only a short precomputed list; no full edge walk and no yielding once
 // the shared contact sector has been committed.
 export function addVerifiedRoadGround(world,b,part){
- if(!b.turf||!part||!roadBatterEdges[part.index])return;
+ if(!b.turf||!part||(!roadBatterEdges[part.index]&&!joinedEdges[part.index]))return;
  const g=sealRoadEdges(world,b,part,verifiedRoadEdges(world,part));let t=g.next();while(!t.done)t=g.next();return t.value
 }
 export function addRoadGround(...args){const g=roadGroundSteps(...args);let t=g.next();while(!t.done)t=g.next();return t.value}

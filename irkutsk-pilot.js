@@ -40,13 +40,14 @@ export class IrkutskPilot{
   this.gaps=[0,0,0,0];this.cityGoal=null;this.cityRoom=0;this.cityStaged=false;
   this.scan=this.hold=this.lock=this.bend=0;
   this.stalled=this.lost=this.stale=0;
-  this.best=progress(p)
+  this.alongside=false;this.wide=this.sweep=0;this.slot=null;this.best=progress(p)
  }
  // Project the actual occupied lane onto the NPC's station. The normal
  // pilot deliberately queues across several lanes in a shared taper.
  // Here only reserve a merge where these two paths really meet.
  corridor(car,p,w,cars,limit,speed){
   let gap=limit,front=speed,nearby=false,leader=null;
+  this.alongside=false;
   const lateral=w.drive-p.d;
   const hereD=aw=>this.urban?aw.c+(p.d-w.c):aw.drive-clamp(lateral,0,Math.max(0,aw.fw-3.63));
   for(const tram of this.trams){
@@ -74,15 +75,19 @@ export class IrkutskPilot{
   for(const a of cars){
    if(!a.active||a.street)continue;
    const ds=a.s-p.s;
+   if(a.dir>0&&Math.abs(ds)<Math.max(20,car.speed*1.25)&&Math.abs(a.d-p.d)<5.4)this.alongside=true;
    if(ds< -7||ds>190||a.dir<0&&!a.dynamic&&!this.borrow&&!this.urban)continue;
    const aw=width(a.s);
-   const line=hereD(aw);
-   const offset=w.n===1&&this.borrow?p.d:line;
+   const offset=hereD(aw);
    const delta=Math.abs(a.d-offset);
    const clearance=1.25+a.wid*.5+(a.dynamic?Math.abs(Math.sin(a.h-car.heading))*a.len*.5:0);
    if(ds<6.5&&delta<4.35)nearby=true;
    if(ds<=0)continue;
-   const changing=a.pass&&Math.abs(laneD(aw,a.pass.to)-offset)<2.25;
+   // Forward NPCs vacate the rail lane on the approach to tram tracks.
+   // Their current stripe can be clear while the two paths already converge.
+   const converge=a.dir>0&&a.inner&&!a.tract&&a.s<1734&&a.s+Math.max(14,a.speed*2)>1650&&
+     Math.abs(aw.drive-offset)<2.3;
+   const changing=converge||a.pass&&Math.abs(laneD(aw,a.pass.to)-offset)<2.25;
    if(delta>clearance&&!changing)continue;
    // While creeping out of a queue, finish crossing the stripe once
    // both bodies clear. Otherwise a nearly parallel NPC can re-latch
@@ -90,7 +95,25 @@ export class IrkutskPilot{
    const destination=this.urban==='pass'?urbanLine(aw):laneD(aw,Math.min(this.lane,aw.n-1));
    if(!changing&&!a.dynamic&&car.speed<8&&ds>7&&delta>1.03+a.wid*.5&&
       Math.abs(a.d-destination)>clearance+.32&&(destination-offset)*(a.d-offset)<0)continue;
+   // Release the old leader only when the simulated car will be fully
+   // across before the gap closes. Keep every other car, gate and tram.
+   if(!changing&&!a.dynamic&&a.dir>0&&a.type!=='trolley'&&!this.route.winter&&Math.abs(destination-offset)<4.3&&Math.abs(this.arc)<.12&&
+      Math.abs(a.d-destination)>clearance+.47&&(destination-offset)*(a.d-offset)<=0&&
+      car.speed>5&&Math.abs(destination-offset)>1){
+    // A hard cutoff here used to alternate brake and throttle at
+    // 34 m/s. Require more clear distance as steering authority drops.
+    const time=clamp(1.38-.26*delta,.66,1.38)+Math.max(0,car.speed-32)*.055;
+    if(ds-2.31-a.len*.5>3+Math.max(0,car.speed-a.speed)*time+1.6*time*time)continue
+   }
    const room=ds<18?Math.min(ds,Math.hypot(car.x-a.x,car.z-a.z)):ds;
+   // Once committed to a verified return, the far end of the
+   // opposing stripe no longer constrains forward speed. Recheck
+   // every tick until the chassis actually clears that stripe.
+   if(this.urban==='return'&&a.dir<0&&!a.dynamic&&!a.pass&&car.speed>9&&
+     Math.abs(a.d-destination)>clearance+.5&&Math.abs(this.arc)<.15){
+    const sweep=clamp(1.34-.38*delta,.42,1.34);
+    if(room-a.len*.5-2.31>6+(car.speed+a.speed)*sweep+2*sweep*sweep)continue
+   }
    const available=room-2.31-a.len*.5-(a.type==='trolley'?1.5:0);
    if(available<gap){gap=Math.max(0,available);front=a.dir>0?Math.max(0,a.speed):0;leader=a}
   }
@@ -99,17 +122,28 @@ export class IrkutskPilot{
  // For the simulated downtown queue, sample individual vehicle envelopes in
  // the candidate stripe, rather than treating an entire carriageway as busy.
  urbanWindow(p,w,v,cars){
-  const lane=w=>urbanLine(w),eta=clamp(4.5+this.urbanHead*.045,4.8,7.8);
+  // Estimate the time to clear the last overlapping body. As the pass
+  // progresses the horizon shrinks, rather than restarting at every scan.
+  let eta=0;
+  for(const a of this.urbanQueue){
+   if(!a.active)continue;
+   const left=a.s-p.s+a.len*.5+5;
+   if(left<=0)continue;
+   const gain=v-a.speed,accel=v<20?2:1.55;
+   eta=Math.max(eta,(Math.sqrt(gain*gain+2*accel*left)-gain)/accel)
+  }
+  eta+=1.38;
+  const travel=v*eta+.96*eta*eta;
   for(const a of cars){
    if(!a.active)continue;
    const ds=a.s-p.s, aw=width(a.s);
-   if(ds< -12||ds>440||Math.abs(a.d-lane(aw))>1.3+a.wid*.5)continue;
+   if(ds< -12||ds>515||Math.abs(a.d-urbanLine(aw))>1.3+a.wid*.5)continue;
    const range=ds-(a.len*.5+3.4);
-   if(a.dir<0?range<(v+Math.max(8,a.speed))*eta+16:range<15+v*.5)return false
+   if(a.dir<0?range<travel+Math.max(9,a.speed)*eta+12:range<15+v*.5)return false
   }
   for(const t of this.trams){
    if(!t.active||t.s<p.s-10||t.s>p.s+140)continue;
-   if(Math.abs(t.d-lane(width(t.s)))<3.12)return false
+   if(Math.abs(t.d-urbanLine(width(t.s)))<3.12)return false
   }
   return true
  }
@@ -129,7 +163,7 @@ export class IrkutskPilot{
  dividedSlot(p,w,v,cars,gap,front,n,until=0){
   const reach=clamp(1.55+.027*v,1.85,2.75);
   const enter=clamp(.65+.01*v,.72,.92)*(1-clamp((v-25)/5,0,1))+clamp(.36+.008*(20-v),.3,.52)*clamp((v-25)/5,0,1);
-  const sourceAhead=gap>3.9+Math.max(0,v-front)*.55;
+  const sourceAhead=gap>(v<8&&front>=1.5?2.45:3.9)+Math.max(0,v-front)*.55;
   if(!sourceAhead)return -Infinity;
   let opportunity=Infinity;
   // Simulated player acceleration/deceleration envelope over this single
@@ -171,8 +205,8 @@ export class IrkutskPilot{
   return opportunity
  }
  dividedWeave(p,w,v,cars,gap,front,blocked){
-  if(!w.tract||w.n<2||w.split<.35||p.s<10800||this.route.winter||Math.abs(this.arc)>.13||this.grip>.22)return null;
-  const i=this.lane,reach=Math.max(35,v*3.05);
+  if(!w.tract||w.n<2||w.split<.35||this.route.winter||Math.abs(this.arc)>.13||this.grip>.22)return null;
+  const i=this.lane,reach=Math.max(100,v*5.4);
   // Let the established taper/merge code take over before any lane or
   // divider disappears, instead of squeezing through non-existent asphalt.
   for(const f of [.25,.5,.75,1]){
@@ -224,43 +258,48 @@ export class IrkutskPilot{
   const i=this.lane,near=21+v*.99,city=p.s<10659&&w.n>=3;
   this.cityRoom=0;
   if(this.urban){
-   this.backOut=false;
    if(this.urban==='return'){
-    if(Math.abs(p.d-laneD(w,i))<.45){this.urban='';this.urbanQueue.length=0;this.hold=.5;}
+    if(Math.abs(p.d-laneD(w,i))<.45){this.urban='';this.urbanQueue.length=0;this.slot=null;this.hold=.5;}
     return false
    }
    const done=this.urbanQueue.every(a=>!a.active||a.s+a.len*.5+5<p.s);
-   if((done||!borrowRun(p.s,Math.max(14,v*1.6))||!this.urbanWindow(p,w,v,cars))&&this.urbanReturn(p,v,cars)){
-    this.urban='return';this.lane=w.n-1;
+   const abort=this.urbanQueue.some(a=>a.active&&a.dynamic&&a.s>p.s);
+   // If the next moving group has closed up, re-evaluate the whole
+   // opening before weaving back into its tail. A reserved return wins.
+   if(done&&!abort&&w.n===1&&!this.slot&&!this.route.winter&&p.d<w.c-.7&&this.curve>v+2){
+    let next=null;
+    for(const a of cars){
+     if(!a.active||a.street||a.dir<0||a.s<=p.s)continue;
+     if(!next||a.s<next.s)next=a
+    }
+    if(next&&!next.dynamic&&next.speed<v-1&&next.s-p.s<Math.min(70,10+v*1.65)){
+     const saved=this.urbanQueue;
+     this.urbanQueue=[];
+     if(this.convoy(p,w,v,cars,next,false)){
+      if(this.borrow)this.borrow=next;
+      return false
+     }
+     this.slot=null;this.urbanQueue=saved
+    }
+   }
+   if((done||abort||!borrowRun(p.s,Math.max(14,v*1.6))||!this.urbanWindow(p,w,v,cars))&&this.urbanReturn(p,v,cars)){
+    this.urban='return';this.borrow=null;this.lane=w.n-1;
    }
    return false
   }
   if(this.cityStaged&&i===0&&Math.abs(p.d-laneD(w,0))<.9)this.cityStaged=false;
   if(!city||this.cityGoal>=w.n||this.cityGoal===i)this.cityGoal=null;
   const blocked=gap<near+Math.max(0,v-front)*2&&front<Math.min(this.curve,MAX)-.6;
-  // A virtual player following a slow one-lane NPC used to settle at a
-  // gap smaller than clearPass's own entry threshold. Reserve a little
-  // space while that pass is pending, but retain the existing game-world
-  // curve/traffic/window checks. A light or crossing gate is not an NPC.
   const actor=this.leadActor;
-  const eligible=w.n===1&&blocked&&twoLaneTract(p.s)&&!this.route.winter&&!!actor?.active&&actor.dir>0&&!actor.dynamic&&!actor.street&&!this.borrow;
-  this.passSpace=eligible&&(this.passSpace||gap<7.8&&v>1.5&&v>=front-.5);
-  if(this.borrow){
-   const a=this.borrow,ds=a.s-p.s;
-   // The NPC may accelerate or the stream may change after commitment.
-   // Fall back while still behind, never steer through the lead vehicle.
-   const abort=ds>8+a.len*.5&&(a.dynamic||v<a.speed-1||
-    cars.some(b=>b.active&&b.dir<0&&b.s>p.s-8&&b.s-p.s<15+4*(b.speed+v)));
-   if(!a.active||ds< -7-a.len*.5||!twoLaneTract(p.s)||abort){
-    this.borrow=null;this.hold=1.45
-   }
-   return false
-  }
+  const tract=twoLaneTract(p.s);
+  const eligible=w.n===1&&blocked&&sharedAsphalt(p.s,w)&&!(tract&&this.route.winter)&&
+    !!actor?.active&&actor.dir>0&&!actor.dynamic&&!actor.street;
+  this.passSpace=eligible&&front<2;
   // A single queued vehicle is not a full row. Before the standard lane policy
   // (which cannot turn if already against a bumper), reserve an adjacent
   // forward stripe and actual room for the player's swept turn.
   if(blocked&&actor?.active&&!actor.dynamic&&!actor.street&&actor.dir>0&&front<2&&v<4&&
-    p.s<10659&&w.n>1&&this.grip<.2&&Math.abs(p.d-laneD(w,i))<.8){
+    w.n>1&&this.grip<.2&&Math.abs(p.d-laneD(w,i))<.8){
    const ahead=width(p.s+24),origin=laneD(w,i);
    for(const n of [i+1,i-1]){
     if(n<0||n>=w.n||n>=ahead.n||Math.abs(laneD(w,n)-origin)<2.65)continue;
@@ -294,7 +333,7 @@ export class IrkutskPilot{
   // the turn. Reserve the entire diagonal behind the queued bumpers first.
   this.backOut=false;
   if(blocked&&actor?.active&&!actor.dynamic&&!actor.street&&actor.dir>0&&front<2&&v<4&&
-    sharedAsphalt(p.s,w)&&!twoLaneTract(p.s)&&this.grip<.2){
+    sharedAsphalt(p.s,w)&&!(tract&&this.route.winter)&&this.grip<.2){
    const queue=this.urbanQueue;queue.length=0;this.urbanHead=0;
    let all=true,sideFree=true,rear=Infinity,frontRoom=Infinity;
    for(let j=i;j<w.n;j++){
@@ -318,12 +357,12 @@ export class IrkutskPilot{
     if(ds<half+14&&ds> -half-6)sideFree=false;
    }
    if(all&&sideFree&&queue.length&&borrowRun(p.s,Math.max(34,this.urbanHead+26))&&this.urbanWindow(p,w,v,cars)){
-    const needed=5.5+2.6*(w.n-1-i);
+    const needed=7+2.6*(w.n-1-i);
     if(frontRoom<needed&&rear>needed-frontRoom+2&&Math.abs(p.d-laneD(w,i))<.7){
       this.backOut=true;return false
     }
     if(frontRoom>=needed-.1){
-     this.lane=w.n-1;this.urban='pass';this.hold=0;this.cityGoal=null;return false
+     this.lane=w.n-1;this.urban='pass';if(tract)this.borrow=actor;this.passSpace=false;this.hold=0;this.cityGoal=null;return false
     }
    }
   }
@@ -334,11 +373,12 @@ export class IrkutskPilot{
   const tight=gap<5.9&&v<1;
   const shared=blocked&&actor?.active&&!actor.dynamic&&!actor.street&&actor.dir>0&&sharedAsphalt(p.s,w);
   if(this.grip>.25||tight&&!city&&!shared)return blocked;
-  if(w.n===1&&(!shared||twoLaneTract(p.s))){
-   if(blocked&&twoLaneTract(p.s)&&!this.route.winter&&v>=front-.5)
-    this.borrow=this.clearPass(p,v,cars,gap);
-   if(this.borrow)this.passSpace=false;
-   return blocked&&!this.borrow
+  if(w.n===1){
+   if(eligible&&gap>2.7&&gap>Math.max(0,v-front)*.7+1.5&&
+     (front>=2||gap>=6.9)&&this.curve>Math.max(10,v-.5)&&this.convoy(p,w,v,cars,actor)){
+    this.urban='pass';if(tract)this.borrow=actor;this.passSpace=false;return false
+   }
+   return blocked
   }
   if(!blocked&&!i)return false;
   const gaps=this.gaps;
@@ -369,7 +409,8 @@ export class IrkutskPilot{
   // A junction gate is not a passable lead car.
   if(blocked&&gaps[i]>=near)return true;
   const ahead=width(p.s+Math.max(22,v*2));
-  const clear=n=>n>=0&&n<w.n&&n<ahead.n&&gaps[n]>9+v*.5&&
+  const taper=w.tract?width(p.s+Math.max(90,v*5)):null;
+  const clear=n=>(!taper||n<Math.min(w.n,taper.n))&&n>=0&&n<w.n&&n<ahead.n&&gaps[n]>Math.max(front<2?13:9,9+v*.5)&&
    (gaps[n]>near||gaps[n]>gaps[i]+6)&&
    Math.abs(laneD(w,n)-laneD(w,i))>2.65;
   let next=i;
@@ -417,7 +458,13 @@ export class IrkutskPilot{
    if(blocked){
     if(clear(i+1))next=i+1;
     if(clear(i-1)&&(next===i||gaps[i-1]>gaps[next]))next=i-1
-   }else if(clear(i-1)&&gaps[i-1]>near+7)next=i-1;
+   }else if(clear(i-1)&&gaps[i-1]>near+7){
+    // Avoid an immediate return into the next slow group if the
+    // current city stripe continues and has a substantially longer run.
+    const steady=city&&w.split>.35&&!ringReturn(p.s+Math.max(250,v*10))&&
+      width(p.s+Math.max(90,4*v)).n===w.n;
+    if(!steady||gaps[i-1]>near+2.7*v||gaps[i-1]>=gaps[i]-12)next=i-1
+   }
   }
   if(next===i&&blocked&&city){
    // Retain the existing NPC/tram/rear-quarter occupancy checks for both
@@ -455,30 +502,37 @@ export class IrkutskPilot{
   this.lane=next;this.hold=.95;
   return false
  }
- // Only borrow the other half of an undivided two-lane stretch. The game's
- // traffic stream adds new cars at +462 m, so keep the full manoeuvre inside
- // that visible window, including the approaching stream and our return.
- clearPass(p,v,cars,gap){
-  if(gap<7.8||this.curve<v+2)return null;
-  let lead=null,room=Infinity;
-  for(const a of cars){
-   if(!a.active||a.s<=p.s||a.dir<0||a.street)continue;
-   const d=a.s-p.s-2.31-a.len*.5;
-   if(d<room){lead=a;room=d}
+ // Undivided road. Plan past a group if a return between the next two
+ // bumpers would overlap either one. Never require an empty forward lane.
+ convoy(p,w,v,cars,lead,allowSlot=true){
+  const group=this.urbanQueue;
+  group.length=0;group.push(lead);
+  let head=lead.s+lead.len*.5;
+  for(;;){
+   let next=null,nearest=Infinity;
+   for(const a of cars){
+    if(!a.active||a.street||a.dir<0||a.s<=p.s||group.includes(a))continue;
+    const tail=a.s-a.len*.5;
+    if(tail<nearest){nearest=tail;next=a}
+   }
+   if(!next||nearest-head>19+1.55*Math.max(0,v+5-next.speed))break;
+   if(next.dynamic||head-p.s>195)return false;
+   group.push(next);head=Math.max(head,next.s+next.len*.5)
   }
-  if(!lead||lead.dynamic||Math.abs(room-gap)>.1)return null;
-  const gain=Math.max(0,v-lead.speed),span=room+lead.len+10;
-  // Allow for an accelerating start after an oncoming car clears the queue.
-  const seconds=1.9+2*span/(gain+Math.sqrt(gain*gain+2.6*span));
-  const end=p.s+(v+seconds)*seconds;
-  if(end+34*seconds>p.s+448||!twoLaneTract(end))return null;
-  for(let s=p.s+16;s<end+16;s+=16)
-   if(Math.abs(angle(this.route.at(s).h-p.h))>.13)return null;
-  for(const a of cars){
-   if(!a.active||a===lead||a.s<p.s-8)continue;
-   if(a.dir<0?a.s<end+Math.max(34,a.speed)*seconds+14:a.s<end+22)return null
+  this.slot=null;
+  this.urbanHead=head-p.s;
+  const span=this.urbanHead+Math.max(36,v*2.7);
+  if(borrowRun(p.s,span)&&this.urbanWindow(p,w,v,cars))return true;
+  // A shorter pass can still end in a real opening between groups.
+  // Reserve the next bumper now, allowing for the two NPCs' relative pace.
+  while(allowSlot&&group.length>1){
+   const next=group.pop(),last=group[group.length-1];
+   const room=next.s-last.s-(next.len+last.len)*.5+Math.min(0,next.speed-last.speed)*5;
+   if(room<26+Math.max(0,v-next.speed)*.45||next.speed<last.speed-1)continue;
+   if(!borrowRun(p.s,last.s-p.s+Math.max(45,v*3)))continue;
+   if(this.urbanWindow(p,w,v,cars)){this.slot=next;return true}
   }
-  return lead
+  return false
  }
  // Build once per phrase, never per frame. Positive entries are beam pulses,
  // negative entries are horn lengths; zero denotes a quiet interval.
@@ -572,6 +626,13 @@ export class IrkutskPilot{
    if(this.lost>=5)return null;
    this.preview(m,v);
    if(!port)this.readArc(p,v);else this.arc=0;
+   // Swing out before the apex and use the inside of a free carriageway.
+   // This is a steering target only. Never reserve another occupied lane.
+   const empty=w&&w.fw>=4.8&&!this.urban&&!this.borrow&&!this.lane&&!this.route.winter&&
+     gap>Math.max(46,v*3)&&!cars.some(a=>a.active&&(a.dir>0||a.dynamic||a.street)&&a.s>p.s-11&&a.s<p.s+Math.max(55,v*3.1)&&a.d>w.c-2)&&
+     !trams.some(a=>a.active&&Math.abs(a.s-p.s)<85);
+   const coming=empty?angle(this.route.at(m+clamp(v*2.65,32,63)).h-p.h):0;
+   this.sweep=empty&&(this.arc||Math.abs(coming)>.24)?1:0;
    this.blocked=!port&&this.chooseLane(p,w,v,cars,gap,lead)
   }
   if(this.backOut){
@@ -579,10 +640,22 @@ export class IrkutskPilot{
    return {steer:0,throttle:car.speed> -2.35?.65:0,brake:car.speed>.25?.75:0,handbrake:0,reverse:true}
   }
   const room=gap-Math.max(this.blocked&&lead<1?8.3:this.passSpace?7.9:2.5,this.cityRoom)-.35*v;
-  const closing=Math.sqrt(lead*lead+(this.route.winter?5:12)*Math.max(0,room));
+  // Distinguish cruising behind a moving group from an actual stop.
+  const a=this.leadActor;
+  const cruise=w&&w.n===1&&w.nb===1&&!this.urban&&!this.arc&&this.curve>v+3&&
+    lead>7&&a?.active&&!a.dynamic&&!a.street&&a.dir>0&&a.a>-.45&&
+    !this.route.winter&&!this.route.wetness;
+  const slowQueue=cruise?clamp((12.5-lead)/1.5,0,1):0;
+  const closing=Math.sqrt(lead*lead+(this.route.winter?5:12+4*slowQueue)*Math.max(0,room));
   const traffic=Math.max(0,Math.min(lead+room/.93,closing));
   const advance=this.weavePush&&this.leadActor?.active&&lead>2&&gap>Math.max(11,5+1.25*Math.max(0,v-lead))?v+3:0;
-  const target=Math.min(MAX,this.curve,Math.max(traffic,advance));
+  // Keep enough space for the return while overtaking the first group.
+  let ceiling=MAX;
+  if(this.slot?.active&&this.urban&&this.slot.s>p.s){
+   const slot=this.slot,room=slot.s-p.s-2.31-slot.len*.5;
+   ceiling=slot.speed+clamp((room-7)/2.1,0,MAX)
+  }
+  const target=Math.min(ceiling,MAX,this.curve,Math.max(traffic,advance));
   this.signal(this.blocked&&gap<21+v*.99+Math.max(0,v-lead)*2,dt);
   const open=!port&&!this.urban&&v>7&&!car._flight&&gap>(lead>v-4?2.5+.18*v:4+.54*v)&&!this.borrow;
   if(!this.arc)this.bend=0;
@@ -590,7 +663,9 @@ export class IrkutskPilot{
    this.bend=Math.sign(this.arc);this.entry=.36;this.lock=.86
   }
   const want=open&&this.arc?Math.sign(this.arc)*clamp(.32+.44*Math.abs(this.arc),.37,.59):0;
-  const yaw=want*(this.nearby?.77:1)*(this.route.winter?.73:1);
+  const alongside=this.alongside;
+  const atEdge=w&&open&&this.arc&&p.d>w.r-2.02&&!this.lane;
+  const yaw=want*(this.lane>=2&&this.nearby?.32:alongside&&this.arc>0?.51:atEdge?.48:this.nearby?.77:1)*(this.route.winter?.73:1);
   this.drift+=clamp(yaw-this.drift,-1.42*dt,1.42*dt);
   this.grip+=clamp((open&&this.arc?1:0)-this.grip,-2.15*dt,5*dt);
   // Arcade momentum assistance already follows the game path during a
@@ -604,11 +679,14 @@ export class IrkutskPilot{
   const tracking=open&&!this.arc&&!this.nearby&&w?trackingWeight*clamp((error-.35)/.95,0,1):0;
   if(!open||this.nearby||!w||this.borrow)this.tracking=0;
   else this.tracking+=clamp(tracking-this.tracking,-4.2*dt,4.2*dt);
+  this.wide+=clamp(this.sweep-this.wide,-3.2*dt,1.55*dt);
   const slide=this.grip;
   const handbrake=open&&this.entry>0?clamp(Math.min(.36-this.entry+dt,this.entry)/.09,0,1):0;
   const dist=this.path.distance;
   const i=clamp(Math.floor(m*.5),0,dist.length-2);
-  const look=dist[i]+(dist[i+1]-dist[i])*(m*.5-i)+1.4+v*(.62-.19*slide);
+  // Unwind earlier while steering from rest into an open passing lane.
+  const extra=w&&this.urban==='pass'&&w.n===1?clamp((8-v)*.4,0,1.9):0;
+  const look=extra+dist[i]+(dist[i+1]-dist[i])*(m*.5-i)+1.4+v*(.62-.19*slide);
   let j=i;
   while(j<dist.length-2&&dist[j+1]<look)j++;
   const s=2*(j+clamp((look-dist[j])/Math.max(.01,dist[j+1]-dist[j]),0,1));
@@ -616,9 +694,41 @@ export class IrkutskPilot{
   let q;
   if(!dest)q=approach(this.route,s);
   else{
-   let d=this.urban==='pass'?urbanLine(dest):this.borrow?dest.opposite:laneD(dest,Math.min(this.lane,dest.n-1));
-   if(slide&&!this.nearby&&!this.borrow){
+   let d=this.urban==='pass'?urbanLine(dest):laneD(dest,Math.min(this.lane,dest.n-1));
+   if(slide&&!this.nearby&&!alongside&&!this.borrow&&!this.urban){
     d+=slide*(clamp(d+Math.sign(this.arc)*.84,dest.c+1.63,dest.r-1.63)-d)
+   }
+   if(alongside&&slide&&this.arc>.55&&this.lane&&!this.urban&&dest.split<.02){
+    // Leave room for the nose on tight right turns beside another car.
+    d-=slide*Math.min(.68,Math.abs(this.arc)*.9,Math.max(0,d-dest.c-1.09))
+   }
+   if(slide&&dest.split>.02&&!this.urban&&dest.fw>4.8){
+    d+=slide*(clamp(d,dest.c+2.18,dest.r-2.18)-d)
+   }
+   // During a slide the front corner reaches well beyond the tyre.
+   // Keep the outside of the chassis on the surface, even where an
+   // adjacent vehicle restricts the wider turn-in. No speed penalty.
+   if(!this.urban&&this.arc&&(open||v>4&&gap>26&&!this.lane&&!this.nearby)){
+    const nose=this.arc>0?Math.abs(this.arc):0;
+    const inset=dest.fw<4.2?Math.min(dest.fw*.5+.27,2.1):
+      2.48+clamp((nose-.45)*.7,0,.72);
+    const left=dest.nb===0?dest.l+(this.lane>=2&&this.nearby?1.87:2.28):dest.n===1?dest.l+2.03:dest.c+(dest.split>.02?2.23:1.12);
+    d=clamp(d,Math.min(left,dest.r-inset),dest.r-inset)
+   }
+   if(w&&!this.route.winter&&!this.lane&&!this.urban&&!this.arc&&p.d>w.drive-.25&&w.n>1){
+    const lateral=car.vx*p.rx+car.vz*p.rz;
+    if(lateral>1.25||p.d>w.drive+.1)d-=clamp(.34*(p.d-w.drive)+.26*lateral,0,.92)
+   }
+   if(this.wide&&!this.urban&&!this.lane&&!this.nearby){
+    const across=dest.drive-dest.c-(dest.n>1?2.55:2.33);
+    const depth=this.arc<0?2.85:this.arc>0?1.83:2.55;
+    d+=this.wide*(dest.drive-clamp(depth,0,Math.max(0,across))-d)
+   }
+   // A two-stripe sweep carries lateral momentum past the nominal
+   // centre. Wind off the steering a little early next to a real median.
+   if(w&&this.cityStaged&&this.lane>=2&&dest.split>.02&&dest.n===this.lane+1){
+    const toward=clamp((laneD(w,0)-p.d-2)/2.5,0,1);
+    d+=.72*toward*clamp((p.d-laneD(w,this.lane)+1)/2,0,1)
    }
    q=this.route.at(s,d)
   }
@@ -633,7 +743,16 @@ export class IrkutskPilot{
   const steer=clamp(aim*(1-.67*slide)+counter+this.bend*.5*handbrake,-1,1);
   const hold=lead<.2&&(gap<2.7||this.blocked&&gap<8.7&&v<.45);
   const brake=Math.max(hold?.65:0,clamp((v-target)*.29,0,1));
-  const throttle=brake||!target?0:clamp((target-v)*.75+.12+.56*slide,0,1);
+  // Ease off ahead of a moving queue if the pass is blocked.
+  // Keep the full pedal for a clear slot or an ongoing overtake.
+  let coast=cruise&&this.blocked&&v>lead+3?clamp((target-v)/6,0,1):1;
+  if(this.urban==='return'&&w?.n===1&&v>12&&this.urbanQueue.every(a=>!a.active||a.s<p.s)){
+   for(const a of cars){
+    if(!a.active||a.street||a.dir<0||a.s<=p.s||a.s>p.s+120)continue;
+    if(v>a.speed+2&&a.s-p.s<14+v*.45+(v*v-a.speed*a.speed)/10){coast=0;break}
+   }
+  }
+  const throttle=brake||!target?0:coast*clamp((target-v)*.75+.12+.56*slide,0,1);
   this.speed=v;
   this.vector=travel;
   this.rate=clamp(k*v,-2.25,2.25);

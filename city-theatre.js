@@ -280,6 +280,14 @@ function mall(world,b,g,p){
  const body=frame(p,36.38,0,26.44,half-.283);
  function wing(q,l,top,name){
   S.box(q,0,-1,30.2,l,top+1,60.36,0xcaae88);
+  // Match the flat underside too. The ground falls away behind the mall.
+  const [x,y,z]=at(q,0,-1,30.2);
+  if(name)S.contact?.box(x,y,z,q.h,l,60.36,top+1,'mall-wing',0);
+  else{
+   const plan=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([u,v])=>
+    [x+q.rx*u*l*.5+q.fx*v*30.18,z+q.rz*u*l*.5+q.fz*v*30.18]);
+   S.contact?.lowHouse('mall-wing',plan,y,y+top+1);
+  }
   S.box(q,0,top-.69,30.2,l+.81,.72,60.95,0xe3c7a2);
   M.box(q,0,top,30.2,l+.94,.23,61.1,snow?trim:0x615f55);
   const n=Math.round(l/4.5);

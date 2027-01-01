@@ -632,26 +632,37 @@ export class Stage{
   }
   // The initial shadow depth target is allocated by the main pass. An
   // earlier reflection with autoUpdate off binds a non-shadow placeholder.
-  if(!r.shadowMap.enabled||this.light.sun.shadow.map){
+  const reflect=!r.shadowMap.enabled||this.light.sun.shadow.map;
+  if(reflect){
    this.sea.reflect(this,dt);
    // Stagger the two oblique views at the shoreline.
    if(this.sea.shimmer.age!==0||!this.weather.puddles.ready)this.weather.puddles.draw(this);
-   if(!walk){
+  }
+  // From here through the main draw, only cameras, masks and shadow
+  // scheduling change. Propagate the full pose once, before masking the
+  // cabin. Each pass still selects its own LOD and frustum.
+  const shared=reflect&&cockpit&&this.scene.matrixWorldAutoUpdate;
+  if(shared){
+   this.scene.updateMatrixWorld();
+   this.scene.matrixWorldAutoUpdate=false
+  }
+  const direct=phone||this.eco||this.style==="low"||this.compact&&this.style!=="high";
+  try{
+   if(reflect&&cockpit){
     const tier=this.style==='auto'?(phone?(this.constrained||this.quality<.85?2:1):desktopTier):this.style==='low'?2:this.style==='medium'?1:0;
     view.mirrors(this.scene,sim,tier===0?3:tier===1?1.5:1)
    }
-  }
-  if(!phone)scheduleSun(this,dt);
-  else if(this.renderer.shadowMap.enabled){
-   this.light.sun.shadow.autoUpdate=false;
-   const period=this.style==='high'?.032:this.style==='medium'?.09:this.quality<.85?.12:.066;
-   const refresh=!dt||time<(this.sunTime??0)||time-(this.sunTime??-1)>=period;
-   if(refresh){this.light.sun.shadow.needsUpdate=true;this.sunTime=time}
-  }
-  const direct=phone||this.eco||this.style==="low"||this.compact&&this.style!=="high";
-  if(dt>0&&Math.abs(c.speed)>1&&!walk)this.tramView.prepare(p.s,r,this.camera,this.scene,direct||!this.film.ready?null:this.film.hdr);
-  if(direct)r.render(this.scene,this.camera);
-  else this.film.render(r,this.scene,this.camera,this.light,c.speed,cockpit,c,jet.root,this.motion);
+   if(!phone)scheduleSun(this,dt);
+   else if(this.renderer.shadowMap.enabled){
+    this.light.sun.shadow.autoUpdate=false;
+    const period=this.style==='high'?.032:this.style==='medium'?.09:this.quality<.85?.12:.066;
+    const refresh=!dt||time<(this.sunTime??0)||time-(this.sunTime??-1)>=period;
+    if(refresh){this.light.sun.shadow.needsUpdate=true;this.sunTime=time}
+   }
+   if(dt>0&&Math.abs(c.speed)>1&&!walk)this.tramView.prepare(p.s,r,this.camera,this.scene,direct||!this.film.ready?null:this.film.hdr);
+   if(direct)r.render(this.scene,this.camera);
+   else this.film.render(r,this.scene,this.camera,this.light,c.speed,cockpit,c,jet.root,this.motion);
+  }finally{if(shared)this.scene.matrixWorldAutoUpdate=true}
   this.historyGuide?.draw(r,this.camera,direct||!this.film?.ready?null:this.film.hdr.depthTexture);
   // Only the already selected incoming body needs a second program on the
   // direct desktop path. Queue the linear reflection on a separate frame.

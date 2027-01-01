@@ -88,6 +88,24 @@ export function quarter(route,winter,index,mats,focus,houses,world=null){
     g.visible=false;
     lod.addLevel(g,i===0?close:far,.086);
   }
+  // These three groups contain only fixed, baked facade batches. Cache
+  // their transforms together, never the active level or the camera test.
+  // Three forces descendant updates on every render, including reflections.
+  const propagate=lod.updateMatrixWorld,lastWorld=new T.Matrix4(),next=new T.Matrix4();
+  let valid=false;
+  lod.updateMatrixWorld=function(force){
+    if(valid&&this.parent&&this.matrixWorldAutoUpdate&&lastWorld.equals(this.matrixWorld)){
+      if(this.matrixAutoUpdate)this.updateMatrix();
+      next.multiplyMatrices(this.parent.matrixWorld,this.matrix);
+      if(lastWorld.equals(next)){
+        this.matrixWorldNeedsUpdate=false;
+        return
+      }
+    }
+    propagate.call(this,force);
+    valid=!!this.parent&&this.matrixWorldAutoUpdate;
+    if(valid)lastWorld.copy(this.matrixWorld)
+  };
   // Three derives the lower switch distance from the level left visible
   // by the previous pass. A mirror or the water can be across the boundary
   // from the driver. Restore only this camera's level before applying the
