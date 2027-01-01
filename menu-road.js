@@ -7,8 +7,8 @@ const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 const weak=(navigator.hardwareConcurrency||8)<=4 || (navigator.deviceMemory||8)<=4 || navigator.connection?.saveData;
 const frameRate=24;
 function landscape(){
- const root=get('menuArt'),find=s=>root.querySelector(s),vista=find('.vista>img'),frame=find('.framing');
- const hill=find('.hill'),shore=find('.shore'),fold=find('.fold'),alto=find('.alto'),mist=find('.mist');
+ const root=get('menuArt'),find=s=>root.querySelector(s),frame=find('.framing');
+ const fold=find('.fold'),alto=find('.alto'),mist=find('.mist');
  const glass=find('.glass-light i'),warm=find('.warm'),cool=find('.cool'),shadow=find('.cast');
  const car=find('.sedan'),wheels=[...root.querySelectorAll('.hub')];
  // Periods in viewport widths match CSS background-size. Near planes overhang
@@ -25,7 +25,7 @@ function landscape(){
   if(state()==='home')carWidth=car.offsetWidth/width||.28;
  }
  function reset(){
-  for(const node of [root,car,frame,vista,shore,hill,alto,mist,glass,warm,cool,shadow,...wheels,...road.map(x=>x[0]),...actors.map(x=>x[0])])node.style.transform='';
+  for(const node of [root,car,frame,alto,mist,glass,warm,cool,shadow,...wheels,...road.map(x=>x[0]),...actors.map(x=>x[0])])node.style.transform='';
   fold.style.opacity='';
   frame.style.visibility='';
   root.classList.remove('moving');
@@ -58,18 +58,11 @@ function landscape(){
   const t=n/frameRate,sin=Math.sin;
   const path=3.42*t+.038*sin(.71*t);
   const metresOnScreen=path*carWidth;
-  // Move the distant, full-size plate on whole pixels only. All the closer
-  // planes share the vertical travel, not a resampled full-screen rotation.
+  // Handheld motion belongs to the car and roadside only.
   const pan=.0013*sin(1.7*t)+.0006*sin(3.2*t)+.00024*sin(7.7*t);
   const lift=Math.round(height*(.0016*sin(2.07*t)+.00072*sin(4.23*t)+.00033*sin(10.49*t)));
-  const viewX=Math.round(width*(.003*sin(.06*t)+pan*.2));
-  vista.style.transform='translate3d('+viewX+'px,'+Math.round(.45*lift)+'px,0)';
-  // Compose one uninterrupted shot. The near hillside traces the actual
-  // conifers, ahead of the lettering. The horizon drifts behind the hill.
-  move(shore,.012*sin(.2*t)+pan*.32,Math.round(.5*lift));
-  move(hill,.012*sin(.37*t)+pan*.53,Math.round(.67*lift));
-  move(alto,.027*sin(.25*t),Math.round(1.7*sin(.51*t)));
-  move(mist,.036*sin(.33*t),Math.round(1.3*sin(.37*t)));
+  move(alto,.027*sin(.25*t));
+  move(mist,.036*sin(.33*t));
   fold.style.opacity=fixed(.5+.39*sin(1.26*t)+.095*sin(1.89*t));
   // Under the stationary glass mask only the distant panorama moves.
   glass.style.transform='translate3d('+fixed(12*sin(.84*t))+'%,0,0)';

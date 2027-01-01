@@ -10,26 +10,23 @@ body:not(:is([data-state=home],[data-state=help],[data-state=loading],[data-stat
 body[data-opening] #menuArt,html[data-trip-active] body[data-state=map] #menuArt{display:none}
 #menuArt div,#menuArt img,#menuArt i{display:block;position:absolute;pointer-events:none}
 #menuArt .vista,#menuArt .framing,#menuArt .roadside{inset:0;overflow:hidden}
-#menuArt .vista>img,#menuArt .shore{left:-4.5%;top:0;width:109%;height:100%}
+/* R104. One stationary painting, one projection. The title and clouds are
+   clipped to its sky. No forest or water is painted twice. */
 #menuArt .vista:before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;
  background:linear-gradient(180deg,#0e25412e,#172a493b 26%,transparent 52%)}
-#menuArt .vista>img{z-index:0}
-#menuArt .vista{isolation:isolate}
+#menuArt .vista{isolation:isolate;background:url(assets/menu-r104/sun.svg) center/cover no-repeat,url(assets/menu-r100/lake.webp) center/cover no-repeat}
+#menuArt .sky{inset:0;z-index:2;-webkit-mask:url(assets/menu-r104/sky.svg) center/cover no-repeat;mask:url(assets/menu-r104/sky.svg) center/cover no-repeat}
 #menuArt .sky-title{left:12%;width:83.25%;top:14%;height:25.5%;z-index:2}
 #menuArt .sky-title img,#menuArt .fold{inset:0;width:100%;height:100%}
 #menuArt.moving .fold{background:url(assets/menu-r102/letters-b.webp) center/100% 100% no-repeat;opacity:.5}
 #menuArt .haze{width:107%;height:21%;left:-3.5%;top:16.5%;background:no-repeat center/100% 100%;z-index:3;opacity:.72}
 #menuArt .alto{background-image:url(assets/menu-r102/alto.webp)}
 #menuArt .mist{top:26%;background-image:url(assets/menu-r102/mist.webp);opacity:.69}
-#menuArt .shore,#menuArt .hill i{background:url(assets/menu-r100/lake.webp) center/100% 100% no-repeat}
-#menuArt .shore{z-index:4;mask-image:linear-gradient(transparent 46%,black 52%)}
-#menuArt .hill{inset:-8.5% -6% 0 -3%;z-index:5;mask-image:linear-gradient(90deg,black 27%,transparent 34%),linear-gradient(180deg,black 40%,transparent 57%);mask-composite:intersect}
-#menuArt .hill i{inset:0;mask:url(assets/menu-r102/ridge.svg) center/100% 100% no-repeat}
 #menuArt .framing{background:url(assets/menu-r100/frame.webp) 28% 94%/122% 119% no-repeat}
 #menuArt.moving .framing{left:64%;background-position:82% 94%;background-size:339% 119%}
 #menuArt .roadside{display:none}
 #menuArt.moving .roadside{display:block;overflow:visible}
-body[data-state=home] #menuArt.moving :is(.vista>img,.shore,.hill,.haze,.roadside i,.verge,.rails,.asphalt,.markings,.grasses,.sedan,.hub,.bush,.glass-light i){will-change:transform}
+body[data-state=home] #menuArt.moving :is(.haze,.roadside i,.verge,.rails,.asphalt,.markings,.grasses,.sedan,.hub,.bush,.glass-light i){will-change:transform}
 body[data-state=home] #menuArt.moving .fold{will-change:opacity}
 #menuArt .roadside i{left:0;bottom:20.9%;height:47%;width:min(36vw,66vh);background:no-repeat center bottom/contain}
 #menuArt .roadside .pine{background-image:url(assets/menu-r101/pine.webp)}
@@ -56,9 +53,9 @@ body[data-state=home] #menuArt.moving .fold{will-change:opacity}
 #menuArt .bodywork{inset:0;width:100%;height:100%}
 #menuArt .glass-light{inset:0;overflow:hidden;mask:url(assets/menu-r102/glass.webp) center/100% 100% no-repeat}
 #menuArt .glass-light i{inset:0 -80%;background:url(assets/menu-r100/lake.webp) center 70%/55% 104% repeat-x;opacity:.105}
-/* An unmasked copy of the lake must never cover the title or the car. */
+/* Keep the optional reflection confined to the car windows. */
 @supports not (mask-image:linear-gradient(black,transparent)){
- #menuArt .hill,#menuArt .shore,#menuArt .glass-light{display:none}
+ #menuArt .glass-light{display:none}
 }
 #menuArt .hub{width:10.666667%;aspect-ratio:1}
 #menuArt .front{left:17.416667%;top:62.5%}
