@@ -64,7 +64,7 @@ License: https://creativecommons.org/licenses/by/4.0/
 Changes by Baikal Drive: selected and simplified exterior, reduced material count, repainted charcoal, hidden cabin/mechanisms omitted, brand emblems/logos omitted, animated four separate wheels with correct centres, three visual LODs, far shell simplified based on original dimensions, dedicated brake/head/turn lamps, compression.
 The artist's license applies to the model and project work, not Toyota trademarks, names, manuals or vehicle designs. This is an independent fan representation; no endorsement or affiliation. Raw source and manual content are not distributed with this game.
 
-R22 update to Guthrie Alexander's Land Cruiser 100 adaptation: exterior repainted silver gray (CC BY 4.0, unchanged attribution). The existing low-poly distant shell is still used; experimental replacements were rejected because they introduced visible defects or exceeded a mobile budget. See assets/traffic-r4/27/LICENSE-LC100.txt.
+R22 update to Guthrie Alexander's Land Cruiser 100 adaptation: exterior repainted silver gray (CC BY 4.0, unchanged attribution). R22 retained the existing low-poly distant shell; experimental replacements were rejected because they introduced visible defects or exceeded a mobile budget. R109 rebuilds the distant shell using measurements from this same licensed adaptation. See assets/traffic-r4/27/LICENSE-LC100.txt.
 
 Subaru Impreza WRX STI by lubomircenovsky; original model published on BlendSwap, adapted by Tapio and CryHam for Stunt Rally. Creative Commons Attribution-ShareAlike 3.0 Unported (CC BY-SA 3.0).
 Author's source: https://blendswap.com/blend/5738 (legacy link recorded upstream: http://www.blendswap.com/blends/view/47523).

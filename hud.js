@@ -8,6 +8,7 @@ const show=(el,t)=>{if(el.textContent!==t)el.textContent=t};
 export class Hud{
  constructor(maps,guide){
   this.maps=maps;this.guide=guide;
+  this.mobileExit=document.documentElement.hasAttribute('data-mobile')?$('#stepOutside span'):null;
   for(const name of ['distance','next','marker','speed','tach','gear','liters','odo','action','routeAction','note'])this[name]=$('#'+name);
   this.meters=this.distance.querySelector('span');this.title=this.next.querySelector('b');
   this.nextDistance=this.next.querySelector('small');this.arrow=this.next.querySelector('use');
@@ -101,7 +102,12 @@ export class Hud{
   const port=sim.atPort;
   const m=sim.progress;
   show(this.meters,sim.completed?'Свободная поездка':dist(FINISH-m));
-  const exit=$('#stepOutside');exit.hidden=false;exit.disabled=!sim.canExit;exit.title=sim.canExit?'Выйти из машины':sim.exitSpeed>=5?'Сбавь скорость до менее 5 км/ч':'Нужна безопасная остановка';
+  const exit=$('#stepOutside'),allowed=sim.canExit,fast=!allowed&&sim.exitSpeed>=5;
+  const title=allowed?'Выйти из машины':fast?'Сбавь скорость до менее 5 км/ч':'Нужна безопасная остановка';
+  if(exit.hidden)exit.hidden=false;
+  if(exit.disabled===allowed)exit.disabled=!allowed;
+  if(exit.title!==title)exit.title=title;
+  if(this.mobileExit)show(this.mobileExit,allowed?title:fast?'Выйти · ниже 5 км/ч':'Выйти · нужна безопасная остановка');
   const next=!sim.completed&&upcomingTurn(m);
   const delta=next?next[0]-m:Infinity;
   this.next.hidden=delta>(s>10745?630:244)||!next;

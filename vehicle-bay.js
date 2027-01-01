@@ -39,6 +39,7 @@ const signPaths={
   lis:[8,8,1050,157],led:[8,175,1050,96],park:[1068,8,964,277],
   sber:[8,285,652,121],cafe:[668,285,391,121],colour:[1068,300,719,503],directory:[1794,300,244,503],
   fabric:[8,423,656,104],appt:[667,422,390,104],
+  flowers147:[8,934,309,81],pickup149:[327,934,246,81],hearing149:[583,934,474,81],
   canopy:[8,537,1049,123],shop:[8,677,1049,246],entry:[1068,813,964,197]
 };
 function signs(c){
@@ -81,6 +82,10 @@ function signs(c){
   });
   draw('cafe',(w,h)=>{plane('#30272b',0,0,w,h);text('КОФЕ',w/2,62,81,'#ffeac9',w*.78)});
   draw('appt',(w,h)=>{plane('#186397',0,0,w,h);text('149',w/2,59,95,'#f3ede4',w*.83)});
+  // Plain lettering in the spare bottom row of the existing sign sheet.
+  draw('flowers147',(w,h)=>{plane('#44584d',0,0,w,h);text('ЦВЕТЫ',w/2,45,57,'#fff1d2',w*.87)});
+  draw('pickup149',(w,h)=>{plane('#235faa',0,0,w,h);text('Ozon',w/2,45,67,'#ffffff',w*.82)});
+  draw('hearing149',(w,h)=>{plane('#f4f1e7',0,0,w,h);text('СЛУХОВЫЕ АППАРАТЫ',w/2,45,51,'#334d5c',w*.93)});
   draw('fabric',(w,h)=>{plane('#354d83',0,0,w,h);text('БАЙКАЛЬСКАЯ   160',w/2,56,52,'#f5f4ed',w*.94)});
   draw('canopy',(w,h)=>{plane('#192c3d',0,0,w,h);text('ЛИСИХА',w/2,67,92,'#ffdea6',w*.69)});
   draw('colour',(w,h)=>{
@@ -333,7 +338,8 @@ function tsimlyanskaya(w,b){
       const y=1.106+3.208*j;
       const porch=j>0&&[1,4,6,9,12,15,17].includes(i);
       if(!j&&(i===1||i===8||i===15)){
-        entry(w,b,p,x,.034,-.163,2.364,null,0x437397);continue
+        // OSM 10734715006 projects onto this existing doorway at x=-23.34.
+        entry(w,b,p,x,.034,-.163,2.364,i===1?'pickup149':null,0x437397);continue
       }
       window(b,p,x,y,1.531,1.744,5+Math.floor(11*rnd()),!porch,-.171);
       if(porch){
@@ -360,6 +366,15 @@ function tsimlyanskaya(w,b){
   trim(b,p,0,H-.084,D*.5,W+.841,.288,D+.843,roofTone(b,0x696b69));
   for(let j of [-1,1])trim(b,p,j*12.614,H+.09,6.051,2.367,.74,1.489,ochre);
   panel(b,p,-25.687,4.051,-.222,1.245,.533,'appt');
+  // OSM 7259906697 and the adjoining pickup point at no.149.
+  // Mount in the clear strip above the shop windows, below the balconies.
+  rect(b.solid,p,-11.196,2.989,-.273,6.12,.658,gunmetal);
+  panel(b,p,-11.196,3.019,-.289,6.06,.598,'hearing149');
+  // No.147, way 100803386. Florist 11925675945 projects to bay 2 of 9.
+  // Match bayApartments' road-facing edge and ground datum, no extra shell.
+  const shop=axis(-15763.1,w.ground(-15744.4,-12385.35),-12388.5,Math.atan2(17.6,30.9));
+  const centre=Math.hypot(30.9,17.6)*2.5/9;
+  panel(b,shop,centre,2.702,-.114,3.79,.402,'flowers147');
 }
 
 // The rounded west end of 206 follows the actual 17.3 m corner. A dark

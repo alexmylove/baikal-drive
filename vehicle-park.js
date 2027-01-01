@@ -312,7 +312,7 @@ function bin(b,p,x,z){
 }
 // The central block and most of Baikalskaya use different generations of
 // bus shelters. Individual profiles come from the panorama notes in QA.
-const roundStops=[3750,3912,4120,4202,4872,4950,5804,6536,7164];
+const roundStops=[3912,4120,4202,4872,4950,5804,6536,7164];
 function canopy(b,p,depth,half,frame,dark,winter,bayPark){
   const count=10,z=half+.224,R=depth+.27;
   const roof=(j,t,dy=0)=>{
@@ -464,7 +464,11 @@ function stop(route,item,b,winter){
     }
   }
   // Slim glazed walls, internal rails, a timber bench and a waste bin.
-  if(florist){
+  if(key===3750){
+    // Sovetskaya, OSM 1165328117 (2026-06-13). The open stop has a bin
+    // and a sign. Keep the covered platform on Baikalskaya (3912) separate.
+    bin(b,p,-.651,half+.582);
+  }else if(florist){
     kiosk(b,p,0,key,winter);
     bench(b,p,.313,0x552c26,true,-.779);
     bin(b,p,-.694,half+.823);

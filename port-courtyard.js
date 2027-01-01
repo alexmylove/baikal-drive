@@ -115,10 +115,16 @@ export function courtyard(world,b,g,ground){
  const post=road(71994,-12.39,true);
  M.rod(at(post,0,-.1),at(post,0,3.38),.047,zinc);
  const pv=(x,h,v=0)=>at(post,x,h,-.064-v);
+ const front=[-post.fx,0,-post.fz],back=[post.fx,0,post.fz];
  for(let i=0;i<20;i++){
   const d=(j,w,y)=>pv(Math.cos(j*Math.PI/10)*w,2.88+Math.sin(j*Math.PI/10)*w,y);
-  S.tri(pv(0,2.88),d(i,.405,0),d(i+1,.405,0),red);
-  S.tri(pv(0,2.88,.013),d(i,.333,.013),d(i+1,.333,.013),0x255990)
+  // Face oncoming traffic. The batch is double-sided, so close off
+  // the red base from behind with the back of the same disk.
+  const a=d(i,.405,0),c=d(i+1,.405,0),u=d(i,.405,-.014),v=d(i+1,.405,-.014);
+  S.tri(pv(0,2.88),a,c,red,undefined,front);
+  S.tri(pv(0,2.88,.013),d(i,.333,.013),d(i+1,.333,.013),0x255990,undefined,front);
+  S.tri(pv(0,2.88,-.014),v,u,zinc,undefined,back);
+  S.quad(a,u,v,c,zinc)
  }
  for(let s of [-1,1])band(pv,-.245,2.88+.245*s,.245,2.88-.245*s,.075,red,.024);
  S.box(post,0,1.95,-.065,.76,.32,.035,cream);

@@ -257,6 +257,16 @@ export class Achievements{
   document.addEventListener?.('visibilitychange',()=>{
    if(document.hidden)this.suspendToast();else this.present()
   });
+  // finale-ui owns this marker for the full modal lifetime, including
+  // credits, pause and mobile orientation. Preserve the visible time
+  // budget of any earlier notice, and resume the queue only on exit.
+  if(typeof MutationObserver!=='undefined'){
+   const cinema=new MutationObserver(()=>{
+    if(document.body.dataset.shore==='film'||this.context().stage?.walk?.finale?.active)this.suspendToast();
+    else this.present()
+   });
+   cinema.observe(document.body,{attributes:true,attributeFilter:['data-shore']});
+  }
   this.refresh();
  }
  refresh(){
@@ -300,7 +310,8 @@ export class Achievements{
   this.pending.push(id);this.refresh();if(!deferToast)this.present();return true
  }
  present(){
-  if(this.toastSuppressed||this.timer||!['play','walk','arrived'].includes(this.context().state)||document.hidden)return;
+  const {state,stage}=this.context();
+  if(this.toastSuppressed||this.timer||!['play','walk','arrived'].includes(state)||document.hidden||stage?.walk?.finale?.active||document.body.dataset.shore==='film')return;
   if(!this.currentToast){
    if(!this.pending.length)return;
    const [id,name,joke]=byId.get(this.pending.shift());

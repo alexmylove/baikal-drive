@@ -128,7 +128,24 @@ html[data-mobile] #hud #keyList :is(.car-button,.lamp-grid button,.door-grid but
 html[data-mobile] #keyList kbd{display:none}
 html[data-mobile] #keyList #carService svg{display:inline-block}
 html[data-mobile] #hud:has(#keyList:not([hidden])) #map-box{visibility:hidden;pointer-events:none}
-html[data-mobile] #hud #jump{font-size:12px;min-height:36px;width:max-content}
+html[data-mobile] #hud #jump{font-size:12px;min-height:44px;width:max-content}
+html[data-mobile] body{--mh:clamp(44px,11dvh,50px)}
+html[data-mobile] #hud #routeAction{min-height:44px}
+/* Keep the radar's tap circle clear when the next turn adds a row. */
+@media(orientation:landscape) and (max-height:420px){
+ html[data-mobile] [data-state=play]:not(.cockpit) #hud:has(#next:not([hidden])) #shortcuts:has(#keyList[hidden]){
+  flex-direction:row;width:max-content;max-width:calc(100vw - var(--ml) - var(--mr))
+ }
+ html[data-mobile] #hud:has(#next:not([hidden])) #map{
+  /* 5px gap + 53px turn + 44px fold + 6px gap + 10px above pedals */
+  width:clamp(44px,calc(100dvh - var(--mt) - var(--mh) - var(--mb) - var(--ms) - 118px),clamp(76px,24dvh,134px))
+ }
+}
+@media(orientation:landscape) and (max-height:350px){
+ html[data-mobile] #hud:not(:has(#next:not([hidden]))) #map{
+  width:clamp(44px,calc(100dvh - var(--mt) - var(--mh) - var(--mb) - var(--ms) - 115px),clamp(76px,24dvh,134px))
+ }
+}
 html[data-mobile] #hud #keyCard:has(#keyList:not([hidden]))+#jump{display:none}
 html[data-mobile] #tools{gap:4px}
 html[data-mobile] [data-state=play] #tools :is(#forecast,#sound,#full){display:flex}

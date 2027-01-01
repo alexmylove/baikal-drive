@@ -37,7 +37,12 @@ export function makeRing(route,winter=false,index=30,mats=null,world=null,shared
   b.shared=shared;
   if(world&&shared&&index>=29&&index<=31)ringPaint(world,shared,index);
   if(world&&shared&&index===29)forecourt(world,shared,g);
-  if(index===29){mark(b,'dam',()=>dam(b));outerBank(b,false)}
+  if(index===29){
+    // Within dam() only the two earth slopes emit turf. Exclude the
+    // carriageway, slip roads, pavement, rails and the rest of the bank.
+    mark({lawn:b.lawn},'dam',()=>dam(b));
+    outerBank(b,false)
+  }
   if(index===30){labour(b);electricity(b);g.add(localWater(winter))}
   if(index===31){solnechny(b);museum(b);outerBank(b,true)}
   if(index===32)baikalBridge(b);
