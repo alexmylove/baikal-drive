@@ -74,6 +74,13 @@ export class SpeedCameras{
    // Bound to one active + one waiting event; capture only while the exact
    // violation pose is still available. A third event gets metadata only.
    job.serial=this.serial;
+   // An idle callback may still be waiting after the worker completed.
+   // Promote only a finished roll. No rendering, pixel work or reads here.
+   const head=this.active;
+   if(head&&this.pending&&this.notices.length+(this.shown?1:0)<3){
+    if(head.finished)this.enqueueFinished(head,now);
+    else if(head.workerMode&&!head.workerPending)this.finish(head,now)
+   }
    if(!this.active||!this.pending){
     // Worker snapshot is packed matrices/refs only. Do not lose a real
     // violation just because the current gameplay RAF isn't fast enough.
@@ -108,9 +115,9 @@ export class SpeedCameras{
   this.enqueueFinished(j,now)
  }
  enqueueFinished(j,now){
-  // When both display slots are occupied, keep this completed roll in
-  // its existing active slot. Never evict older photos to make room.
-  if(this.notices.length>=2)return;
+  // Three gallery slots including the visible card. Before the first
+  // toast, use its vacant slot instead of holding a finished job active.
+  if(this.notices.length+(this.shown?1:0)>=3)return;
   this.notices.push(j);
   this.active=this.pending;this.pending=null;if(this.active)activate(this.active,now)
  }

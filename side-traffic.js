@@ -48,7 +48,7 @@ function branch(r,row,id){
   const side=merge===1?p.d-w.drive:w.l+1.81-p.d;
   handover=p.s+dot*side/Math.sqrt(1-dot*dot)+merge*10.47;
   w=width(handover);
-  const end=r.at(handover,merge>0?w.drive:w.l+Math.min(w.back*.5,1.81));
+  const end=r.at(handover,merge>0?w.drive:w.sovietOuter??w.l+Math.min(w.back*.5,1.81));
   // Pass the lamp post on Лебедева-Кумача before turning towards
   // Советская. Allow for the outside corners of a 4.96 m SUV.
   const arm=clamp(dist(a,end)*.407,4.1,7.6)+(station===3598?.6:0);

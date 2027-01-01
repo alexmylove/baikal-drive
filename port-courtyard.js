@@ -1,4 +1,5 @@
 import {shoreMeadow} from './shore-meadow.js';
+import {forecourt} from './port-forecourt.js';
 import {verges,finishStreet,skin,sheetMetal,pier,fittings} from './port-frontage.js';
 // Gorkogo 121–125. Small fittings use the sector's existing materials.
 // Only structural contacts, never a collider per spindle or mural stroke.
@@ -92,10 +93,16 @@ export function courtyard(world,b,g,ground){
  for(let i=1;i<arc.length;i++)wall(arc[i-1],arc[i],'iron');
  wall(road(86,4.81),road(87.8,8.7),'iron');
  for(let m=18;m<78;m+=2){
-  const q=road(m,3.98);
-  if(m<44||m===58){
-   S.contact?.circle(...at(q),.231,.305,'vera-bollard');
-   S.rod(at(q,0,-.071),at(q,0,.305),.231,0x797875,6,.067)
+  const q=road(m,3.905);
+  if(m<=30){
+   S.contact?.circle(...at(q),.209,.683,'vera-bollard');
+   S.rod(at(q,0,-.116),at(q,0,.659),.209,0x64615c,8,.159);
+   S.rod(at(q,0,.655),at(q,0,.685),.16,snow?ice:0x848078,8,.142)
+  }else if(m<44||m>=56&&m<=64){
+   S.contact?.circle(...at(q),.228,.247,'vera-bollard');
+   S.rod(at(q,0,-.117),at(q,0,.046),.221,0x716c62,8,.228);
+   S.rod(at(q,0,.046),at(q,0,.182),.228,0x7d7a71,8,.191);
+   S.rod(at(q,0,.182),at(q,0,.253),.191,snow?ice:0x87847a,8,.058)
   }
   const a=road(m,4.24),c=road(m+2,4.24);
   M.rod(at(a,0,.129),at(c,0,.129),.088,snow?ice:0xbbb8b1,4)
@@ -133,6 +140,12 @@ export function courtyard(world,b,g,ground){
  const leaves=new Batch();
  for(const [m,d,k,h] of [[11,-8.32,2,10.5],[30,-15.4,1,7.44],[37.6,-14,2,9],[45,-11,2,6.6],[62,-12.4,1,7],[98,-20.3,2,10.1]]){
   const t=road(m,d);birch(b,at(t),h,k,random,true,snow)
+ }
+ // The exposed birch beside the play yard and a second crown at the
+ // sheet gates. Separate seed keeps the subsequent ridge and yard intact.
+ const planted=rng(6138802);
+ for(const [m,d,h,k] of [[26.4,-7.8,8.77,2],[60.13,-9.6,6.12,3]]){
+  const t=road(m,d);birch(b,at(t),h,k,planted,true,snow)
  }
  verges(world,b,leaves,road,bush,place);
  if(!snow){
@@ -282,6 +295,7 @@ export function courtyard(world,b,g,ground){
    pair=row
   }
  }
+ forecourt(world,b,g,road);
  shoreMeadow(world,b,g,ground);
  finishStreet(S,g,world);
  vegetation()

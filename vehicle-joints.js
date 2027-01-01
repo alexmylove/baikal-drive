@@ -53,7 +53,7 @@ export function identify(layer){
   layer.door=layer.o.name.startsWith('Door_');
 }
 
-export function hinges(hits){
+export function hinges(hits,followHood=false){
   const states=[],choose=(id,h,energy)=>{
     // A later central blow can have more energy but less leverage than
     // the corner hit that tore the bumper free. Never relatch that joint.
@@ -64,7 +64,9 @@ export function hinges(hits){
     // Joint engagement saturates before the crease and backing do.
     // At equal engagement keep the deeper load, even on a second strike.
     const deeper=prev&&prev.energy===energy&&(bumper||id===HOOD)&&
-      Math.min(30,h.impact)>prev.impact;
+      // The hood keeps collapsing beyond the bumper's 30 m/s plateau.
+      // Rank equally engaged loads by actual impact, retaining the first tie.
+      (followHood&&id===HOOD?h.impact:Math.min(30,h.impact))>prev.impact;
     if(energy>0&&(!prev||(prev.off===off?prev.energy<energy||deeper:off)))
       states[id]={id,hit:h,x:h.x,z:h.z,energy,off,sign:Math.sign(h.x)||1,impact:h.impact};
   };
@@ -103,7 +105,10 @@ export function hinges(hits){
     }
     if(h.id===HOOD){
       h.force=smooth(10,30,h.impact);
-      h.collapse=smooth(15,38,h.impact)
+      h.collapse=smooth(15,38,h.impact);
+      h.lip=smooth(15,19,h.impact);
+      h.retreat=.102+.124*h.force;
+      h.pleat=.031+.056*h.force
     }
     if(h.off)detach|=1<<h.id;
   }
@@ -134,13 +139,13 @@ export function bend(x,y,z,part,states,D){
     const crush=h.collapse*local;
     const shoulder=crest*local*(force*local*(.049*rib-.012)+crush*(.102*rib-.019));
     D.y=Math.min(.364,D.y+kink*(buckle+shoulder+.047*smooth(.292,1,t)));
-    D.z+=kink*((.102+.124*force+.047*crush)*smooth(.257,.996,t)+(.031+.056*force+.092*crush)*crest);
+    D.z+=kink*((h.retreat+.047*crush)*smooth(.257,.996,t)+(h.pleat+.092*crush)*crest);
     D.x-=kink*.017*h.x*t;
     // When the crushed leading edge reaches the top of the engine bay,
     // let the lip and its bonded seal ride over it together. Fade in
     // ahead of the support, keeping the hinge and primary crease free.
     if(t>.735&&D.z>0&&h.impact>15){
-      const lip=smooth(.735,.914,t)*smooth(15,19,h.impact);
+      const lip=smooth(.735,.914,t)*h.lip;
       D.y=Math.min(.364,D.y+lip*Math.min(.136,.222*D.z))
     }
     return .144*kink*crest;

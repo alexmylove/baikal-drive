@@ -375,7 +375,7 @@ function undo(layer){
 }
 function draw(current,hits,parts,focus=null,restoring=false,strike=null){
   if(!current)return;
-  const states=hinges(hits);
+  const states=hinges(hits,hits.length>1&&current.rig.model.parent?.userData.foldFront);
   states.strike=strike;states.intrusion=0;
   const front=plateField(hits,.4757,-2.211),rear=plateField(hits,.7988,2.291);
   for(const layer of current.layers){
@@ -476,7 +476,7 @@ export function createCrumple(){
     }else if(hits.length<capacity)hits.push(h);
     else{
       // Do not discard the contacts that hold a broken joint or the roof.
-      const joints=hinges(hits);
+      const joints=hinges(hits,current.rig.model.parent?.userData.foldFront);
       const keep=new Set(joints.concat(joints.wings).filter(Boolean).map(s=>s.hit));
       let index=-1;
       for(let i=0;i<hits.length;i++)if(!keep.has(hits[i])&&!hits[i].roof&&

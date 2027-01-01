@@ -310,6 +310,7 @@ const cineWaterVertex=`
   gl_Position=projectionMatrix*vec4(relativeEye,1.);
  }`;
 const cineWaterFragment=`
+ uniform float launchMist;
  uniform float time,winterIce,flow,storm,cloud,night,dusk,skyRot,eveningRot,twilightAmount,dawn,flightDusk;
  uniform vec3 skySun;
  ${twilightPaletteSource}
@@ -370,9 +371,17 @@ const cineWaterFragment=`
    }
    col=mix(col,sheet,ice);
   }
-  col*=mix(vec3(1.),vec3(.043,.072,.135),night);
   float air=mix(1.-exp(-.00069*.00069*dist*dist),1.-exp(-.0021*.0021*dist*dist),cloud);
-  gl_FragColor=vec4(mix(col,haze,air),1.);
+  vec3 waterView=mix(col*mix(vec3(1.),vec3(.043,.072,.135),night),haze,air);
+  if(launchMist>0.){
+   // The departing beach material attenuates the far lake in two stages.
+   // Preserve that response on the first flight frame, then clear it smoothly.
+   vec3 shoreView=mix(col,haze*vec3(.29,.375,.42),.72*smoothstep(56.,560.,dist));
+   shoreView*=mix(vec3(1.),vec3(.037,.067,.136),night);
+   float shoreAir=mix(.63*smoothstep(185.,2250.,dist),smoothstep(66.,602.,dist),cloud);
+   waterView=mix(waterView,mix(shoreView,haze,shoreAir),launchMist);
+  }
+  gl_FragColor=vec4(waterView,1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
  }`;
@@ -485,6 +494,7 @@ export class Water{
   const fog=light.skyHaze??scene.fog.color;
   this.u=uniforms({time:0,storm:0,cloud:0,flow:0,ice:0,env:null,night:0,goldTex:null,eveningRot:0,sunlight:light.direction,haze:fog,skyRot:0,dusk:0,twilightAmount:0,dawn:0,flightDusk:0,skySun:new T.Vector3(),center:new T.Vector2(),normalBank:new T.Vector2()});
   this.u.shoreSamples={value:new Float32Array(25)};
+  this.u.launchMist={value:0};this.launchAt=null;
   this.u.terminalEnabled={value:0};this.u.terminalMask={value:null};this.u.terminalRows={value:new Float32Array(5)};
   Object.assign(this.u,wetUniforms(),{winterIce:{value:0},macroIceReady:{value:0},closeIceCenter:{value:new T.Vector2()},closeIceMap:{value:null},closeIceReady:{value:0},closeIceBudget:{value:mobile?2:compact?1:0}});
   this.iceMask=null;this.iceMaskLoaded=false;this.iceMaskLoadAt=0;
@@ -541,7 +551,15 @@ export class Water{
  }
  update(p,t,camera,remote=false){
   const u=this.u,L=this.light,river=p.s<1000;
-  if(remote!==this.viewWater)this.setFlightWater(remote);
+  if(remote!==this.viewWater){
+   this.setFlightWater(remote);
+   this.launchAt=remote&&!L.winter&&p.s>71500?t:null
+  }
+  // Start at the actual ready-tile switch, not at a predicted course time.
+  // The same clock as the gull stops advancing during a pause.
+  if(remote&&this.launchAt!==null&&!L.winter)
+   u.launchMist.value=1-smooth(t-this.launchAt,0,2.4);
+  else u.launchMist.value=0;
   const near=remote||river||p.s>64239||(p.s>14989&&p.bank<230);
   this.mesh.visible=near;
   const scale=river?.38:p.s>64639?.77:1.04;

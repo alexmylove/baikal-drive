@@ -118,8 +118,19 @@ function preparePlanes(camera,model){
  lastProjection.copy(projection);lastView.copy(view);lastModel.copy(model);
  planesReady=true
 }
+// Packed landmark positions. Keep the per-index hot loop separate
+// from the per-mesh setup and the original sector partition cache.
+function landmarkBox(box,vertices,indices,start,end){
+ let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity;
+ for(let j=start;j<end;j++){
+  const k=3*indices[j],x=vertices[k],y=vertices[k+1],z=vertices[k+2];
+  x0=Math.min(x0,x);y0=Math.min(y0,y);z0=Math.min(z0,z);
+  x1=Math.max(x1,x);y1=Math.max(y1,y);z1=Math.max(z1,z)
+ }
+ box.min.set(x0,y0,z0);box.max.set(x1,y1,z1)
+}
 const ordinary=T.Object3D.prototype;
-export function clipStaticRanges(mesh){
+export function clipStaticRanges(mesh,landmark=false,packed=false){
  if(!mesh.isMesh||mesh.isSkinnedMesh||mesh.isInstancedMesh||mesh.isBatchedMesh||
     mesh.userData.keep||mesh.userData.historyId||mesh.customDepthMaterial||
     mesh.onBeforeRender!==ordinary.onBeforeRender||mesh.onAfterRender!==ordinary.onAfterRender||
@@ -128,15 +139,30 @@ export function clipStaticRanges(mesh){
  const {start:base,count}=g.drawRange,part=partitions.get(g);
  const cache=part?.cache;
  if(cache)part.cache=null;
+ // Lenina: keep the original index order and all history spans intact.
+ // Only the rendered interval can change, and only inside one camera pass.
+ const spans=g.userData.hRanges;
+ if(spans&&(desktopTier!==2||part||spans.length!==1||
+    (spans[0][0]!=='dramtheatre'&&spans[0][0]!=='youth')))return;
  const limit=part?base+count:ix?.count;
  if(!ix||(part?base!==part.start||count!==part.count:base!==0||count!==Infinity)||
-    limit>ix.count||limit-base<12288||
-    g.groups.length||g.userData.hRanges||g.morphAttributes.position||
+    limit>ix.count||(!landmark&&limit-base<12288)||
+    g.groups.length||g.morphAttributes.position||
     !p||p.itemSize!==3||p.normalized||!(p.array instanceof Float32Array)||
     p.isInterleavedBufferAttribute||p.usage!==T.StaticDrawUsage||
     (!m.isMeshStandardMaterial&&!m.isMeshBasicMaterial)||m.transparent||m.displacementMap)return;
+ // Keep small landmark meshes whole, but include them in the same
+ // bounding pass. No callbacks or ranges for those meshes.
+ if(landmark&&limit-base<12288){
+  if(!g.boundingBox&&limit>0){
+   const box=new T.Box3();
+   landmarkBox(box,p.array,ix.array,0,limit);
+   g.boundingBox=box
+  }
+  return
+ }
  if(!g.boundingSphere)g.computeBoundingSphere();
- if(g.boundingSphere.radius<35)return;
+ if(!landmark&&g.boundingSphere.radius<35)return;
  const size=Math.max(stride,3*Math.ceil((limit-base)/(3*cap)));
  const vertices=p.array,indices=ix.array;
  const pv=p.version,iv=ix.version;
@@ -146,15 +172,23 @@ export function clipStaticRanges(mesh){
  if(reuse){
   for(const box of boxes)box.expandByScalar(1)
  }else{
+  // Builder.face emits only referenced vertices. Combine unpadded local
+  // bounds before Box3.setFromObject visits each fixed city landmark.
+  const extent=landmark&&!g.boundingBox?new T.Box3():null;
   const point=new T.Vector3();
   for(let start=base;start<limit;start+=size){
    const box=new T.Box3(),end=Math.min(limit,start+size);
-   for(let j=start;j<end;j++)box.expandByPoint(point.fromArray(vertices,3*indices[j]));
+   if(landmark||spans||packed)landmarkBox(box,vertices,indices,start,end);
+   else for(let j=start;j<end;j++)box.expandByPoint(point.fromArray(vertices,3*indices[j]));
+   if(extent)extent.union(box);
    boxes.push(box.expandByScalar(1))
   }
+  if(extent)g.boundingBox=extent
  }
  let changed=false;
  function clip(camera){
+  if(landmark&&desktopTier!==2)return;
+  if(spans&&desktopTier!==2)return;
   if(mesh.geometry!==g||g.drawRange.start!==base||g.drawRange.count!==count||
      g.index!==ix||g.attributes.position!==p||p.version!==pv||ix.version!==iv)return;
   preparePlanes(camera,mesh.matrixWorld);

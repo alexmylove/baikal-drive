@@ -728,7 +728,146 @@ const builders=new Map([
   [27,birchEstate],[28,mall]
 ]);
 
+// Lisikha, 30-y Divizii. Stair endpoints from OSM 657268532 and
+// 265156859/61/62. The link 265156858 goes UNDER the side street.
+// Approximate above-ground hoods only. No hole in the streamed ground.
+function divisionEntrances(w,b){
+  const S=b.solid,M=b.metal,snow=w.winter,steel=0x46525b,edge=0x909a9d,railRed=0xa23e38;
+  const stone=snow?0xb7b9b8:0x938a7f,walk=snow?0xe0e7eb:0xbab5ae;
+  const midAngle=Math.atan2(32.139,-18.393);
+  function shelter(start,end,join,split){
+    const len=Math.hypot(end[0]-start[0],end[1]-start[1]);
+    const yaw=Math.atan2(end[0]-start[0],start[1]-end[1]);
+    const frame=u=>{
+      const x=mix(start[0],end[0],u/len),z=mix(start[1],end[1],u/len);
+      // Both halves share the same centre section across the slight bend.
+      const angle=join&&u===len?midAngle+(split?0:PI):yaw;
+      return axis(x,w.route.past(x,z,6449).y+.15,z,angle)
+    };
+    const apron=(p,q)=>{
+      // Only the raised landing itself supports feet. Register the top
+      // as a tread so its bounding rectangle cannot flag adjacent asphalt.
+      const strip=(x,y,v,h)=>{
+        S.quad(at(p,x,y),at(p,v,h),at(q,v,h),at(q,x,y),walk);
+        S.contact?.stepTop(S,S.idx.length-6)
+      };
+      strip(-2.31,0,2.31,0);
+      for(const side of [-1,1]){
+        const a=side>0?p:q,c=side>0?q:p,x=side*2.76;
+        S.quad(at(a,x,-.51),at(c,x,-.51),at(c,x,-.105),at(a,x,-.105),stone)
+      }
+      strip(-2.76,-.105,-2.31,0);
+      strip(2.31,0,2.76,-.105)
+    };
+    const cap=(p,i,r=0,d=0)=>{
+      const a=i*PI/8;
+      return at(p,-(1.86+r)*Math.cos(a),2.02+(.99+r)*Math.sin(a),d)
+    };
+    const n=6,pts=Array.from({length:n+1},(_,i)=>frame(i===n?len:mix(.79,len,i/n)));
+    const first=pts[0],last=pts[n];
+    const outside=frame(-1.26),back=frame(len+1.23);
+    apron(outside,first);
+    if(!join)apron(last,back);
+    for(const [p,sign] of [[outside,-1],[back,1]]){
+      if(join&&sign===1)continue;
+      const ramp=frame(sign<0?-2.17:len+2.14);
+      ramp.y-=.151;
+      apron(sign<0?ramp:p,sign<0?p:ramp);
+      const x=sign*2.76;
+      S.quad(at(ramp,x,-.51),at(ramp,-x,-.51),at(ramp,-x,-.105),at(ramp,x,-.105),stone);
+      S.quad(at(ramp,x,-.105),at(ramp,-x,-.105),at(ramp,-sign*2.31),at(ramp,sign*2.31),stone)
+    }
+    for(let i=0;i<=n;i++){
+      const p=pts[i],q=pts[i+1],border=!i||!q;
+      if(q)apron(p,q);
+      for(let j=0;j<8;j++){
+        const a=cap(p,j),c=cap(p,j+1);
+        if(q){
+          const d=cap(q,j+1),e=cap(q,j),white=snow&&j>=2&&j<6;
+          (white?b.snow:M).quad(a,c,d,e,white?0xe5eaed:j%2?0x526372:0x586977);
+          M.quad(cap(q,j,-.061),cap(q,j+1,-.061),cap(p,j+1,-.061),cap(p,j,-.061),0x35404a);
+          if(!j||j===7){
+            const k=j?8:0;
+            M.quad(cap(p,k,-.061),cap(q,k,-.061),cap(q,k),cap(p,k),steel)
+          }
+        }
+        if(join&&!q&&!split)continue;
+        const t=border?.085:.035;
+        M.quad(cap(p,j,.033,-t),cap(p,j+1,.033,-t),cap(p,j+1,.033,t),cap(p,j,.033,t),border?edge:steel);
+        if(border&&(!join||q)){
+          const f=i?1:-1,k=f>0?j+1:j,l=f>0?j:j+1;
+          M.quad(cap(p,k,-.105,f*t),cap(p,l,-.105,f*t),cap(p,l,.033,f*t),cap(p,k,.033,f*t),edge)
+        }
+      }
+      for(const side of [-1,1]){
+        if(join&&!q&&!split)continue;
+        const x=side*1.72;
+        if(!i||(!q&&!join)){
+          const u=side*1.57,v=side*1.83;
+          S.quad(at(p,u),at(p,v),at(p,v,.68),at(p,u,.68),stone)
+        }
+        // The entire post line shares the parapet contact below.
+        const post=(u,v)=>at(p,x+side*u,.68,v);
+        const ring=[post(-.058,-.064),post(.058,-.064),post(.058,.064),post(-.058,.064)];
+        for(let k=0;k<4;k++){
+          const a=ring[k],c=ring[(k+1)%4],up=([x,y,z])=>[x,y+1.68,z];
+          if(side>0)M.quad(a,c,up(c),up(a),steel);
+          else M.quad(c,a,up(a),up(c),steel)
+        }
+        if(!q)continue;
+        const a=side>0?p:q,c=side>0?q:p,X=side*1.83,Y=side*1.57;
+        S.quad(at(a,X,-.02),at(c,X,-.02),at(c,X,.68),at(a,X,.68),stone);
+        S.quad(at(a,X,.68),at(c,X,.68),at(c,Y,.68),at(a,Y,.68),snow?0xd4dce1:0x726f6c);
+        S.quad(at(a,Y,.68),at(c,Y,.68),at(c,Y),at(a,Y),0x6a6863);
+        S.contact?.edge(at(p,x),at(q,x),.137,2.19,'division-wall');
+        // Rails stay inside the wall envelope. No extra pole contacts.
+        for(const y of [1.035,1.98]){
+          const h=y>1.5?.104:.051;
+          M.quad(at(a,x+.057*side,y),at(c,x+.057*side,y),at(c,x+.057*side,y+h),at(a,x+.057*side,y+h),y<1.5?railRed:edge);
+          M.quad(at(c,x-.057*side,y),at(a,x-.057*side,y),at(a,x-.057*side,y+h),at(c,x-.057*side,y+h),y<1.5?railRed:steel)
+        }
+      }
+    }
+    // Raised entrance landing and descending treads meet the same solid
+    // floor. Only the visible horizontal faces support feet and wheels.
+    for(let j=0;j<7;j++){
+      const p=frame(.89+.344*j),q=frame(.89+.344*(j+1)),h=.083*(4-Math.abs(j-3)),x=1.575;
+      S.quad(at(p,-x,h),at(p,x,h),at(q,x,h),at(q,-x,h),j<4?0xada99f:0x787777);
+      S.contact?.stepTop(S,S.idx.length-6);
+      if(j===3)S.quad(at(q,x,h-.085),at(q,-x,h-.085),at(q,-x,h),at(q,x,h),0x55585a);
+      const a=j<4?p:q,k=j<4?x:-x;
+      S.quad(at(a,-k,h-.085),at(a,k,h-.085),at(a,k,h),at(a,-k,h),0x55585a)
+    }
+    // The entrance rails rise over the short landing, inside the posts.
+    for(const side of [-1,1]){
+      const x=side*1.56;
+      const rail=[[.8,1.01],[2.1,1.34],[3.4,1.01],[4.3,1.01]];
+      for(let j=1;j<rail.length;j++){
+        const [u,h]=rail[j-1],[v,t]=rail[j],p=frame(u),q=frame(v);
+        const a=at(p,x,h),c=at(q,x,t),d=at(q,x,t+.054),e=at(p,x,h+.054);
+        M.quad(a,c,d,e,railRed);
+
+        if(j===1||j===3){
+          const post=j===1?p:q;
+          M.box(post,x,.62,0,.053,.41,.057,railRed)
+        }
+      }
+    }
+    if(!join||split){
+      const p=last;
+      S.box(p,0,-.015,0,3.54,.87,.19,stone);
+      S.contact?.edge(at(p,-1.7),at(p,1.7),.095,.86,'division-end')
+    }
+  }
+  shelter([-15228.976,-12040.349],[-15213.61,-12031.703],false,false);
+  shelter([-15184.088,-12015.068],[-15198.25,-12023.046],false,false);
+  const mid=[-15180.561,-12056.472];
+  shelter([-15196.075,-12065.596],mid,true,true);
+  shelter([-15163.936,-12047.203],mid,true,false)
+}
+
 export function bayStreet(world,b,g,i){
+  if(i===25){divisionEntrances(world,b);return}
   const segment=builders.get(i);
   if(!segment)return;
   const all={...b,winter:world.winter};

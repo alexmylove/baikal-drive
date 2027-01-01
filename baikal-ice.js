@@ -101,7 +101,10 @@ export const baikalIceSource=`
   if(depth>.007&&depth<1.15&&footprint<.13){
     vec2 bottom=rel+under*depth;
     vec3 pebble=strandStone(bottom*vec2(4.5,5.4),footprint*5.,vec3(.21,.22,.21),1.-smoothstep(.045,.13,footprint));
-    absorption=mix(absorption,pebble*vec3(.30,.60,.71),.43*(1.-smoothstep(.10,1.15,depth)));
+    // strandStone fades to its substrate, which still tints the ice.
+    // Fade that tint too before either the pixel or depth cutoff.
+    float bedWeight=smoothstep(.007,.025,depth)*(1.-smoothstep(.075,.13,footprint));
+    absorption=mix(absorption,pebble*vec3(.30,.60,.71),.43*bedWeight*(1.-smoothstep(.10,1.15,depth)));
   }
   // Internal fracture scatter is dimmer and bluer than the mineral-white
   // surface stress edge, like layered Baikal cracks, not white paint.

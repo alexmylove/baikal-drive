@@ -594,6 +594,11 @@ export class Scenery{
   const p=this.route.at(s);
   g.position.set(x,id==='ferris'?3.3:p.y+(id==='cross'?3.3:id==='gate'?.112:-.02),z);
   g.rotation.y=(id==='ferris'?39:ang)*Math.PI/180;this.group.add(g);
+  // Fixed city landmarks have their own compact local coordinate systems.
+  // Leave their full geometry and history owners intact between passes.
+  if(!this.mobile&&desktopTier===2&&
+     (id==='gate'||id==='epiphany'||id==='savior'||id==='government'))
+   g.traverse(o=>clipStaticRanges(o,true));
   const box=new T.Box3().setFromObject(g);
   const target=new T.Vector3(x,box.max.y-(box.max.y-box.min.y)*.17,z);
   g.userData.historyId=hKey(id);this.poi.set(id,{s,g,target,label,id})
@@ -759,7 +764,11 @@ export class Scenery{
    const shine=lightPoints(g,bulbs,r,i);
    // High shoreline detail and reduced desktop profiles retain the same
    // meshes. Restrict only fully off-camera ends of large static batches.
-   if(!this.mobile&&(i>=258||desktopTier))g.traverse(clipStaticRanges);
+   // Lenina: reuse the same packed Float32 bounds loop for all eligible
+   // static chunks, including the three theatre batches. No deferred draws.
+   if(!this.mobile&&desktopTier===2&&(i===8||i===9))
+    g.traverse(o=>clipStaticRanges(o,false,true));
+   else if(!this.mobile&&(i>=258||desktopTier))g.traverse(clipStaticRanges);
    this.segments.set(i,{g,lights,boats,guide,bulbs,shine,cameraPoles});this.group.add(g,...cameraPoles)
   })();
   this.loading.set(i,job);try{await job}finally{this.loading.delete(i)}

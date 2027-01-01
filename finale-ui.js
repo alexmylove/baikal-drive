@@ -104,11 +104,17 @@ export function bindFilm(film,change,approach){
   delete dialog.dataset.endcard;delete dialog.dataset.still;
   mask.hidden=false;signature.hidden=back.hidden=true;skip.hidden=false;
   for(const row of rows)row.classList.remove('current');
-  roll.style.transform='';dialog.style.setProperty('--matte-off',active?'0%':'100%')
+  roll.style.transform='';dialog.style.setProperty('--matte-off','100%')
  };
  const updateRoll=t=>{
-  if(clock===null||signature.hidden===false)return;
+  if(clock===null||mask.hidden)return;
   const age=Math.max(0,t-clock),p=Math.min(1,age/(rows.length*rowSeconds));
+  // Use the same scene seconds as the roll. Pause freezes both together.
+  if(age<1.8||signature.style.opacity!=='1'){
+   const u=reduced.matches?1:Math.min(1,age/1.8);
+   signature.style.opacity=String(u*u*(3-2*u));
+   signature.inert=u<.3
+  }
   if(p<1){
    if(reduced.matches){
     dialog.dataset.still='';const row=Math.min(rows.length-1,Math.floor(age/rowSeconds));
@@ -120,13 +126,18 @@ export function bindFilm(film,change,approach){
     roll.style.transform='translate3d(0,'+(maskH-(rollH+maskH)*p).toFixed(2)+'px,0)'
    }
   }else{
-   mask.hidden=true;signature.hidden=false;dialog.dataset.endcard='';
+   mask.hidden=true;dialog.dataset.endcard='';
   }
  };
- let lastMist,lastDusk;
+ let lastMist,lastDusk,lastMatte;
  film.onFrame=(mist,dusk)=>{
-  // The final matte is already in place from the first film frame. The
-  // flight clock, credit roll and smoke timing remain independent.
+  // The film clock freezes on pause. Slide the existing pair into view
+  // once, keeping the final safe insets for every control from frame zero.
+  if(film.age<15||lastMatte!=='0%'){
+   const t=Math.min(1,film.age/15);
+   const offset=t===1?'0%':(100*(1-t*t*(3-2*t))).toFixed(4)+'%';
+   if(offset!==lastMatte){lastMatte=offset;dialog.style.setProperty('--matte-off',offset)}
+  }
   updateRoll(film.age);
   const m=mist.toFixed(3),d=dusk.toFixed(3);
   if(lastMist!==m){lastMist=m;dialog.style.setProperty('--mist',m)}
@@ -140,7 +151,7 @@ export function bindFilm(film,change,approach){
    film.onFrame(0,0);show()
   }
   if(event==='credits'){
-   clock=film.age;titles.hidden=false;back.hidden=false;
+   clock=film.age;titles.hidden=false;signature.hidden=false;back.hidden=false;
    if(document.activeElement===skip)back.focus({preventScroll:true});
    skip.hidden=true;measure();updateRoll(clock);
   }

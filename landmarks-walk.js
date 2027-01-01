@@ -172,7 +172,7 @@ function plaza(b){
   const gate=b.route.meta.landmarks.find(v=>v[0]==='gate');
   const O=b.base;
   b.at(gate[1]-O.x,b.route.at(gate[5]).y-O.y+.118,gate[2]-O.z,gate[3]*PI/180,()=>{
-    const slate=b.winter?0xd4dce0:0xa28f82,ivory=b.winter?0xe6ecf1:0xddd4c3;
+    const slate=b.winter?0xd4dce0:0x867f75,ivory=b.winter?0xe6ecf1:0xc0b29d;
     padAt(b,37.42,18.792,0,.065,0);
     b.box(0,-.069,0,37.42,.128,18.792,slate);
     for(let i=-6;i<=6;i++){
@@ -181,7 +181,7 @@ function plaza(b){
       if(i===-6)continue;
       for(let j=-3;j<=3;j++){
         const z=2.482*j;
-        b.box(x-1.465,.056,z,2.713,.012,2.132,b.winter?0xdbe3e7:0xb8a693,.916+.052*b.random());
+        b.box(x-1.465,.056,z,2.713,.012,2.132,b.winter?0xdbe3e7:0x8e887e,.916+.052*b.random());
       }
     }
     for(let j=-3;j<=4;j++)b.box(0,.064,(j-.5)*2.481,37.404,.013,.18,ivory);
@@ -216,19 +216,49 @@ function plaza(b){
 function playground(b){
   b.plot([[124.316,13.859,25.932],[144.112,13.577,25.731]],b.winter?0xe7ebf2:0xb79770);
   b.plot([[144.112,13.577,21.405],[152.458,13.292,21.216]],b.winter?0xe9ebf2:0xaa8465);
-  const wood=0xb48050,burgundy=sheet(0x923c30),marine=sheet(0x336980);
+  const wood=0xc38d3f,burgundy=sheet(0xc67b23),marine=sheet(0x326670);
   b.place(133.933,19.577,.099,()=>{
     for(const x of [-2.119,2.119]){
       for(const s of sides)for(const d of sides)solidAt(b,'bank-play-post',.133,2.986,.124,x+s*.763,.051,d*.766);
       solidAt(b,'bank-play-deck',1.726,.119,1.726,x,1.29);
       for(const s of sides)for(const d of sides)b.box(x+s*.763,.051,d*.766,.133,2.986,.124,wood);
       b.box(x,1.29,0,1.726,.119,1.726,oak);
-      b.roof(x,2.92,0,2.229,.936,2.241,b.winter?snow:burgundy);
+      b.roof(x,2.92,0,2.229,1.253,2.241,b.winter?snow:sheet(0xe7a329));
+      for(const s of sides){
+        b.box(x,2.865,s*.913,1.886,.142,.118,0xf1ba4a);
+        b.box(x+s*.91,2.865,0,.129,.142,1.851,0xd18d2d);
+        for(let j=-2;j<=2;j++)b.box(x+.254*j,1.909,s*.78,.045,.413,.041,wood)
+      }
       for(const s of sides){
         b.box(x,1.441,s*.791,1.618,.486,.069,marine);
         b.box(x,2.279,s*.782,1.666,.072,.088,wood);
       }
     }
+    // A taller turret, stepped bridge and second slide share the original
+    // platform of the waterfront playground. No second playground is made.
+    const x0=-2.119,z0=3.14;
+    for(const a of sides)for(const d of sides){
+      const x=x0+a*.746,z=z0+d*.746;
+      b.box(x,.042,z,.143,3.682,.143,wood);
+      solidAt(b,'bank-play-post',.143,3.682,.143,x,.042,z)
+    }
+    b.box(x0,1.932,z0,1.688,.126,1.688,oak);
+    solidAt(b,'bank-play-deck',1.688,.126,1.688,x0,1.932,z0);
+    b.roof(x0,3.631,z0,2.273,1.326,2.271,b.winter?snow:sheet(0xefb33c));
+    for(const a of sides){
+      b.box(x0+a*.767,2.057,z0,.092,.574,1.508,marine);
+      b.box(x0+a*.79,2.954,z0,.074,.084,1.493,wood);
+      b.box(x0,3.564,z0+a*.879,1.881,.151,.113,0xe89b32);
+      for(let j=-2;j<=2;j++)b.box(x0+a*.779,2.613,z0+j*.224,.043,.363,.047,wood);
+      b.rod([x0+a*.448,2.157,.802],[x0+a*.448,2.828,2.398],.041,marine)
+    }
+    for(let j=0;j<5;j++){
+      const y=1.415+.126*j,z=.952+.318*j;
+      b.box(x0,y,z,.884,.143,.331,oak);solidAt(b,'bank-step',.884,.143,.331,x0,y,z)
+    }
+    b.face([x0-.329,1.372,-.823],[x0+.329,1.372,-.823],[x0+.329,.196,-4.18],[x0-.329,.196,-4.18],b.winter?snow:metal(0xb7b9b2));
+    for(const a of sides)b.rod([x0+a*.331,1.446,-.827],[x0+a*.331,.265,-4.166],.073,burgundy);
+    for(let j=0;j<10;j++)solidAt(b,'bank-slide',.79,.147,.345,x0,1.256-.117*j,-.986-.335*j);
     solidAt(b,'bank-play-deck',2.675,.113,.944,0,1.311);
     b.box(0,1.311,0,2.675,.113,.944,oak);
     for(const s of sides){
@@ -411,6 +441,12 @@ function founders(b){
 }
 
 function westernBeds(b,i){
+  // Separate the footways with layers of trees on the existing beds.
+  for(const [s,d,h,kind] of [[210.3,15.31,5.7,1],[224.4,14.57,6.44,2],[235.8,14.87,5.36,0],
+   [248.7,15.21,6.12,2],[254.8,14.44,5.9,1],[268.4,14.6,6.8,0],
+   [275.5,15.22,5.24,2],[280.3,14.72,5.96,1],[304.7,14.49,6.34,2]]){
+    if((s<250)===(i===0))b.sapling(s,d,h,kind);
+  }
   // The mapped footpath between the two strips stays clear.
   if(i===0){
     b.plot([[207.4,12.5,16.6],[244.3,12.7,16.4],[250,12.69,16.45]]);

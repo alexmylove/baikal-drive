@@ -3,12 +3,12 @@ import {PORT,approach,progress} from './port-road.js';
 import {twoLaneTract} from './road-edge.js';
 
 const MAX=200/3.6;
-const laneD=(w,i)=>w.drive-Math.min(i*Math.min(3.48,Math.max(0,w.fw-3.63)/Math.max(1,w.n-1)),Math.max(0,w.fw-3.63));
+const laneD=(w,i)=>w.sovietShift!==undefined?w.drive-i*w.sovietShift:w.drive-Math.min(i*Math.min(3.48,w.throughPitch??Infinity,Math.max(0,w.fw-3.63)/Math.max(1,w.n-1)),Math.max(0,w.fw-3.63));
 
 // Use the fictional map's actual lane profiles, not a particular street name.
 import {onKirov} from './kirov-lanes.js';
 import {onReturn as ringReturn} from './landmarks-ring-return.js';
-const sharedAsphalt=(s,w)=>s<PORT&&!w.tract&&!onKirov(s)&&!ringReturn(s)&&w.nb>=1&&w.back>=3.45&&w.split<.02&&w.c-w.l>=3.45;
+const sharedAsphalt=(s,w)=>(w.sovietShift===undefined||s>=3180&&s<3570)&&s<PORT&&!w.tract&&!onKirov(s)&&!ringReturn(s)&&w.nb>=1&&w.back>=3.45&&w.split<.02&&w.c-w.l>=3.45;
 function borrowRun(s,span){
  for(let d=0;d<span+6;d+=6){const at=s+Math.min(d,span);if(!sharedAsphalt(at,width(at)))return false}
  return true
@@ -34,7 +34,7 @@ export class IrkutskPilot{
   this.drift=this.grip=this.arc=this.entry=this.tracking=0;
   this.route=route;
   const w=width(p.s);
-  this.lane=clamp(Math.round((w.drive-p.d)/3.48),0,w.n-1);
+  this.lane=clamp(Math.round((w.drive-p.d)/(w.throughPitch??3.48)),0,w.n-1);
   this.urban='';this.urbanHead=-Infinity;this.urbanQueue=[];
   this.borrow=null;this.blocked=this.honk=this.flash=this.passSpace=false;this.cooldown=0;
   this.gaps=[0,0,0,0];this.cityGoal=null;this.cityRoom=0;this.cityStaged=false;
@@ -166,7 +166,12 @@ export class IrkutskPilot{
  // steer across the tails of both rows. Recheck rear space while reversing.
  queuedSweep(p,w,v,cars,gap,front){
   const i=this.lane;
-  if(!w.tract||w.n<3||w.split<.35||this.route.winter||this.route.wetness||
+  // On wet asphalt reserve the same swept space only at a crawl, with
+  // extra bend preview. Both rows and the rear are checked again below.
+  const wet=this.route.wetness||this.route.winter;
+  if(!w.tract||w.n<3||w.split<.35||
+     this.route.winter&&(this.curve<42||w.n!==3)||
+     wet&&(v>2.5||front>2.1||this.curve<32)||
      v>3.1||front>3.2||gap>23||this.grip>.05||this.hold>0||this.arc||
      Math.abs(p.d-laneD(w,i))>.5||this.curve<14)return false;
   const dir=i<2?1:-1,middle=i+dir,far=i+2*dir;
@@ -196,7 +201,7 @@ export class IrkutskPilot{
     room=Math.min(room,ds-half)
    }
   }
-  if(row>4||(room<.8&&front>row+1.6)||rear<Math.max(8,18-room)||this.trams.some(t=>t.active&&Math.abs(t.s-p.s)<125))return false;
+  if(row>(wet?2.1:4)||(room<.8&&front>row+1.6)||rear<Math.max(8,18-room)||this.trams.some(t=>t.active&&Math.abs(t.s-p.s)<125))return false;
   if(room<11){
    // With two moving lines, let them pull ahead. In a crawl use the
    // existing reverse command only when the rear sweep is also clear.
@@ -340,6 +345,20 @@ export class IrkutskPilot{
   if(this.cityStaged&&i===0&&Math.abs(p.d-laneD(w,0))<.9)this.cityStaged=false;
   if(!city||this.cityGoal>=w.n||this.cityGoal===i)this.cityGoal=null;
   const blocked=gap<near+Math.max(0,v-front)*2&&front<Math.min(this.curve,MAX)-.6;
+  // Stay in the route queue through the merge and the right turn.
+  if(w.sovietShift!==undefined){
+   this.passSpace=false;
+   // One moving leader on the straight, with room to return before the side street.
+   const a=this.leadActor;
+   if(blocked&&this.hold<=0&&!this.route.winter&&!this.route.wetness&&!this.arc&&
+      v>10&&v<16&&front>10&&gap>6&&gap<12&&Math.abs(v-front)<2&&Math.abs(p.d-w.drive)<.45&&
+      a?.active&&a.dir>0&&!a.dynamic&&!a.street&&a.len<=8&&a.a>-.45&&borrowRun(p.s,150)&&
+      !cars.some(b=>b.active&&b!==a&&b.s>p.s-12&&b.s-p.s<(b.dir<0?215:100))&&
+      this.convoy(p,w,v,cars,a,false)){
+    this.urban='pass';return false
+   }
+   return blocked
+  }
   const actor=this.leadActor;
   const tract=twoLaneTract(p.s);
   const eligible=w.n===1&&blocked&&sharedAsphalt(p.s,w)&&!(tract&&this.route.winter)&&
@@ -687,7 +706,16 @@ export class IrkutskPilot{
      !trams.some(a=>a.active&&Math.abs(a.s-p.s)<85);
    const coming=empty?angle(this.route.at(m+clamp(v*2.65,32,63)).h-p.h):0;
    this.sweep=empty&&(this.arc||Math.abs(coming)>.24)?1:0;
-   this.blocked=!port&&this.chooseLane(p,w,v,cars,gap,lead)
+   const priorLane=this.lane;
+   this.blocked=!port&&this.chooseLane(p,w,v,cars,gap,lead);
+   // Winter queue exit: anticipate the residual sideways motion only on
+   // the last lane change after overtaking a pair of crawling game cars.
+   if(priorLane&&!this.lane&&this.route.winter&&w?.tract&&w.n===3&&w.split>.35){
+    let slow=0;
+    for(const a of cars)if(a.active&&a.dir>0&&!a.street&&a.speed<3&&a.s<p.s&&a.s>p.s-100&&++slow===2){
+     this.winterReturn=2.8;break
+    }
+   }
   }
   if(this.backOut){
    this.stale=this.stalled=0;this.signal(false,dt);
@@ -702,7 +730,10 @@ export class IrkutskPilot{
   const slowQueue=cruise?clamp((12.5-lead)/1.5,0,1):0;
   const closing=Math.sqrt(lead*lead+(this.route.winter?5:12+4*slowQueue)*Math.max(0,room));
   const traffic=Math.max(0,Math.min(lead+room/.93,closing));
-  const advance=this.weavePush&&this.leadActor?.active&&lead>2&&gap>Math.max(11,5+1.25*Math.max(0,v-lead))?v+3:0;
+  // Keep the normal acceleration ceiling while separating from one moving leader.
+  const leaving=w?.sovietShift!==undefined&&this.urban==='pass'&&a?.active&&a===this.urbanQueue[0]&&
+    lead>10&&a.a>-.45&&gap>6+Math.max(0,v-lead)*1.25;
+  const advance=leaving?v+1:this.weavePush&&this.leadActor?.active&&lead>2&&gap>Math.max(11,5+1.25*Math.max(0,v-lead))?v+3:0;
   // Keep enough space for the return while overtaking the first group.
   let ceiling=MAX;
   if(this.slot?.active&&this.urban&&this.slot.s>p.s){
@@ -768,6 +799,14 @@ export class IrkutskPilot{
       (alongside&&!this.lane&&dest.split>.02&&dest.n>1?1.95:2.48)+clamp((nose-.45)*.7,0,.72);
     const left=dest.nb===0?dest.l+(this.lane>=2&&this.nearby?1.87:2.28):dest.n===1?dest.l+2.03:dest.c+(dest.split>.02?2.23:1.12);
     d=clamp(d,Math.min(left,dest.r-inset),dest.r-inset)
+   }
+   if(this.winterReturn>0){
+    this.winterReturn-=dt;
+    if(!w?.tract||this.lane||this.arc||this.urban||w.n!==3||!this.route.winter)this.winterReturn=0;
+    else if(p.d>w.drive-1.9){
+     const lateral=car.vx*p.rx+car.vz*p.rz;
+     d-=clamp(.42*(p.d-w.drive)+.55*lateral,0,1.3)
+    }
    }
    if(w&&!this.route.winter&&!this.lane&&!this.urban&&!this.arc&&p.d>w.drive-.25&&w.n>1){
     const lateral=car.vx*p.rx+car.vz*p.rz;

@@ -139,16 +139,27 @@ function terminal(world,b,g){
      // Stagger the road grain over successive spans without changing
      // any of the tyre mesh cut positions or support heights.
      const shift=loose&&!edge?.112*Math.sin(l*.093)+.036*Math.sin(l*.317):.073;
-     const uv=[x/tile+shift,arc/tile,y/tile+shift,l/tile];
+     // The sealed turn has a dusty, unmarked surface. Avoid repeating
+     // the shared asphalt map's strongest fissure down the centreline.
+     const sealed=!loose&&!winter&&!edge;
+     const uv=sealed?[.452+x/13.7,arc/5.6,.452+y/13.7,l/5.6]:
+      [x/tile+shift,arc/tile,y/tile+shift,l/tile];
      const outerA=roadway(prev,y,depth(k+1)),outerB=roadway(q,right[k+1],depth(k+1));
      const first=roadway(prev,x,depth(k)),last=roadway(q,right[k],depth(k));
      const apron=prev.x>23007.6;
      const broken=loose&&(!edge||apron);
+     // From the forecourt flare on, these same triangles show paved surfacing.
+     // Keep the original height priority below the adjoining parking fans.
+     if(apron&&broken)worn.apronStart??=worn.idx.length;
      const shade=winter?(track?0xcad3dc:0xe1e7ed):track?0xf5f2ee:k===3?0xfff9f1:0xeee9e2;
-     (broken?worn:edge?b.gravel:b.road).quad(first,outerA,outerB,last,broken?shade:edge&&!winter?(metres<72085?0xb7bdbe:0xb6b8bf):color,uv,[0,1,0],
-       broken?(winter?.99:1.28)+.11*Math.sin(arc*.616+k*.51):
+     // At the cafe the visible seal ends on the same pair of triangles
+     // as the GRAVEL change. Both target batches use contact type 1.
+     const earth=broken&&metres<=72101&&!winter;
+     const gritTone=track?0xaca19a:k===3?0xb6aaa2:0xb3a99f;
+     (earth?b.gravel:broken?worn:edge?b.gravel:b.road).quad(first,outerA,outerB,last,earth?gritTone:broken?shade:edge&&!winter?(metres<72085?0xb7bdbe:0xb6b8bf):color,uv,[0,1,0],
+       earth?.91+.074*Math.sin(arc*.488+k*.61):broken?(winter?.99:1.28)+.11*Math.sin(arc*.616+k*.51):
        edge&&!winter?.99+.236*Math.sin(.79*arc+k*.73)*Math.cos(.13*arc):winter||edge?1:1.55);
-     if(broken&&!winter&&(k===1||k===3||k===5)){
+     if(broken&&!earth&&!winter&&(k===1||k===3||k===5)){
       // Barycentric points in the existing two tyre triangles.
       const hash=Math.sin(l*2.347+k*1.14+Math.cos(l*.31+k*1.507)),chip=hash<-.975;
       if(chip||hash>.59){
@@ -173,7 +184,7 @@ function terminal(world,b,g){
      }
      if(apron&&edge&&(k===6?outerA:first)[0]<23039.8){
       // Fan out to both edges of the unmarked forecourt. The through
-      // lane still uses exactly its former coordinates and response.
+      // lane keeps its original coordinates and height profile.
       const lake=k===6;
       const curb=p=>{
        const x=Math.min(p[0],23039.8);
@@ -197,7 +208,7 @@ function terminal(world,b,g){
    prev=q;
   }
  }
- // Contact type 1 is the existing GRAVEL class in terrain-contact.js.
+ // Retain GRAVEL priority for the entire strip, including its buried end.
  b.solid.contact?.triangles(worn,1);
  worn.emit(g,world.mats.road).name='Gorkogo asphalt';
  // Farther uphill, keep the separate right-bend guidance.

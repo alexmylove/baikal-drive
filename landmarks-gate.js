@@ -4,8 +4,8 @@ import {Builder, PI, sides, sheet, glass, metal, snow} from './landmarks-masonry
 // ceiling, entrances and two rows of Doric columns can all be seen in profile.
 export function makeGate(winter) {
   const b=new Builder(winter);
-  const ochre=0xf5c777, plaster=0xfffbef, shadow=0x9d8160, redstone=0xaf7260;
-  const roof=sheet(0x244b44), flashing=sheet(0x303935), wood=0x533627;
+  const ochre=0xe6b44d, plaster=0xfffbef, shadow=0x937750, redstone=0xa6654d;
+  const roof=sheet(0x293d39), flashing=sheet(0x303935), wood=0x5c392a;
   const window=glass(0x345054), pane=glass(0x47655d);
   const CAP=winter?snow:roof;
   function trim(x,y,z,w,h,d,m=plaster,shade=1) { b.box(x,y,z,w,h,d,m,shade); }

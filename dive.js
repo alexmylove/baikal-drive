@@ -75,7 +75,9 @@ export class Dive {
   // Continue beyond the old pier, taking a perpendicular setback from the
   // diagonal OSM shoreline (rather than a transverse axis offset).
   const r=world.route;
-  const anchors=[68494,69337,70147,71103,71365,71647,71841,72064,72140].map(s=>r.at(s,r.at(s).bank+11));
+  // At 71841 the 11 m point lies under a landing. Set that pair
+  // outside the pontoons, in open water over the same section.
+  const anchors=[68494,69337,70147,71103,71365,71647,71841,72064,72140].map(s=>r.at(s,r.at(s).bank+(s===71841?26:11)));
   for(const [s,meters] of [[72362,9],[72547,11],[72609,16]]){
    const bank=portBank(s),slope=(portBank(s+2)-portBank(s-2))/4;
    const normal=meters/Math.hypot(slope,1);
@@ -91,9 +93,17 @@ export class Dive {
    // Five columns share exactly 172 samples per row (86 on phones).
    const count=Math.floor((a+1)*n/25)-Math.floor(a*n/25);
    for(let i=0;i<count;i++){
-    const u=(a+rand())*cell,v=(b+rand())*cell,h=floor(u,v),r=.068+.54*rand()**3;
+    const u=(a+rand())*cell,v=(b+rand())*cell,h=floor(u,v);
+    // Graduated gravel pockets in fixed world space. Keep the same random
+    // stream and buffer sizes. Limit stone height near the eye and waterline.
+    const patch=.5+.27*Math.sin(.31*u+.14*v)+.23*Math.cos(.17*u-.24*v);
+    const r=.068+(.13+.41*patch)*rand()**3;
     transform.position.set(u,h-.022,v);transform.rotation.set(rand()*.57,rand()*6.28,rand()*.41);
     transform.scale.set(r,r*.62,r*(.58+rand()));transform.updateMatrix();
+    // Row Y bounds vertical extent of the transformed unit icosahedron.
+    const m=transform.matrix.elements,extent=Math.hypot(m[1],m[5],m[9]);
+    const cap=Math.min(.38,-h);
+    if(h<=-.09&&extent>cap){transform.scale.multiplyScalar(cap/extent);transform.updateMatrix()}
     const hue=.06+rand()*.12,sat=.07+rand()*.18,lum=.23+rand()*.26;
     const seed=rand();
     if(h>-.09||local.some(p=>Math.hypot(u-p.x,v-p.z)<.43+r||Math.hypot(u-p.x-.54,v-p.z)<.14+r))continue;

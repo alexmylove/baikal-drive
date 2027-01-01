@@ -9,7 +9,7 @@ const dark=sheet(0x29302f),trim=sheet(0x485152),soffit=0x5e625f,curb=0xadaca6;
 const grey=0xc9c9c4,polished=sheet(0x655753),balcony=0xb3a099,copper=bronze(0x625746);
 
 function rail(b,x,y,z,w,fall=0){
-  // Oval cast-iron panels, doubled upper rails and square piers.
+  // Circular cast-iron grille with doubled upper rails and square piers.
   const n=Math.max(1,Math.round(w/2.29)),step=w/n;
   for(let i=0;i<n;i++){
     const u=x-w/2+(i+.5)*step,h=y+fall*((i+.5)/n-.5);
@@ -17,15 +17,17 @@ function rail(b,x,y,z,w,fall=0){
       const a=h+dy-fall/(2*n),c=h+dy+fall/(2*n);
       b.strip(u-step/2,a,u+step/2,c,z-.029,t,.059,trim);
     }
-    const a=step/4;
-    for(let j=0;j<4;j++){
-      const c=u+(j-1.5)*a;
-      const yy=h+fall*(j-1.5)/(4*n);
-      for(let k=0;k<8;k++){
-        const t=k*TAU/8,s=(k+1)*TAU/8;
-        b.strip(c+Math.cos(t)*a*.753,yy+.532+.39*Math.sin(t),
-          c+Math.cos(s)*a*.753,yy+.532+.39*Math.sin(s),z+.009,.032,0,dark);
+    const a=step/3,radius=Math.min(.387,a*.47);
+    for(let j=0;j<3;j++){
+      const c=u+(j-1)*a;
+      const yy=h+fall*(j-1)/(3*n);
+      for(let k=0;k<12;k++){
+        const t=k*TAU/12,s=(k+1)*TAU/12;
+        b.strip(c+Math.cos(t)*radius,yy+.532+radius*Math.sin(t),
+          c+Math.cos(s)*radius,yy+.532+radius*Math.sin(s),z+.009,.034,0,dark);
       }
+      b.panel(c,yy+.101,z-.013,.054,.46-radius,.039,dark);
+      b.panel(c,yy+.496+radius,z-.013,.054,.468-radius,.039,dark);
       b.panel(c,yy+.954,z-.024,.187,.134,.037,dark);
     }
     b.box(u-step*.5,h-fall/(2*n),z,.101,1.173,.094,dark);
@@ -40,18 +42,26 @@ function span(b,x,width){
     const c=i/n,d=(i+1)/n,u=x*(c-.5),v=x*(d-.5),ya=y(c),yb=y(d),w=width/2;
     const a=[-w,ya,u],q=[-w,yb,v],r=[w,yb,v],s=[w,ya,u];
     b.face(a,q,r,s,b.winter?snow:0xc2b7aa);
-    b.face([-w,ya-.573,u],[w,ya-.573,u],[w,yb-.573,v],[-w,yb-.573,v],soffit);
+    b.face([-w,ya-.573,u],[w,ya-.573,u],[w,yb-.573,v],[-w,yb-.573,v],0x929697);
     for(const t of sides){
       const m=(u+v)/2,high=(ya+yb)/2;
       b.at(t*w,high,m,t*PI/2,()=>{
         const len=v-u,delta=(ya-yb)*t;
-        for(const [h,thick,z,material] of [[-.313,.571,0,soffit],[-.054,.253,.061,0x646b6b],[.071,.078,.09,curb]]){
+        for(const [h,thick,z,material] of [[-.313,.571,0,0x818688],[-.054,.253,.061,0x969b9b],[.071,.078,.09,curb]]){
           b.strip(-len/2,h-delta/2,len/2,h+delta/2,z,thick,.069,material);
         }
         rail(b,0,.098,.058,len,delta);
       });
     }
-    if(i>0)b.box(0,ya-.678,u,width-.231,.196,.183,soffit);
+    if(i>0)b.box(0,ya-.684,u,width-.231,.197,.183,0x434a4b);
+    // Dark transverse girders below the lighter arched soffit.
+    for(const dx of [-.377,0,.377]){
+      const x0=width*dx;
+      b.at(x0,(ya+yb)/2,(u+v)/2,PI/2,()=>{
+        b.strip((u-v)/2,-.788+(yb-ya)/2,(v-u)/2,-.788+(ya-yb)/2,0,.264,.098,dark);
+        b.strip((u-v)/2,-.91+(yb-ya)/2,(v-u)/2,-.91+(ya-yb)/2,0,.062,.293,trim)
+      })
+    }
   }
   for(const s of sides){
     b.box(0,-1.273,s*(x/2+.781),width+1.246,6.392,2.52,grey);
@@ -94,16 +104,6 @@ function stairs(b,start,length,s){
   }
 }
 
-function mulberry(b,x,y,z,h){
-  const t=b.random(),m=t<.44?0x365534:t<.78?0x4c6038:0x27463b;
-  b.turn(x,y,z,0x665342,[[0,.087],[h*.712,.071]],5);
-  for(let j=0;j<3;j++){
-    const l=h*(.167+j*.237),r=h*(.409-j*.073);
-    b.turn(x,y+l,z,m,[[0,.111],[.13,r],[h*.434,.081]],6,true);
-    if(b.winter)b.turn(x,y+l+.184,z,snow,[[0,r*.841],[h*.365,.044]],6,true);
-  }
-}
-
 function abutments(b){
   const lo=397;
   for(const side of sides){
@@ -119,6 +119,13 @@ function abutments(b){
       const inside=side>0?[m,l,p,q]:[l,m,q,p];
       b.face(...inside,grey,.847+.112*b.random());
       b.rod(l,p,.018,0xa5aaa7,4);
+      if(a>=400&&a<520){
+        const toe=(s,d,y)=>b.point(s,side*d,y);
+        const lower=toe(a,7.563,.122),upper=toe(a,7.61,.327);
+        const lowEnd=toe(c,7.563,.122),highEnd=toe(c,7.61,.327);
+        b.face(...(side>0?[lowEnd,lower,upper,highEnd]:[lower,lowEnd,highEnd,upper]),0x929694,.917+(i%11)*.006);
+        b.rod(upper,highEnd,.017,0x868986,4)
+      }
       const t=top(a,8.314),u=top(c,8.314);
       b.face(...(side>0?[q,p,t,u]:[p,q,u,t]),b.winter?snow:curb);
       b.rod(p,q,.076,b.winter?snow:0x939996,5);
@@ -128,10 +135,9 @@ function abutments(b){
       if(c===hi)b.face(m,q,u,low1,grey);
       if(b.mats?.turf)b.lawn.quad(...back,b.winter?0xebf0ed:0xb8ccac,[a/6,0,c/6,1]);
       else b.face(...back,b.winter?snow:0x6e8644);
-      if(side===1&&(i<499||i>512)&&i>418&&i<521&&i%2){
-        const [x,y,z]=top(a,9.689,-high(a)*.219-.107);
-        mulberry(b,x,y,z,1.084+b.random()*.669);
-      }
+      // Preserve the wall colour sequence. The former conical crowns
+      // now share the main foliage batch and its trunk registration.
+      if(side===1&&(i<499||i>512)&&i>418&&i<521&&i%2){b.random();b.random()}
     }
   }
 }

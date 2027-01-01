@@ -1,4 +1,4 @@
-import {nearCastle,onCastleStairs,stairLength,stairPoint,stairPosition} from './port-access.js';
+import {nearCastle,onCastleStairs,stairLength,stairPoint,stairPosition,rimPoints,rimStep} from './port-access.js';
 import {pierHeight} from './lake-fixtures.js';
 import {clamp} from './route.js';
 import {beachLevel,TOP,GATE,BOTTOM,WALL,OUT} from './lake-steps.js';
@@ -126,6 +126,20 @@ export function pathTo(sim,from,door,home,finish=false){
   // The first guided descent ends beside the bench. P again continues
   // to the water. Sitting is always a separate deliberate action.
   const shore=stairPoint(r,finish&&!low?stairLength+4:55.25);
+  // From the parked car use the apron opening. Keep the mapped stairs
+  // usable independently, including starting midway on the old flights.
+  const spur=rimStep(from);
+  if(spur||finish&&!on&&(home&&low||!home&&!low&&from.h>16&&
+    (Math.hypot(from.x-door.x,from.z-door.z)<5||Math.hypot(from.x-23073.791,from.z-34342.685)<6))){
+   const points=rimPoints(r),entry=points[0],join=stairPoint(r,stairLength*4/6);
+   if(home){
+    const head=spur?[]:via(sim,from,base),tail=via(sim,entry,door);
+    if(head&&tail)return [...head,...(spur?[]:[base,join]),...points.slice(0,spur?spur.i+2:points.length).reverse(),...tail,door]
+   }else{
+    const head=spur?[]:via(sim,from,entry);
+    if(head)return [...head,...points.slice(spur?spur.i+2:0),join,base,shore]
+   }
+  }
   if(!home){
    if(low){const path=via(sim,from,shore);return path&&[...path,shore]}
    if(on)return [base,shore];

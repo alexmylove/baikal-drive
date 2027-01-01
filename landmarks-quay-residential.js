@@ -4,7 +4,7 @@
 import {PI,TAU,sides,glass,sheet,metal,snow} from './landmarks-masonry.js';
 import {zinc,iron,chalk,alloy,deep,putty} from './landmarks-quay-tools.js';
 
-const red=0xb75f50,redLine=0xa25248,wall=0xf5d17c,light=0xffe6a2;
+const red=0xd58670,redLine=0xb76f5f,wall=0xf1ce77,light=0xfbe9bc;
 const amber=0xe5ac4e,crown=0xf8e3ae,shade=0xae7438,stone=0x5d5447;
 const cream=0xfff8e9,silver=sheet(0xafb6b5),oxide=sheet(0x75463b);
 const black=0x392c2b;
@@ -59,7 +59,10 @@ function store(b,x,w){
   b.arch(x,3.566,.202,0,w/2+.189,.125,cream,8,.253);
   b.panel(x,.727,.214,w,2.473,.094,0x595151);
   b.panel(x,.867,.324,w-.182,2.256,.033,glass(0x39464d));
-  b.panel(x,.846,.381,.066,2.316,.015,0x6a6d6c);
+  b.panel(x,.846,.381,.066,2.316,.015,0x8c9493);
+  b.panel(x,1.014,.378,w-.184,.064,.027,0x878e8d);
+  b.panel(x,3.257,.325,w+.149,.078,.094,0xd4caba);
+  for(const sign of sides)b.panel(x+sign*(w*.5-.088),.888,.352,.053,2.241,.03,0xb7bbb4);
   b.panel(x,2.675,.383,w,.068,.025,0x777e7a);
   b.panel(x,.598,.17,w+.249,.134,.298,putty);
   b.panel(x,3.204,.197,w+.079,.124,.149,cream);
@@ -69,6 +72,9 @@ function upperWindow(b,x,y,isSide=false){
   const w=isSide?1.32:1.415;
   b.pane(x,y,.067,w,1.703,{frame:cream,lintel:0,sill:false,detail:true});
   b.panel(x,y+1.653,.099,w+.083,.119,.043,light,.804);
+  // Light frames across the full rhythm of the upper floors.
+  b.panel(x,y+1.158,.128,w-.104,.039,.041,cream);
+  b.panel(x,y+.067,.134,.042,1.541,.032,cream);
   b.panel(x,y-.092,.031,w+.129,.107,.194,b.winter?snow:silver);
 }
 
@@ -98,6 +104,9 @@ export function ochreHouse(b,id){
         const x=(j-9.5)*3.103;
         for(let f=0;f<3;f++)upperWindow(b,x,8.243+3.239*f);
         b.pane(x,4.551,.077,1.429,1.809,{frame:chalk,lintel:0,detail:false});
+        b.panel(x,5.761,.143,1.35,.043,.036,cream);
+        b.panel(x,4.583,.139,.043,1.71,.033,cream);
+        b.panel(x,4.46,.092,1.565,.079,.139,b.winter?snow:silver);
         if(j===7||j===12)porch(b,x);
         else if(j<6||j>13)store(b,x,2.15);
         else{
@@ -110,6 +119,13 @@ export function ochreHouse(b,id){
       for(let j=0;j<63;j++){
         const x=(b.random()-.5)*8.917,y=.583+b.random()*.536,ww=.031+b.random()*.161;
         b.face([x,y,.056],[x+ww,y-.026,.055],[x+ww*1.29,y+.088,.055],[x+.029,y+.117,.055],0xb58a6f,.63+b.random()*.31);
+      }
+      // Small worn patches at the exposed foot of the salmon-coloured
+      // lower facade. Keep sign text and the existing openings untouched.
+      for(let j=0;j<21;j++){
+        const x=(j-10)*3.103,y=.73+.143*(j%4),w=.115+((j*7)%5)*.064;
+        if(j===3||j===8||j===12||j===17)continue;
+        b.face([x-w,y,.069],[x+.053,y-.059,.069],[x+w*.49,y+.093,.069],[x-.048,y+.141,.069],0xb6967a,.913)
       }
       b.address(31.87,3.512,.08,'НИЖНЯЯ НАБЕРЕЖНАЯ','2');
       return;

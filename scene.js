@@ -415,6 +415,7 @@ export class Stage{
  setEnvironment(mode){
   if(mode===this.style&&this.envConfigured)return;
   this.envConfigured=true;this.style=mode;this.slowDesktop=false;this.badWindows=this.goodWindows=0;
+  this.jet.body.userData.foldFront=mode==='high';
   const low=mode==='low',high=mode==='high',medium=mode==='medium';
   this.quality=phone?(low?.9:1):1;
   this.stalled=this.room=0;

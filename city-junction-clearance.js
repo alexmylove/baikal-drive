@@ -82,6 +82,12 @@ export function trimRaised(batch,qs){
  }
  idx.length=0;for(const i of out)idx.push(i)
 }
+export function trimRingEntryWalk(r,batch){
+ trimRaised(batch,cutters(7502,7538,s=>{
+  const p=r.at(s),w=width(s);
+  return [at(p,w.c+w.fw-.22),at(p,w.edge)]
+ }))
+}
 export function trimSedovaWalks(r,batch){
  const section=side=>s=>{
   const p=r.at(s),w=width(s);
@@ -89,6 +95,20 @@ export function trimSedovaWalks(r,batch){
   return side>0?[at(p,w.c),at(p,w.edge)]:[at(p,w.l),at(p,w.c-w.split)]
  };
  trimRaised(batch,[...cutters(5004,5034,section(1)),...cutters(5028,5054,section(-1)),...cutters(5066,5084,section(-1))])
+}
+// OSM 139069836 crosses the outgoing median taper. Only the raised
+// cover is clipped; the continuous pavement and ring contacts are kept.
+export function trimRingEntry(batch){
+ const sections=[
+  [-14252.165,-11525.369,-2.689,-1.998],[-14254.848,-11521.341,-2.849,-1.762],
+  [-14257.471,-11516.790,-3.004,-1.482],[-14259.009,-11512.907,-3.143,-1.160],
+  [-14260.926,-11507.432,-3.202,-.984],[-14261.802,-11503.816,-3.320,-.444],
+  [-14262.159,-11498.219,-3.343,-.213]
+ ];
+ trimRaised(batch,cutters(0,12,i=>{
+  const [x,z,u,v]=sections[i/2];
+  return [[x-u,0,z-v],[x+u,0,z+v]]
+ }))
 }
 export function trimRingMedian(r,batch){
  const section=s=>{

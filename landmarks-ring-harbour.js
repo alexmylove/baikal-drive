@@ -174,11 +174,37 @@ function streetShops(b){
       b.sign(0,.187,f+.094,3.881,.497,'Кафе','#ffdbb1','#85362a')
     });
     b.box(0,2.97,0,6.174,.143,7.088,b.winter?snow:iron);
-    block(b,'fish-counter',-3.483,-.317,2.342,.87,1.253,2.098,0xb43929);
-    b.box(-3.483,.939,2.342,1.009,.083,2.226,salt);
-    b.at(-3.94,0,2.342,-PI/2,()=>b.sign(0,.151,.02,1.886,.519,'РЫБА','#fff4da','#b43929'));
-    for(let i=0;i<8;i++)b.oval(-3.48,1.052,1.485+i*.228,.31,.053,.086,0x84512e,4)
   },9.285,true);
+  // 2026 eastward view. Continue the single counter along the glazed
+  // sales front, where the sheet gates end. No second stall at the rear.
+  b.site([22633.984,34089.626],-.612423,()=>{
+    block(b,'cafe-window',0,-.851,0,4.7,3.737,3.8,0x9a7652);
+    b.box(0,2.833,0,5.067,.169,4.217,b.winter?snow:iron);
+    b.panel(0,2.492,2.014,5.032,.453,.146,0x62382c);
+    b.panel(0,2.912,2.085,5.141,.088,.137,0x4f312a);
+    for(let i=0;i<18;i++)b.panel((i-8.5)*.274,2.545,2.097,.023,.358,0,0x805642);
+    for(let i=0;i<5;i++){
+      const u=(i-2)*.91;
+      b.panel(u,.778,1.924,.887,1.397,.051,lake);
+      b.panel(u,1.825,1.958,.86,.297,.051,i%2?0xa89887:0xbab3a4);
+      b.panel(u,.788,1.961,.879,.079,.062,salt);
+      b.panel(u,1.781,1.967,.878,.062,.041,salt);
+      b.panel(u-.451,.735,1.969,.068,1.496,.047,white);
+      b.panel(u,2.157,1.972,.884,.072,.054,white);
+    }
+    for(const s of sides)b.panel(s*2.293,-.129,1.94,.127,2.684,.101,0x66442d);
+    b.panel(0,.676,1.939,4.676,.111,.157,white);
+    for(let j=0;j<5;j++)b.panel(0,.082+j*.104,1.909,4.648,.016,.018,0x634733);
+    // Axis along the road, facing traffic and clear of the pole and the
+    // continuous 7.224 m physical recovery strip.
+    block(b,'fish-counter',1.064,-.31,2.478,2.098,1.247,.87,0xb43929);
+    b.box(1.064,.941,2.478,2.218,.078,1.009,salt);
+    b.sign(1.064,.177,2.93,1.91,.558,'РЫБА','#fff4da','#b43929');
+    for(let i=0;i<8;i++){
+      const u=.246+i*.234;
+      b.oval(u,1.064,2.472,.083,.051,.319,i%2?0x704932:0x9b6b46,4)
+    }
+  },9.246,true);
   // Narrow, glazed gable by the iron fence on the hotel side.
   b.site([22615.1,34097.78],-2.182,()=>{
     const roof=b.winter?snow:0x813e34;

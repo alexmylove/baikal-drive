@@ -158,13 +158,71 @@ function shell(b,plan,height,tone,decorate){
   return y
 }
 
+// 265B. The western projection ends at the setback of the long wing.
+// Estimate the upper storey and exposed steelwork from the city approach.
+// Keep the original walls, roof below and street-level contacts intact.
+function factoryCrown(b,a,roofY){
+  const yaw=Math.atan2(a[1][1]-a[2][1],a[1][0]-a[2][0]);
+  const corner=axis(a[2][0],roofY,a[2][1],yaw);
+  const W=(a[4][0]-a[3][0])*corner.rx+(a[4][1]-a[3][1])*corner.rz;
+  const D=(a[3][0]-a[2][0])*corner.fx+(a[3][1]-a[2][1])*corner.fz;
+  const [x,y,z]=at(corner,W/2,0,D/2),p=axis(x,y,z,yaw);
+  const u=W/2-.24,v=D/2-.24,H=3.68,M=b.metal;
+  const dark=0x354651,trim=0x96a6af,light=0xbfc6ca;
+  // Continue the projecting volume in the existing glazing atlas.
+  box(b.solid,p,0,-.015,0,2*u-.05,H-.065,2*v-.05,dark);
+  for(let i=0;i<4;i++){
+    const span=i%2?v:u,depth=i%2?u:v;
+    const face=axis(x,y,z,yaw+i*PI/2);
+    ribbon(b,face,0,.245,depth,span*2,H-.53,Math.round(span*2/1.49),0xd2e5ec);
+    rect(M,face,0,-.015,depth+.012,span*2,.26,trim);
+    rect(M,face,0,H-.29,depth+.012,span*2,.21,steel);
+    for(const k of [-1,1])rect(M,face,k*(span-.045),.245,depth+.012,.09,H-.535,trim)
+  }
+  box(M,p,0,H-.08,0,2*u+.12,.14,2*v+.12,trim);
+  // Only the base of the open frame catches snow. No sheet over the top.
+  if(b.winter)M.quad(at(p,-u,H+.07,-v),at(p,u,H+.07,-v),
+    at(p,u,H+.07,v),at(p,-u,H+.07,v),top(b,light));
+
+  const U=u-.28,V=v-.28,base=H+.06,rise=5.16;
+  // Four-sided steel sections go into the existing metal draw batch.
+  // These roof members must not generate roadside pole or rail contacts.
+  const member=(lo,hi,r,tone)=>{
+    const section=([d,h,s])=>[at(p,d-r,h,s-r),at(p,d+r,h,s-r),
+      at(p,d+r,h,s+r),at(p,d-r,h,s+r)];
+    const a=section(lo),c=section(hi);
+    for(let i=0;i<4;i++){
+      const j=(i+1)%4;
+      M.quad(a[i],a[j],c[j],c[i],i%2?tone:light)
+    }
+  };
+  for(let i=0;i<4;i++){
+    const h=base+i*rise/3;
+    for(const k of [-1,1]){
+      box(M,p,0,h,-k*V,U*2+.21,.174,.21,light);
+      box(M,p,k*U,h,0,.21,.174,V*2-.21,light)
+    }
+  }
+  for(const k of [-1,1]){
+    for(let j=0;j<=4;j++){
+      const d=(j/2-1)*U;
+      member([d,base,k*V],[d,base+rise,k*V],.087,trim)
+    }
+    for(const j of [-1,1]){
+      member([k*U,base,j*V/3],[k*U,base+rise,j*V/3],.087,trim);
+      member([j*U,base,k*V],[j*U/2,base+rise,k*V],.062,steel);
+      member([k*U,base,j*V],[k*U,base+rise,j*V/3],.062,steel)
+    }
+  }
+}
+
 function factory(b){
   // The short frontage and the long setback wing touch on the OSM map.
   // Joining them omits the shared wall and its windows.
   const a=plans[36905173],c=plans[410426462];
   const footprint=[a[0],a[1],a[2],a[3],a[4],c[0],c[1],c[2]];
   const red=0xb53424,gold=0xeeb83a,slate=0x42484e,blue=0x226bac;
-  shell(b,footprint,19.5,slate,(p,w,H)=>{
+  const factoryY=shell(b,footprint,19.5,slate,(p,w,H)=>{
     if(Math.cos(p.h)<-.38||w<5)return;
     const bright=p.x< -13112&&p.z> -11530;
     const n=Math.max(2,Math.round(w/3.08)),step=w/n;
@@ -194,6 +252,7 @@ function factory(b){
     }
     box(b.solid,p,0,H-.85,.09,w+.08,.61,.26,bright?red:slate);
   });
+  factoryCrown(b,a,factoryY+19.5);
   // Freestanding corrugated enclosure beside the pavement.
   for(let s=8718;s<8848;s+=3){
     if(s>=8775&&s<8787)continue;

@@ -26,7 +26,9 @@ function structure(node,items){
   if(obj.isMesh&&!obj.isInstancedMesh){
    if(k)add(obj,k,null);else{
     for(const [id,a,n] of obj.geometry?.userData.hRanges||[])add(obj,id,[a,n]);
-    // Partition-independent triangles captured only for the mapped planetarium.
+    // Exact faces use the shared position buffer, independent of draw ranges.
+    if(obj.geometry?.userData.chapelFaces&&items.get('japanese-memorial')?.bind)
+     for(const faces of obj.geometry.userData.chapelFaces)add(obj,'japanese-memorial',null,false,faces);
     if(items.get('planetarium')?.bind)for(const faces of obj.geometry?.userData.planetariumFaces||[])add(obj,'planetarium',null,false,faces);
     // quarterGuide shares one atlas and mesh between a veranda sign and the
     // district map. Only the two front triangles at the map post belong here.

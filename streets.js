@@ -1,5 +1,6 @@
 import * as T from 'three';
-import {baikalRail,width,isTown,onCoast,limit,clamp,smooth,mix,LENGTH,FUEL,fuelDepth,fuelIsland,islandInset,rng} from './route.js';
+import {zeonHump,baikalRail,width,isTown,onCoast,limit,clamp,smooth,mix,LENGTH,FUEL,fuelDepth,fuelIsland,islandInset,rng} from './route.js';
+import {gateBay,gateSignal,foundersHeads,foundersPark} from './quay-start.js';
 import {bush} from './verge.js';
 import {at,raise,axis,Batch,quadRoad,roadSign,boardTexture} from './mesh.js';
 
@@ -10,12 +11,12 @@ import {underSpanPlan} from './tract-spans.js';
 import {dualRoad,returnCrossings} from './tract-world.js';
 import {westPoint} from './tract.js';
 import {legacyLamp,accentPole} from './city-street.js';
-import {openings,exitNear} from './crossings.js';
+import {openings,exitNear,exitFlare} from './crossings.js';
 import {powerLines,spanWire} from './trolley-wire.js';
 import {signalState,stopOffset} from './traffic.js';
 import {serviceArea,pavedAt} from './fuel-stops.js';
 import {mark} from './history-tags.js';
-import {trimRingMedian} from './city-junction-clearance.js';
+import {trimRingMedian,trimRingEntry} from './city-junction-clearance.js';
 export {signalState};
 function pedestrian(ctx,w,h){
  ctx.fillStyle='#cedf2f';ctx.fillRect(0,0,w,h);ctx.fillStyle='#e7e9ef';ctx.fillRect(18,18,w-36,h-36);
@@ -48,8 +49,8 @@ const signs=[
  [545,'←   ул. ЛЕНИНА'],[2310,'УЛ. СЕДОВА   ↖'],[2820,'СОВЕТСКАЯ   ↑'],[3704,'БАЙКАЛЬСКАЯ   →'],[7221,'АЗС   →'],[7419,'ЛИСТВЯНКА   ↑'],[8109,'ЛИСТВЯНКА   63'],[10772,'БАЙКАЛЬСКИЙ ТРАКТ'],[12889,'ЛИСТВЯНКА   58'],[22409,'ЛИСТВЯНКА   49'],[37019,'ЛИСТВЯНКА   34'],[48219,'ТАЛЬЦЫ    →'],[53839,'БОЛЬШАЯ РЕЧКА',1],[56147,'р. БОЛЬШАЯ РЕЧКА'],[62489,'ЛИСТВЯНКА   9'],[64689,'НИКОЛА',1],[66839,'ЛИСТВЯНКА',1]
 ];
 const warm=0xfff0cc,metal=0x50565a;
-function rail(b,p,q,d,e,height=.94,town=true,base=.1){
- const posts=town?3:2,c=town?0x343a3b:0x9a9d9f;
+function rail(b,p,q,d,e,height=.94,town=true,base=.1,finish){
+ const posts=town?3:2,c=finish??(town?0x343a3b:0x9a9d9f);
  for(let k=0;k<posts;k++){
   const h=base+height*(1-k*.355);
   b.rod(at(p,d,h),at(q,e,h),town?.026:.048,c,4)
@@ -104,8 +105,38 @@ function lamp(b,p,d,isVintage){
 }
 // Paint follows the two-metre road sections. A single level decal
 // intersects the uphill side and floats above the downhill side.
+function zeonPanels(r,b,winter){
+ const {s,step,half,bevel,levels}=zeonHump;
+ const rubber=winter?0x393e42:0x242526,insert=winter?0xcaaa47:0xf0b821;
+ for(let j=1-levels.length;j<levels.length-1;j++){
+  const a=r.at(s+j*step),c=r.at(s+(j+1)*step);
+  const h=levels[Math.abs(j)],k=levels[Math.abs(j+1)];
+  const l=half-bevel*h/levels[0],m=half-bevel*k/levels[0];
+  const strip=(x,y,u=x,v=y,col=rubber)=>b.solid.quad(at(a,x,h),at(a,y,h),at(c,v,k),at(c,u,k),col);
+  // Taper into the road before the kerbs. No overlapping decal planes.
+  for(const sign of [-1,1]){
+   const A=at(a,sign*l,h),C=at(c,sign*m,k);
+   const P=at(a,sign*half),Q=at(c,sign*half);
+   if(h&&k){
+    if(sign>0)b.solid.quad(A,P,Q,C,rubber);else b.solid.quad(P,A,C,Q,rubber)
+   }else if(h)b.solid.tri(sign>0?A:P,sign>0?P:A,C,rubber);
+   else b.solid.tri(A,sign>0?Q:C,sign>0?C:Q,rubber)
+  }
+  if(j!==-1&&j!==0){strip(-l,l,-m,m);continue}
+  let x=-l,u=-m;
+  for(let i=0;i<20;i++){
+   const d=(i-9.5)*.6;
+   strip(x,d-.15,u,d-.15);
+   strip(d-.15,d+.15,d-.15,d+.15,insert);
+   x=u=d+.15
+  }
+  strip(x,l,u,m)
+ }
+}
 function zebra(r,s,b,winter,west=false){
- const unit=.57,start=s-1.62,end=s+1.62;
+ const atGate=s===26&&!west,founders=s===360&&!west;
+ const unit=atGate?.473:founders?.508:.57,half=founders?2.36:1.62;
+ const start=atGate?21.704:s-half,end=atGate?26.756:s+half;
  const nodes=[start];
  for(let k=2*Math.ceil(start/2);k<end;k+=2)if(k>start)nodes.push(k);
  nodes.push(end);
@@ -118,11 +149,13 @@ function zebra(r,s,b,winter,west=false){
  const parity=Math.round(origin/unit);
  for(let j=0;j<count;j++){
   const d=origin+j*unit,e=d+unit-.023,even=(parity+j)%2===0;
-  const col=winter?(even?0xb5b3a5:0xb6ac83):(even?0xe1dfd3:0xd9b552);
+  const col=founders?(winter?(even?0xc0bbae:0x9f7d73):(even?0xdedbcf:0xb15445)):
+   winter?(even?0xb5b3a5:0xb6ac83):atGate?(even?0xb7b3a3:0xb3985d):(even?0xe1dfd3:0xd9b552);
   for(let k=1;k<rows.length;k++)quadRoad(b.paint,rows[k-1].p,rows[k].p,d,e,d,e,.027,.027,col)
  }
 }
 function newSignal(p,w,b,group,lights,r){
+ if(p.s===26)return gateSignal(b,group,lights,r,pedestrian);
  const d=w.r+.54, h=5.44;
  b.metal.rod(at(p,d,-.02),at(p,d,6.84),.122,metal,9,.076);
  const a=at(p,w.l-1.6,6.75),m=at(p,w.drive,6.48),z=at(p,d,6.68);
@@ -140,7 +173,7 @@ function newSignal(p,w,b,group,lights,r){
    b.solid.box(p,x,h1+.16,-.164,.4,.04,.32,0x1d2124)
   }
  }
- lights.push({s:p.s,bulbs:groupLight});
+ lights.push({s:p.s,bulbs:groupLight,phase:p.s===360?foundersHeads(b,p,group,w):null});
  roadSign(group,p,w.drive+1.04,h+.12,0,.9,.9,boardTexture(256,256,pedestrian));
  roadSign(group,p,w.l-1.6,3.2,-.122,.79,.79,boardTexture(256,256,pedestrian));
  const stop=p.s-stopOffset(p.s),line=r.at(stop),q=width(stop);
@@ -151,7 +184,7 @@ export function setSignals(lights,time){
  for(const e of lights){
   const state=signalState(e.s,time);
   if(e.state===state)continue;
-  e.state=state;e.bulbs.forEach((v,i)=>{
+  e.state=state;e.phase?.(state);e.bulbs.forEach((v,i)=>{
    const k=i%3,active=k===0?(state==='red'||state==='ready'):k===1?(state==='amber'||state==='ready'):state==='green';
    v.material.color.setHex(active?[0xff291c,0xffbe13,0x16ff88][k]:[0x372124,0x342c21,0x18322e][k])
   })
@@ -225,6 +258,7 @@ export function streets(seg,r,b,group,lampList,winter){
  const cuts=breaks.map(s=>[s-5.3,s+5.3]);
  if(seg===18)cuts.push([4640,4648]);
  if(seg===20)cuts.push([5066,5088]);
+ if(seg===1)foundersPark(b,r,winter);
  const feeds=openings(seg);
  for(let [s,side,half,t,grade] of feeds)if(grade>0)cuts.push([s-half-1.6,s+half+1.6]);
  const roadColor=winter?0xfefefe:0xd0d1d8;
@@ -245,10 +279,40 @@ export function streets(seg,r,b,group,lampList,winter){
   if(s>=5044&&s<5182){
    quadRoad(b.road,a,q,A.l,A.c-A.split,B.l,B.c-B.split,0,0,roadColor,[-A.back/6.4,s/6.4,0,t/6.4]);
    quadRoad(b.road,a,q,A.c,A.edge,B.c,B.edge,0,0,roadColor,[0,s/6.4,A.fw/6.4,t/6.4]);
-   quadRoad(winter?b.snow:b.turf,a,q,A.c-A.split,A.c,B.c-B.split,B.c,-.041,-.041,winter?0xd8e2e8:0x8fa976,[0,s/6,A.split/6,t/6]);
+   // Barguzin, first splitter only. The projected nose is in the return
+   // lanes, so fit this approximate kerb inside the existing paved gap.
+   if(s>=5058&&s<5072){
+    const x=-7.70-(s-5058)*.90/14,z=-7.70-(t-5058)*.90/14;
+    const curb=(s/2)%2?(winter?0x75797c:0x353639):0xe3e1d8;
+    const pave=(l,r,L,R)=>quadRoad(b.road,a,q,l,r,L,R,-.008,-.008,roadColor,[(l-A.c)/6.4,s/6.4,(r-A.c)/6.4,t/6.4]);
+    pave(A.c-A.split,x,B.c-B.split,z);
+    pave(x+1.04,A.c,z+1.04,B.c);
+    quadRoad(b.sidewalk,a,q,x,x+1.04,z,z+1.04,.105,.105,winter?0xcbd1d7:0x99978f,[0,s/3,1/3,t/3]);
+    for(const side of [0,1]){
+     const X=x+1.04*side,Z=z+1.04*side,D=side?-.122:.122;
+     const p=at(a,X,-.018),v=at(q,Z,-.018),m=at(a,X,.105),n=at(q,Z,.105);
+     if(side)b.solid.quad(p,v,n,m,curb);
+     else b.solid.quad(p,m,n,v,curb);
+     quadRoad(b.solid,a,q,X+Math.min(D,0),X+Math.max(D,0),Z+Math.min(D,0),Z+Math.max(D,0),.11,.11,curb)
+    }
+    if(s===5058)b.solid.quad(at(a,x,-.018),at(a,x+1.04,-.018),at(a,x+1.04,.105),at(a,x,.105),curb);
+    if(t===5072)b.solid.quad(at(q,z,-.018),at(q,z,.105),at(q,z+1.04,.105),at(q,z+1.04,-.018),curb)
+   }else if(s<5058)quadRoad(b.road,a,q,A.c-A.split,A.c,B.c-B.split,B.c,-.008,-.008,roadColor,[-A.split/6.4,s/6.4,0,t/6.4]);
+   else quadRoad(winter?b.snow:b.turf,a,q,A.c-A.split,A.c,B.c-B.split,B.c,-.041,-.041,winter?0xd8e2e8:0x8fa976,[0,s/6,A.split/6,t/6]);
   }else quadRoad(b.road,a,q,A.l,A.edge,B.l,B.edge,0,0,roadColor,[(A.l-A.c)/6.4,s/6.4,(A.edge-A.c)/6.4,t/6.4]);
+  if(s>=7886&&s<7934){
+   const x=A.edge,z=B.edge;
+   A.edge+=exitFlare(s,x);B.edge+=exitFlare(t,z);
+   // Append only the new strip, preserving the existing road triangles.
+   quadRoad(b.road,a,q,x,A.edge,z,B.edge,0,0,roadColor,[(x-A.c)/6.4,s/6.4,(A.edge-A.c)/6.4,t/6.4]);
+   quadRoad(b.sidewalk,a,q,A.edge,A.edge+.38,B.edge,B.edge+.38,.109,.109,winter?0xe0e2e5:0xdedcda,[0,s/3.9,.1,t/3.9])
+  }
   for(let side of [-1,1]){
    const edge=side>0?A.edge:A.l,edge2=side>0?B.edge:B.l;
+   if(s>=32&&s<250&&gateBay(b,a,q,s,t,side,winter)){
+    if(side>0)rail(b.metal,a,q,a.bank-1.72,q.bank-1.72,1.06,true);
+    continue
+   }
    // At the works the asphalt shoulder replaces the old curb and walk.
    // The four original lanes, their marks and their widths are untouched.
    if(side>0&&s>=542&&s<670)continue;
@@ -277,6 +341,21 @@ export function streets(seg,r,b,group,lampList,winter){
     if(winter)rnd();
     quadRoad(b.road,a,q,-9.2,edge,-9.2,edge2,0,0,roadColor,
      [(-9.2-edge)/6.4,s/6.4,0,t/6.4])
+   }else if(side===1&&s>=10020&&t<=10340){
+    // Exit past Rzhanova. Taper the unbound verge into the existing
+    // kerbs. Keep the lamp bases, outside walk and winter seed sequence.
+    if(winter)rnd();
+    const row=(p,u,d)=>{
+     const f=Math.min(1,(u-10020)/6,(10340-u)/6);
+     const lap=u===10020?-.004:u===10340?.004:0;
+     return [at(p,d-Math.abs(lap),0,lap),at(p,d+.018+1.522*f,-.016*f,lap),at(p,d+.047+2.728*f,.114,lap)]
+    };
+    const [l,m,n]=row(a,s,edge),[L,M,N]=row(q,t,edge2);
+    const gravel=winter?0xcbd1d2:0xb6ab99;
+    b.gravel.quad(l,m,M,L,gravel,[0,s/4,.39,t/4],[0,1,0]);
+    const grass=winter?b.snow:b.turf,start=grass.idx.length;
+    grass.quad(m,n,N,M,winter?0xe7edf1:0x9ca46c,[0,s/4,.32,t/4],[0,1,0]);
+    b.solid.contact?.soilTop(grass,start)
    }else if(ringMouth){
     // The true return roadway is drawn across this opening by ringPaint.
    }else if(!noCurb&&city){
@@ -284,6 +363,19 @@ export function streets(seg,r,b,group,lampList,winter){
     const color=s>66489&&side===1?(Math.floor(s/2)%2?0xd4d3d0:0x404040):0xa9a7a4;
     b.solid.quad(at(a,edge,-.12),at(q,edge2,-.12),at(q,edge2,h),at(a,edge,h),color,undefined,undefined,.47);
     quadRoad(b.solid,a,q,edge-.13,edge+.13,edge2-.13,edge2+.13,h+.005,h+.005,winter?0xe1e7ed:color);
+    // Sovetskaya turn. Match the cap and asphalt Float32 vertices.
+    // Register only the part outside the road. Keep the barycentric
+    // tolerance inside the visible lip, even on the short taper.
+    if(side===1&&s>=3776&&t<=3796&&b.solid.contact){
+     const top=(p,d)=>at(p,d,h+.005).map(Math.fround);
+     const rim=(p,d)=>{
+      const inner=top(p,d),outer=top(p,d+.13);
+      return [inner.map((v,i)=>v+(outer[i]-v)*.00021),outer.map((v,i)=>v+(inner[i]-v)*.00021)]
+     };
+     const [l,r]=rim(a,edge),[u,v]=rim(q,edge2);
+     const cap={pos:[...l,...r,...v,...u],idx:[0,1,2,0,2,3]};
+     b.solid.contact.curbTop(cap)
+    }
     if(winter&&!(s<500&&side===1)){
      const bank=.18+rnd()*.15;
      b.snow.quad(at(a,edge+side*.08,.13),at(q,edge2+side*.08,.13),at(q,edge2+side*.49,bank),at(a,edge+side*.49,bank),0xd6d9d6);
@@ -306,7 +398,15 @@ export function streets(seg,r,b,group,lampList,winter){
    }
    if(side===1&&s<551)rail(b.metal,a,q,a.bank-1.72,q.bank-1.72,1.06,true);
 
-   if(!junction&&s<619&&(s<76||s>265&&s<415)&&side===1)rail(b.metal,a,q,edge+.38,edge2+.38,.82,true);
+   if(!junction&&s<619&&(s<76||s>265&&s<398)&&side===1)rail(b.metal,a,q,edge+.38,edge2+.38,.82,true);
+   if(side<0&&!opening&&((s>=350&&t<=356)||(s>=364&&t<=380)||(s>=392&&t<=396))){
+    rail(b.metal,a,q,edge-.411,edge2-.411,.921,true,.111,0xa7aeb0)
+   }
+   if(s>=402&&s<520){
+    // Only the narrow concrete lip remains visible inside the cut.
+    const l=side>0?7.303:-7.694;
+    quadRoad(b.solid,a,q,l,l+.391,l,l+.391,.129,.129,winter?0xe0e4ea:0xa6a39d)
+   }
 
    if(!opening&&!junction&&!nearGas&&(!city||s>64609)){
     if(A.park>.12&&side>0){
@@ -317,18 +417,22 @@ export function streets(seg,r,b,group,lampList,winter){
    }
   }
   if(!junction){
-   if(A.back>1&&!(s>7450&&s<7529)&&(!tract||s%12<4||centreSolid(r,s))&&(!(quay(s)&&s<69937||s>70272&&s<71201||s>71340&&s<71543)||s%10<4)){
+   const soviet=s>=3152&&s<3822;
+   if(!(s>=14&&s<54)&&(!soviet||A.n>1||s%10<4)&&A.back>1&&!(s>7450&&s<7529)&&(!tract||s%12<4||centreSolid(r,s))&&(!(quay(s)&&s<69937||s>70272&&s<71201||s>71340&&s<71543)||s%10<4)){
     lines(a,q,A,B,A.c,B.c,.125,col);
-    if(A.back>5.5)lines(a,q,A,B,A.c-.19-A.split,B.c-.19-B.split,.125,col);
+    if(!soviet&&A.back>5.5)lines(a,q,A,B,A.c-.19-A.split,B.c-.19-B.split,.125,col);
     if(A.split>.4&&s>=10639){
      quadRoad(b.solid,a,q,A.c-A.split,A.c-.13,B.c-B.split,B.c-.13,.055,.055,0x797970);
      rail(b.metal,a,q,A.c-.56,B.c-.56,.78,false,.1)
     }
    }
-   if((s%10+10)%10<4){
-    for(let i=1;i<A.n;i++)lines(a,q,A,B,A.c+i*A.fw/A.n,B.c+i*B.fw/A.n,.115,col);
+   if(!(s>=22&&s<54)&&(s%10+10)%10<4){
+    if(A.stripePitch||B.stripePitch){
+     for(let i=1;i<A.n;i++)lines(a,q,A,B,A.c+i*(A.stripePitch??A.fw/A.n),B.c+i*(B.stripePitch??B.fw/A.n),.115,col);
+     if(A.markedN>A.n)lines(a,q,A,B,A.r-A.rightOnly,B.r-(B.rightOnly||A.rightOnly),.115,col)
+    }else for(let i=1;i<A.n;i++)lines(a,q,A,B,A.c+i*A.fw/A.n,B.c+i*B.fw/A.n,.115,col);
     if(A.back>6&&!(s>=7428&&s<7954)){
-     const n=clamp(A.nb,2,4);
+     const n=soviet?1:clamp(A.nb,2,4);
      for(let k=1;k<n;k++)lines(a,q,A,B,A.c-A.split-A.back*k/n,B.c-B.split-B.back*k/n,.119,col)
     }
    }
@@ -351,7 +455,28 @@ export function streets(seg,r,b,group,lampList,winter){
   }
   s=t
  }
+ if(seg===Math.floor(zeonHump.s/250))zeonPanels(r,b,winter);
+ // Mount the lane directions on the existing right-hand lamp.
+ if(within(6426)){
+  const p=r.at(6426),w=width(6426);
+  b.metal.rod(at(p,w.r+.92,5.17),at(p,w.r-2.42,5.17),.043,metal,6);
+  b.metal.rod(at(p,w.r+.92,5.8),at(p,w.r-.44,5.17),.027,metal,5);
+  roadSign(group,p,w.r-1.28,5.17,-.07,2.1,1.05,boardTexture(512,256,c=>{
+   c.fillStyle='#1358a4';c.fillRect(0,0,512,256);
+   c.strokeStyle=c.fillStyle='#fff';c.lineWidth=7;c.strokeRect(8,8,496,240);
+   const arrow=(x,y,dir)=>{
+    c.save();c.translate(x,y);c.rotate(dir*Math.PI*.5);
+    c.beginPath();c.moveTo(0,-32);c.lineTo(29,12);c.lineTo(-29,12);c.closePath();c.fill();c.restore()
+   };
+   for(const x of [100,207,316]){
+    c.fillRect(x-9,62,18,151);arrow(x,66,0)
+   }
+   c.fillRect(57,114,48,18);arrow(61,123,-1);
+   c.fillRect(398,86,18,127);c.fillRect(398,86,56,18);arrow(449,95,1)
+  }))
+ }
  if(seg===29)trimRingMedian(r,winter?b.snow:b.turf);
+ if(seg===30)trimRingEntry(winter?b.snow:b.turf);
  for(const s of r.signals)if(within(s)){
   const stop=s===4638?4644.9:s,a=r.at(stop),w=width(stop);
   newSignal({...a,s},w,b,group,lampList,r);zebra(r,stop,b,winter)
@@ -391,12 +516,20 @@ export function streets(seg,r,b,group,lampList,winter){
   const stop=serviceArea(s,-4.35);
   // Keep both the lamp foot and its span anchor on the remaining walk.
   const wireWidth=s===1224?{...w,l:-9.51}:w;
-  if(!(stop&&pavedAt(stop,s,-4.35))&&!exitNear(s,-1,.85,1.3)&&!(s>=7886&&s<=7954))post(wireWidth.l-.85);
+  if(!(stop&&pavedAt(stop,s,-4.35))&&!exitNear(s,-1,.85,1.3)&&!(s>=7886&&s<=7954))post(s>=68&&s<=238?-10.622:wireWidth.l-.85);
   if(town&&!exitNear(s,1,.92,1.35)&&s>670&&s<10499&&w.fw>6&&!(s>2945&&s<2975))post(w.r+.92);
+  if(s===374){
+   // Terminate the two existing lines on a transverse suspension.
+   post(w.r+.92);
+   spanWire(b,p,w);
+   for(const k of [-.65,.65])b.metal.rod(at(p,k,6.89),at(p,k,7.01),.019,0x353738,4)
+  }
   if(s<7503&&(s+pitch<400||s>=606)){
    const q=r.at(s+pitch);
    if(s<1120)for(let k of [-.65,.65]){const pt=r.at(s+pitch*.5),h=6.9;const x=at(pt,k,h-.34);b.metal.rod(at(p,k,h),x,.012,0x292928,3);b.metal.rod(x,at(q,k,h),.012,0x292928,3)}
-   if(s!==612)spanWire(b,p,s===646?{...wireWidth,r:12.28}:wireWidth)
+   if(s>=272&&s<=340)post(w.r+.92);
+   if(s>=68&&s<=238)spanWire(b,p,{l:-9.772,r:9.857});
+   else if(s!==612)spanWire(b,p,s===646?{...wireWidth,r:12.28}:wireWidth)
   }
  }
  for(const [s,t,light] of signs)if(within(s)){
@@ -406,7 +539,7 @@ export function streets(seg,r,b,group,lampList,winter){
   if(s===48219||s===53839)mark(b,s===48219?'taltsy':'bolshaya-rechka',board,group);else board();
  }
  for(let s of [112,7579,8029,...signedSpeeds.map(a=>a[0]),68489,69789,70889])if(within(s)){
-  const p=r.at(s),d=width(s).edge+(twoLaneTract(s)?2.04:.84);b.metal.rod(at(p,d,0),at(p,d,3.3),.045,metal);
+  const p=r.at(s),d=width(s).edge+(s===112?3.21:twoLaneTract(s)?2.04:.84);b.metal.rod(at(p,d,0),at(p,d,3.3),.045,metal);
   roadSign(group,p,d,2.97,-.057,.81,.81,limitTexture(String(limit(s))),.04)
  }
 

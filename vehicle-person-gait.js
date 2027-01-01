@@ -272,10 +272,10 @@ export function footwork(root,limbs){
       const toZ=settle?neutralZ(sd):clamp(-vf*future,-.67,.46);
       // Retarget the unplanted landing point smoothly in world space; the
       // final landing stays inside the reachable side of its own hip.
-      const n=settle?24:17;
-      f.goal.x=damp(f.goal.x,toX,n,h);
-      f.goal.z=damp(f.goal.z,toZ,n,h);
-      f.goal.yaw=angle(f.goal.yaw+angle(toeOut(sd)-f.goal.yaw)*(1-Math.exp(-n*h)));
+      const aim=1-Math.exp(-(settle?24:17)*h);
+      f.goal.x=mix(f.goal.x,toX,aim);
+      f.goal.z=mix(f.goal.z,toZ,aim);
+      f.goal.yaw=angle(f.goal.yaw+angle(toeOut(sd)-f.goal.yaw)*aim);
       const airborneX=mix(f.take.x,sd*clamp(sd*f.goal.x,.068,.235),u)+sd*.019*bell*bell;
       // Once raised, guide that boot back around its own thigh. This
       // changes the flying leg, never the planted contact in world space.
@@ -285,13 +285,26 @@ export function footwork(root,limbs){
       f.yaw=angle(f.take.yaw+angle(f.goal.yaw-f.take.yaw)*u);
       // Lead a tight walking turn during the swing only. Integrate the
       // planar twist over the next 180 ms of support and aim for 6 cm
-      // clearance. Limit widening to 85 mm and lateral speed to 0.8 m/s.
-      if(f.walking&&run<.5&&!settle&&plain&&pivot>1.8&&vf>.08&&t>.25){
+      // clearance. Limit widening to 85 mm and normal lateral speed to 0.8 m/s.
+      // Inside feet can land at the minimum width just before the turn
+      // unwinds. Leave room for the pelvis to pass a planted heel on the
+      // next bend. Keep this allowance out of the cadence and IK solvers.
+      const inside=plain&&!settle&&t>.25&&sd*twist>2.1*h&&vf>1.2;
+      if(inside&&!f.walking&&run>.8){
+        const room=.126-clamp(sd*f.goal.x,.068,.235);
+        f.reach+=clamp(room-f.reach,0,.8*h);
+      }else if(f.walking&&run<.5&&!settle&&plain&&pivot>1.8&&vf>.08&&t>.25){
         const omega=twist/h,arc=clamp(omega*.18,-1,1),cs=cos(arc),sn=sin(arc);
         const sweep=clamp(f.goal.z,-.4,.38)*sn+(vf*(1-cs)-vx*sn)/omega;
-        const want=clamp((.06-sd*sweep)/cs,.068,.179);
+        const returning=inside&&f.duration<=.2&&sd*f.take.x>.25;
+        const want=clamp((.06-sd*sweep)/cs,returning?.139:.068,.179);
         const extra=clamp(want-clamp(sd*f.goal.x,.068,.235),0,.085);
-        f.reach+=clamp(extra-f.reach,-h*.8,h*.8);
+        // A straight stride can enter a braking pivot just as the heel
+        // descends. Cancel the inward sweep of that long leading step
+        // before touchdown. Neither the planted anchor nor cadence moves.
+        const sweepBack=f.duration>.2&&t>.65&&speed-vf>.15&&sd*omega>0&&f.z<-.18
+          ?Math.min(1.1,-sd*omega*f.z):0;
+        f.reach+=clamp(extra-f.reach,-h*.8,h*(.8+sweepBack));
       }
       f.dx=mix(f.take.dx,sd*f.reach,u);
       f.dz=f.take.dz*(1-u);

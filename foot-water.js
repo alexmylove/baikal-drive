@@ -7,7 +7,7 @@ import {pierHeight} from './lake-fixtures.js';
 import {portSetback} from './port-cliff.js';
 import {footPoint,footClear,ground} from './foot-path.js';
 import {clamp} from './route.js';
-export const ICE_TOP=.035,SWIM_DEPTH=.76,MAX_OFFSHORE=85,MAX_DIVE=8;
+export const ICE_TOP=.035,SWIM_DEPTH=.76,MAX_OFFSHORE=100,MAX_DIVE=17;
 const wetMode=q=>q.frozen?'ice':q.depth>=SWIM_DEPTH?'swim':'wade';
 const point=(q,h,mode)=>({x:q.x,z:q.z,h,s:q.s,d:q.d,bank:q.bank,yaw:q.yaw,waterMode:mode,waterLevel:q.level,bottom:q.bottom});
 // The existing near-plane is at zero; waterAt owns the shared seasonal
@@ -85,10 +85,12 @@ export function swimMotion(sim,from,eye,v,dt,input,yaw,pitch){
   }
   q=q0;vel.x=vel.z=0;
  }
- const min=Math.max(q.bottom+.48,level-MAX_DIVE);
- outEye=clamp(eye+vel.y*dt,Math.min(min,level+.25),level+.25);
+ // Follow the same triangle on approach and when sliding off an obstacle.
+ // The former 8 m stop left several metres of inaccessible water.
+ const floorEye=Math.min(Math.max(q.bottom+.48,level-MAX_DIVE),level+.25);
+ outEye=clamp(eye+vel.y*dt,floorEye,level+.25);
  if(!valid(q,outEye)){
-  q=q0;vel.x=vel.z=0;outEye=clamp(eye+vel.y*dt,Math.min(q0.bottom+.48,level+.25),level+.25);
+  q=q0;vel.x=vel.z=0;outEye=clamp(eye+vel.y*dt,Math.min(Math.max(q0.bottom+.48,level-MAX_DIVE),level+.25),level+.25);
   if(!valid(q,outEye))outEye=eye
  }
  if(Math.abs(outEye-(eye+vel.y*dt))>1e-6)vel.y=0;

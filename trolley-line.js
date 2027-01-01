@@ -19,7 +19,7 @@ export const trolleyStops={
 export function trolleyOffset(s,dir,w=width(s)){
  if(dir<0){
   const rail=smooth(s,1694,1737)*(1-smooth(s,1766,1793));
-  return w.l+Math.min(w.back*.5,1.81-.15*rail)
+  return w.sovietOuter??w.l+Math.min(w.back*.5,1.81-.15*rail)
  }
  // Swing out to clear the inside kerb at the 90° turn off Sovetskaya.
  const swing=smooth(s,3773,3798)*(1-smooth(s,3830,3855));

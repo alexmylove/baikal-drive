@@ -2,9 +2,9 @@ import {mark} from './history-tags.js';
 // 25 Октября → Советская. Reference stations in qa/city/REFERENCES.md.
 // +x along the facade, +z into it. These meshes are local to 250 m sectors.
 import * as T from 'three';
-import {at,boardTexture,roadSign} from './mesh.js';
+import {at,axis,boardTexture,roadSign} from './mesh.js';
 import {frame,band,ball,ribbon,steps,sign,pin} from './city-parts.js';
-import {fence,streetGround} from './city-street.js';
+import {fence,railing,streetGround} from './city-street.js';
 import {addressPlate,districts,footprint,storey} from './city-parcels.js';
 import {districts as outlines} from './geo/districts.js';
 import {pane} from './city-windows.js';
@@ -14,14 +14,11 @@ const cream=0xf5ebda,stone=0xb9b1a6,verdigris=0x3e6258;
 const gold=0xb89144,black=0x222829,slate=0x454b50,PI=Math.PI;
 const tau=2*PI;
 function face(c){
- c.fillStyle='#252726';c.beginPath();c.arc(256,256,255,0,tau);c.fill();
- c.strokeStyle='#e3dac6';c.lineWidth=7;c.stroke();
- c.fillStyle='#fff9ea';c.textAlign='center';c.textBaseline='middle';c.font='600 44px Arial';
- for(let i=0;i<60;i++){
-  const a=i/60*tau;
-  c.save();c.translate(256,256);c.rotate(a);
-  c.fillRect(i%5?-1.35:-4,-237,i%5?2.7:8,i%5?12:19);c.restore();
-  if(i%5===0)c.fillText(i/5||12,256+Math.sin(a)*187,258-Math.cos(a)*187)
+ // Leave the brown panels visible between the twelve separate indices.
+ c.fillStyle='#ffffff';
+ for(let i=0;i<12;i++){
+  c.save();c.translate(256,256);c.rotate(i*tau/12);
+  c.fillRect(-6,-246,12,57);c.restore()
  }
 }
 function cityMap(c){
@@ -55,19 +52,24 @@ function october(world,b,g){
  for(const k of [-1,1])b.metal.box(p,k*(W*.5),.31,0,.082,7.697,.806,0x372f28);
  B.box(p,0,7.964,0,3.8,.103,.872,world.winter?0xebeff1:0x454035);
  roadSign(g,p,0,2.152,-.422,3.21,3.21,boardTexture(1024,1024,cityMap));
- for(const [text,h,w] of [['ОКТЯБРЬСКИЙ',4.493,3.241],['ОКРУГ',3.955,1.936]]){
-  const label=sign(g,p,0,h,-.442,w,.498,text,'#fffdf0','','bold 103px Arial',5);
-  label.material.emissive.setHex(0xb3a38b)
- }
+ const name=sign(g,p,0,4.36,-.442,3.241,.498,'ОКТЯБРЬСКИЙ','#fffdf0','','bold 103px Arial',5);
+ // Keep each letter centred even on canvases without letterSpacing.
+ const district=roadSign(g,p,0,.607,-.442,3.241,.408,boardTexture(1024,128,(c,w,h)=>{
+  c.fillStyle='#fffdf0';c.font='bold 103px Arial';
+  c.textAlign='center';c.textBaseline='middle';
+  for(let i=0;i<5;i++)c.fillText('ОКРУГ'[i],w*(.08+.21*i),h*.55)
+ }));
+ district.material.side=T.FrontSide;
+ for(const label of [name,district])label.material.emissive.setHex(0xb3a38b);
  const dial=roadSign(g,p,0,6.169,-.462,2.277,2.277,boardTexture(512,512,face));
  dial.material.side=T.FrontSide;
- const metal=new T.MeshBasicMaterial({color:0xf2e5b7});metal.userData.local=true;
+ const metal=new T.MeshBasicMaterial({color:0xff5124});metal.userData.local=true;
  const hand=(l,w,z)=>{
   const mesh=new T.Mesh(new T.BoxGeometry(w,l,.026).translate(0,l*.4,0),metal);
   mesh.position.z=z;dial.add(mesh);return mesh
  };
- const hour=hand(.774,.074,.028),minute=hand(1.055,.046,.066);
- ball(b.metal,p,0,6.169,-.564,.069,gold,12);
+ const hour=hand(.774,.045,.028),minute=hand(1.055,.034,.066);
+ ball(b.metal,p,0,6.169,-.564,.069,0xff5124,12);
  g.userData.clock=t=>{
   minute.rotation.z=-tau*(t%60)/60;
   hour.rotation.z=-tau*(t%720)/720
@@ -229,26 +231,59 @@ function warning(c){
   c.fillStyle=color;c.beginPath();c.moveTo(160,y);c.lineTo(x,282-(y-22)*.46);c.lineTo(320-x,282-(y-22)*.46);c.fill()
  }
  c.lineCap=c.lineJoin='round';c.strokeStyle='#262524';c.fillStyle='#262524';
- for(let i=0;i<2;i++){
-  c.save();c.translate(i?186:141,i?191:164);c.scale(i?.68:1,i?.68:1);
-  c.beginPath();c.arc(-6,-18,11,0,tau);c.fill();c.lineWidth=10;
-  for(const line of [[-36,10,-10,-1,22,18],[21,18,3,44,-26,45],[20,18,53,29,77,12],[-14,-3,14,-10,42,18]]){
-   c.beginPath();c.moveTo(line[0],line[1]);c.lineTo(line[2],line[3]);c.lineTo(line[4],line[5]);c.stroke()
-  }
-  c.restore()
- }
+ const head=(x,y,r)=>{c.beginPath();c.arc(x,y,r,0,tau);c.fill()};
+ const limb=(w,x,y,u,v,a,k)=>{
+  c.lineWidth=w;c.beginPath();c.moveTo(x,y);c.lineTo(u,v);c.lineTo(a,k);c.stroke()
+ };
+ head(145,147,10);
+ limb(16,150,166,154,176,160,187);
+ limb(9,148,164,132,180,120,176);
+ limb(10,152,165,171,168,178,187);
+ limb(12,158,188,135,202,119,229);
+ limb(12,158,188,161,213,170,219);
+ head(192,177,8);
+ limb(12,194,193,198,200,202,209);
+ limb(7,195,193,188,192,178,187);
+ limb(7,197,193,209,196,215,208);
+ limb(9,202,210,188,223,181,238);
+ limb(9,202,210,213,231,222,224);
 }
 function school(world,b,g){
  const r=world.route,p=r.at(3690),d=width(p.s).r+.82;
  b.metal.rod(at(p,d,-.21),at(p,d,4.27),.052,0x78797e);
  roadSign(g,p,d,3.792,-.08,.962,.962,boardTexture(320,320,warning),.101);
- sign(g,p,d,3.043,-.092,.894,.354,'↑  100 м  ↑','#11141b','#edece5','bold 71px Arial');
- const lim=boardTexture(256,256,(c)=>{
+ const lim=boardTexture(256,256,c=>{
   c.fillStyle='#cb3422';c.beginPath();c.arc(128,128,127,0,tau);c.fill();
   c.fillStyle='white';c.beginPath();c.arc(128,128,101,0,tau);c.fill();
-  c.fillStyle='#171822';c.font='bold 131px Arial';c.fillText('40',55,175)
+  c.fillStyle='#171822';c.font='bold 131px Arial';c.textAlign='center';c.fillText('40',128,175)
  });
- roadSign(g,p,d,2.396,-.085,.84,.84,lim,.086);
+ roadSign(g,p,d,2.842,-.085,.84,.84,lim,.101);
+ const plate=boardTexture(384,152,c=>{
+  c.fillStyle='#f6f5ee';c.fillRect(0,0,384,152);
+  c.strokeStyle=c.fillStyle='#18191b';c.lineWidth=5;c.strokeRect(6,6,372,140);
+  c.textAlign='center';c.font='bold 80px Arial';c.fillText('100 м',192,104,224);
+  for(const x of [44,340]){
+   c.fillRect(x-5,49,10,72);
+   c.beginPath();c.moveTo(x,26);c.lineTo(x+18,60);c.lineTo(x-18,60);c.fill()
+  }
+ });
+ roadSign(g,p,d,2.195,-.092,.894,.354,plate,.101);
+
+ // The school roundel follows the outbound lane, including the single
+ // approach before the fork. Use the existing non-solid paint batch.
+ const centre=r.atLane(3696,1,0).d,ink=world.winter?0xaaa79b:0xe4e1d8;
+ const xy=(x,y)=>at(r.at(3696+y),centre+x,.017);
+ const face=(a,c,e,f)=>b.paint.quad(a,c,e,f,ink,undefined,[0,1,0]);
+ const oval=(x,rx,ry,dx,dy,count)=>{
+  const point=(j,k)=>xy(x+(rx-k*dx)*Math.cos(j*tau/count),(ry-k*dy)*Math.sin(j*tau/count));
+  for(let j=0;j<count;j++)face(point(j,0),point(j+1,0),point(j+1,1),point(j,1))
+ };
+ oval(0,1.16,2.54,.125,.25,48);
+ oval(.414,.337,1.264,.142,.283,28);
+ face(xy(-.318,-1.23),xy(-.17,-1.23),xy(-.17,1.23),xy(-.318,1.23));
+ face(xy(-.77,-.49),xy(-.318,-.49),xy(-.318,-.215),xy(-.77,-.215));
+ face(xy(-.17,-.49),xy(-.045,-.49),xy(-.045,-.215),xy(-.17,-.215));
+ face(xy(-.77,-.215),xy(-.61,-.215),xy(-.318,.751),xy(-.318,1.23));
  const s=3756,q=r.at(s),offset=width(s).r+.708;
  b.metal.rod(at(q,offset,-.16),at(q,offset,3.61),.051,0x868885);
  roadSign(g,q,offset,3.11,-.086,2.13,1.233,boardTexture(540,312,c=>{
@@ -268,6 +303,19 @@ export function sovetskaya(world,b,g,i){
  if(i===14)school(world,b,g);
  if(i<=12)fence(world,b,i,2983,3052,14.01,'iron',3.3);
  if(i>=12){
+  // OSM 26300174 turns at node 288115697. Join the outer stair cheek
+  // to the first existing post without fencing the gate at 2702402730.
+  if(i===12){
+   const corner={x:-17383.47,z:-13763.92},first=world.route.at(3159,-13.283);
+   const join=(a,c)=>{
+    const y=world.paving(a.x,a.z)+.064,dy=world.paving(c.x,c.z)+.064-y;
+    const dx=c.x-a.x,dz=c.z-a.z;
+    const p=axis(a.x+dx*.5,y,a.z+dz*.5,Math.atan2(dz,dx));
+    railing(b,p,Math.hypot(dx,dz),dy,'park',world.winter)
+   };
+   join({x:-17385.36,z:-13768.77},corner);
+   join(corner,first)
+  }
   fence(world,b,i,3159,3662,-13.283,'park',4.131);
   streetGround(world,b,i,3163,3662,-13.05,-10.851,'turf',-1);
   streetGround(world,b,i,3463,3590,10.06,16.49,'sidewalk',1);

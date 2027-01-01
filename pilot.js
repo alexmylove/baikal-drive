@@ -11,14 +11,15 @@ const N = Math.ceil((FINISH+4) / SPACE) + 1;
 const STOP_GAP = 2.45;
 const plans = new WeakMap();
 const sq = x => x * x;
-const laneShift = (w, i) => clamp(3.48 * i, 0, Math.max(0, w.fw - 3.63));
+const throughShift = (w,i) => w.pocketBlend ? mix(laneShift(w,i),2.7*i,w.pocketBlend) : laneShift(w,i);
+const laneShift = (w, i) => w.sovietShift!==undefined ? i*w.sovietShift : clamp(3.48 * i, 0, Math.max(0, w.fw - 3.63));
 
 // A manual driver can hand over in any forward lane, including abreast of
 // another car. Return one lane at a time, checking the rear quarter too.
 // The varying pavement width bounds the offset through a taper.
 function recovery(p) {
   const w = width(p.s);
-  const index = clamp(Math.round((w.drive - p.d) / 3.48), 0, w.n - 1);
+  const index = clamp(Math.round((w.drive - p.d) / (w.throughPitch??3.48)), 0, w.n - 1);
   if (!index || p.d < w.c + 0.6) return null;
   return { index, start:0, end:0, cap:Infinity };
 }
@@ -39,7 +40,7 @@ function chooseGap(m, p, speed, cars, snow, clearance, leadSpeed) {
   for (const other of cars) {
     if (!other.active || other.dir < 0 || Math.abs(other.s - p.s) > 160) continue;
     const w = width(other.s);
-    if (Math.abs(other.d - w.drive + laneShift(w, m.index - 1)) > 2.25) continue;
+    if (Math.abs(other.d - w.drive + throughShift(w, m.index - 1)) > 2.25) continue;
     const ds = other.s - p.s;
     const closing = ds > 0 ? speed - other.speed : other.speed - speed;
     const gap = Math.abs(ds) - 2.31 - other.len * 0.5;
@@ -63,12 +64,12 @@ function chooseGap(m, p, speed, cars, snow, clearance, leadSpeed) {
 
 function guideShift(m, s) {
   const w = width(s);
-  const current = laneShift(w, m.index);
+  const current = throughShift(w, m.index);
   if (!m.end) return current;
   const t = clamp((s - m.start) / (m.end - m.start), 0, 1);
   // Quintic interpolation gives zero lateral velocity and acceleration at
   // both ends. Evaluate at the steering preview station, not the rear axle.
-  return mix(current, laneShift(w, m.index - 1), t * t * t * (10 + t * (6 * t - 15)));
+  return mix(current, throughShift(w, m.index - 1), t * t * t * (10 + t * (6 * t - 15)));
 }
 
 function lane(s) {

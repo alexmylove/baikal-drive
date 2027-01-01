@@ -24,19 +24,19 @@ export function mark(b,key,build,group){
 }
 export function tagGeometry(geo,b){
  if(!b.hRanges?.length)return;
- // This building is emitted by the normal OSM city batch. The single
- // landmark must not disable the four-way index partition of its neighbours.
- // Save its original triangle vertex indices before that stable index sort.
- // All pre-existing tagged landmarks retain their old range representation.
- const planet=b.hRanges.filter(r=>r[0]==='planetarium');
- if(!planet.length){geo.userData.hRanges=b.hRanges;return}
- const rest=b.hRanges.filter(r=>r[0]!=='planetarium');
- const ix=geo.index?.array;
- if(!ix||planet.some(([,a,n])=>a<0||n<=0||a%3||n%3||a+n>ix.length)){
-  geo.userData.hRanges=b.hRanges;return
+ // Preserve exact triangle indices before divideBatch sorts the index buffer.
+ // The first partition retains this metadata and shares all vertex attributes.
+ const saved=[],rest=[],ix=geo.index?.array;
+ for(const row of b.hRanges){
+  const [id,a,n]=row;
+  if(id!=='planetarium'&&id!=='japanese-memorial'){rest.push(row);continue}
+  if(!ix||a<0||n<=0||a%3||n%3||a+n>ix.length){geo.userData.hRanges=b.hRanges;return}
+  saved.push(row)
  }
- // Geometry attributes keep their original vertex ordering when divideBatch
- // creates its children. Only the index array is partitioned/sorted.
- geo.userData.planetariumFaces=planet.map(([,a,n])=>ix.slice(a,a+n));
+ if(!saved.length){geo.userData.hRanges=b.hRanges;return}
+ for(const [id,a,n] of saved){
+  const key=id==='planetarium'?'planetariumFaces':'chapelFaces';
+  (geo.userData[key]??=[]).push(ix.slice(a,a+n))
+ }
  if(rest.length)geo.userData.hRanges=rest;
 }

@@ -4,7 +4,7 @@ const lime=0xfffbef, terracotta=0xae392c, darker=0x722924, honey=0xc08b43;
 const green=sheet(0x195342), teal=sheet(0x195650), sapphire=sheet(0x1552a7), zinc=sheet(0x3e4543);
 const panes=glass(0x3e4649), black=0x2a2520, bellMetal=bronze(0x78623e);
 const CROSS={paint:terracotta, edge:lime, wall:lime, roof:green};
-const EPIPHANY={paint:0xa8392b,edge:honey,wall:0xfff8ea,roof:sheet(0x553832)};
+const EPIPHANY={paint:0xad3f32,edge:honey,wall:0xfff8ea,roof:sheet(0x3c6356)};
 const SAVIOR={paint:0xefe9de,edge:0xe2dbce,wall:0xfdfdfc,roof:sheet(0x244137)};
 
 class Church extends Builder {
@@ -537,6 +537,56 @@ function epiphanyBells(b,x,z,p){
   b.top(x,26.739,z,.883,1.443,gold,1.963);
 }
 
+// The 2026 waterfront view shows repair scaffolding and a partial blue
+// cover. The precise bay count and extent of the cloth are approximate.
+// The through-walk, vaulted openings and silhouette of the spire stay open.
+function epiphanyRepairs(b,x,z){
+  const zinc=sheet(0x69716e),dark=sheet(0x525555),deck=sheet(0x9b8060);
+  const tie=sheet(0x85553a),blue=[sheet(0x42688e),sheet(0x345d84),sheet(0x53789d)];
+  const n=7,step=1.926,rows=11,level=1.91,front=z-7.914,back=z-6.841;
+  const X=j=>x+(j-n*.5)*step,Y=j=>.17+j*level;
+  // Short plain feet intersect the standard low-level contact slice.
+  // High braces stay outside the ground-contact mesh.
+  for(let i=0;i<=n;i++){
+    const u=X(i);
+    for(const d of [front,back]){
+      b.box(u,.015,d,.314,.11,.342,deck);
+      b.box(u,.125,d,.126,.793,.129,dark);
+      b.rod([u,.89,d],[u,Y(rows)+.31,d],.05,zinc,4);
+    }
+    for(let j=1;j<=rows;j++){
+      const y=Y(j);
+      b.rod([u,y,front-.093],[u,y,back+.063],.041,dark,3);
+      if((j+2*i)%3===1)b.box(u,y-.06,front,.151,.126,.151,tie);
+      if(i<n&&(i+j)%3===0){
+        const dz=front-.046;
+        b.rod([u,y-level+.06,dz],[X(i+1),y-.06,dz],.039,zinc,3);
+        b.rod([u,y-.06,dz-.062],[X(i+1),y-level+.06,dz-.062],.029,dark,3)
+      }
+    }
+  }
+  for(let j=1;j<=rows;j++){
+    const y=Y(j);
+    b.box(x,y-.054,(front+back)*.5,n*step+.264,.083,1.023,b.winter?snow:deck);
+    b.rod([X(0),y+.54,front],[X(n),y+.54,front],.035,zinc,3);
+    b.rod([X(0),y+.957,front],[X(n),y+.957,front],.037,dark,3);
+    if(j%2===0)b.box(x,y+.031,front+.04,n*step+.063,.146,.043,deck)
+  }
+  // Folded sheets with an irregular bottom edge. No sign art, roof decal
+  // or photo data. The remainder is deliberately open through the truss.
+  for(const [a,end,low,high] of [[0,2,1.34,6.12],[2,3,2.18,6.12],[6,7,5.72,7.63]]){
+    const count=(end-a)*9;
+    const point=(k,up)=>{
+      const u=X(a)+(end-a)*step*k/count;
+      const y=up?Y(high):Y(low)+.133*Math.cos(k*1.17);
+      return [u,y,front-.168-.078*Math.sin(k*1.62)-(up?0:.056)]
+    };
+    for(let i=0;i<count;i++)b.face(point(i,0),point(i,1),point(i+1,1),point(i+1,0),blue[(i+2)%3],.93);
+    b.rod(point(0,1),point(count,1),.033,zinc,3);
+    for(let j=0;j<=count;j+=3)b.rod(point(j,1),[point(j,1)[0],Y(high)+.19,front],.019,dark,3)
+  }
+}
+
 export function makeEpiphany(winter) {
   const p=EPIPHANY, b=new Church(winter), roof=winter?snow:p.roof;
   // Lower, staggered galleries and small south chapels.
@@ -602,6 +652,7 @@ export function makeEpiphany(winter) {
   b.onion(x,26.796,z,2.034,gold,3.275);
   epiphanyTent(b,-7.006,-5.098,p);
   epiphanyBells(b,-22.11,1.262,p);
+  epiphanyRepairs(b,-7.006,-5.098);
   return b.finish('Собор Богоявления');
 }
 

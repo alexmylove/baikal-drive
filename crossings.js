@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {trimRingEntryWalk} from './city-junction-clearance.js';
 import {isRetained} from './landmarks-shore-level.js';
 import {axis,at,raise,Batch} from './mesh.js';
 import {entries} from './geo/entries.js';
@@ -201,6 +202,13 @@ const streetKeys=new WeakMap(),streetGrades=new WeakMap();
 
 // Geometry derived from OSM. Each downloaded block carries unique quantized
 // vertices for the paved areas and short polylines for rail tracks and curbs.
+// OSM 80362799 to 25585811. Approximate outside flare at the two
+// moving viewpoints. Keep the guidance lanes and return island fixed.
+export function exitFlare(s,edge){
+ if(s<=7886||s>=7934)return 0;
+ const lip=2.55+.72*smooth(s,7886,7894)+2.64*smooth(s,7894,7921)-.11*smooth(s,7921,7934);
+ return Math.max(0,lip-edge)
+}
 export function layOut(world,b,bin){
  const data=new DataView(bin);
  let j=0;
@@ -219,6 +227,25 @@ export function layOut(world,b,bin){
  };
  const position=kind=>{
   let x=cx+sgn()/40,z=cz+sgn()/40;
+  // Rzhanova: the street tiles were cut to the former 100 m taper.
+  // Move the inner walk with the four lanes, fading into the corners.
+  if(x>-12745&&x<-12635&&z>-11535&&z<-11490){
+   const {s,d}=world.route.past(x,z);
+   if(s>9139&&s<9236){
+    const w=width(s),old=smooth(s,9139,9239);
+    const off=d>0?d-(7.2-3.9*old):(-7.2-4.3*old-w.split)-d;
+    if(off>-.28&&off<4.4){
+     const edge=d>0?w.r:w.l;
+     const sign=d>0?1:-1,span=4.4+sign*(d-edge)-off;
+     // Allow for the chord across the curved right kerb. Recess the
+     // two tiled asphalt returns under the walk at their acute tips.
+     const shift=kind===2?span*Math.max(0,off-.14)/4.26+(d>0&&s>9217&&s<9223?.055:0):span*off/4.4-.14;
+     const station=s+(kind===2?0:d>0&&s>9196&&s<9199?-.4:d<0&&s>9208&&s<9212?-.12:0);
+     const a=world.route.at(station,edge+sign*shift);
+     x=a.x;z=a.z
+    }
+   }
+  }
   // Follow the revised Gorkogo kerb with the existing inner sidewalk
   // vertices only. Leave the outer walk, crossing, rails and fences fixed.
   if(kind===2&&x>-18331&&x<-18324&&z>-14748&&z<-14706){
@@ -228,8 +255,21 @@ export function layOut(world,b,bin){
     x=a.x;z=a.z
    }
   }
+  // Match only the two inner pavement vertices before the zebra.
+  // Leave the outer walk, the signal corner and the stop line in place.
+  if(kind===2&&x>-16783&&x<-16775&&z>-13946&&z<-13942){
+   const p=world.route.past(x,z);
+   if(p.s>3782&&p.s<3790&&Math.abs(p.d-width(p.s).r)<.14){
+    const s=p.s<3786?3782:3790,a=world.route.at(s,width(s).edge);
+    x=a.x;z=a.z
+   }
+  }
   const y=cached?cached[vertex]:(levels[vertex]=pavingLevel(world,x,z));
   vertex++;
+  // Donskaya, s5619.063. The two tile edges diverge just before
+  // the curb. Move only the shared walk corner one Float32 step
+  // toward the asphalt, keeping the pavement grade and road intact.
+  if(kind===2&&Math.fround(x)===-15917.587890625&&Math.fround(z)===-12438.515625)x+=1/1024;
   return [x,y+(kind===2?.103:kind===1?.018:0),z]
  };
  for(let i=0;i<pieces;i++){
@@ -243,6 +283,29 @@ export function layOut(world,b,bin){
   const base=surface.pos.length/3;
   for(let k=0;k<count;k++){
    const pt=position(kind);verts.push(pt);
+   // Carry the mapped walk with the kerb, fading to its fixed outer edge.
+   if(kind===2&&pt[0]>-14000&&pt[0]<-13937&&pt[2]>-11499&&pt[2]<-11478){
+    const p=world.route.past(pt[0],pt[2]),edge=width(p.s).edge;
+    if(p.d>edge-.1){
+     const d=exitFlare(p.s,edge)*clamp(1-Math.max(0,p.d-edge-.21)/4,0,1);
+     pt[0]+=d*p.rx;pt[2]+=d*p.rz
+    }
+   }
+   // The concrete path continues behind the grass on the city exit.
+   // Retain the mapped outer vertices. Align the first and last inner
+   // pairs with the six-metre tapers in streets.js.
+   if(kind===2&&pt[0]>-11866&&pt[0]<-11539&&pt[2]>-11518&&pt[2]<-11508){
+    const {s,d}=world.route.past(pt[0],pt[2]);
+    if(s>10017&&s<10342&&d>3&&d<6){
+     const inner=d<4;
+     let u=s;
+     if(inner&&s<10026)u=s<10019?10020:10026;
+     if(inner&&s>10333)u=s>10340?10340:10334;
+     const f=Math.min(1,(u-10020)/6,(10340-u)/6);
+     const p=world.route.at(u,inner?3.345+2.695*f:d+1.37*f);
+     pt[0]=p.x;pt[1]=p.y+.118;pt[2]=p.z
+    }
+   }
    // Open westbound merge at 11.45 km. The usual 60 mm underlay
    // projects past the shoulder here. Follow the return road at the lip
    // and fade back into the mapped apron away from its edge.
@@ -308,6 +371,7 @@ export function layOut(world,b,bin){
   }
  }
  tramHeads(world,b,tram,world.winter);
+ if(station>7749&&station<7751)trimRingEntryWalk(world.route,b.sidewalk);
  // Commit only a complete decode. Double precision preserves contact geometry.
  if(!cached&&vertex){
   if(grades.size>=streetWindow)grades.delete(grades.keys().next().value);

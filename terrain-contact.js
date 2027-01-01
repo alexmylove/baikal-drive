@@ -281,6 +281,10 @@ class ContactSector{
  }
  // A solid cap can also support tyres or feet. Reuse just that quad of
  // the visible batch. Do not feed vertical panels or hidden faces to it.
+ curbTop(batch){
+  // Only low curb tops explicitly clipped to the outside of the road.
+  this.triangles(batch,TREAD,0,6,true)
+ }
  stepTop(batch,start=batch.idx.length-36){
   this.triangles(batch,TREAD,start,start+6)
  }
@@ -305,6 +309,7 @@ class ContactSector{
     y1:p[b+1]-p[a+1],y2:p[c+1]-p[a+1],
     a:vz/det,b:-vx/det,c:-uz/det,d:ux/det};
    if(raised)face.raised=true;
+   if(batch.apronStart!==undefined&&i>=batch.apronStart)face.apron=true;
    this.indexBounds(lo,near,hi,far,'faces',face);
    this.faces++
   }
@@ -470,6 +475,32 @@ export class TerrainContact{
   }
   if(part.index===4)kirovApron(part,b);
   part.triangles(b.road,ROAD);part.triangles(b.sidewalk,SIDEWALK);part.triangles(b.gravel,GRAVEL);
+  // Donskaya. Seal the measured seams under the two existing mouths.
+  // Leave the median, stop line and traffic signal supports alone.
+  if(part.index===22){
+   const road=b.road,first=road.idx.length;
+   const strip=rows=>{
+    let last;
+    for(const [s,l,r] of rows){
+     const p=part.world.route.at(s);
+     const row=[l,r].map(d=>[p.x+p.rx*d,p.y-.004,p.z+p.rz*d]);
+     if(last)road.quad(last[0],last[1],row[1],row[0],part.world.winter?0xeef1f4:0xc4c5c6,[0,0,(r-l)/6.4,(s-last[2])/6.4],[0,1,0]);
+     last=[...row,s]
+    }
+   };
+   strip([[5600.9,-16.13,-16.098],[5602,-16.13,-16.094],[5608,-16.133,-16.094],
+    [5610,-16.127,-16.094],[5612,-16.113,-16.094],[5614,-16.149,-16.094],
+    [5616,-16.168,-16.094],[5618,-16.172,-16.094],[5622,-16.166,-16.094],
+    [5624,-16.156,-16.094],[5628.25,-16.114,-16.094]]);
+   strip([[5615,4.694,4.711],[5616,4.694,4.729],[5618,4.694,4.709]]);
+   part.triangles(road,ROAD,first);
+   // At the two curved lips give the raised walk priority over
+   // sub-centimetre overlaps, as on the adjacent concrete surface.
+   const corner=road.idx.length;
+   strip([[5610.05,4.71,4.73],[5610.49,4.798,4.865],[5611,5.30,5.406],[5611.18,5.89,5.942]]);
+   strip([[5617.77,5.78,5.82],[5617.85,5.402,5.515],[5618.17,5.095,5.14],[5618.39,4.883,4.922]]);
+   part.triangles(road,SIDEWALK,corner)
+  }
   if(part.index===18){bindLeftCaps(part,b,4590,4626);portalApron(part,b)}
   if(part.index===36)bindLeftCaps(part,b,9090,9102)
  }
@@ -564,7 +595,7 @@ export class TerrainContact{
   const portal=s>=4584&&s<=4636,lower=portal&&lowerLane(x,z,p,w,referenceY);
   const sedova=s>5044&&s<5182&&d>w.c-w.split&&d<w.c;
   if(!extension&&off<-.39&&!highWalk&&!lower&&!sedova)return base;
-  let y=-Infinity,tread=-Infinity,kind=0,nearWalk=false,nearStreet=false;
+  let y=-Infinity,tread=-Infinity,kind=0,nearWalk=false,nearStreet=false,curb=false,support;
   const cells=this.cells.get(key(x,z));
   if(cells)for(const cell of cells)for(const t of cell.faces){
    if(x<t.lo||x>t.hi||z<t.near||z>t.far)continue;
@@ -581,13 +612,18 @@ export class TerrainContact{
    // A mapped side street may extend under a staircase. Use the actual
    // top at the visitor's level, never hoist traffic onto a higher flight.
    if(t.type===TREAD){
-    if(Number.isFinite(referenceY)&&height<=referenceY+.54)tread=Math.max(tread,height);
+    // A marked curb also supports unseeded ground queries. Ordinary
+    // stair treads still require a previous height to select a flight.
+    if(Number.isFinite(referenceY)?height<=referenceY+.54:t.raised){
+     tread=Math.max(tread,height);
+     if(t.raised&&off>0)curb=true
+    }
     continue
    }
    if(height>referenceY+1.5&&s>10850&&s<11320)continue;
-   if(t.type>kind||height>y){kind=t.type;y=height}
+   if(t.type>kind||height>y){kind=t.type;y=height;support=t}
   }
-  if(!extension&&!lower&&!sedova&&off<=.004&&!(highWalk&&tread>base.height+3.45)){
+  if(!extension&&!lower&&!sedova&&off<=.004&&!curb&&!(highWalk&&tread>base.height+3.45)){
    base.nearCurb=nearWalk||off>-.34&&isTown(s);
    return base
   }
@@ -606,6 +642,9 @@ export class TerrainContact{
    const bare=p.y+gradeNoise(x,z,s)*(r.winter?1.8:1);
    y=bare+(y-bare)*t*t*(3-2*t)
   }
+  // Gorkogo forecourt. Only reclassify the winning visible asphalt face.
+  // Never promote it over a parking fan or a stair, or change the support Y.
+  if(kind===GRAVEL&&support?.apron&&x>=23007.6&&x<=23044.5)kind=ROAD;
   const paved=kind===ROAD,concrete=kind===SIDEWALK,loose=kind===GRAVEL;
   const nearCurb=nearWalk&&(nearStreet||!concrete)||!lower&&off<.37&&isTown(s);
   const grip=r.winter?(paved?.374:concrete?.315:loose?.273:.229)-.029*r.snowfall:

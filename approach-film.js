@@ -4,18 +4,16 @@ const clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v));
 const smooth=u=>{u=clamp(u);return u*u*(3-2*u)};
 const mix=(a,b,u)=>a+(b-a)*u;
 const live=m=>m==='play'||m==='arrived'||m==='walk';
-const HUD='#distance,#shortcuts,#map-box,.meter,#marker,#authorLinks,#footSmoke,#footOut,#footCamera';
+const HUD='#shortcuts,#map-box,#marker,#authorLinks,#footSmoke,#footOut,#footCamera';
 const TOOL='#tools';
-const FINAL_MATTE=.116; // #shoreFilm's existing relative matte (each edge).
-// The same final matte is used as soon as the last scenic section starts.
-
+// Only the shore dialog draws a cinematic matte.
 export class ApproachFilm {
  constructor(prefs,store,scene,radio){
   this.prefs=prefs;this.store=store;this.scene=scene;this.radio=radio;
   this.age=0;this.ui=0;this.matte=0;this.wait=0;this.revealUntil=0;
   this.modeName='home';this.finishedVisit=false;this.inFilm=false;
   this.reduced=matchMedia('(prefers-reduced-motion: reduce)');
-  const css=document.createElement('link');css.rel='stylesheet';css.href=new URL('./approach-film.css?v=r107-letterbox1',import.meta.url);document.head.append(css);
+  const css=document.createElement('link');css.rel='stylesheet';css.href=new URL('./approach-film.css?v=r142-panel',import.meta.url);document.head.append(css);
   const matte=this.overlay=document.createElement('div');matte.id='approachMatte';matte.setAttribute('aria-hidden','true');matte.hidden=true;
   document.getElementById('glass').after(matte);
   // Reversible experiment setting, no duplicate control handling or index markup.
@@ -67,7 +65,7 @@ export class ApproachFilm {
   const body=document.body,active=this.matte>.000001||this.ui>.000001;
   const key=active?`${this.matte.toFixed(6)}:${this.ui.toFixed(4)}`:'';
   if(key===this.lastVisual)return;this.lastVisual=key;
-  this.overlay.hidden=!active;
+  this.overlay.hidden=true;
   if(!active){
    delete body.dataset.approach;delete body.dataset.approachUi;
    body.style.removeProperty('--approach-matte');body.style.removeProperty('--cinema-matte');body.style.removeProperty('--approach-ui');body.style.removeProperty('--approach-tool');return
@@ -93,14 +91,13 @@ export class ApproachFilm {
   const active=!!(location&&!this.finishedVisit&&(this.age>0||ready||!wantsMusic||this.wait>=6));
   this.age=active?Math.min(10,this.age+dt):Math.max(0,this.age-dt*9);
   const focus=document.activeElement?.closest?.(HUD+','+TOOL);
-  const controls=this.modeName==='play'&&(!document.getElementById('dash')?.hidden||!document.getElementById('recoveryHints')?.hidden);
+  const controls=this.modeName==='play'&&!document.getElementById('dash')?.hidden;
   const reveal=!!(focus||controls||performance.now()<this.revealUntil);
   const aim=active&&!reveal&&!this.reduced.matches?smooth((this.age-1)/8.5):0;
   const rate=aim>this.ui?1.8:4.6;
   this.ui+=clamp(aim-this.ui,-dt*rate,dt*rate);
   if(Math.abs(this.ui-aim)<.00001)this.ui=aim;
-  // Static final crop, not coupled to control opacity or pause state.
-  this.matte=active?FINAL_MATTE:0;
+  // The drive and descent only simplify the HUD. The film owns both bars.
   this.paint()
  }
 }

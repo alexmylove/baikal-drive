@@ -6,6 +6,7 @@ import {axis,at,Batch,boardTexture} from './mesh.js';
 import {width,isTown,clamp,smooth,mix,rng} from './route.js';
 import {desktopTier} from './desktop-quality.js';
 import {stopInsets} from './city-bay-fronts.js';
+import {gateFrontage} from './quay-start.js';
 import {quayWorks} from './quay-works.js';
 import {parked,palette,parkingInstances} from './vehicle-lot.js';
 
@@ -447,16 +448,18 @@ function stop(route,item,b,winter){
   b.sidewalk.quad(at(p,-1.766,0,-pad/2),at(p,1.36,0,-pad/2),at(p,1.36,0,pad/2),at(p,-1.766,0,pad/2),winter?0xf9fafb:key===55202?0x888d90:0xc9c4b8,[0,0,1.2,2.4]);
   b.paint.box(p,-1.543,.008,0,.215,.009,2*half+.686,winter?0xccba81:0xd9ac43);
   if(offset>3.9){
-    const walk=offset-1.752-(town?3.42:.342);
+    const walk=offset-1.752-(key===15562?4.30:town?3.42:.342);
     if(walk>.1){
       const x=-1.751-walk;
-      const front=(town?.139:.084)+point.y-y;
+      const front=(key===15562?.118:town?.139:.084)+point.y-y;
       // A sloped apron, flush with the existing pavement at its front
       // edge. Wide city bays receive a paved landing in front of the kiosk.
       const z0=city?-pad*.5-([3912,4120,6536].includes(key)?2.72:0):-1.245;
       const z1=city?pad*.5:1.245;
       const seat=(x0,h,z)=>at(p,x0,h-.001,z);
       const a=seat(x,front,z0),q=seat(-1.747,0,z0),e=seat(-1.747,0,z1),d=seat(x,front,z1);
+      // Match the sloping kerb at both ends, not just at the centre.
+      if(key===15562)for(const pt of [a,d])pt[1]=route.past(pt[0],pt[2],s).y+.118;
       const down=([x,y,z])=>[x,y-.695,z];
       b.solid.quad(down(a),down(q),q,a,0x787970);
       b.solid.quad(down(e),down(d),d,e,0x787970);
@@ -539,7 +542,7 @@ function stop(route,item,b,winter){
   if(round)stopInsets(b,p,key,depth,half);
   const pole=-(half+.68),lampPitch=town?34:93;
   const nearLamp=Math.abs((s+side*pole)-Math.round((s+side*pole)/lampPitch)*lampPitch)<1.2;
-  const x=1.056-offset,z=nearLamp?-pole:pole;
+  const x=(key===15562?3.96:1.056)-offset,z=nearLamp?-pole:pole;
   b.metal.rod(at(p,x,-.762,z),at(p,x,3.127,z),.044,steel);
   trafficBoard(b,p,x,2.185,z-.046,.651,.972,key===1534||key===1592?'trolley':'bus');
   if(key===4872||key===4950){
@@ -702,7 +705,89 @@ function stopSurroundings(r,i,b,winter,w){
     streetBoard(b,p(7142.34,6.90,.12),1.40,3.0,.38,true,winter);
   }
 }
+// Volzhskaya. OSM 1531497363/64 and 66/67 meet above the ends of
+// 1531497365. Approximate covers only. Keep the streamed ground intact.
+function volzhskaya(b,r,winter,nodes){
+  const outer=nodes[0],end=nodes[2],yaw=Math.atan2(end[0]-outer[0],outer[1]-end[1]);
+  const R=1.69,steel=0x323d46,rail=0x9ca6aa,stone=winter?0xcad3d8:0x938f86;
+  const frame=(x,z)=>axis(x,r.past(x,z,5350).y+.153,z,yaw);
+  const pts=[];
+  for(let i=0;i<=12;i++){
+    const j=i<6?0:1,t=i/6-j,a=nodes[j],c=nodes[j+1];
+    pts.push(frame(mix(a[0],c[0],t),mix(a[1],c[1],t)))
+  }
+  const arc=(p,i,h=0,z=0)=>at(p,-(R+h)*Math.cos(i*PI/12),1.97+(1.19+h)*Math.sin(i*PI/12),z);
+  const apron=(p,q)=>{
+    b.sidewalk.quad(at(p,-3.47),at(p,3.47),at(q,3.47),at(q,-3.47),winter?0xe1e7eb:0xbab9b5,[0,0,2.4,1]);
+    for(const k of [-3.47,3.47]){
+      const a=k>0?p:q,c=k>0?q:p;
+      b.solid.quad(at(a,k,-.58),at(c,k,-.58),at(c,k),at(a,k),stone)
+    }
+  };
+  for(let j=0;j<=12;j++){
+    const p=pts[j],q=pts[j+1],entry=!j||!q;
+    for(let i=0;i<12;i++){
+      if(q){
+        const a=arc(p,i),c=arc(p,i+1),d=arc(q,i+1),e=arc(q,i);
+        const snow=winter&&i>=3&&i<9;
+        (snow?b.snow:b.metal).quad(a,c,d,e,snow?0xe5eaee:i%2?0x495159:0x434c54);
+        b.metal.quad(arc(q,i,-.035),arc(q,i+1,-.035),arc(p,i+1,-.035),arc(p,i,-.035),0x354049)
+      }
+      if(entry)b.metal.rod(arc(p,i),arc(p,i+1),.072,steel,6);
+      else b.metal.quad(arc(p,i,.025,-.042),arc(p,i+1,.025,-.042),arc(p,i+1,.025,.042),arc(p,i,.025,.042),steel)
+    }
+    for(const k of [-1,1]){
+      const x=k*1.56;
+      b.metal.box(p,x,.64,0,.104,1.52,.118,steel);
+      if(!q)continue;
+      const a=k>0?p:q,c=k>0?q:p,X=k*1.665,Y=k*1.445;
+      b.solid.quad(at(a,X,-.02),at(c,X,-.02),at(c,X,.68),at(a,X,.68),stone);
+      b.solid.quad(at(a,X,.68),at(c,X,.68),at(c,Y,.68),at(a,Y,.68),0x6c7072);
+      b.solid.quad(at(a,Y,.68),at(c,Y,.68),at(c,Y),at(a,Y),0x605e58);
+      b.solid.contact?.edge(at(p,x),at(q,x),.109,1.95,'volzhskaya-wall');
+      b.metal.rod(at(p,x,1.96),at(q,x,1.96),.061,steel,5);
+      b.metal.rod(at(p,x,1.09),at(q,x,1.09),.032,rail,5);
+      b.metal.rod(at(p,x,.72),at(q,x,1.92),.022,steel,4);
+      b.metal.rod(at(p,x,1.92),at(q,x,.72),.022,steel,4)
+    }
+    if(j===6){
+      b.solid.box(p,0,-.02,0,2.9,.77,.18,stone);
+      stopBody(b,p,0,-.02,0,2.9,.77,.18,'volzhskaya-end')
+    }
+    if(q)apron(p,q);
+    if(!entry)continue;
+    const sign=j?-1:1,far=frame(p.x-sign*p.fx*2.58,p.z-sign*p.fz*2.58);
+    apron(j?p:far,j?far:p);
+    const edge=-sign*3.47;
+    b.solid.quad(at(far,edge,-.58),at(far,-edge,-.58),at(far,-edge),at(far,edge),stone);
+    // A shallow stepped landing returns to pavement height inside.
+    // No below-grade route or hole in the walking surface.
+    const a=axis(p.x,p.y,p.z,yaw+(j?PI:0));
+    const pt=(x,y,z)=>at(a,x,y+(j?-1:1)*z*.021,z);
+    for(let i=0;i<5;i++){
+      const z=(i-2)*.34,h=.078*(3-Math.abs(i-2));
+      b.sidewalk.quad(pt(-1.44,h,z),pt(1.44,h,z),pt(1.44,h,z+.34),pt(-1.44,h,z+.34),i<3?stone:0x696e73);
+      for(const side of [-1,1]){
+        const x=side*1.44,l=side>0?z:z+.34,v=side>0?z+.34:z;
+        b.solid.quad(pt(x,0,l),pt(x,0,v),pt(x,h,v),pt(x,h,l),stone)
+      }
+      const u=i<3?z:z+.34,k=i<3?1.44:-1.44;
+      b.solid.quad(pt(-k,h-.084,u),pt(k,h-.084,u),pt(k,h,u),pt(-k,h,u),0x53595c)
+    }
+    for(const k of [-1,1]){
+      const x=k*1.34;
+      b.metal.rod(pt(x,0,-.8),pt(x,1.02,-.8),.036,rail);
+      b.metal.rod(pt(x,1.02,-.8),pt(x,1.22,.19),.038,rail);
+      b.metal.rod(pt(x,1.22,.19),pt(x,.83,2.46),.038,rail);
+      b.metal.rod(pt(x,0,2.46),pt(x,.83,2.46),.036,rail)
+    }
+  }
+}
 function pedestrianDetail(r,i,b,winter,w){
+  if(i===21){
+    volzhskaya(b,r,winter,[[-16165.409,-12585.316],[-16149.899,-12575.702],[-16134.383,-12566.077]]);
+    volzhskaya(b,r,winter,[[-16146.725,-12615.036],[-16130.345,-12604.999],[-16114.333,-12595.03]]);
+  }
   if(i===23){
     // Tsymlyanskaya. Panoramas show a short grey cover on the footway
     // between OSM stairways 1496414222 and 1493078518.
@@ -859,7 +944,7 @@ export function streetLife(group,route,segment,winter,mats,b,world=null){
   const stops=stations(route).filter(p=>here(p.s)),parking=bays.filter(row=>here(row[0]));
   pedestrianDetail(route,segment,b,winter,world);
   const mapped=mappedPlatforms.filter(row=>here(row[0]));
-  parkingRows(group,route,parking,winter,b,world,stops,mapped,segment===2?quayWorks:null);
+  parkingRows(group,route,parking,winter,b,world,stops,mapped,segment===0?gateFrontage:segment===2?quayWorks:null);
 }
 
 // rows: [station, offset, spaces, perpendicular, OSM way id, sign?].

@@ -135,15 +135,15 @@ function lane(v,s,w=width(s)){
   // The 15 m tram's rear overhang swings out beyond the rail at Lenina.
   const railTurn=smooth(s,1694,1737)*(1-smooth(s,1766,1793));
   const outer=w.l+Math.min(w.back*.5,1.81-.15*railTurn);
-  let normal=v.inner?outer:w.opposite;
+  let normal=v.inner?(w.sovietOuter??outer):w.opposite;
   if(s>10591&&s<10650&&!v.inner){
    normal+=(Math.min(3.7243,w.back-3.62)+outer-normal)*smooth(s,10591,10650)
   }
   if(s>=22504&&s<22557)normal+=(outer-normal)*(1-smooth(s,22504,22557));
   return normal+(outer-normal)*tram-.29*pull
  }
- const offset=s>=10591&&s<10650?3.56+.1643*smooth(s,10591,10650):3.56;
- return w.drive-(v.inner?clamp(w.fw-3.63,0,offset)*(1-tram):0)+.29*pull;
+ const offset=w.pocketBlend?3.56-.86*w.pocketBlend:s>=10591&&s<10650?3.56+.1643*smooth(s,10591,10650):3.56;
+ return w.drive-(v.inner?(w.sovietShift??clamp(w.fw-3.63,0,offset)*(1-tram)):0)+.29*pull;
 }
 // A damaged car keeps the coordinates of the carriageway it was using.
 // On the last bend of the dual road, projecting onto the outbound axis
@@ -176,6 +176,7 @@ const tightTurns=s=>s>=3772&&s<=3863;
 // The driver farther ahead enters first, even before the markings converge.
 export function sharedTaper(s,left,inner){
  if(left<=1.1)return false;
+ if(s>=3122&&s<3744)return true;
  if(s>=3735&&s<=3863||s>=1650&&s<=2510)return true;
  for(const d of [12,26,43,62,83,106]){
   const space=Math.max(0,width(s+d).fw-3.63);
@@ -184,6 +185,8 @@ export function sharedTaper(s,left,inner){
  return false
 }
 function mergeAhead(s,dir){
+ // Keep both streams in queue order while their paths converge.
+ if(s>=3122&&s<(dir>0?3744:3846))return true;
  for(const d of mergeSamples){
   const next=s+dir*d;
   if(next>1664&&next<2510)return true;

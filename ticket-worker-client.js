@@ -159,11 +159,12 @@ export class TicketWorkerClient{
  constructor(stage){this.stage=stage;this.epoch=0;this.next=0;this.worker=null;this.ready=false;this.reason='not prepared';this.jobs=new Map();this.chain=Promise.resolve();this.geos=new Map();this.tex=new Map();this.carBytes=0;this.carTexBytes=0;this.recordMaxMs=0;this.acks=0;this.prepReason=null;this.captureReason=null;this.failedAssets=new Map();this.restarts=0}
  available(){return !!this.worker&&this.reason===null}
  stop(){
-  this.cancelAll();this.epoch++;
+  this.cancelAll();this.epoch++;this.endDrain();
   const old=this.worker;this.worker=null;this.ready=false;if(old)old.terminate();
   this.geos.clear();this.tex.clear();this.failedAssets.clear();this.carBytes=this.carTexBytes=0;this.chain=Promise.resolve()
  }
  fail(reason){
+  this.endDrain();
   this.reason=String(reason||'worker failed');this.ready=false;
   for(const j of this.jobs.values())j.resolve?.({reason:this.reason,frames:0});
   const old=this.worker;this.worker=null;old?.terminate();
@@ -196,6 +197,7 @@ export class TicketWorkerClient{
  message(m){
   if(m.kind==='ack'){this.acks++;return}
   if(m.kind==='error'){this.prepReason=m.reason;if(m.id&&this.failedAssets.size<512)this.failedAssets.set(m.id,m.reason);return}
+  if(m.kind==='done'&&this.draining?.id===m.id){this.endDrain();return}
   const j=this.jobs.get(m.id);
   if(!j||j.cancelled){m.bitmap?.close?.();return}
   if(m.kind==='frame'){
@@ -203,13 +205,22 @@ export class TicketWorkerClient{
    j.received.add(m.index);j.frame?.(m)
   }else if(m.kind==='done')j.resolve?.(m)
  }
+ // A cancelled gallery no longer owns frames. The serial render chain
+ // still owns the worker until its finally block sends done. Keep only
+ // that one completion handle, bounded by the existing attempt deadline.
+ endDrain(){
+  const q=this.draining;this.draining=null;
+  q?.resolve({reason:'cancelled'})
+ }
  cancelAll(){
-  for(const j of this.jobs.values()){j.cancelled=true;try{this.worker?.postMessage({kind:'cancel',id:j.id})}catch{}j.resolve?.({reason:'cancelled'});j.done?.({reason:'cancelled'})}
-  this.jobs.clear()
+  for(const [id,j] of this.jobs){this.cancel(id);j.done?.({reason:'cancelled'})}
  }
  cancel(id){
   const j=this.jobs.get(id);if(!j)return;
-  j.cancelled=true;this.jobs.delete(id);try{this.worker?.postMessage({kind:'cancel',id})}catch{}j.resolve?.({reason:'cancelled'})
+  j.cancelled=true;this.jobs.delete(id);
+  if(!this.worker){j.resolve?.({reason:'cancelled'});return}
+  if(j.resolve)this.draining={id,resolve:j.resolve};
+  try{this.worker.postMessage({kind:'cancel',id})}catch{this.fail('photo cancellation failed')}
  }
  guard(epoch,job=null){
   if(this.epoch!==epoch||!this.worker||this.reason!==null||job&&!alive(job))throw Error(this.reason??'photo transfer cancelled/expired')

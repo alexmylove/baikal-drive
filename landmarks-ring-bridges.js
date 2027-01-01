@@ -306,7 +306,138 @@ export function solnechny(b){
     }
   }
 }
+// OSM 141922396, projected onto the route. The two shells share this
+// alignment. Bore, spacing and trestle details are visual estimates.
+function causewayPipes(b){
+  const anchors=[[7919.96,16.29],[8042.18,18.58],[8042.05,25.12],
+    [8047.35,25.21],[8047.49,17.88],[8155.55,19.31]].map(([s,d])=>b.r.at(s,d));
+  const contact=b.shared?.solid.contact,nodes=[],radius=.32;
+  for(let i=1;i<anchors.length;i++){
+    const a=anchors[i-1],c=anchors[i],n=Math.ceil(Math.hypot(c.x-a.x,c.z-a.z)/12);
+    for(let j=0;j<n;j++){
+      const x=a.x+(c.x-a.x)*j/n,z=a.z+(c.z-a.z)*j/n;
+      nodes.push({x,z,y:b.r.past(x,z).y+.86})
+    }
+  }
+  const last=anchors.at(-1);
+  nodes.push({x:last.x,z:last.z,y:last.y+.86});
+  const normal=(a,c)=>{
+    const l=Math.hypot(c.x-a.x,c.z-a.z);
+    return [(a.z-c.z)/l,(c.x-a.x)/l]
+  };
+  const local=([x,y,z])=>b.xyz([x,z],y,true);
+  let prev;
+  for(let i=0;i<nodes.length;i++){
+    const p=nodes[i],a=nodes[i-1],c=nodes[i+1];
+    // Miter the two runs separately around the expansion loop.
+    const u=a?normal(a,p):normal(p,c),v=c?normal(p,c):u,k=1+u[0]*v[0]+u[1]*v[1];
+    const nx=(u[0]+v[0])/k,nz=(u[1]+v[1])/k;
+    const at=(d,h=0)=>[p.x+nx*d,p.y+h,p.z+nz*d];
+    const yaw=Math.atan2(nx,nz),w=Math.hypot(nx,nz);
+    b.site([p.x,p.z],yaw,()=>{
+      const span=1.02*w+.98;
+      b.box(0,-.57,0,.38,.25,span,strut);
+      contact?.box(p.x,p.y-.57,p.z,-yaw,.38,span,.25,'pipe-support',0);
+      for(const side of sides){
+        const d=side*.51,[x,,z]=at(d);
+        b.turn(0,-2.3-p.y,d*w,concrete,[[0,.184],[p.y+1.73,.184]],6,true);
+        contact?.circle(x,-2.3,z,.184,p.y+1.73,'pipe-pier')
+      }
+    },p.y,true);
+    for(const side of sides){
+      const offset=side*.51,center=at(offset),ring=[];
+      for(let j=0;j<8;j++){
+        const angle=j*TAU/8;
+        ring.push(local(at(offset+radius*Math.cos(angle),radius*Math.sin(angle))))
+      }
+      if(prev){
+        const q=prev[side],tone=sheet(side<0?0xa74d36:0x903d2b);
+        for(let j=0;j<8;j++){
+          const t=(j+1)%8;
+          b.face(q.ring[j],ring[j],ring[t],q.ring[t],b.winter&&(j===1||j===2)?snow:tone)
+        }
+        contact?.edge(q.center,center,radius,0,'causeway-pipe')
+      }
+      if(!a||!c)for(let j=0;j<8;j++){
+        const t=(j+1)%8;
+        b.face(local(center),ring[a?t:j],ring[a?j:t],null,edge)
+      }
+      p[side]={center,ring}
+    }
+    prev=p
+  }
+  causewayGallery(b,nodes)
+}
+// Short inspection gallery over the channel, carried by the pipe piers.
+// Dimensions, rail bays and basket spacing are illustrative.
+function causewayGallery(b,piers){
+  const part=b.shared?.solid.contact;
+  const local=([x,y,z])=>b.xyz([x,z],y,true);
+  const at=(s,d,h)=>{
+    const p=b.r.at(s,d);
+    return [p.x,p.y+h,p.z]
+  };
+  const beam=(a,c,r,tone)=>b.rod(local(a),local(c),r,tone,4);
+  const slab=(q,h,tone)=>{
+    const upper=q.map(local),lower=upper.map(([x,y,z])=>[x,y-h,z]);
+    b.face(...upper,tone);
+    b.face(...lower.slice().reverse(),edge);
+    for(let i=0;i<4;i++){
+      const j=(i+1)%4;
+      b.face(upper[i],lower[i],lower[j],upper[j],strut)
+    }
+    part?.walkQuad({pos:q.flat(),idx:[0,1,2,0,2,3]},0,true)
+  };
+  let prev;
+  for(const node of piers){
+    const [x,y,z]=node[-1].center,{s,d}=b.r.past(x,z);
+    if(s<8030||s>8073||d>19)continue;
+    const a=at(s,15.35,.04),c=[x,y-.82,z];
+    beam(a,c,.133,strut);
+    part?.edge(a,c,.133,0,'inspection-arm');
+    if(prev){
+      const n=Math.ceil((s-prev)/2.6);
+      slab([at(prev,16.55,.29),at(s,16.55,.29),at(s,15.35,.29),at(prev,15.35,.29)],.17,b.winter?snow:salt);
+      for(const d of [15.4,16.5]){
+        for(let i=1;i<=n;i++){
+          const t=prev+(s-prev)*i/n;
+          beam(at(t,d,.26),at(t,d,1.31),.033,edge)
+        }
+        for(const h of [.71,1.31])beam(at(prev,d,h),at(s,d,h),.034,salt);
+        part?.edge(at(prev,d,.315),at(s,d,.315),.034,.96,'inspection-rail')
+      }
+    }else for(const d of [15.4,16.5])beam(at(s,d,.26),at(s,d,1.31),.033,edge);
+    prev=s
+  }
+  // Small run of stone baskets on the existing near bank. No change
+  // to the reservoir outline, road embankment height or public path.
+  for(let i=0;i<5;i++){
+    const p=b.r.at(8021+2*i,12.76),top=p.y-1.42;
+    const point=(x,y,z)=>[p.x+p.fx*x+p.rx*z,top+y,p.z+p.fz*x+p.rz*z];
+    const q=[point(-1,0,.49),point(1,0,.49),point(1,0,-.49),point(-1,0,-.49)];
+    slab(q,1.6,b.winter?snow:0x958977);
+    part?.box(p.x,top-1.6,p.z,p.h,.98,2,1.6,'bank-basket',0);
+    for(const side of sides){
+      const face=(x,y)=>point(x,y,side*.495);
+      for(let j=0;j<3;j++)for(let k=0;k<6;k++){
+        const u=(k-3)/3,v=-.32*j;
+        const quad=[face(u,v),face(u,v-.32),face(u+1/3,v-.32),face(u+1/3,v)];
+        if(side<0)quad.reverse();
+        b.face(...quad.map(local),[0x887f73,0x9f9684,0x776e62,0x92867a][(j*5+k*3+i)%4])
+      }
+      const wire=(x,y,w,h)=>{
+        const pt=(u,v)=>point(u,v,side*.505);
+        const q=[pt(x,y),pt(x,y-h),pt(x+w,y-h),pt(x+w,y)];
+        if(side<0)q.reverse();
+        b.face(...q.map(local),edge)
+      };
+      for(let k=0;k<6;k++)wire((k-3)/3,0,.018,.96);
+      for(let j=0;j<=3;j++)wire(-1,-.32*j,2,.018)
+    }
+  }
+}
 export function baikalBridge(b){
+  causewayPipes(b);
   const [a,c]=[...tracks[26135651]].reverse(),sa=b.r.past(...a).s,sc=b.r.past(...c).s;
   for(let i=0;i<6;i++){
     const u=sa+(sc-sa)*i/6,v=sa+(sc-sa)*(i+1)/6;

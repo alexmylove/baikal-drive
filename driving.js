@@ -230,9 +230,9 @@ export class Drive{
   // With the optional assist enabled the steering wheel centres the nearest
   // lane only after the driver releases the wheel. The pedals stay manual.
   if(this.assist&&!this.reverse&&Math.abs(turn)<.09&&p.d>=width(p.s).c&&p.d<width(p.s).r+.2&&car.speed>2){
-   const w=width(p.s),k=clamp(Math.round((w.drive-p.d)/(w.fw/w.n)),0,w.n-1);
+   const w=width(p.s),k=clamp(Math.round((w.drive-p.d)/(w.throughPitch??w.fw/w.n)),0,w.n-1);
    const v=Math.abs(car.speed),l=3.1+v*.78,q=width(p.s+l);
-   const a=this.route.at(p.s+l,q.drive-Math.min(k,q.n-1)*q.fw/q.n);
+   const a=this.route.at(p.s+l,q.drive-(q.throughPitch?Math.min(k,q.n-1)*q.throughPitch:Math.min(k,q.n-1)*q.fw/q.n));
    const alpha=angle(Math.atan2(a.x-car.x,car.z-a.z)-car.heading);
    const wanted=Math.atan(2*(2.651+.0032*v*v)*Math.sin(alpha)/l);
    // At motorway speed the optional lane aid can trim a drift but

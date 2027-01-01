@@ -58,6 +58,29 @@ export const returnCrossings=[
  19399.19, // 13832735224, way 1472908971, marked 2026-05-16
  21214.65, // 13832735205, way 495574590, marked 2026-05-16
 ];
+// Novolisikha: local boarding and merge strip outside the two through lanes.
+// Approximate tapers. Do not shift the through-lane axis or the west deck.
+function bayWidth(s){
+ return 3.2*smooth(s,15444,15510)*(1-smooth(s,15704,15796))
+}
+function bayWalk(b,p,q,d,winter){
+ const s=p.s,e=d+1.16;
+ const lift=k=>.118*smooth(k,15522,15530)*(1-smooth(k,15602,15610));
+ const h=lift(s),j=lift(q.s);
+ quadRoad(b.sidewalk,p,q,d,e,d,e,h,j,winter?0xe4e7e9:0xb8b7b0,[0,s/3,.39,q.s/3]);
+ for(const x of [d,e]){
+  const a=at(p,x,h),c=at(q,x,j),u=at(p,x,-.32),v=at(q,x,-.32);
+  if(x===d)b.solid.quad(u,v,c,a,0x939698);
+  else b.solid.quad(v,u,a,c,0x939698)
+ }
+ // Leave both boarding and the connection to the existing shelter open.
+ if(s<15530||s>=15602||s>=15556&&s<15566)return;
+ const x=e-.09,col=0x858f97;
+ const post=a=>b.metal.rod(at(a,x,.109),at(a,x,1.12),.039,col,5);
+ post(p);
+ if(q.s===15556||q.s===15602)post(q);
+ for(const y of [.61,1.1])b.metal.rod(at(p,x,y),at(q,x,y),.033,col,5)
+}
 function carriage(b,p,q,W,U,y,side,city,winter,crossings){
  const s=p.s,t=q.s,east=side===1,mid=east?0:1;
  const l=east?W.c:-W.back/2,r=east?W.r:W.back/2;
@@ -70,7 +93,35 @@ function carriage(b,p,q,W,U,y,side,city,winter,crossings){
  const inset=k=>verge?.214-.136*smooth(k,22360,END):.214;
  const leftExit=(s>11424&&s<11498||s>17461&&s<17591||s>18390&&s<18439||s>20999&&s<21052||s>22354);
  if(east?!leftExit:true)band(l+(east?.214:inset(s)),a+(east?.214:inset(t)),!east&&verge?.106:.149);
- if(east?!rightExit:!leftExit)band(r-(east?inset(s):.214),c-(east?inset(t):.214),east&&verge?.106:.149);
+ const bay=east&&s>=15444&&s<15796;
+ const outerA=bay?r+bayWidth(s):r,outerB=bay?c+bayWidth(t):c;
+ if(bay){
+  // The pointed ends need just one triangle each.
+  if(s===15444)b.road.tri(at(p,r),at(q,outerB),at(q,c),roadColor,[r/6.4,s/6.4,outerB/6.4,t/6.4,c/6.4,t/6.4]);
+  else if(t===15796)b.road.tri(at(p,r),at(p,outerA),at(q,c),roadColor,[r/6.4,s/6.4,outerA/6.4,s/6.4,c/6.4,t/6.4]);
+  else quadRoad(b.road,p,q,r,outerA,c,outerB,0,0,roadColor,[r/6.4,s/6.4,outerA/6.4,t/6.4]);
+  if(s>=15518&&s<15606){
+   band(r-.135,c-.135,.115);band(r+.135,c+.135,.115)
+  }else if(s>=15466&&s<15774&&s%12<4)band(r,c,.115)
+ }
+ // #663–664. Close the soil gap only after the nose. Keep the existing
+ // feeder surface (+15 mm) above this infill and retain the native lane count.
+ const join=east&&s>=16276&&s<16342;
+ let edge=outerA,end=outerB;
+ if(join){
+  const limit=(k,x)=>mix(7.18,x,smooth(k,16310,16342));
+  edge=limit(s,r);end=limit(t,c);
+  if(t===16342)b.road.tri(at(p,r),at(p,edge),at(q,c),roadColor,[r/6.4,s/6.4,edge/6.4,s/6.4,c/6.4,t/6.4]);
+  else quadRoad(b.road,p,q,r,edge,c,end,0,0,roadColor,[r/6.4,s/6.4,edge/6.4,t/6.4]);
+  // Paint above both surfaces. The paired lines converge without a kerb.
+  const stripe=(x,z)=>quadRoad(b.paint,p,q,x-.06,x+.06,z-.06,z+.06,.036,.036,white);
+  if(s<16298){
+   stripe(r-.214,c-.214);
+   const inner=k=>mix(6.91,3.416,(k-16276)/22);
+   stripe(inner(s),inner(t))
+  }
+  if(s>=16302)stripe(edge-.214,end-.214)
+ }else if(east?!rightExit:!leftExit)band(outerA-(east?inset(s):.214),outerB-(east?inset(t):.214),east&&verge?.106:.149);
  // Always measure dashed lane boundaries from the outside shoulder.
  if((s%12)<4&&!crossings.some(u=>u>=s-1.82&&u<=t+1.82)){
   const u=Math.min(r-l,c-a);
@@ -84,7 +135,8 @@ function carriage(b,p,q,W,U,y,side,city,winter,crossings){
   // Match the driven road's sealed shoulder and gravel, including the
   // final lane merge. Keep the elevated west deck separate up to 11176.
   if(outer&&verge){
-   shoulder(b,p,q,sign>0?r:l,sign>0?c:a,sign,winter,rightExit);
+   if(bay&&s>=15522&&s<15610)bayWalk(b,p,q,outerA,winter);
+   else shoulder(b,p,q,sign>0?edge:l,sign>0?end:a,sign,winter,rightExit);
    continue
   }
   if(outer&&rightExit)continue;

@@ -39,7 +39,7 @@ const profiles=[
  // Add the fourth approach lane to the left, preserving the right kerb
  // at +3.25 m through both bus stops and the fuel station entrance.
  [5080,6.95,7.22,-2.9],[5150,10.4,9.98,-5.7],[5190,10.4,10.4,-5.7],[6439,10.4,10.4,-5.7],[6539,10.4,13.4,-7.15],[6669,10.4,13.4,-7.15],[6739,10.4,10.4,-7.15],[7299,10.4,10.4,-7.15],[7339,10.4,7.15,-7.15],[7419,13.55,7.15,-10.3],[7459,13.55,7.15,-10.3],
- [7529,10,0,-5],[7799,10,0,-5],[7839,5.1,0,-2.55],[7899,5.1,0,-2.55],[7954,7.2,7.2,0],[9139,7.2,7.2,0],[9239,7.4,7.4,-4.1],[10629,7.4,7.4,-4.1],[10769,8.2,8.2,-5.2],
+ [7529,10,0,-5],[7799,10,0,-5],[7839,5.1,0,-2.55],[7899,5.1,0,-2.55],[7954,7.2,7.2,0],[9199.99,7.2,7.2,0],[9239,7.4,7.4,-4.1],[10629,7.4,7.4,-4.1],[10769,8.2,8.2,-5.2],
  [22389,8.2,8.2,-5.2],[22504,4.35,4.35,0],[22594,3.61,3.61,0],
  [53918,3.61,3.61,0],[53975,4.35,4.35,0],[54151,4.35,4.35,0],[54209,3.61,3.61,0],
  [63555,3.61,3.61,0],[63612,4.35,4.35,0],[63740,4.35,4.35,0],[63800,3.61,3.61,0],
@@ -69,18 +69,64 @@ export function width(s,shared=false){
  // Lenina at Gorkogo. Keep the lane centres and rail alignment. The
  // right kerb reaches the narrow profile only at the existing corner.
  const r=s>1670&&s<1719?Math.max(c+fw,s<=1706?
-  mix(6.2,5.39,(s-1670)/36):mix(5.39,2.45,(s-1706)/13)):c+fw, l=c-back-split;
+  mix(6.2,5.39,(s-1670)/36):mix(5.39,2.45,(s-1706)/13)):c+fw+ringEntryEdge(s), l=c-back-split;
  const n=s>=636&&s<2428?(s<911?2:s<1220.3?4:s<1310.9?3:s<1984?2:3):clamp(Math.round(fw/3.6),1,4);
  const nb=s>=1311&&s<2593?(s>=2479&&s<2556?3:2):Math.round(back/3.6);
+ // 30th Division. The outside pocket ends at the side street. Keep
+ // three through lanes for the simulation and use the existing pavement.
+ if(s>6304&&s<6468){
+  const taper=smooth(s,6304,6340)*(1-smooth(s,6434,6468));
+  const rightOnly=s<6434?2.3*taper:0,throughPitch=(fw-2.3*taper)/n;
+  // Allow for the long trolley body across the taper. Full paint
+  // widths are 2.60, 2.60, 2.90 and 2.30 m within the original 10.40 m.
+  const stripePitch=throughPitch-.10*taper;
+  return {l,r,c,fw,back,n,nb,split,park,edge:r+park,rightOnly,throughPitch,stripePitch,
+   markedN:n+(rightOnly>.5?1:0),pocketBlend:taper,
+   drive:mix(r-1.81,c+6.65,taper),opposite:c-split-Math.min(1.91,back*.5)}
+ }
  // Target lane for guidance and incoming traffic. Interpolate through lane merges.
  const lane=f=>f-Math.min(f*.5,1.81);
+ // Sovetskaya: pavement includes curb space. Interpolate the two streams
+ // independently of the integer paint counts and the existing road edges.
+ if(s>3124&&s<3846){
+  const entry=smooth(s,3124,3164),fork=smooth(s,3694,3744);
+  const single=entry*(1-fork),reverse=entry*(1-smooth(s,3798,3846));
+  const pocket=fork*(1-smooth(s,3760,3800));
+  const outer=l+1.81,stop=1-smooth(Math.abs(s-3749.70),5,34);
+  const backLine=mix(c-back*.5,outer,stop);
+  const regular=1-single-pocket;
+  const drive=c+lane(fw)*regular+fw*(.5*single+.75*pocket);
+  const sovietShift=Math.min(fw-3.63,3.56)*regular+fw*.5*pocket;
+  // Right-turn apron before the Sovetskaya signal. Keep the two
+  // through paths, painted divider and crossing endpoints independent.
+  const edge=s>3776&&s<3796?(s<3790?
+   mix(7.843,9.99,(s-3776)/14):mix(9.99,7.056,(s-3790)/6)):r+park;
+  return {l,r,c,fw,back,n:s>=3152&&s<3708?1:2,nb:s>=3152&&s<3822?1:2,split,park,edge,
+   drive,opposite:mix(c-1.91,backLine,reverse),sovietOuter:mix(outer,backLine,reverse),sovietShift}
+ }
  return {l,r,c,fw,back,n,nb,split,park,edge:r+park,drive:c+mix(lane(a[1]),lane(b[1]),t),opposite:c-split-Math.min(1.91,back*.5)};
+}
+// Keep through lanes fixed. Ease the right kerb past the moving
+// camera positions #343–345, back to the existing edge before the island.
+function ringEntryEdge(s){
+ if(s<=7502||s>=7538)return 0;
+ return s<7512?1.13*smooth(s,7502,7512):s<7520?1.13+.59*smooth(s,7512,7520):
+  s<7530?1.72-.93*smooth(s,7520,7530):.79*(1-smooth(s,7530,7538))
 }
 export function limit(s){
  if(s>=3690&&s<3790)return 40;
  if(s<10659)return s>7529&&s<7909?40:60;
  for(let i=signedSpeeds.length-1;i>=0;i--)if(s>=signedSpeeds[i][0])return signedSpeeds[i][1];
  return 60;
+}
+// Baikalskaya, approach to the crossing by Zeon. Approximate #240
+// projection. The visual mesh samples this same low, piecewise-linear cap.
+export const zeonHump={s:4768.535,step:.15,half:6.48,bevel:.3,levels:[.05,.045,.032,.013,0]};
+function zeonRise(s,d){
+ const {step,half,bevel,levels}=zeonHump;
+ const u=Math.abs(s-zeonHump.s)/step,i=Math.floor(u);
+ if(i>=levels.length-1||Math.abs(d)>=half)return 0;
+ return Math.min(mix(levels[i],levels[i+1],u-i),levels[0]*(half-Math.abs(d))/bevel)
 }
 export function gradeNoise(x,z,s){
  return Math.sin(s*.43)*.0024+Math.sin(x*1.35+z*.87)*.0019+Math.sin(s*.057)*.005+Math.sin(2.26*x-1.42*z)*.0011;
@@ -309,6 +355,10 @@ export class Route{
   const noise=gradeNoise(x,z,s)*(this.winter?1.8:1);
   const curb=rd?0:island>0?smooth(island,0,.24)*.117:smooth(off,lip,lip+.3)*(isTown(s)&&!twoLaneTract(s)?.117:-.035);
   const base={height:(s>=PORT?portLevel(s,p.y):p.y)+noise+curb,grip,roughness:rd?(this.winter?.15:.04):.57};
+  if(Math.abs(s-zeonHump.s)<.61){
+   const rise=zeonRise(s,d);
+   if(rise>0)base.height=p.y+Math.max(noise,rise)
+  }
   const stop=serviceArea(s,d);
   if(stop&&pavedAt(stop,s,d))return {
    height:serviceGrade(this,stop,s,d)+noise*.31,

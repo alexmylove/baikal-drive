@@ -1,6 +1,7 @@
 // Partizanskaya. Plan from OpenStreetMap contributors (ODbL 1.0).
 // Local lake.json ways 302910882–4. The number of steps, widths, vertical
 // profile and railing design are estimates, not dimensions from a survey.
+import {ShapeUtils,Vector2} from 'three';
 import {axis,at,normal,Batch,boardTexture,roadSign} from './mesh.js';
 import {rng} from './route.js';
 import {uphill,villageRoad} from './port-road.js';
@@ -210,6 +211,24 @@ function forestFork(world,g,terrain,b){
 function partizanskaya(gravel,terrain,snow){
  const road=links[2],first=road.at(-1);
  const path=[road.at(-2),first,[23110.92,34252.92],[23124.54,34230]];
+ // OSM 953990302, first leg from the shared Gorkogo / Partizanskaya
+ // junction to node 8829701288. Estimated foot wear, no new road or grading.
+ {
+  const [x,z]=first,dx=23131.64-x,dz=34262.58-z,len=Math.hypot(dx,dz);
+  // Tuck the start beneath the junction (+.047) and fade into the bend.
+  let previous;
+  for(let i=0;i<=24;i++){
+   const t=i/24,s=2.1+t*(len-2.1);
+   const half=(.56+.042*Math.sin(s*1.3)+.024*Math.sin(s*.37))*Math.min(1,(len-s+.25)/3);
+   const row=[-half,half].map(k=>{
+    const X=x+(s*dx-k*dz)/len,Z=z+(s*dz+k*dx)/len;
+    return [X,terrain(X,Z)+.029,Z]
+   });
+   if(previous)gravel.quad(previous[0],previous[1],row[1],row[0],snow?0xd5dce1:0xa29378,
+     [0,(i-1)*.62,1,i*.62],[0,1,0]);
+   previous=row
+  }
+ }
  const color=snow?0xcbd1d7:0xad9073;
  let last,chain=0;
  for(let j=1;j<path.length-1;j++){
@@ -231,6 +250,325 @@ function partizanskaya(gravel,terrain,snow){
    last=row
   }
   chain+=len
+ }
+}
+
+// Upper Partizanskaya beyond the existing nos. 6 and 9. Plan geometry
+// from lake.json, OpenStreetMap contributors (ODbL). Heights, materials
+// and individual tree positions are estimates for the landward skyline.
+const upperPlots=[[326525343,[[23182.41,34132.48],
+ [23186.6,34121.51],
+ [23194.45,34124.55],
+ [23190.24,34135.51]]],
+ [326525345,[[23121.54,34211.16],
+ [23125.98,34204.53],
+ [23131.73,34208.38],
+ [23127.29,34215.01]]],
+ [326525346,[[23138.23,34174.3],
+ [23144.26,34165.59],
+ [23148.91,34168.81],
+ [23142.87,34177.53]]],
+ [326525347,[[23162.65,34156.27],
+ [23166.75,34148.14],
+ [23173.22,34151.42],
+ [23170.88,34156.05],
+ [23173.56,34157.41],
+ [23170.96,34162.56],
+ [23167.41,34160.76],
+ [23168.01,34159.27]]],
+ [589280855,[[23136.87,34185.9],
+ [23132.88,34191.99],
+ [23137.55,34195.05],
+ [23141.53,34188.96]]],
+ [589280857,[[23146.87,34194.25],
+ [23144.5,34197.86],
+ [23149.09,34200.88],
+ [23151.46,34197.28]]],
+ [589282651,[[23155.95,34131.15],
+ [23164.14,34135.11],
+ [23159.33,34145.08],
+ [23151.3,34141.19],
+ [23153.42,34136.79],
+ [23151.23,34135.72],
+ [23153.14,34131.75],
+ [23155.19,34132.74]]],
+ [589282652,[[23132.97,34125.71],
+ [23151.04,34133.83],
+ [23153.75,34127.78],
+ [23144.39,34123.57],
+ [23143.68,34125.16],
+ [23134.97,34121.25]]],
+ [589282653,[[23148.13,34119.67],
+ [23152.69,34121.6],
+ [23151.32,34124.87],
+ [23146.76,34122.94]]],
+ [589282654,[[23169.94,34105.58],
+ [23167.97,34109.61],
+ [23174.04,34112.6],
+ [23176.02,34108.57]]],
+ [589282657,[[23164.83,34161.54],
+ [23163.08,34164.72],
+ [23167.28,34167.04],
+ [23169.03,34163.86]]],
+ [589282658,[[23154.97,34174.49],
+ [23152.59,34179.3],
+ [23157.23,34181.61],
+ [23159.61,34176.8]]]];
+const upperPines=[[23161.77,34205.43,14.0,4],
+ [23125.1,34151.27,21.2,4],
+ [23117.01,34163.27,12.9,3],
+ [23180.69,34215.98,13.3,3],
+ [23133.15,34164.06,17.2,1],
+ [23175.33,34167.6,20.8,4],
+ [23198.63,34156.87,18.6,3],
+ [23178.02,34177.4,20.3,3],
+ [23132.34,34157.78,12.9,4],
+ [23204.83,34142.56,19.0,4],
+ [23167.22,34193.31,15.8,4],
+ [23189.37,34178.41,22.5,4],
+ [23127.25,34184.89,21.0,3],
+ [23176.29,34197.8,15.7,3],
+ [23201.83,34167.7,13.5,4],
+ [23142.63,34216.05,20.9,1],
+ [23165.52,34176.46,16.4,4],
+ [23143.42,34146.51,16.6,1],
+ [23152.62,34216.76,19.2,4],
+ [23175.58,34214.01,18.9,4],
+ [23162.3,34244.07,18.7,1],
+ [23167.78,34239.26,15.5,1],
+ [23166.93,34186.43,22.1,4],
+ [23125.93,34194.2,21.0,3],
+ [23133.67,34140.43,18.7,3],
+ [23168.19,34200.12,22.6,1],
+ [23132.02,34234.87,20.1,4],
+ [23184.39,34143.25,22.7,4],
+ [23171.38,34171.48,15.4,3],
+ [23146.61,34246.27,15.3,1],
+ [23157.9,34190.78,19.7,3],
+ [23192.32,34242.61,15.3,4],
+ [23176.62,34225.14,14.3,3],
+ [23126.31,34145.42,18.1,3],
+ [23187.31,34154.52,21.2,4],
+ [23160.23,34213.31,18.9,3],
+ [23116.6,34183.81,17.5,4],
+ [23181.07,34159.19,20.9,3],
+ [23183.1,34209.76,22.2,4],
+ [23139.15,34243.98,22.2,1],
+ [23127.05,34133.37,14.3,3],
+ [23129.13,34172.03,13.7,1],
+ [23149.82,34224.77,17.7,3],
+ [23177.67,34133.31,22.7,3],
+ [23196.23,34141.95,16.7,4],
+ [23165.89,34251.8,12.5,4],
+ [23143.94,34222.66,20.4,3],
+ [23131.71,34245.61,14.1,3],
+ [23197.78,34172.24,18.9,4],
+ [23157.25,34227.86,13.1,3],
+ [23118.18,34154.47,18.6,4],
+ [23194.53,34148.54,12.6,4],
+ [23136.49,34251.37,21.6,4],
+ [23150.21,34232.36,16.3,4],
+ [23112.88,34218.39,14.5,4],
+ [23124.99,34138.81,16.1,3],
+ [23133.59,34200.07,14.4,4],
+ [23110.05,34198.8,22.0,4],
+ [23164.36,34219.05,20.1,3],
+ [23132.37,34178.06,13.6,3],
+ [23123.74,34158.75,19.6,3],
+ [23184.05,34171.3,13.6,4],
+ [23198.61,34186.08,14.2,1],
+ [23110.81,34191.41,21.3,4],
+ [23177.98,34206.47,12.9,3],
+ [23147.72,34158.79,16.7,3],
+ [23197.43,34164.42,20.5,3],
+ [23186.28,34193.75,21.4,4],
+ [23146.08,34140.77,17.6,4],
+ [23155.7,34236.21,17.3,4],
+ [23119.8,34195.68,16.6,4],
+ [23170.15,34218.65,16.6,3],
+ [23172.81,34187.74,22.3,4],
+ [23180.81,34190.5,16.6,1],
+ [23114.06,34211.08,17.5,4],
+ [23174.47,34235.79,17.9,4],
+ [23136.62,34149.36,18.2,3],
+ [23170.92,34228.75,20.3,4],
+ [23151.27,34150.82,18.5,3],
+ [23189.43,34207.48,15.9,4],
+ [23188.17,34163.28,13.1,4],
+ [23116.29,34190.8,16.0,3],
+ [23151.64,34248.44,15.3,3],
+ [23196.02,34237.18,16.8,3],
+ [23138.54,34138.09,20.6,1],
+ [23120.66,34177.36,17.4,4],
+ [23192.03,34158.66,21.1,4],
+ [23192.13,34201.36,21.8,3],
+ [23119.0,34144.65,13.0,4],
+ [23176.12,34219.73,15.9,1],
+ [23174.42,34142.64,19.7,3],
+ [23171.35,34243.69,14.8,4],
+ [23184.42,34203.05,13.4,3],
+ [23165.48,34230.91,17.6,1],
+ [23178.72,34230.36,19.7,4],
+ [23191.12,34186.8,13.7,3],
+ [23146.15,34239.32,18.9,3],
+ [23111.07,34183.66,14.2,4],
+ [23155.07,34205.21,14.4,4],
+ [23189.41,34140.27,13.8,3],
+ [23157.8,34220.92,15.2,3],
+ [23166.85,34212.75,19.9,4],
+ [23196.79,34179.36,19.6,4],
+ [23120.78,34133.57,15.8,3],
+ [23138.37,34237.76,16.3,4],
+ [23126.62,34165.82,17.2,4],
+ [23167.09,34224.9,17.6,4],
+ [23181.94,34197.62,19.4,1],
+ [23199.11,34135.05,17.8,4],
+ [23172.38,34204.43,21.5,3],
+ [23157.98,34124.34,15.3,4],
+ [23142.19,34231.7,17.2,4]];
+function upperPartizanskaya(b,world,terrain){
+ const S=b.solid,rnd=rng(731145);
+ for(const [id,poly] of upperPlots){
+  const n=poly.length,x=poly[0][0],z=poly[0][1];
+  const y=Math.max(...poly.map(([a,c])=>terrain(a,c)));
+  const h=2.84+rnd()*.81,lift=1.46+rnd()*.91;
+  const walls=[0x957257,0x846650,0xb39472,0x775949][id%4];
+  const tile=world.winter?0xe2e5e6:[0x535f64,0x71463c,0x495d58,0x697372,0x76504a][id%5];
+  S.contact?.house(id,poly,y-.63,h+.63);
+  // Align the ridge with a long side and split both roof planes over
+  // the actual footprint, including the three recessed plans.
+  const sides=poly.map(([a,c],i)=>{
+   const [u,v]=poly[(i+1)%n];return [u-a,v-c,Math.hypot(u-a,v-c)]
+  });
+  const [dx,dz,len]=sides.reduce((a,c)=>a[2]>c[2]?a:c);
+  const off=([a,c])=>((c-z)*dx-(a-x)*dz)/len;
+  const lo=Math.min(...poly.map(off)),hi=Math.max(...poly.map(off)),mid=(lo+hi)*.5;
+  const dist=p=>off(p)-mid;
+  const peak=p=>[p[0],y+h+lift*(1-Math.abs(dist(p))*2/(hi-lo)),p[1]];
+  const edges=[];
+  for(let i=0;i<n;i++){
+   const a=poly[i],c=poly[(i+1)%n],u=dist(a),v=dist(c);
+   edges.push(a);
+   if(u*v<0){
+    const t=u/(u-v);edges.push([a[0]+t*(c[0]-a[0]),a[1]+t*(c[1]-a[1])])
+   }
+  }
+  for(const sign of [-1,1]){
+   const half=edges.filter(p=>sign*dist(p)>=-.00001);
+   for(const face of ShapeUtils.triangulateShape(half.map(([a,c])=>new Vector2(a,c)),[])){
+    const [a,c,d]=face.map(i=>peak(half[i]));
+    S.tri(a,d,c,tile,undefined,normal(a,d,c))
+   }
+  }
+  const cw=ShapeUtils.isClockWise(poly.map(([a,c])=>new Vector2(a,c)));
+  for(let i=0;i<edges.length;i++){
+   const a=edges[i],c=edges[(i+1)%edges.length],l=cw?a:c,r=cw?c:a;
+   S.quad([l[0],y-.63,l[1]],[r[0],y-.63,r[1]],peak(r),peak(l),walls)
+  }
+  for(let i=0;i<n;i++){
+   const [a,c]=poly[i],[u,v,w]=sides[i];if(w<3.8)continue;
+   const p=axis(a+u*.5,y,c+v*.5,Math.atan2(v,u)+(cw?0:Math.PI));
+   const count=Math.floor(w/2.95);
+   for(let j=0;j<count;j++){
+    const m=w*((j+.5)/count-.5);
+    for(const [r,t,col] of [[.67,-.045,0xd5c8ae],[.55,-.075,0x405465]]){
+     S.quad(at(p,m-r,1.56-r,t),at(p,m+r,1.56-r,t),at(p,m+r,1.56+r,t),at(p,m-r,1.56+r,t),col)
+    }
+   }
+  }
+ }
+ for(const [x,z,height,kind] of upperPines){
+  drawTree(b,[x,terrain(x,z)-.13,z],height,kind,rnd,false,world.winter)
+ }
+}
+// L030/L031 locate the parking edge. The connection below the rim is
+// an estimate constrained by the existing grade and fourth landing.
+const rimTop=17.87,rimBase=17.734-60*.174,rimRise=(rimTop-rimBase)/57;
+const tieIn=at(waterLine,.84,0,run*4/6);
+const axisNodes=[[23073.791,34342.685],[23078.03,34345.53],[23083.05,34343.36],
+ [tieIn[0]+4.89*waterLine.rx,tieIn[2]+4.89*waterLine.rz],[tieIn[0],tieIn[2]]];
+const rimFlights=axisNodes.slice(0,-1).map(([x,z],i)=>{
+ const [a,c]=axisNodes[i+1],length=Math.hypot(a-x,c-z);
+ const n=i?15:12,lead=i?.53:1.13,tail=i===3?.46:.53;
+ const y=rimTop-(i?12+15*(i-1):0)*rimRise;
+ const p=axis(x,y,z,Math.atan2(a-x,z-c));
+ return {p,length,n,lead,step:(length-lead-tail)/n,i}
+});
+export function rimStep(pos){
+ if(pos.x<23071||pos.x>23093||pos.z<34340||pos.z>34347)return null;
+ for(const f of rimFlights){
+  const {p,length,step,lead,n,i}=f,x=pos.x-p.x,z=pos.z-p.z;
+  const along=x*p.fx+z*p.fz,side=x*p.rx+z*p.rz;
+  if(along<(i?-.32:-1.32)||along>length+(i<3?.32:0)||Math.abs(side)>(i?.83:1.08))continue;
+  return {i,u:(along-lead)/step,along,n,step,rise:rimRise,top:p.y,h:p.h}
+ }
+ return null
+}
+export function rimPoints(r){
+ const a=rimFlights[0].p;
+ return [[a.x-a.fx*1.52,a.z-a.fz*1.52],...axisNodes.slice(0,-1)].map(([x,z])=>{
+  const p=r.past(x,z,72525);
+  return {x,z,s:p.s,h:r.surface(x,z,undefined,p.s).height}
+ })
+}
+
+function parkingStair(b,terrain,snow){
+ const S=b.solid,M=b.metal,stone=snow?0xd4d8dc:0xa5a29b,edge=0x827f78,iron=0x46484a;
+ const atHeight=(p,h)=>[p[0],h,p[2]];
+ // Bisect the corner so both halves of each landing share their edge.
+ const join=(i,k,y)=>{
+  const a=rimFlights[i-1].p,c=rimFlights[i].p;
+  const d=k/(1+a.rx*c.rx+a.rz*c.rz);
+  return [c.x+d*(a.rx+c.rx),y,c.z+d*(a.rz+c.rz)]
+ };
+ for(const {p,length,n,step,lead,i} of rimFlights){
+  const row=(s,y,k)=>{
+   if(i&&s===0)return join(i,k,y);
+   if(i<3&&s===length)return join(i+1,k,y);
+   return at(p,k,y-p.y,s)
+  };
+  const width=s=>!i&&s<=lead?1.08:i===3&&s===length?.704:.81;
+  function tread(a,c,y,drop){
+   const l=row(a,y,-width(a)),r=row(a,y,width(a)),u=row(c,y,-width(c)),v=row(c,y,width(c));
+   S.quad(l,r,v,u,stone,undefined,[0,1,0]);
+   S.contact?.walkQuad(S);
+   const A=atHeight(l,y-.36),B=atHeight(r,y-.36),C=atHeight(u,y-.36),D=atHeight(v,y-.36);
+   S.quad(A,l,u,C,edge);S.quad(r,B,D,v,edge);S.quad(A,C,D,B,edge);
+   if(drop){
+    S.quad(u,v,atHeight(v,y-rimRise),atHeight(u,y-rimRise),edge);
+    S.quad(D,C,atHeight(C,y-.36-rimRise),atHeight(D,y-.36-rimRise),edge)
+   }
+   else if(i===3&&c===length)S.quad(u,v,D,C,edge)
+  }
+  const end=lead+n*step,low=p.y-n*rimRise,start=i?0:-1.32;
+  tread(start,lead,p.y,true);
+  for(let j=0;j<n;j++)tread(lead+j*step,lead+(j+1)*step,p.y-(j+1)*rimRise,j<n-1);
+  tread(end,length,low,false);
+  // Piers carry the intermediate landings above the steep turf.
+  if(i){
+   const depth=p.y-terrain(p.x,p.z)+.37;
+   if(depth>.55){
+    S.box(p,0,-depth,0,.68,depth-.22,.52,edge);
+    S.box(p,0,-.55,0,1.51,.27,.54,stone)
+   }
+  }
+  for(const sign of [-1,1]){
+   const point=(s,y)=>row(s,y,sign*(width(s)-(i===3&&s===length?.023:.056)));
+   if(!i){
+    const d=sign*1.024;
+    S.box(p,d,-.5,-.095,.148,.744,2.45,stone);
+    S.box(p,d,.244,-.095,.174,.059,2.45,snow?0xe7ebed:0xb8b4ac)
+   }
+   const link=(a,c)=>{
+    M.contact?.edge(a,c,.052,1.02,'parking-stair-rail');
+    for(const h of [.48,1])M.rod(atHeight(a,a[1]+h),atHeight(c,c[1]+h),h===1?.036:.021,iron,6);
+    M.rod(atHeight(a,a[1]-.12),atHeight(a,a[1]+1.02),.034,iron,5)
+   };
+   link(point(start,p.y),point(lead,p.y));
+   for(let j=0;j<n;j+=3)link(point(lead+j*step,p.y-j*rimRise),point(lead+(j+3)*step,p.y-(j+3)*rimRise));
+   link(point(end,low),point(length,low));
+   if(i===3)M.rod(point(length,low-.16),point(length,low+1.02),.034,iron,5)
+  }
  }
 }
 
@@ -304,6 +642,7 @@ function portAccess(b,world,g){
  // On the landward bank the planted crowns overlap around existing houses;
  // two small landscape boards sit between the verge and the turquoise roof.
  // No photo textures, duplicate footprints, new terrain or footpath cuts.
+ upperPartizanskaya(b,world,terrain);
  const woods=rng(104885429);
  const picked=[];
  for(const [cx,cz,w,d,count] of [[23114,34313,19,17,21],[23122,34291,26,23,30],
@@ -449,6 +788,7 @@ function portAccess(b,world,g){
  }
  // Dry, graded banks bury the slab sides. Register only the skin,
  // not a high platform or retaining wall. Stop short of the pebble trail.
+ parkingStair(b,terrain,snow);
  const rnd=rng(302910881);
  const floor=z=>{
   const f=Math.min(5,Math.floor(z/span)),u=z-f*span;
@@ -468,6 +808,7 @@ function portAccess(b,world,g){
   y+=((left?q.y-.17:y)-y)*Math.max(0,Math.min(1,(k-5.06)*2))*(1-end);
   const fade=Math.min(1,z/2,(run-z)/2)*(1-meet);
   p[1]=Math.max(a-.07,(a-.08)*(1-fade)+y*fade);
+  if(!left&&k<=2.38&&Math.abs(z-span*4)<1.07)p[1]=Math.min(p[1],rimBase-.095);
   return p
  };
  for(const sign of [-1,1]){
@@ -489,7 +830,9 @@ function portAccess(b,world,g){
   }
   if(!snow)for(let j=0;j<68;j++){
    const h=.46+rnd()*(j%3?.63:1.29),d=sign*(.94+.74*h+rnd()*.36);
-   const p=bank(d,3.8+j*.519+rnd()*.37);p[1]-=.092;
+   const u=3.8+j*.519+rnd()*.37;
+   const shift=sign>0&&Math.abs(u-span*4)<1.86?(u<span*4?-1.94:1.94):0;
+   const p=bank(d,u+shift);p[1]-=.092;
    bush(b,p,h,j%5,rnd,j%3===0)
   }
  }
@@ -510,7 +853,7 @@ function portAccess(b,world,g){
  // stair corridor. The segment already owns the nocturnal lamp field and
  // point-light pool; register the shades there, do not add real lights.
  for(const [d,z] of [[1.45,-.67],[-1.42,-.63],[1.23,span],[1.23,span*2],
-  [1.23,span*3],[1.23,span*4],[1.23,span*5],[1.23,run-.57]]){
+  [1.23,span*3],[1.23,span*4+1.52],[1.23,span*5],[1.23,run-.57]]){
   const a=z<0?rim(d,z):bank(d,z);
   const x=a[0],y=a[1],v=a[2],post=axis(x,y,v,q.h);
   M.contact?.circle(x,y-.07,v,.085,.81,'partizanskaya-path-light');

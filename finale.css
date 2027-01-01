@@ -56,14 +56,19 @@ body[data-shore]{--cinema-matte:11.6dvh}
 #shoreFilm.paused{background:#060b152e}
 #shoreFilm :is(p,ol,li,nav,button,a){font:inherit;letter-spacing:inherit;text-shadow:none}
 #shoreActions{
- position:absolute;z-index:3;top:calc(var(--matte-h) + max(8px,env(safe-area-inset-top)));right:max(12px,2.4vw,env(safe-area-inset-right));
- height:44px;display:flex;align-items:center;gap:clamp(10px,1.3vw,26px)
+ position:absolute;z-index:3;top:env(safe-area-inset-top);right:max(16px,3vw,env(safe-area-inset-right));
+ height:calc(var(--matte-h) - env(safe-area-inset-top));display:flex;align-items:center;gap:clamp(16px,2vw,40px)
 }
 #shoreActions button,#shoreSignature a{
- display:inline-flex;align-items:center;min-height:44px;padding:0 2px;color:white;background:transparent;border:0;
- white-space:nowrap;cursor:pointer;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.25em
+ display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;padding:0 2px;color:#cbd0d5;background:transparent;border:0;
+ cursor:pointer;text-decoration:underline;text-decoration-color:#72787d;text-decoration-thickness:1px;text-underline-offset:.25em
 }
-#shoreActions button{opacity:.82}
+#shoreFilm #shoreActions button{
+ height:min(44px,100%);white-space:nowrap;font-weight:500;
+ /* Remain legible over the moving shot while the top bar slides in. */
+ text-shadow:0 1px 3px #000,0 0 6px #000
+}
+#shoreActions,#shoreSignature{font-size:clamp(13px,min(1.13vw,2dvh),19px);line-height:1.28;color:#cbd0d5}
 #shoreFilm :is(a,button):focus-visible{outline:2px solid currentColor;outline-offset:2px;border-radius:1px}
 #shoreFilm :is(a,button):hover,#shoreActions button:focus-visible{opacity:1;color:white}
 #shoreCredits{
@@ -77,32 +82,48 @@ body[data-shore]{--cinema-matte:11.6dvh}
 #shoreRoll{position:absolute;top:0;left:0;width:100%;margin:0;padding:0;list-style:none;transform:translateY(100%)}
 #shoreRoll li{margin:0;line-height:1.55;padding:.35em 0;max-width:100%;overflow-wrap:break-word}
 #shoreSignature{
- position:absolute;inset:auto 0 0;min-height:100%;height:auto;display:grid;
- grid-template-columns:minmax(0,1fr) auto;column-gap:clamp(16px,2.4vw,48px);align-content:center;align-items:center;
- padding:.35em 0;box-sizing:border-box;animation:shoreSignatureIn 1.8s ease-out both
+ position:fixed;left:var(--inset-x);right:max(16px,3vw,env(safe-area-inset-right));bottom:env(safe-area-inset-bottom);
+ height:calc(var(--matte-h) - env(safe-area-inset-bottom));display:grid;align-items:center;
+ grid-template-columns:minmax(0,1fr) auto;column-gap:clamp(16px,2.4vw,48px);
+ box-sizing:border-box;pointer-events:none
 }
 #shoreFarewell{display:grid;gap:.22em;min-width:0}
-#shoreSignature p{margin:0;white-space:normal;overflow-wrap:break-word}#shoreSignature p span{color:var(--am-lime)}
-#shoreSignature nav{display:flex;flex-wrap:wrap;column-gap:clamp(12px,1.6vw,28px);justify-content:flex-end;pointer-events:auto}
-@keyframes shoreSignatureIn{from{opacity:0}to{opacity:1}}
-#shoreFilm.paused #shoreSignature{animation-play-state:paused}
+#shoreSignature p{margin:0;white-space:normal;text-wrap:pretty}
+#shoreSignature p span{color:var(--am-lime);font-weight:550}
+#shoreSignature nav{display:flex;align-items:center;gap:clamp(12px,1.8vw,36px);height:100%;pointer-events:auto}
+#shoreSignature nav a{white-space:nowrap;min-height:0;height:min(44px,100%);text-align:center;line-height:1.25}
+#shoreSignature[inert] nav,#shoreSignature[inert] a{pointer-events:none}
 #shoreFilm[data-still] #shoreCreditMask{display:flex;align-items:center;mask-image:none}
 #shoreFilm[data-still] #shoreRoll{position:static;transform:none!important}
 #shoreFilm[data-still] #shoreRoll li:not(.current){display:none}
-/* Keep compact credits above the same fixed matte, fully in the picture. */
-@media(max-width:1120px),(max-height:500px){
+/* Compact screens retain the same 11.6% matte and the original roll window. */
+@media(max-width:1090px),(max-height:520px){
+ #shoreActions,#shoreSignature{font-size:clamp(10px,1.48vw,13px);line-height:1.26}
+ #shoreSignature{grid-template-columns:minmax(0,1fr) 42%;column-gap:12px}
+ #shoreFarewell{gap:0}
+ #shoreSignature nav{display:grid;grid-template-columns:1.15fr 1fr 1fr;gap:6px}
+ #shoreSignature nav a{white-space:normal;text-wrap:balance;padding:0;line-height:1.2}
  #shoreFilm{--type-size:13px}
- #shoreSignature{grid-template-columns:1fr;gap:0;align-items:start}
- #shoreSignature nav{justify-content:flex-start;gap:0 16px}
- #shoreFilm[data-endcard] #shoreDusk{background:linear-gradient(to top,#000 0%,#000b var(--matte-h),#0007 calc(var(--matte-h) + 70px),transparent calc(var(--matte-h) + 155px));opacity:1}
 }
-@media(max-width:400px){
+@media(max-width:740px) and (orientation:landscape){
+ #shoreFilm{--inset-x:max(10px,2vw,env(safe-area-inset-left))}
+ #shoreSignature,#shoreActions{right:max(10px,2vw,env(safe-area-inset-right))}
+ #shoreSignature{grid-template-columns:minmax(0,1fr) 39%;column-gap:8px;line-height:1.2}
+ #shoreSignature nav{gap:4px}
+}
+@media(orientation:portrait) and (max-width:780px){
  #shoreFilm{--type-size:12px;--inset-x:max(10px,2vw,env(safe-area-inset-left))}
- #shoreSignature nav{column-gap:10px}
- #shoreSignature a{min-height:44px}
+ #shoreSignature{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr);padding-top:4px;right:max(10px,2vw,env(safe-area-inset-right))}
+ #shoreActions,#shoreSignature{font-size:clamp(10px,2.9vw,13px)}
+ #shoreSignature nav{grid-template-columns:1.1fr 1fr .9fr}
 }
-@media(max-height:500px){#shoreFilm{--type-size:13px}#shoreActions{height:44px}}
-@media(prefers-reduced-motion:reduce){#shoreSignature{animation:none}}
+@media(max-height:520px) and (min-width:741px){
+ #shoreSignature{font-size:clamp(10px,min(1.48vw,calc((var(--matte-h) - env(safe-area-inset-bottom)) / 2.62)),13px);line-height:1.2}
+}
+@media(max-height:380px) and (min-width:741px){
+ #shoreSignature{font-size:clamp(9.25px,min(1.48vw,calc((var(--matte-h) - env(safe-area-inset-bottom)) / 2.45)),13px)}
+}
+#shoreActions{font-size:clamp(12px,min(1.7vw,3.2dvh),16px)}
 
 /* Quiet white mission titles; only the original blue credits accent is portfolio lime. */
 #missionIntro{position:fixed;inset:0;z-index:24;display:grid;place-items:center;text-align:center;padding:clamp(16px,5vw,100px);background:#101820de;color:white;pointer-events:none;animation:baikalGreeting 3.25s both}

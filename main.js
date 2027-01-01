@@ -51,7 +51,17 @@ let pauseContext;
 let state='home',returnTo='home',pausedReturn='play',sim,stage,maps,hud,road,loadingJob;
 let last=0,carry=0,saveAt=0,refills=0,autopause=false,endLook=false,opening=null;
 let frameCount=0,frameSpan=0,fps=0;
+import {bindFreeFlight} from './free-flight.js';
 const keys=new Controls(action,()=>stage?.walk.active?stage.walk:stage?.view);
+const inspection=mobile?null:bindFreeFlight($('#view'),keys,()=>
+ sim&&stage?.world&&(state==='play'||state==='walk'&&stage.walk.mode==='walk')&&!contextLost&&!opening&&!entry&&!preparing&&!uncommitted&&
+ !film()?.active&&!stage.walk.sitPath&&!stage.walk.seated&&!stereo.shown&&!journey.busy?stage:null,
+ active=>{
+  last=0;
+  audio.pause(active||document.hidden);
+  if(active)guide.pause();else if(state==='play')guide.resume();
+  stereo.refresh()
+ });
 // The finale radio starts at the actual gravel transition after the
 // final branch's right bend. GRAVEL is the shared mapped navigation and
 // contact station; twelve metres of return hysteresis avoid audio chatter.
@@ -64,7 +74,7 @@ function lakeAudioScene(){
  return nearBaikalAudio?'approach':''
 }
 const film=()=>stage?.walk?.finale;
-const stereo=new Stereo(()=>film()?.paused?'menu':state,prefs,a=>put('prefs',a),msg=>hud?.notify(msg,sim,1.9),cigarette,audio,()=>!!sim?.irkutsk,lakeAudioScene);
+const stereo=new Stereo(()=>inspection?.active||film()?.paused?'menu':state,prefs,a=>put('prefs',a),msg=>hud?.notify(msg,sim,1.9),cigarette,audio,()=>!!sim?.irkutsk,lakeAudioScene);
 const approachFilm=new ApproachFilm(prefs,()=>put('prefs',prefs),lakeAudioScene,stereo);
 function filmChanged(event){
  keys.clear();last=carry=nextFrameAt=0;
@@ -166,6 +176,7 @@ for(const toggle of document.querySelectorAll('.car-group'))toggle.onclick=()=>{
  if(open){section.hidden=false;toggle.setAttribute('aria-expanded','true');toggle.scrollIntoView({block:'nearest'})}
 };
 function setMode(mode){
+ inspection?.stop();
  if(contextLost&&mode!=='loading')return;
  if(mode!=='walk')film()?.stop();
  if(mode==='home')activity(false);
@@ -922,6 +933,7 @@ function tick(now){
  }
  const elapsed=last?Math.max(.0001,(now-last)/1000):1/60;
  const dt=Math.min(.097,elapsed);last=now;
+ if(inspection?.active){inspection.frame(dt);return}
  carry+=dt;
  const input=film()?.active?{}:keys.poll();input.response=prefs.response/100;
  if(!['play','arrived','walk'].includes(state))return;

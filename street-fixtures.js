@@ -17,7 +17,7 @@ function approach(part){
   for(let i=397;i<end;i+=3){
    const v=point(Math.min(i+3,end),sign);
    const y=Math.min(u.y,v.y)-.295;
-   part.edge([u.x,y,u.z],[v.x,y,v.z],i>=520?.29:.076,Math.max(u.top,v.top)-y,'quay-retaining');
+   part.edge([u.x,y,u.z],[v.x,y,v.z],i>=400?.29:.076,Math.max(u.top,v.top)-y,'quay-retaining');
    u=v
   }
  }

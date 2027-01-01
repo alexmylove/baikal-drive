@@ -201,15 +201,15 @@ function square(world,b){
  // hole, the plaza's inclined pavement also ran straight under/through the
  // level pool. Align the dry inner edge with the existing kerb lip.
  const poolEdge=basin.map(([x,z])=>[X+x,height+.135,Z+z]);
- floor(b.sidewalk,apron,positions.concat(poolEdge),snow?0xe1e5eb:0xd7c2ae,[basin]);
+ floor(b.sidewalk,apron,positions.concat(poolEdge),snow?0xe1e5eb:0xd8b9b1,[basin]);
  const point=([x,z])=>[X+x,height,Z+z];
  floor(snow?b.snow:b.glass,basin,basin.map(point),snow?0xe5ebf0:0x536e76);
  const top=height+.19;
  for(let i=0;i<basin.length;i++){
   const [x,z]=basin[i],[u,v]=basin[(i+1)%basin.length],L=Math.hypot(u-x,v-z);
   const p=axis(X+(x+u)/2,top,Z+(z+v)/2,Math.atan2(v-z,u-x));
-  S.box(p,0,-1.15,0,L+.085,1.1,.37,0xa38572);
-  S.box(p,0,-.05,0,L+.115,.075,.46,snow?0xdee4e8:0xdcbb97);
+  S.box(p,0,-1.15,0,L+.085,1.1,.37,0xa47670);
+  S.box(p,0,-.05,0,L+.115,.075,.46,snow?0xdee4e8:0xcf9d92);
   S.contact?.edge(at(p,-L*.5,-.86),at(p,L*.5,-.86),.205,.9,'fountain-rim')
  }
  // The three granite shafts stand on the dry tongue of the basin.

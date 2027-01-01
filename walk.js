@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {angle,mix,clamp,smooth} from './route.js';
 import {TOP,GATE,BOTTOM,STEP,N,WALL,OUT,tread} from './lake-steps.js';
-import {nearCastle,onCastleStairs,stairPosition,stairLength,stairPoint} from './port-access.js';
+import {nearCastle,onCastleStairs,stairPosition,stairLength,stairPoint,rimStep} from './port-access.js';
 import {bench,stand,canRest} from './shore-rest.js';
 import {ShoreFlight,seatRoute} from './shore-flight.js';
 import {footPoint,ground,pathTo,via} from './foot-path.js';
@@ -25,7 +25,7 @@ function guideTurn(v,target,nav,key,dt,maxRate,maxAccel){
 // waypoints (especially both stair ends and the last seat contact) stay exact
 // wherever the real foot solver cannot validate the curve.
 function levelCorner(p){
- if(onCastleStairs(p)||p.s>TOP-.9&&p.s<BOTTOM+.9&&p.d>WALL-.35&&p.d<OUT+.35)return false;
+ if(rimStep(p)||onCastleStairs(p)||p.s>TOP-.9&&p.s<BOTTOM+.9&&p.d>WALL-.35&&p.d<OUT+.35)return false;
  const a=stairPosition(p);
  return !(Math.abs(a.side)<1.9&&a.along> -1&&a.along<stairLength+1)
 }
@@ -90,7 +90,12 @@ function eyeMotion(w,p,stairs,seat,dt){
   m.phase=(m.phase+2*PI*mix(cadence,1.9,m.stairs)*t)%(4*PI);
   let target=p.h;
   if(stairs&&seat<.01){
-   if(onCastleStairs(p)){
+   const spur=rimStep(p);
+   if(spur){
+    const u=clamp(spur.u,0,spur.n);
+    const linear=spur.top-spur.rise*(u+.5*smooth(u,0,.75)*(1-smooth(u,spur.n-.75,spur.n)));
+    if(Math.abs(linear-p.h)<.24)target=linear
+   }else if(onCastleStairs(p)){
     // Follow the continuous rise of each physical flight and landing, not
     // the instantaneous vertical offsets of individual concrete treads.
     // Datum is read from the same existing terrain/contact solver.
@@ -169,7 +174,7 @@ export class Walk {
    this.p.s>=71812&&this.p.d>this.p.bank-3.78||this.p.s>64400&&this.p.d>this.p.bank-1.94)
  }
  get nearCar(){return this.p&&dist(this.p,this.sim.car)<3.72}
- get onSteps(){const {s,d}=this.p;return s>TOP-.46&&s<BOTTOM+.5&&d>WALL&&d<OUT||onCastleStairs(this.p)}
+ get onSteps(){const {s,d}=this.p;return s>TOP-.46&&s<BOTTOM+.5&&d>WALL&&d<OUT||onCastleStairs(this.p)||!!rimStep(this.p)}
  get first(){return this.finale.active||this.mode!=='film'&&(!this.external||this.mode==='exit'||this.mode==='enter')}
  message(text,seconds=2.3){this.msg=text;this.msgUntil=this.clock+seconds}
  begin(){
@@ -332,6 +337,12 @@ export class Walk {
   if(mag>.08){this.path=null;this.sitPath=false;this.seated=false}
   if(this.seated||this.pose>0){
    this.speed=0;
+   // Ease the guided gaze into its resting angle during the planted turn.
+   // Manual look cancels benchNav and takes over from the current pitch.
+   if(this.seated&&nav&&nav.nod<1){
+    const t=nav.nod=Math.min(1,nav.nod+dt/.95);
+    this.pitch=t===1?-.326:mix(nav.startPitch,-.326,t*t*t*(10+t*(6*t-15)))
+   }
    // Turn and recover the last planted foot before lowering the body.
    // The camera is free again once the descent starts.
    if(this.seated&&!this.pose){
@@ -377,7 +388,7 @@ export class Walk {
    let from=p,near=0;
    for(const node of this.path){
     near+=dist(from,node);from=node;if(near>2.8)break;
-    if(onCastleStairs(node)||node.s>TOP-.46&&node.s<BOTTOM+.5&&node.d>WALL&&node.d<OUT){
+    if(rimStep(node)||onCastleStairs(node)||node.s>TOP-.46&&node.s<BOTTOM+.5&&node.d>WALL&&node.d<OUT){
      speed=Math.min(speed,mix(1.95,speed,smooth(near,.25,2.4)));break
     }
    }
@@ -396,7 +407,9 @@ export class Walk {
      if(this.sitPath)this.finale.seated(this.path);
      this.path=null;this.speed=0;
      if(this.sitPath){
-      this.sitPath=false;this.seated=true;this.seatWait=0;this.pitch=-.326;
+      this.sitPath=false;this.seated=true;this.seatWait=0;
+      if(nav){nav.startPitch=this.pitch;nav.nod=0}
+      else this.pitch=-.326;
       this.seatY=this.sim.route.surface(bench.x,bench.z,undefined,p.s).height
      }else if(this.backIn)this.enter();
      else if(this.finale.eligible&&canRest(p)){
@@ -494,10 +507,16 @@ export class Walk {
   const bob=.017*Math.sin(this.clock*4.4)*smooth(this.speed,.04,.74),si=Math.sin(this.yaw),co=Math.cos(this.yaw);
   const was=rig.root.visible;rig.root.visible=this.external;
   if(this.external){
-   const arm=2.3;cam.position.set(p.x-arm*si,vis+(eye>level-.06?.54:.17),p.z+arm*co);
+   // Follow the pitch used by swimMotion. Keep the swimmer framed and
+   // shorten the vertical travel near the surface to avoid crossing it
+   // every time the player looks up from a surface stroke.
+   const tilt=Math.sin(this.pitch),deep=smooth(level-vis,0,.98);
+   const lift=mix(.54,.17,smooth(level-vis,0,.38))-tilt*mix(.34,1.52,deep);
+   const arm=2.3;cam.position.set(p.x-arm*si,vis+lift,p.z+arm*co);
    const water=footLakeSample(this.sim,p,cam.position.x,cam.position.z);
    if(water?.depth>.3)cam.position.y=Math.max(cam.position.y,water.bottom+.23);else cam.position.set(p.x-.24*si,vis+.15,p.z+.24*co);
-   cam.lookAt(p.x+si*.72,vis-.16,p.z-co*.72);cam.fov=61;cam.near=.04;
+   // When the bed limits the boom, the forward target can still rise.
+   cam.lookAt(p.x+si*.72,vis-.16+tilt*.46,p.z-co*.72);cam.fov=61;cam.near=.04;
    const yaw=this.body;rig.root.position.set(p.x-1.30*Math.sin(yaw),eye-.22,p.z+1.30*Math.cos(yaw));
    rig.root.rotation.set(-1.36,-yaw,0,'YXZ');
    rig.update(dt,0,0,{swim:true,swimSpeed:this.speed,ground:()=>0,rebase:!was});
@@ -549,7 +568,11 @@ export class Walk {
    // Both stairs use the actual tread frame rather than the road yaw.
    // The castle has six flights of fifteen treads separated by landings.
    let stairs=null;
-   if(s&&onCastleStairs(p)){
+   const spur=s&&rimStep(p);
+   if(spur){
+    const align=Math.cos(spur.h-this.body),dir=Math.sign(align);
+    if(Math.abs(align)>.94)stairs={u:dir>0?spur.u:spur.n-spur.u,tread:spur.step,rise:dir*spur.rise,count:spur.n}
+   }else if(s&&onCastleStairs(p)){
     const align=Math.cos(bench.h-this.body),dir=Math.sign(align),along=stairPosition(p).along;
     if(Math.abs(align)>.94){
      const span=stairLength/6,going=.36,rise=.174,landing=(span-going*15)*.5;

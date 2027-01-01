@@ -3,9 +3,9 @@
 import {PI,TAU,sides,glass,sheet,snow} from './landmarks-masonry.js';
 import {zinc,iron,chalk,alloy,deep,putty} from './landmarks-quay-tools.js';
 
-const ochre=0xffd568,butter=0xffe6aa,plinth=0xba936a;
-const white=0xfff7df,umbral=0xb99c70,oxblood=sheet(0x794841),dark=0x594637;
-const glassGrey=glass(0x586773),painted=sheet(0xe5dcc4);
+const ochre=0xe9b957,butter=0xedc36e,plinth=0xa88265;
+const white=0xeee0bf,umbral=0xaa8051,oxblood=sheet(0x854d40),dark=0x594637;
+const glassGrey=glass(0x444c4c),painted=sheet(0xbeb9a3);
 
 function schoolWindow(b,x,basement,detail){
   // Segmental basement lights behind cast grilles. A sloping metal cover
@@ -136,7 +136,7 @@ export function seminary(b,id){
     b.panel(0,2.158,.006,w,.818,.046,ochre);
     for(const x of positions)b.panel(x,2.49,.065,1.476,.312,.058,white);
     // Staggered rustication, interrupted by real window openings.
-    b.panel(0,3.093,.007,w,3.121,.009,0xc39c56);
+    b.panel(0,3.093,.007,w,3.121,.009,0xa47c47);
     const gaps=[-end,...positions.flatMap(x=>[x-.722,x+.722]),end];
     for(let j=0;j<6;j++){
       let y=3.102+j*.519;
@@ -170,6 +170,12 @@ export function seminary(b,id){
         continue;
       }
       schoolWindow(b,x,side?'hood':front&&j===5?false:true,true);
+      // A recessed lower sash and a narrow shadow under the sill.
+      b.panel(x,3.031,.109,1.59,.046,.138,0x714833);
+      if(front&&j!==5){
+        b.panel(x,.339,.151,1.013,.064,.043,iron);
+        b.panel(x,.056,.152,.073,.917,.051,iron)
+      }
       if(front&&j===5)schoolDoor(b,x);
       for(const s of sides){
         b.panel(x+s*.941,5.849,.112,.167,.355,.069,white);
@@ -201,7 +207,11 @@ export function seminary(b,id){
         b.box(x,13.091,-.162,.89,.10,.694,oxblood);
       }
       b.panel(0,12.974,-.132,w,.093,.117,oxblood);
-      for(let j=0;j<n*12;j++)b.panel((j/(n*12)-.5)*w,12.187,-.094,.055,.81,0,iron);
+      for(let j=0;j<n*12;j++){
+        const x=(j/(n*12)-.5)*w;
+        b.panel(x,12.187,-.094,.064,.81,0,iron);
+        if(j%2===0)b.panel(x,12.432,-.085,.098,.279,0,0x827464)
+      }
       for(const t of (long?[.073,.928]:[.884])){
         const x=w*(t-.5),pw=long?5.508:4.85;
         b.panel(x,12.194,-.146,pw,.824,.288,white);

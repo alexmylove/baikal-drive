@@ -4,20 +4,24 @@
 #approachMatte[hidden]{display:none!important}
 #approachMatte::before,#approachMatte::after{content:"";position:absolute;left:0;right:0;height:var(--approach-matte,0%);background:#000;pointer-events:none}
 #approachMatte::before{top:0}#approachMatte::after{bottom:0}
-body[data-approach] :is(#distance,#shortcuts,#map-box,.meter,#marker){opacity:var(--approach-ui,1);transition:none}
+body[data-approach] :is(#shortcuts,#map-box,#marker){opacity:var(--approach-ui,1);transition:none}
 body[data-approach] #authorLinks{
  opacity:calc(.4 * var(--approach-ui,1));transition:none;
  /* Keep the credit inside the new picture even before its next scheduled
     obstacle-layout measurement (e.g. a direct walk→drive state change). */
  top:clamp(calc(var(--cinema-matte) + 12px + env(safe-area-inset-top)),var(--author-top,0px),calc(100dvh - var(--cinema-matte) - 12px - env(safe-area-inset-bottom) - var(--author-height,59px)))!important
 }
-body[data-approach] #tools{opacity:var(--approach-tool,1);transition:none}
+body[data-approach] #tools{opacity:var(--approach-ui,1);transition:none}
 body[data-approach]:not(.touch) :is(#footSmoke,#footOut,#footCamera){opacity:var(--approach-ui,1);transition:none}
 body[data-approach] :is(#distance,#shortcuts,#map-box,#authorLinks,#tools,#footSmoke,#footOut,#footCamera):focus-within,
 body[data-approach] #tools:hover{opacity:1!important}
 /* The remaining contextual hints, arrival, door, bench and pause controls
    keep their normal visibility and pointer targets. No container opacity. */
-body[data-approach-ui=hidden] :is(#distance,#shortcuts,#map-box,#authorLinks),
+/* The vehicle panel has scroll containers that explicitly accept pointers. */
+body[data-approach-ui=hidden]:not(.touch) #shortcuts:not(:focus-within) *,
+body[data-approach-ui=hidden]:not(.touch) #tools:not(:focus-within),
+body[data-approach-ui=hidden]:not(.touch) #tools:not(:focus-within) button,
+body[data-approach-ui=hidden] :is(#shortcuts,#map-box,#authorLinks),
 body[data-approach-ui=hidden] :is(#shortcuts,#map-box,#authorLinks) :is(button,input,select,a),
 body[data-approach-ui=hidden]:not(.touch) :is(#footSmoke,#footOut,#footCamera){pointer-events:none!important}
 body[data-approach-ui=hidden] :is(#distance,#shortcuts,#map-box,#authorLinks):focus-within,

@@ -86,7 +86,9 @@ export function birch(b,p,h,idx,rnd,near,winter,registered=false){
    const X=p[0]+(origin?.x??0),Y=p[1]+(origin?.y??0),Z=p[2]+(origin?.z??0);
    // Suppress both cards and contact. Keep the original random stream.
    const inLane=!near&&!b.shared&&Z>30000&&listvyankaRoadRoots.has(rootKey(X,Z));
-   if(inLane||insideBuilding(X,Z))b=omit;
+   // Keep the Novolisikha boarding walk clear of its winter trunk.
+   const onBayWalk=!b.shared&&Math.abs(X+6637.91454)<.01&&Math.abs(Z+10002.70629)<.01;
+   if(inLane||onBayWalk||insideBuilding(X,Z))b=omit;
    else contact.circle(X,Y-.25,Z,clamp(.015*h,.065,.37),h+.35,b.shared?'district-tree':'verge-tree')
   }
  }
