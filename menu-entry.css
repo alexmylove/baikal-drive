@@ -1,0 +1,55 @@
+/* Keep the original menu and all of its weather layers alive during I/O. */
+body[data-state=home] :is(#home,#tools){transition:opacity .28s ease}
+body[data-entry] :is(#home,#tools){opacity:0;pointer-events:none}
+body[data-entry] #view{pointer-events:none}
+body[data-entry] #menuArt{opacity:var(--entry-opacity,1)}
+@supports (mask-image:linear-gradient(black,transparent)){
+ body[data-entry=cut] #menuArt{
+  opacity:var(--entry-road,1);
+  mask-image:linear-gradient(rgb(0 0 0 / var(--entry-opacity,1)) var(--entry-contact,100%),black calc(var(--entry-contact,100%) + 1.5vh))
+ }
+}
+body[data-entry] #loading.screen{
+ display:block;background:none;backdrop-filter:none;-webkit-backdrop-filter:none;
+ padding:0;overflow:hidden;cursor:default
+}
+body[data-entry] #loading :is(#loadHint,.load-tip){display:none}
+body[data-entry] #loading .load-content{
+ position:absolute;left:var(--entry-left,5vw);top:var(--entry-top,50%);
+ width:var(--entry-width,38vw);transform:translateY(-50%);
+ padding:clamp(16px,2vw,28px);border:1px solid var(--lake-outline);
+ border-radius:var(--lake-radius);background:linear-gradient(116deg,#172636d9,#172635ad);
+ box-shadow:inset 0 1px #fff2,0 12px 40px #09162429;
+ backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+ animation:entry-in .32s ease .18s both
+}
+body[data-entry] #loading .load-title{
+ gap:8px;font:550 clamp(16px,1.3vw,24px)/1.2 var(--lake-font);letter-spacing:-.02em
+}
+body[data-entry] #loading #percent{font-variant-numeric:tabular-nums}
+body[data-entry] #loading .rail{height:5px;margin:20px 0 12px;background:#fff3}
+body[data-entry] #loading #progress{transition:width .24s ease}
+body[data-entry] #entryCancel,#home #entryError button{
+ font:500 15px/20px var(--lake-font);color:var(--lake-snow);min-height:44px;
+ padding:0 16px;border:1px solid var(--lake-outline);border-radius:100px
+}
+body[data-entry] #entryCancel:hover,#home #entryError button:hover{background:#ffffff20}
+body[data-entry=cut] #loading .load-content{
+ animation:entry-out .22s ease both;pointer-events:none
+}
+#home #entryError{
+ display:flex;align-items:center;gap:16px;position:fixed;z-index:20;
+ top:max(12px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);
+ width:max-content;max-width:92vw;color:#fffaf4;background:#182535f5;border:1px solid #fff4;
+ border-radius:12px;padding:12px 16px;font:500 16px/1.3 var(--lake-font)
+}
+@keyframes entry-in{from{opacity:0}to{opacity:1}}
+@keyframes entry-out{from{opacity:1}to{opacity:0;visibility:hidden}}
+@media(max-height:500px){
+ body[data-entry] #loading .load-content{padding:12px 16px}
+ body[data-entry] #loading .rail{margin:12px 0}
+}
+@media(prefers-reduced-motion:reduce){
+ body[data-state=home] :is(#home,#tools),body[data-entry] #loading #progress{transition:none}
+ body[data-entry] #loading .load-content{animation:none}
+}

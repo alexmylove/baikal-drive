@@ -1,0 +1,249 @@
+/* R105. Lake blue in shadow, warm ivory in sunlight. Only the main
+   surfaces refract the scene. The rows have no independent filters. */
+#home, #modal {
+ --rim:inset 0 1px 0 #fff6e94d, inset 0 0 0 1px #eff7ff1c, 0 8px 24px #07132324;
+ --lake-glass:linear-gradient(145deg,#d9ebff15,transparent 36%,#95b9de0c 84%,#ffeed714),#09182ba8;
+ --frost:blur(10px) saturate(115%);
+ --pearl:linear-gradient(155deg,#fffdfa86,transparent 65%,#fff5dc4d),#f6ead8e6;
+ --lake-hover:#fff9ef20;
+}
+#home .trip-options, #home .launch-actions :is(#continue,#start), #modal .panel:has(#settings:not([hidden])), .lake-list {
+ border:0;
+ background:var(--lake-glass);
+ box-shadow:var(--rim);
+ -webkit-backdrop-filter:var(--frost);
+ backdrop-filter:var(--frost);
+}
+#modal:has(#settings:not([hidden])) {
+ background:#0914256b;
+ -webkit-backdrop-filter:none;
+ backdrop-filter:none;
+}
+#modal .panel:has(#settings:not([hidden])) {
+ background:linear-gradient(136deg,#d4e4ff10,transparent 42%),#0e1e33da;
+}
+#home .trip-options {gap:16px;padding:20px;border-radius:20px}
+#home .dep-row, #home .dep-row label {gap:8px}
+#home .dep-vol {gap:16px;padding-top:16px}
+#home .dep-vol span {margin-bottom:4px}
+#home .dep-time .dep-row {height:auto}
+#home #departureTime {margin:4px 0 0}
+#home .pick {background:#06122547;box-shadow:inset 0 0 0 1px #edf7ff12;padding:4px;gap:4px}
+#home .pick button {gap:8px;padding:8px 12px;min-height:40px;border-radius:8px;white-space:nowrap;flex:1 0 auto}
+#home .climate button {min-width:40px;padding-inline:8px}
+#home .pick button[aria-pressed=true] {background:var(--pearl);box-shadow:0 2px 6px #0e162028}
+#home .launch-actions {gap:8px;margin-top:16px}
+#home .launch-actions :is(#continue,#start) {
+ border-radius:16px;min-height:56px;padding:12px 16px;
+ font:560 var(--action-size)/1.2 var(--lake-font);letter-spacing:-.02em;
+}
+#home .launch-actions #start {background:var(--pearl);color:#142234}
+#home .home-bottom {gap:8px;align-items:center}
+#home .home-bottom button, #home #immersion, #home #useDevice {
+ gap:8px;padding:8px 12px;border-radius:12px;min-height:44px;
+ text-decoration:none;transition:background-color .14s;
+}
+#home #useDevice {min-height:40px;padding-inline:8px}
+#home #immersion {width:min(528px,38vw);line-height:1.35}
+#home .home-bottom, #home #immersion {background:#08162985;border-radius:16px}
+#home .home-bottom button, #home #immersion {text-shadow:0 1px 4px #081321,0 1px 10px #081321}
+body[data-state=home] #tools button, #modal .panel #close {padding:8px;border:0;box-shadow:inset 0 0 0 1px #fff3}
+body[data-state=home] #tools button {background:#101f33ab}
+#home :is(button,input), #modal :is(button,input,summary), .lake-list {touch-action:manipulation}
+#home input[type=range] {touch-action:none}
+#home .home-bottom button:hover,#home #immersion:hover,#home #useDevice:hover {
+ text-decoration:none;color:#fff;background:#45556cbd;
+}
+#home .launch-actions #continue:hover {background-color:#2b405be6}
+#home .launch-actions #start:not(:disabled):hover {background-color:#fffaf6}
+#home button:active, #modal button:active {transform:none;filter:brightness(.91);transition:none}
+
+/* Select-only combobox. Keep the native field when its label moves to the HUD. */
+.lake-select, #home select.lake-source, #settings select.lake-source {display:none}
+#home .lake-select, #settings .lake-select {
+ display:inline-flex;justify-content:space-between;gap:12px;
+ min-width:88px;max-width:65%;min-height:40px;padding:8px 12px;
+ color:var(--lake-snow);background:#eff7ff12;border-radius:12px;
+ font-weight:500;line-height:20px;font-variant-numeric:tabular-nums;
+ box-shadow:inset 0 1px #fff2;transition:background-color .12s;
+}
+.lake-select span {min-width:0;text-align:left}
+.lake-select::after {
+ content:"";flex:none;width:6px;height:6px;
+ border:solid currentColor;border-width:0 2px 2px 0;opacity:.85;
+ transform:translateY(-2px) rotate(45deg);
+}
+.lake-select[aria-expanded=true]::after {transform:translateY(2px) rotate(225deg)}
+#home .lake-select:is(:hover,[aria-expanded=true]), #settings .lake-select:is(:hover,[aria-expanded=true]) {background:var(--lake-hover)}
+.lake-list {
+ position:fixed;inset:auto;z-index:90;margin:0;
+ width:max-content;max-width:calc(100vw - 16px);
+ padding:4px;border-radius:16px;color:var(--lake-snow);
+ background:linear-gradient(125deg,#d9ebff0d,transparent 50%),#102137ed;
+ box-shadow:var(--rim),0 8px 24px #06153038;
+ overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;
+ font:500 15px/20px var(--lake-font);font-variant-numeric:tabular-nums;
+}
+.lake-list [role=option] {
+ display:flex;align-items:center;justify-content:space-between;
+ min-height:44px;gap:16px;padding:8px 12px;border-radius:12px;cursor:pointer;
+}
+.lake-list [role=option]+[role=option] {margin-top:4px}
+.lake-list [role=option]::after {content:"";width:12px;height:7px;box-sizing:border-box}
+.lake-list [aria-selected=true]::after {border:solid currentColor;border-width:0 0 2px 2px;transform:translateY(-1px) rotate(-45deg)}
+.lake-list [data-active] {color:var(--lake-ink);background:var(--lake-ivory)}
+.lake-list [role=option]:active {background:#fff;color:var(--lake-ink)}
+
+/* Settings and sticky navigation. */
+#modal .panel #pause-row button,#settings footer button,#settings footer a,#settings #carService button,
+#settings .ach-settings-row button,#settings .bindings summary,#settings .panel-tabs button,#settings #quality span {
+ min-height:44px;padding:8px 12px;gap:8px;border-radius:12px;
+}
+#settings .panel-tabs, #settings #quality {gap:4px}
+#settings .panel-tabs {box-shadow:0 4px 12px #0a162435;background:#26364b;margin-bottom:8px}
+#settings .ach-settings-row {margin:0 0 8px}
+#settings .bindings summary {line-height:28px}
+#settings .bindings summary:hover,#settings footer a:hover {background:var(--lake-hover)}
+#settings footer {gap:8px;flex-wrap:wrap}
+#settings footer a {display:flex;align-items:center}
+#settings .options label {gap:8px;padding-block:4px;min-height:48px}
+#settings .menu-time label.traffic-option {gap:0 8px;padding-top:0;grid-template-rows:minmax(40px,auto) auto}
+#settings .menu-time .time-display {padding-right:84px;gap:8px}
+#settings #currentTime {min-height:40px;padding:8px 12px;border-radius:12px}
+#settings .options .traffic-option input {height:32px}
+#settings #quality input:focus-visible+span,body[data-state=home] #tools button:focus-visible,
+#home :is(.launch-actions,.home-bottom,.trip-options,.menu-note) :is(button,input):focus-visible,#modal :is(button,summary,input,a):focus-visible {
+ outline:2px solid #fff;outline-offset:-3px;box-shadow:inset 0 0 0 4px #0b1c34;
+}
+#home input:focus-visible,#modal input:focus-visible {border-radius:8px}
+@media (max-width:1400px) {
+ #home #immersion {width:312px;font-size:13px}
+}
+@media (max-height:860px),(max-width:1240px) {
+ #home .trip-options {gap:12px;padding:16px}
+ #home .dep-vol {padding-top:12px}
+ #home .pick button {padding:8px;gap:4px;min-height:36px}
+ #home .climate button {min-width:36px}
+ #home .launch-actions :is(#continue,#start) {min-height:52px}
+}
+@media (max-width:1080px),(max-height:660px) {
+ #home .trip-options {gap:8px;padding:12px}
+ #home .pick button {padding:8px;min-height:36px}
+ #home .pick svg {width:16px;height:16px}
+ #home .dep-vol {padding-top:8px}
+ #home .launch-actions :is(#continue,#start) {min-height:48px;padding:8px 12px}
+ #home .home-bottom {gap:4px}
+ #home .home-bottom button {padding:8px;gap:4px}
+ #home #immersion {width:264px;font-size:12px}
+}
+@media (max-width:970px) and (min-height:541px) {
+ #home .home-bottom {display:grid;grid-template-columns:auto auto;gap:4px 8px}
+ #home .home-bottom button {justify-content:flex-start}
+ #home #immersion {width:min(232px,35vw)}
+}
+@media (max-width:740px),(max-height:540px) {
+ #settings .panel-tabs button,#settings #quality span,#modal .panel #pause-row button {padding:8px}
+ #settings .lake-select {gap:8px;padding-inline:8px}
+ #settings .options label {font-size:14px}
+ #settings .menu-time .time-display {padding-right:80px}
+ #settings #gamePhase {display:none}
+ .lake-list {font-size:14px}
+}
+@media (orientation:landscape) and (max-height:540px) and (min-width:540px) {
+ html #home,html[data-embedded]:not([data-trip-active]) #home {gap:4px 16px;padding-bottom:max(4px,env(safe-area-inset-bottom))}
+ #home .trip-options,html[data-embedded] #home .trip-options {padding:8px 12px;gap:4px;border-radius:16px}
+ #home .dep-vol {padding-top:0;gap:12px}
+ #home .dep-vol span {margin:0}
+ #home #useDevice,#home .lake-select,#home .pick button,html[data-embedded] #home .pick button {
+  min-height:32px;padding:4px 8px;gap:4px;
+ }
+ #home .lake-select {min-width:72px;padding-right:12px}
+ #home .climate button {min-width:32px}
+ #home #departureTime {margin:0}
+ #home .trip-options input {height:20px}
+ #home .launch-actions :is(#continue,#start) {min-height:40px;padding:8px 12px;border-radius:12px}
+ #home .home-bottom {grid-template-columns:1.15fr 1fr;gap:4px}
+ #home .home-bottom button,html[data-embedded] #home .home-bottom button {
+  padding:4px 8px;min-height:32px;width:100%;justify-content:flex-start;white-space:nowrap;
+ }
+ #home #immersion {padding:4px 8px;width:100%}
+}
+@media (max-width:610px),(max-height:365px) {
+ #home {--menu-size:12px}
+ #home .dep-row,#home .dep-row label {gap:4px}
+ #home .dep-env .seasons {min-width:0;flex:1}
+ #home .climate {flex:1.4}
+ #home .pick button,html[data-embedded] #home .pick button {padding:4px 8px;min-height:28px}
+ #home .climate button {min-width:28px}
+ #home .launch-actions :is(#continue,#start) {min-height:36px;font-size:16px}
+ #home #useDevice,#home .lake-select {min-height:28px}
+ #home .trip-options,html[data-embedded] #home .trip-options {padding:4px 8px}
+ #home .trip-options input,html[data-embedded] #home .trip-options input {height:16px}
+ #home .home-bottom button,html[data-embedded] #home .home-bottom button {min-height:24px}
+ .lake-list [role=option] {min-height:36px}
+}
+@media (prefers-reduced-transparency:reduce),(prefers-contrast:more) {
+ #home,#modal {--lake-glass:#13253c;--pearl:#fff5e8;--frost:none}
+ #modal .panel:has(#settings:not([hidden])),.lake-list {background:#13253c}
+}
+@media (orientation:landscape) and (min-height:541px) {
+ html #home,html[data-embedded]:not([data-trip-active]) #home {padding-bottom:var(--tool-row)}
+ #home .launch {margin-bottom:max(0px,calc(54svh - 400px))}
+ #modal .panel:has(#settings:not([hidden])) {height:min(656px,calc(100dvh - var(--pad)*2))}
+}
+#settings footer,#settings:has(#soundPanel:not([hidden])) footer {margin-top:12px;padding-top:12px}
+#settings #trafficHelp {margin-top:8px}
+
+
+/* Reserve the header space beside Close, leaving the scrollport for actual settings. */
+@media (min-width:540px) {
+ body[data-state=help] #modal .panel:has(#settings:not([hidden])) {position:relative;padding:16px 24px}
+ body[data-state=help] #settings .ach-settings-row {position:absolute;right:80px;top:16px;margin:0}
+ body[data-state=help] #settings .ach-settings-row button {backdrop-filter:none}
+}
+@media (max-width:740px),(max-height:740px) {
+ body[data-state=help] #modal .panel:has(#settings:not([hidden])) {padding:8px 16px}
+ body[data-state=help] #settings .ach-settings-row {right:68px;top:8px}
+ body[data-state=help] #modal .panel header {margin-bottom:8px}
+ #settings footer,#settings:has(#soundPanel:not([hidden])) footer {margin-top:8px;padding-top:8px}
+}
+@media (min-height:541px) and (max-width:1020px) {
+ #home .menu-note {right:var(--tool-edge);bottom:calc(var(--tool-row) + var(--tool-size) + 8px)}
+}
+@media (min-width:800px) and (max-width:970px) and (min-height:541px) {
+ #home .home-bottom {display:flex;gap:4px}
+ #home .home-bottom button {min-height:40px}
+}
+@media (orientation:landscape) and (min-height:541px) and (max-height:620px) {
+ #home .trip-options {gap:8px;padding:8px 12px}
+ #home .pick button,#home #useDevice,#home .lake-select {min-height:32px;padding-block:4px}
+ #home .trip-options input {height:20px}
+ #home .dep-vol {padding-top:4px}
+ #home .launch-actions {margin-top:8px}
+ #home .launch-actions :is(#continue,#start) {min-height:44px}
+}
+
+/* Spend the extra vertical room on touch targets first. */
+@media (orientation:landscape) and (min-height:328px) and (max-height:365px) {
+ #home .home-bottom button,html[data-embedded] #home .home-bottom button {min-height:28px}
+}
+@media (orientation:landscape) and (min-height:375px) and (max-height:540px) {
+ #home .home-bottom button,html[data-embedded] #home .home-bottom button {min-height:36px}
+}
+@media (orientation:landscape) and (min-height:390px) and (max-height:540px) {
+ #home #useDevice,#home .lake-select,#home .pick button,html[data-embedded] #home .pick button {min-height:36px}
+}
+@media (orientation:landscape) and (min-height:412px) and (max-height:540px) {
+ #home .home-bottom button,html[data-embedded] #home .home-bottom button {min-height:40px}
+ #home #useDevice,#home .lake-select,#home .pick button,html[data-embedded] #home .pick button {min-height:40px}
+}
+
+/* Map region controls: preserve native region selection and fit narrow charts. */
+#mapPage #regions{flex-wrap:wrap;gap:4px}
+#mapPage #regions button{
+ box-sizing:border-box;flex:1 1 auto;min-width:44px;min-height:36px;
+ padding:6px clamp(6px,.65vw,12px);line-height:1.25;white-space:nowrap;
+}
+@media (pointer:coarse),(max-width:760px),(max-height:540px){
+ #mapPage #regions button{min-height:44px;padding:7px 6px}
+}

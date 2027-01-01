@@ -1,0 +1,49 @@
+/* Home scenery only. R104 keeps the title's single, stationary sky mask. */
+#menuArt[data-wx] .vista{background:#324864}
+#menuArt[data-wx] .vista:before{background:linear-gradient(#0d183337,transparent 46%)}
+#menuArt .wx-dome,#menuArt .wx-stars,#menuArt .wx-land,#menuArt .wx-clouds,#menuArt .wx-water,#menuArt .wx-fall{inset:0;background:center/cover no-repeat}
+#menuArt .wx-dome{z-index:0;overflow:hidden}
+#menuArt .wx-orb{border-radius:50%;transform:translate(-50%,-50%);background:linear-gradient(#fffde5,currentColor);
+ box-shadow:0 0 1.5vh .3vh currentColor,0 0 7vh 1.1vh currentColor,0 0 18vh 3vh currentColor}
+#menuArt .wx-orb.moon{background:radial-gradient(circle at 38% 30%,#e6f4ff,#cbdcf1 55%,#94abc6);
+ box-shadow:0 0 1vh #cbe3ff8c,0 0 6vh 1.4vh #91baff56}
+#menuArt .wx-land{background-image:url(assets/menu-weather/coast.webp)}
+#menuArt .wx-land:after{content:"";position:absolute;inset:0;opacity:var(--wx-rose);
+ background:radial-gradient(ellipse 42% 25% at 79% 57%,#ee9aa699,#b780a783 52%,transparent);
+ mask:url(assets/menu-weather/coast.webp) center/cover no-repeat}
+#menuArt[data-winter=true] .wx-land:after{mask-image:url(assets/menu-weather/frost.webp)}
+#menuArt .wx-clouds{background-image:url(assets/menu-weather/clouds.webp)}
+#menuArt .wx-stars{background-image:url(assets/menu-weather/stars.webp)}
+#menuArt .wx-water{mask:url(assets/menu-weather/water.webp) center/cover no-repeat}
+#menuArt .wx-gleam{transform:translateX(-50%);mask:url(assets/menu-weather/glint.webp) center/100% 100%}
+#menuArt .wx-bolt{top:12%;width:26%;height:45%;opacity:0;background:url(assets/menu-weather/bolt.svg) center/100% 100% no-repeat}
+#menuArt[data-wx] .haze{opacity:var(--wx-haze)}
+#menuArt[data-wx] :is(.framing,.roadside i,.verge,.rails,.asphalt,.grasses,.bush,.markings){filter:var(--wx-tint)}
+#menuArt[data-wx] :is(.bodywork,.hub){filter:var(--wx-auto)}
+#menuArt .wx-lamp{inset:0;background:
+ radial-gradient(ellipse 4.7% 6.7% at 8% 55%,#fffadbde,#fff0cb66 47%,transparent),
+ radial-gradient(ellipse 3.4% 5.7% at 96.6% 42%,#ff6441de,#fc302877 52%,transparent)}
+#menuArt .wx-lamp:before{content:"";position:absolute;left:-42%;width:49%;top:54%;height:46%;clip-path:polygon(97% 0,100% 0,96% 14%,11% 100%,0 100%,0 64%);
+ background:radial-gradient(ellipse at 87% 14%,#fff1c54a,transparent 73%)}
+#menuArt[data-winter=true] .wx-land{background-image:url(assets/menu-weather/frost.webp)}
+#menuArt[data-winter=true] .glass-light i{background-image:url(assets/menu-weather/frost.webp)}
+#menuArt[data-winter=true] .framing{background-image:url(assets/menu-weather/frame.webp)}
+#menuArt[data-winter=true] .pine{background-image:url(assets/menu-weather/pine.webp)}
+#menuArt[data-winter=true] .birch{background-image:url(assets/menu-weather/birch.webp)}
+#menuArt[data-winter=true] .verge{background-image:url(assets/menu-weather/verge.webp)}
+#menuArt[data-winter=true] .grasses{background-image:url(assets/menu-weather/shoulder.webp)}
+#menuArt[data-winter=true] .warm{background-image:url(assets/menu-weather/bush-a.webp)}
+#menuArt[data-winter=true] .cool{background-image:url(assets/menu-weather/bush-b.webp)}
+#menuArt:is([data-wx=rain],[data-wx=storm]) .asphalt{background-image:linear-gradient(#4b5664,#8592a0 6%,#333c4b 9%,#53617488 24%,#172738b8 62%,#26303b 87%),url(assets/menu-r100/paving.webp)}
+#menuArt[data-winter=true] .asphalt{background-image:linear-gradient(#c0d4e4 2%,#e2eef6 7%,#76889d 10%,#a5bfda99 16%,#455463a3 26%,#8297aed6 39%,#374859bb 48%,#aec2d5 64%,#dde6f5 77%),url(assets/menu-r100/paving.webp)}
+#menuArt[data-winter=true] .markings{opacity:.33}
+#menuArt .wx-fall{overflow:hidden;--drop:url(assets/menu-weather/rain.webp);opacity:.66}
+#menuArt[data-wx=sun] .wx-fall{display:none}
+#menuArt[data-wx=storm] .wx-fall{opacity:.96}
+#menuArt[data-wx=snow] .wx-fall{--drop:url(assets/menu-weather/snow.webp);opacity:.89}
+#menuArt .wx-fall i{inset:calc(-1 * var(--tile)) calc(-1 * var(--tile) - 14px) 0 -14px;background:var(--drop) repeat 0 0/var(--tile) var(--tile)}
+#menuArt .wx-far{--tile:364px;opacity:.49}
+#menuArt .wx-near{--tile:536px}
+@media (prefers-reduced-motion:reduce){
+ #menuArt .wx-bolt{display:none}
+}

@@ -10,6 +10,14 @@ const mobile=document.documentElement.hasAttribute('data-mobile');
 import {activity} from './activity.js';
 import {timeOfDay} from './trip-clock.js';
 import {departure} from './departure.js';
+import {beginEntry,entryError} from './menu-entry.js?v=r105-entry2-cap';
+let entry,preparing,uncommitted=false;
+function returnFromEntry(error){
+ if(!entry)return;
+ entry.close();entry=null;keys.clear();
+ returnTo='home';setMode('home');
+ if(error){console.error(error);entryError(error)}
+}
 import {WHEEL_BAY,GRAVEL} from './port-road.js';
 import {Route,CHAPTERS,clamp,FUEL,FINISH,width,zone,LENGTH,gasAccess} from './route.js';
 import {estimateFuel} from './fuel-stops.js';
@@ -132,7 +140,7 @@ function cigarette(putOut){
  write()
 }
 function write(){
- if(film()?.active)return;
+ if(uncommitted||film()?.active)return;
  if(stage)stereo.remember();
  if(sim?.arrived&&state==='walk')put('save',snapshot());
  if(sim&&sim.p.s>20&&!sim.arrived&&state!=='home'&&state!=='loading'&&returnTo!=='arrived')put('save',snapshot())
@@ -163,7 +171,10 @@ function setMode(mode){
  if(mode==='home')activity(false);
  achievements.mode(mode,state);
  stage?.historyGuide?.modeChanged(mode);
- state=mode;document.body.dataset.state=mode;approachFilm.mode(mode);
+ state=mode;
+ // Home art and weather own the visual state until a matched frame is ready.
+ document.body.dataset.state=entry&&mode==='loading'?'home':mode;
+ approachFilm.mode(mode);
  if(mode==='home')stage?.speedCameras?.discontinuity();
  else if(mode==='play'&&!document.hidden)stage?.speedCameras?.resume();
  else stage?.speedCameras?.suspend();
@@ -287,6 +298,7 @@ async function needRoute(){
  return loadingJob
 }
 function failed(error){
+ if(entry)return returnFromEntry(error);
  opening?.close(false);
  if(contextLost)return;
  activity(false);
@@ -342,7 +354,11 @@ function missionIntro(){
  })
 }
 async function start(s=0,opt={}){
- if(state==='loading'||phoneUI?.portrait())return;
+ if(state==='loading'||phoneUI?.portrait()||contextLost)return;
+ const shot=!opt.keep&&(state==='home'||state==='map'&&returnTo==='home')?
+  beginEntry(()=>returnFromEntry()):null;
+ if(shot){entry=shot;uncommitted=true}
+ const stale=()=>contextLost||shot&&!shot.active;
  try{
  const newTrip=state==='home'&&s===0&&!opt.keep&&!opt.resume;
  const previous=opt.keep?snapshot():null;
@@ -356,7 +372,13 @@ async function start(s=0,opt={}){
  stage?.speedCameras?.discontinuity(); // new trip or map/shortcut relocation
  activity(true);setMode('loading');progress(.04,'Открываем маршрут');
   await nextFrame();
-  const [,mod,hist]=await Promise.all([needRoute(),import('./scene.js'),import('./history-guide.js').then(async h=>{await h.loadHistory();return h})]);
+  if(stale())return;
+  const [,mod,hist,cameras]=await Promise.all([needRoute(),import('./scene.js'),import('./history-guide.js').then(async h=>{await h.loadHistory();return h}),import('./speed-cameras.js')]);
+  if(stale())return;
+  // A cancelled prepare may still own the streaming world. Release its UI
+  // immediately, but never start a second writer on the same renderer.
+  if(preparing)await preparing.catch(()=>{});
+  if(stale())return;
   progress(.18,winter?'Готовим зимнюю дорогу':'Готовим летнюю дорогу');
   if(!sim)sim=new Drive(road);
   stage?.walk?.leave();
@@ -379,7 +401,7 @@ async function start(s=0,opt={}){
    document.body.dataset.damageAchievements='true';
    window.dispatchEvent(new CustomEvent('baikal:damage-achievement',{detail:{kind:'available'}}));
    stage.maps=maps;
-   stage.speedCameras=new (await import('./speed-cameras.js')).SpeedCameras(stage,()=>audio.shutter());
+   stage.speedCameras=new cameras.SpeedCameras(stage,()=>audio.shutter());
    stage.historyGuide=new hist.HistoricalGuide(stage,{mode:()=>state,modeTo:setMode,available:()=>!stereo.shown&&!contextLost&&!film()?.active,reset:()=>{last=carry=nextFrameAt=0}});
 
    stage.smoke.setAudio?.(audio);
@@ -405,31 +427,33 @@ async function start(s=0,opt={}){
    stage.beam=timeOfDay(sim.clock.minute,winter).day<.8?2:0;
    stage.manualBeam=false;lampReadout()
   }
-  await stage.prepare(progress,false,!!opt.keep);await stage.speedCameras?.prepare();
+  const job=preparing=stage.prepare((value,title)=>{
+   if(!stale())progress(value,title)
+  },false,!!opt.keep).then(()=>{if(!stale())return stage.speedCameras?.prepare()});
+  try{await job}finally{if(preparing===job)preparing=null}
+  if(stale())return;
   if(opt.resume&&!opt.keep)stage.jet.restoreDamage(opt.resume.damage??null);
   if(contextLost)return;
   if(!reducedCar&&prefs.carQuality!==stage.jet.kind){prefs.carQuality=stage.jet.kind;applySettings()}
-  if(!opt.keep&&!opt.resume)put('save',null);
-  progress(1,'В путь');saveAt=sim.time+6;refills=sim.refills;
-  await nextFrame();if(contextLost)return;
-  if(newTrip&&stage.motion)stage.view.opening=0;
-  stage.tick(0);hud.draw(sim,stage);
-  if(newTrip){
-   const code=await missionIntro();
-   if(!code||contextLost)return;
-   if(code==='KeyC')stage.view.set(true);
-   if(code==='KeyQ')stage.view.cycle();
-   if(code==='KeyW'||code==='ArrowUp')keys.keys.add(code);
+  if(shot){
+   await shot.reveal(stage,progress);
+   if(stale())return;
+  }else{
+   progress(1,'В путь');await nextFrame();if(contextLost)return;
    stage.tick(0)
   }
-  if(contextLost)return;
+  hud.draw(sim,stage);
+  if(shot){shot.close();entry=null;keys.clear()}
+  saveAt=sim.time+6;refills=sim.refills;
   achievements.begin(sim,stage,!resume&&s===0);
   setMode('play');
+  if(!opt.keep&&!opt.resume)put('save',null);
+  uncommitted=false;
   if(newTrip||!opt.keep&&!opt.resume||opt.routeSkip)journey.showMap(sim.progress,opt.routeSkip||0);
   if(opt.routeSkip)write();
   if(!sim.totaled&&sim.fuel<sim.requiredFuel&&s<71400)hud.notify('Бензина может не хватить · С запасом нужно '+litres(sim.requiredFuel)+(mobile?' · АЗС на карте':' · M  АЗС'),sim,6.6);
   if(document.hidden||phoneUI?.portrait())pause();
- }catch(e){failed(e)}
+ }catch(e){if(!stale()||shot&&entry===shot)failed(e)}
 }
 function menuFromPlay(){if(sim?.irkutsk)sim.auto(false);write();setMode('home')}
 function pause(){
@@ -503,7 +527,7 @@ function toggleMap(quick=false){
    buttons.children[a.i]?.click()
   };
   chart(focus,quick===true?maps.region(s):'all')
- }).catch(failed)
+ }).catch(e=>{if(state==='map')failed(e)})
 }
 // A physics contact beyond the last DEM sample otherwise repeats the
 // edge elevation forever. Warn before the real data boundary, without
@@ -654,6 +678,7 @@ function action(code){
   if(code==='Escape')film().pause(!film().paused);
   return
  }
+ if(entry&&code==='Escape'){returnFromEntry();return}
  if(state==='loading'||state==='history')return;
  if(code==='Escape'&&(state==='walk'||state==='arrived')){pause();return}
  if(state==='walk'&&!['KeyF','KeyV'].includes(code)){stage.walk.key(code);return}
@@ -802,7 +827,7 @@ $('#carQuality').onchange=async e=>{
  clearReducedMode(true);
  const el=e.target,kind=el.value,label=el.selectedOptions[0].textContent.split(' · ')[0],status=$('#carStatus');
  el.blur();status.hidden=true;
- if(stage){
+ if(stage&&!uncommitted){
   status.hidden=false;status.textContent='Загружаем '+label+'…';
   el.disabled=true;
   const previous=stage.jet.kind;stage.carQuality=kind;
@@ -826,7 +851,7 @@ function refreshSize(){
  if(contextLost)return;
  stage?.resize();
  if(state==='map')maps?.chart(returnTo==='home'?0:sim.progress,undefined,undefined,returnTo!=='home'&&sim.completed);
- if(stage&&sim&&!['home','play','arrived','loading','history'].includes(state))stage.tick(film()?.active||stage.walk.active?0:.001)
+ if(!uncommitted&&stage&&sim&&!['home','play','arrived','loading','history'].includes(state))stage.tick(film()?.active||stage.walk.active?0:.001)
 }
 if(!mobile)addEventListener('resize',refreshSize);
 for(const event of ['fullscreenchange','webkitfullscreenchange','mozfullscreenchange'])document.addEventListener(event,()=>{
@@ -861,6 +886,7 @@ $('#view').addEventListener('webglcontextlost',e=>{
  // The old shader graph, PMREM targets and in-flight streaming work must
  // not be resumed after a loss. Start a fresh renderer from the checkpoint.
  write();keys.clear();contextLost=true;activity(false);
+ entry?.close();entry=null;
  opening?.close(false);
  if(mobile)try{sessionStorage.setItem('baikal:reduced','1')}catch{}
  setMode('loading');progress(0,'Графика остановлена');
@@ -890,7 +916,7 @@ function tick(now){
  if(opening){opening.frame(now);return}
  if(!['play','arrived','walk'].includes(state)){
   if(state==='menu')keys.poll();
-  if(state==='home')setup.update();
+  if(state==='home'||entry&&!entry.freeze)setup.update();
   return
  }
  const elapsed=last?Math.max(.0001,(now-last)/1000):1/60;

@@ -1,0 +1,37 @@
+{
+  "scope": "Derived only from already-authorized .127 game rain recordings; existing global credit unchanged; newer preview uses circular 12 second segments with mild EQ and matching gain. Snow (wind) and delayed thunder are original procedural noise adapted from existing game audio design, no music and no external fetch.",
+  "clips": [
+    {
+      "asset": "rain.mp3",
+      "source": "assets/weather/roof.mp3",
+      "sourceSHA256": "65d24cd3f7bd68dcdd20cb507a9bba5f859ba18a99fa474d4f9ed9bdf8eef4fc",
+      "startSeconds": 19.0,
+      "sourceDurationSeconds": 12.48,
+      "loopSeconds": 12,
+      "sourceCredit": "Joseph SARDIN, BigSoundBank, CC0; existing authorized Baikal Drive source asset",
+      "sourceURL": "https://bigsoundbank.com/rain-on-car-roof-s1293.html",
+      "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "bytes": 84572,
+      "sha256": "90d28eb0a1634cdb5603a1e84f72e3e1b155ba94ba9fc845b3e960c69ca32ab9",
+      "audioRmsDb": -22.44,
+      "peakDbFS": -7.23,
+      "seamDelta": 0.007906295359134674
+    },
+    {
+      "asset": "storm.mp3",
+      "source": "assets/weather/downpour.mp3",
+      "sourceSHA256": "702625fe124af5045e09319c350d185823c78c20d6eff5286bbde3d19758922e",
+      "startSeconds": 16.0,
+      "sourceDurationSeconds": 12.48,
+      "loopSeconds": 12,
+      "sourceCredit": "Joseph SARDIN, BigSoundBank, CC0; existing authorized Baikal Drive source asset",
+      "sourceURL": "https://bigsoundbank.com/big-rain-on-car-roof-s1294.html",
+      "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "bytes": 84572,
+      "sha256": "ce15e6f4aa1125d7e9984abeea251582d20e236f73bd2996885ab7ed250383a8",
+      "audioRmsDb": -19.93,
+      "peakDbFS": -3.63,
+      "seamDelta": 0.0007964596152305603
+    }
+  ]
+}

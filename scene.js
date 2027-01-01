@@ -605,6 +605,7 @@ export class Stage{
    const v=this.walk.p;
    Object.assign(here,{x:v.x,y:v.h,z:v.z,s:v.s,d:v.d,bank:v.bank})
   }else view.update(sim,dt);
+  this.entryCamera?.();
   const cine=walk&&this.walk.finale.active?this.walk.finale:null;
   this.world.update(here,time,sim.clock?.minute,this.camera,cine?.nativeTarget);
   // Ownership must see the real committed/visible native meshes of THIS

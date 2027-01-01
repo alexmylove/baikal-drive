@@ -1,10 +1,11 @@
 import {departureSky} from './departure-sky.js';
+import {menuWeather} from './menu-weather.js';
 import {localMinute,clockText,timeOfDay,speeds} from './trip-clock.js';
 const $=id=>document.getElementById(id);
 const weather={sun:'Ясно',rain:'Дождь',storm:'Гроза',snow:'Снег'};
 const num=t=>Math.max(0,Math.min(1439,Math.floor(t)));
 export function departure(prefs,save,change,mixer,sim,onPower){
- const preview=departureSky($('home'));
+ const preview=departureSky($('home')), climate=menuWeather(prefs,mixer.audio);
  // Fresh trips start in daylight, even when local time is night. The
  // existing device-time button remains a separate explicit choice.
  let manual=12*60,last=-1;
@@ -20,7 +21,7 @@ export function departure(prefs,save,change,mixer,sim,onPower){
  };
  const showTime=()=>{
   const minute=num(time()),p=timeOfDay(minute,prefs.snow);
-  preview.set(p,prefs.weather);
+  preview.set(p,prefs.weather);climate.set(p);
   $('departureTime').value=minute;
   $('chosenTime').textContent=clockText(minute);
   $('phaseName').textContent=p.period;
@@ -72,6 +73,6 @@ export function departure(prefs,save,change,mixer,sim,onPower){
  }
  return {time,sync,update(){
   if(manual===null&&last!==num(localMinute()))showTime();
-  preview.update()
+  preview.update();climate.update()
  }}
 }

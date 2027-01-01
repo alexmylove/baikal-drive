@@ -219,6 +219,22 @@ export class Daylight{
    // Muted blue/aerosol haze on the shaded land, amber-grey toward the sun,
    // not the bright rose sky poured uniformly over nearby buildings.
    this.landHaze.copy(airCool).lerp(airWarm,facing);
+   // At the authored farewell, haze over the remote slopes is lit by
+   // the same aerosol-rich sky as the lake horizon, not a second grey
+   // sky. Airlight takes its chromaticity from the existing sunset.
+   // Keep its radiance below the sky itself so distant land reads as
+   // layered silhouettes rather than a pale cut-out band. The small
+   // cool contribution retains natural shadow air on the anti-sun side.
+   // Only the controlled cinematic sunset enters this correction;
+   // ordinary daylight, close foreground, weather and night keep their
+   // existing extinction, lighting and palette.
+   const farewell=smooth(this.flightDusk||0,.045,.94);
+   if(farewell>.001){
+    const air=this.farewellAir??=new T.Color();
+    air.copy(this.skyHaze).multiplyScalar(.50+.18*facing);
+    air.lerp(airCool,.10*(1-facing));
+    this.landHaze.lerp(air,farewell)
+   }
    fog.color.lerp(this.landHaze,loft*twilight*clear*.89*(1-.5*(this.night||0)));
    // Soft skylight opens green foliage and facade shadow detail. Direct
    // sun remains the source of the warm highlights; no global saturation.

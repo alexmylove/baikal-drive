@@ -120,12 +120,32 @@ function wire(home){
  get('homeBack').onclick=()=>get('close').click();
  get('immersion').onclick=()=>get('full').click();
  const close=get('close');
- let opener;
+ let opener,entryOpener=null,wasEntry=false;
  home.addEventListener('click',e=>{opener=e.target.closest('button')},true);
  function mode(){
-  const view=state();
-  home.inert=view!=='home';
+  const view=state(),entry=document.body.dataset.entry;
+  home.inert=view!=='home'||!!entry;
   close.setAttribute('aria-label',view==='help'?'Назад':'Закрыть');
+  // The match-cut intentionally preserves visual home during real loading.
+  // Never give its transparent controls focus until the entry is cancelled.
+  if(entry){
+   const cancel=get('entryCancel');
+   if(!wasEntry){
+    wasEntry=true;entryOpener=opener;
+    if(entry==='loading'&&cancel&&!get('loading').hidden)cancel.focus({preventScroll:true});
+   }
+   if(entry==='cut'&&cancel){cancel.tabIndex=-1;if(document.activeElement===cancel)cancel.blur()}
+   return;
+  }
+  if(wasEntry){
+   wasEntry=false;const target=entryOpener;entryOpener=null;opener=null;
+   if(view==='home'){
+    sync();
+    const focus=target?.isConnected&&!target.hidden&&!target.disabled&&target.getClientRects().length?target:get('start');
+    focus.focus({preventScroll:true});
+    return;
+   }
+  }
   if(view==='help'||view==='menu'||view==='map'){
    sync();dialog.scrollTop=0;
    if(view!=='map')settings.scrollTop=0;
@@ -136,7 +156,7 @@ function wire(home){
    opener=null;
   }
  }
- new MutationObserver(mode).observe(document.body,{attributes:true,attributeFilter:['data-state']});
+ new MutationObserver(mode).observe(document.body,{attributes:true,attributeFilter:['data-state','data-entry']});
  new MutationObserver(sync).observe(get('chosenTime'),{childList:true});
  dialog.addEventListener('keydown',e=>{
   if(e.key!=='Tab')return;
