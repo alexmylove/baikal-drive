@@ -1,6 +1,7 @@
 
 import {build} from './config.js';
 import {bindFilm,installAuthorLinks} from './finale-ui.js';
+import {ApproachFilm} from './approach-film.js';
 import {installBugContext} from './bug-context.js';
 import {Achievements} from './achievements.js';
 import {phoneView} from './mobile-view.js';
@@ -56,6 +57,7 @@ function lakeAudioScene(){
 }
 const film=()=>stage?.walk?.finale;
 const stereo=new Stereo(()=>film()?.paused?'menu':state,prefs,a=>put('prefs',a),msg=>hud?.notify(msg,sim,1.9),cigarette,audio,()=>!!sim?.irkutsk,lakeAudioScene);
+const approachFilm=new ApproachFilm(prefs,()=>put('prefs',prefs),lakeAudioScene,stereo);
 function filmChanged(event){
  keys.clear();last=carry=nextFrameAt=0;
  if(event==='begin'||event==='end')stereo.syncCinematic(null);
@@ -161,7 +163,7 @@ function setMode(mode){
  if(mode==='home')activity(false);
  achievements.mode(mode,state);
  stage?.historyGuide?.modeChanged(mode);
- state=mode;document.body.dataset.state=mode;
+ state=mode;document.body.dataset.state=mode;approachFilm.mode(mode);
  if(mode==='home')stage?.speedCameras?.discontinuity();
  else if(mode==='play'&&!document.hidden)stage?.speedCameras?.resume();
  else stage?.speedCameras?.suspend();
@@ -387,7 +389,7 @@ async function start(s=0,opt={}){
    stage.walk.finale.onCigaretteSpent=smoke=>{
     const savedTrip=getKey('save');if(savedTrip?.completed)put('save',{...savedTrip,smoke})
    };
-   bindFilm(stage.walk.finale,filmChanged);
+   bindFilm(stage.walk.finale,filmChanged,approachFilm);
    stage.walk.onLake=()=>guide.play(47,sim);
    stage.walk.sound=kind=>audio.foot?.(kind);
   }
@@ -933,6 +935,7 @@ function tick(now){
  const cinema=film();
  if(cinema?.active&&cinema.lift!=null&&!cinema.credits)stereo.syncCinematic(Math.max(0,7-(cinema.age-cinema.lift)));
  stereo.tick(stage.smoke,!!(guide.playing&&guide.gain>0));
+ approachFilm.tick(dt);
  const p=sim.p,c=sim.car,b=sim.traffic;
  const air=1-(stage.light.flightDusk||0);
  audio.update(c,{dt,throttle:c.throttle,brake:c.brake,engine:sim.engine,cockpit:stage.view.cockpit,winter:sim.winter,

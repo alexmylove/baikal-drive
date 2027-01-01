@@ -1,5 +1,5 @@
-/* R101. Geometry comes from the original departure.css and settings.css.
-   These rules scope the lake, menu palette and the few added .124 controls. */
+/* R102. Original .125 UI geometry. The scenery stays in its own stacking
+   context below the controls. All motion shares the game's existing tick. */
 body.am-air{
  --lake-ivory:#f6ecde;--lake-snow:#fffaf4;--lake-ink:#192330;--lake-mute:#e3e3e5;
  --lake-outline:#fff4e95e;--lake-surface:#162234ba;--lake-radius:12px;--lake-gap:8px;
@@ -10,36 +10,63 @@ body:not(:is([data-state=home],[data-state=help],[data-state=loading],[data-stat
 body[data-opening] #menuArt,html[data-trip-active] body[data-state=map] #menuArt{display:none}
 #menuArt div,#menuArt img,#menuArt i{display:block;position:absolute;pointer-events:none}
 #menuArt .vista,#menuArt .framing,#menuArt .roadside{inset:0;overflow:hidden}
-#menuArt .vista img{left:-4.5%;top:0;width:109%;height:100%}
-#menuArt .framing{background:url(assets/menu-r100/frame.webp) center/100% 100% no-repeat}
-#menuArt.moving .framing{left:58%;background-position:right;background-size:238.09524% 100%}
+#menuArt .vista>img,#menuArt .shore{left:-4.5%;top:0;width:109%;height:100%}
+#menuArt .vista:before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;
+ background:linear-gradient(180deg,#0e25412e,#172a493b 26%,transparent 52%)}
+#menuArt .vista>img{z-index:0}
+#menuArt .vista{isolation:isolate}
+#menuArt .sky-title{left:12%;width:83.25%;top:14%;height:25.5%;z-index:2}
+#menuArt .sky-title img,#menuArt .fold{inset:0;width:100%;height:100%}
+#menuArt.moving .fold{background:url(assets/menu-r102/letters-b.webp) center/100% 100% no-repeat;opacity:.5}
+#menuArt .haze{width:107%;height:21%;left:-3.5%;top:16.5%;background:no-repeat center/100% 100%;z-index:3;opacity:.72}
+#menuArt .alto{background-image:url(assets/menu-r102/alto.webp)}
+#menuArt .mist{top:26%;background-image:url(assets/menu-r102/mist.webp);opacity:.69}
+#menuArt .shore,#menuArt .hill i{background:url(assets/menu-r100/lake.webp) center/100% 100% no-repeat}
+#menuArt .shore{z-index:4;mask-image:linear-gradient(transparent 46%,black 52%)}
+#menuArt .hill{inset:-8.5% -6% 0 -3%;z-index:5;mask-image:linear-gradient(90deg,black 27%,transparent 34%),linear-gradient(180deg,black 40%,transparent 57%);mask-composite:intersect}
+#menuArt .hill i{inset:0;mask:url(assets/menu-r102/ridge.svg) center/100% 100% no-repeat}
+#menuArt .framing{background:url(assets/menu-r100/frame.webp) 28% 94%/122% 119% no-repeat}
+#menuArt.moving .framing{left:64%;background-position:82% 94%;background-size:339% 119%}
 #menuArt .roadside{display:none}
 #menuArt.moving .roadside{display:block;overflow:visible}
-body[data-state=home] #menuArt.moving :is(.vista img,.roadside i,.verge,.rails,.asphalt,.markings,.grasses,.sedan,.hub){will-change:transform}
-#menuArt .roadside i{left:0;bottom:20.9%;height:62%;width:min(36vw,66vh);background:no-repeat center bottom/contain}
+body[data-state=home] #menuArt.moving :is(.vista>img,.shore,.hill,.haze,.roadside i,.verge,.rails,.asphalt,.markings,.grasses,.sedan,.hub,.bush,.glass-light i){will-change:transform}
+body[data-state=home] #menuArt.moving .fold{will-change:opacity}
+#menuArt .roadside i{left:0;bottom:20.9%;height:47%;width:min(36vw,66vh);background:no-repeat center bottom/contain}
 #menuArt .roadside .pine{background-image:url(assets/menu-r101/pine.webp)}
-#menuArt .roadside .small{height:42%;width:min(22vw,42vh);opacity:.94}
-#menuArt .roadside .birch{height:72%;width:min(41vw,70vh);background-image:url(assets/menu-r101/birch.webp)}
-#menuArt .roadside .pole{width:9vh;height:69%;background-image:url(assets/menu-r101/pole.svg)}
+#menuArt .roadside .small{height:34%;width:min(22vw,42vh);opacity:.94}
+#menuArt .roadside .birch{height:44.75%;width:min(41vw,70vh);background-image:url(assets/menu-r101/birch.webp)}
+#menuArt .roadside .pole{width:9vh;height:55%;background-image:url(assets/menu-r101/pole.svg)}
 #menuArt .verge,#menuArt .rails,#menuArt .asphalt,#menuArt .grasses,#menuArt .markings{
  left:calc(-1 * var(--period));width:calc(100% + var(--period) + 2px);background-size:var(--period) 100%;background-repeat:repeat-x;
 }
 #menuArt .verge{--period:50vw;background-image:url(assets/menu-r100/verge.webp);top:76.5%;height:5.2%;opacity:.94}
 #menuArt .rails{--period:13.3vw;background-image:url(assets/menu-r100/rail.webp);top:73.3%;height:7.25%;opacity:.88}
-#menuArt .asphalt{--period:50vw;top:80.15%;bottom:0;background-color:#393641;
- background-image:linear-gradient(180deg,#655235 0%,#a58056 2%,#c9a06c 2.8%,#534949 4%,#7f6b66 7%,#ead4bf 8%,#eee0d5 9.5%,#987e734d 10%,#36363e33 32%,#242830aa 85%,#312f2d),url(assets/menu-r100/paving.webp)}
+#menuArt .asphalt{--period:50vw;top:79.4%;bottom:-3%;background-color:#393641;
+ mask-image:linear-gradient(transparent,#000 5%);background-image:linear-gradient(180deg,#7f6740 0%,#9e7a53 3%,#cb9f6b 5%,#595053 6%,#97867b 8%,#eed8bf 10%,#c6af9b 11%,#987e734d 12%,#36363e33 30%,#3b3d3294 59%,#504931 78%,#373929),url(assets/menu-r100/paving.webp)}
 #menuArt .markings{--period:25vw;top:85.35%;height:.65%;background-image:linear-gradient(90deg,transparent 36%,#dcc2ae96 46%,#f2ded3c4 78%,transparent 89%)}
-#menuArt .grasses{--period:50vw;height:11%;bottom:-1%;background-image:url(assets/menu-r100/grasses.webp);opacity:.87}
+#menuArt .cast{height:17%;width:46%;bottom:4%;left:0;background:linear-gradient(102deg,transparent 11%,#14162a42 37%,#20212f00 72%);mask-image:linear-gradient(transparent,#000 29%,#000 55%,transparent)}
+#menuArt .grasses{--period:50vw;height:15.5%;bottom:-1%;background-image:url(assets/menu-r102/shoulder.webp)}
+#menuArt .bush{display:none;bottom:-1.7%;left:0;height:20.5%;aspect-ratio:848/244;background:no-repeat center/100% 100%}
+#menuArt.moving .bush{display:block}
+#menuArt.moving .warm{background-image:url(assets/menu-r102/bush-a.webp)}
+#menuArt.moving .cool{height:16.5%;aspect-ratio:680/224;background-image:url(assets/menu-r102/bush-b.webp)}
 #menuArt .auto-position{bottom:15.6%;width:min(28vw,55dvh);left:71.25%;transform:translateX(-50%)}
 #menuArt .sedan{position:relative;width:100%;aspect-ratio:3}
 #menuArt .sedan:before{content:"";position:absolute;left:-2%;bottom:-1.5%;width:105%;height:10%;border-radius:50%;background:radial-gradient(ellipse,#151519 35%,#14161bf2 55%,#1113199e 67%,transparent 72%)}
 #menuArt .bodywork{inset:0;width:100%;height:100%}
+#menuArt .glass-light{inset:0;overflow:hidden;mask:url(assets/menu-r102/glass.webp) center/100% 100% no-repeat}
+#menuArt .glass-light i{inset:0 -80%;background:url(assets/menu-r100/lake.webp) center 70%/55% 104% repeat-x;opacity:.105}
+/* An unmasked copy of the lake must never cover the title or the car. */
+@supports not (mask-image:linear-gradient(black,transparent)){
+ #menuArt .hill,#menuArt .shore,#menuArt .glass-light{display:none}
+}
 #menuArt .hub{width:10.666667%;aspect-ratio:1}
 #menuArt .front{left:17.416667%;top:62.5%}
 #menuArt .rear{left:72.583333%;top:61.75%}
 #menuArt:after{content:"";position:absolute;inset:0;background:
- linear-gradient(90deg,#0f19266b,#121d2c4d 29%,transparent 51%),
- linear-gradient(0deg,#0d1626bf,transparent 16%)}
+ url(assets/menu-r102/grain.webp) repeat,
+ radial-gradient(ellipse 75% 78% at 53% 46%,transparent 41%,#0d19322f 86%,#0c182f52),
+ linear-gradient(0deg,#0d1626b5,transparent 14%)}
 
 /* R99 home rows and actions. Preserve the native 1:1 pointer targets. */
 #home,#loading,#modal,#achievements,[data-state=home] #tools{
@@ -51,6 +78,7 @@ body:not([data-state=home]) #home.screen{display:none!important}
 #home .brand{font-size:clamp(18px,1.4vw,25px);font-weight:600;letter-spacing:-.04em}
 #home .launch{container-type:inline-size}
 #home h1.am-hero{
+ clip-path:inset(50%);pointer-events:none;
  white-space:nowrap;letter-spacing:-.04em;word-spacing:0;font-weight:560;
  font-size:clamp(24px,8cqw,42px);font-size:round(down,clamp(24px,8cqw,42px),1px);
  margin-left:-.04em;text-shadow:0 2px 16px #08112255;
@@ -126,75 +154,147 @@ body:not([data-state=home]) #home.screen{display:none!important}
  #home #continue:hover,#home .pick button[aria-pressed=false]:hover,#settings #currentTime:not([aria-pressed=true]):hover{background:#ffffff2e}
  #home .home-bottom button:hover,#home #immersion:hover,#home #useDevice:hover{color:#fff;text-decoration:underline;text-underline-offset:4px}
 }
-@media(max-width:1300px){
+
+/* Home only. The existing sound and fullscreen nodes continue to live in
+   #tools so gameplay, the fullscreen listener and keyboard shortcuts are intact. */
+body[data-state=home]{
+ --tool-edge:max(var(--edge),env(safe-area-inset-right));
+ --tool-size:44px;--tool-gap:8px;
+ --tool-row:max(16px,4svh,calc(env(safe-area-inset-bottom) + 4px));
+ --tool-width:calc(2 * var(--tool-size) + var(--tool-gap));
+}
+body[data-state=home]:has(#full[hidden]){--tool-width:var(--tool-size)}
+html body[data-state=home] #tools,html[data-embedded]:not([data-trip-active]) body[data-state=home] #tools{
+ top:auto;bottom:var(--tool-row);right:var(--tool-edge);gap:var(--tool-gap);
+}
+body[data-state=home] #tools button{
+ width:var(--tool-size);height:var(--tool-size);color:var(--lake-snow);background-color:#14203294;border:1px solid #fff7;
+}
+body[data-state=home] #tools button:hover{background:#364152ce}
+body[data-state=home] #tools button:focus-visible{outline:2px solid white;outline-offset:3px}
+#home .menu-note{right:calc(var(--tool-edge) + var(--tool-width) + 16px);bottom:var(--tool-row);min-height:var(--tool-size);margin:0}
+#home #immersion{min-height:var(--tool-size);text-wrap:balance}
+@media(max-height:860px){body[data-state=home]{--tool-row:max(12px,3svh,calc(env(safe-area-inset-bottom) + 4px))}}
+@media(max-width:1360px){
  #home #immersion{font-size:13px;width:300px}
 }
 @media(max-width:970px),(orientation:portrait){
- #home .menu-note{position:static;align-self:start;margin-top:8px}
- #home #immersion{width:auto;max-width:100%;font-size:13px}
-}
-@media(max-height:700px) and (min-width:971px){
- #home .menu-note{bottom:8px}
+ #home .menu-note{right:var(--tool-edge);bottom:calc(var(--tool-row) + var(--tool-size) + var(--tool-gap))}
+ #home #immersion{width:242px;max-width:100%;font-size:13px}
 }
 @media(orientation:landscape) and (max-height:540px) and (min-width:540px){
+ body[data-state=home]{
+  --tool-size:40px;--tool-row:max(8px,calc(env(safe-area-inset-bottom) + 4px));--tool-gap:8px;
+  --tool-edge:max(16px,calc(env(safe-area-inset-right) + 6px));
+  --left-edge:max(16px,calc(env(safe-area-inset-left) + 6px));
+  --phone-panel:min(345px,55vw);
+ }
+ html #home,html[data-mobile] #home,html[data-embedded]:not([data-trip-active]) #home{
+  --head-room:max(12px,env(safe-area-inset-top));
+  padding:var(--head-room) var(--tool-edge) max(6px,env(safe-area-inset-bottom)) var(--left-edge);
+  grid-template-columns:var(--phone-panel) minmax(0,1fr);
+  grid-template-rows:minmax(0,1fr) auto auto auto;gap:6px 16px;
+  align-items:end;
+ }
+ html[data-embedded]:not([data-trip-active]) #home{--head-room:max(var(--shell-top),env(safe-area-inset-top))}
+ #home .brand{display:none}
  #home .launch{container-type:normal}
- #home h1.am-hero,html[data-embedded] #home h1.am-hero{font-size:clamp(21px,4.2vw,28px)}
- #home .brand{font-size:17px}
- #home .menu-note{grid-column:2;grid-row:1/3;align-self:start;justify-self:start;margin:0;max-width:min(275px,calc(100% - 35px))}
- #home #immersion{font-size:12px;line-height:1.28;max-width:100%}
- #home .home-bottom{white-space:normal;line-height:1.15;display:grid;grid-template-columns:auto auto;justify-content:start;column-gap:16px}
- #home .home-bottom button{width:max-content}
+ #home h1.am-hero,html[data-embedded] #home h1.am-hero{position:absolute;height:1px;width:1px;left:0;top:0;margin:0;overflow:hidden}
+ #home .trip-options,html[data-embedded] #home .trip-options{grid-column:1;grid-row:2}
+ #home .launch-actions,html[data-embedded] #home .launch-actions{
+   grid-area:3/1/4/2;align-self:start;justify-self:start;margin:0;width:100%;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;
+ }
+ #home .launch-actions:has(#continue[hidden]) #start{grid-column:1}
+ #home .launch-actions button{min-height:40px}
+ #home #startAlert,html[data-embedded] #home #startAlert{
+  position:absolute;grid-area:auto;top:34%;right:var(--tool-edge);width:calc(100% - var(--left-edge) - var(--phone-panel) - 32px - var(--tool-edge));
+  max-width:336px;min-width:0;margin:0;font:500 12px/1.26 var(--lake-font);padding:6px 10px;
+ }
+ #home .home-bottom{
+  grid-area:4/1/5/2;white-space:normal;line-height:1.15;display:grid;grid-template-columns:auto auto;justify-content:start;
+  width:100%;gap:0 16px;
+ }
+ #home .home-bottom button{width:max-content;padding:6px 0}
  #home .home-bottom #homeMap{grid-row:2;grid-column:1}
  #home .home-bottom #homeAchievements{grid-row:2;grid-column:2}
  #home .home-bottom #homeSound{grid-row:1;grid-column:2;justify-self:start}
  #home .home-bottom #homeHelp{justify-self:start}
+ #home .menu-note,html[data-embedded] #home .menu-note{
+   position:absolute;grid-area:auto;margin:0;bottom:var(--tool-row);right:calc(var(--tool-edge) + var(--tool-width) + 12px);
+   width:min(296px,calc(100% - var(--phone-panel) - var(--left-edge) - var(--tool-width) - var(--tool-edge) - 28px))
+ }
+ #home #immersion{font-size:12px;line-height:1.28;max-width:100%;width:100%;text-wrap:pretty}
  #menuArt .auto-position{bottom:21%;width:min(29vw,57dvh);left:76%}
  #menuArt .vista{bottom:7%}
- #menuArt .roadside i{bottom:26%}
+ #menuArt .sky-title{left:max(47%,calc(var(--left-edge,16px) + var(--phone-panel,345px) + 22px));right:3.6%;width:auto;height:19%;top:16.5%}
+ #menuArt .framing{background-position:10% 110%;background-size:124% 128%}
+ #menuArt.moving .framing{background-position:73% 110%;background-size:344.44% 128%}
+ #menuArt .haze{height:13%;top:19%}
+ #menuArt .mist{top:26%}
+ #menuArt .roadside i{bottom:26%;height:37%}
+ #menuArt .roadside .birch{height:43%}
+ #menuArt .roadside .pole{height:48%}
  #menuArt .rails{top:68%}
  #menuArt .verge{top:71%}
- #menuArt .asphalt{top:75%}
+ #menuArt .asphalt{top:74%}
  #menuArt .markings{top:81%}
- #menuArt .grasses{height:15%}
- #menuArt:after{background:linear-gradient(90deg,#0f192690,#121d2c40 44%,transparent 68%),linear-gradient(180deg,#0d1626a1,transparent 43%),linear-gradient(0deg,#0d1626aa,transparent 25%)}
- html[data-embedded]:not([data-trip-active]) #home{padding-bottom:max(8px,env(safe-area-inset-bottom))}
+ #menuArt .grasses{height:18%}
+ #menuArt .cast{bottom:11%}
+ #menuArt .bush{height:25%}
+ #menuArt .cool{height:22%}
 }
-@media(orientation:landscape) and (max-height:540px) and (max-width:730px){
- #home .menu-note{max-width:100%}
- #home #immersion{font-size:11px}
- #home .home-bottom{column-gap:10px;font-size:12px}
- #home .launch-actions{align-self:end}
- #menuArt .auto-position{left:77%;bottom:33%;width:25vw}
+@media(orientation:landscape) and (max-height:540px) and (max-width:760px){
+ #home .menu-note,html[data-embedded] #home .menu-note{
+  right:var(--tool-edge);bottom:calc(var(--tool-row) + var(--tool-size) + 5px);
+  width:calc(100% - var(--tool-edge) - var(--left-edge) - var(--phone-panel) - 16px);
+ }
+ #home #immersion{font-size:11px;line-height:1.16;min-height:36px}
+ #home .home-bottom{column-gap:12px;font-size:12px}
+ #home .home-bottom button{padding-block:5px}
+ #menuArt .sky-title{left:max(55%,calc(var(--left-edge,16px) + var(--phone-panel,55vw) + 20px));height:16%;top:20%}
+ #menuArt .auto-position{left:77%;bottom:32%;width:25vw}
  #menuArt .vista{bottom:21%}
- #menuArt .roadside i{bottom:38%}
+ #menuArt .roadside i{bottom:38%;height:31%}
+ #menuArt .roadside .birch{height:35%}
+ #menuArt .roadside .pole{height:41%}
  #menuArt .rails{top:56%}
  #menuArt .verge{top:59%}
- #menuArt .asphalt{top:63%}
+ #menuArt .asphalt{top:62%}
  #menuArt .markings{top:69%}
  #menuArt .grasses{height:27%}
- html[data-embedded] #home .menu-note{margin-top:36px}
+ #menuArt .cast{bottom:21%}
+ #menuArt .bush{height:33%}
+ #menuArt .cool{height:30%}
+ #home #startAlert,html[data-embedded] #home #startAlert{font-size:11px;top:32%;padding:5px}
 }
-@media(orientation:landscape) and (max-height:360px) and (min-width:540px){
- html:not([data-embedded]) #home .brand{display:none}
- html:not([data-embedded]) #home{--top-space:12px}
- html:not([data-embedded]) #home .menu-note{margin-top:44px}
- #home .home-bottom button{padding-block:3px}
- #menuArt .auto-position{bottom:37%}
- #menuArt .vista{bottom:26%}
- #menuArt .roadside i{bottom:42%}
- #menuArt .rails{top:52%}
- #menuArt .verge{top:55%}
- #menuArt .asphalt{top:59%}
- #menuArt .markings{top:65%}
+@media(orientation:landscape) and (max-height:365px) and (min-width:540px){
+ body[data-state=home]{--tool-size:36px;--tool-gap:6px}
+ html #home,html[data-embedded]:not([data-trip-active]) #home{gap:4px 12px}
+ #home .trip-options,html[data-embedded] #home .trip-options{padding:5px 10px;gap:4px}
+ #home .pick button,html[data-embedded] #home .pick button{min-height:24px;padding-block:4px}
+ #home .trip-options input,html[data-embedded] #home .trip-options input{height:18px}
+ #home .home-bottom button,html[data-embedded] #home .home-bottom button{padding-block:4px}
+ #home .launch-actions button{min-height:36px}
+ #home #clockRate{padding-block:4px}
+ #menuArt .auto-position{bottom:34%}
+ #menuArt .vista{bottom:24%}
+ #menuArt .roadside i{bottom:41%}
+ #menuArt .rails{top:53%}
+ #menuArt .verge{top:56%}
+ #menuArt .asphalt{top:59.5%}
+ #menuArt .markings{top:66%}
+ #menuArt .grasses{height:28%}
 }
 @media(max-width:620px){
  #settings #gamePhase{display:none}
 }
 @media(orientation:portrait){
  #home .launch{container-type:inline-size}
- #home h1.am-hero{font-size:8cqw}
+ #home h1.am-hero{height:12vh}
  #menuArt .auto-position{width:55vw;left:63%}
- #menuArt .vista img{width:180%;left:-62%}
+ #menuArt .sky-title{width:91%;left:5%;top:12%;height:10%}
+ #home .menu-note{position:static;margin:8px 0 52px}
+ #home #immersion{width:100%;font-size:12px}
 }
 @media(prefers-reduced-motion:reduce){
  #home *,#modal *{transition:none!important}

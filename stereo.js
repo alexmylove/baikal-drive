@@ -12,7 +12,7 @@ const FADE=4.25;
 const shoreTrack='polar-afterglow.mp3';
 // First downbeat of the sustained drum section in THIS local 296.65 s master.
 // The title fade begins on the kick; the snare follows about 1.08 s later.
-const SHORE_BEAT=139.25, SHORE_FADE=2.8, CUT_FADE=1.8;
+const SHORE_BEAT=139.25, SHORE_FADE=5, SHORE_NORMAL_FADE=2.8, CUT_FADE=1.8;
 function newDeck(){
  const el=new Audio();
  el.preload='none';
@@ -394,7 +394,7 @@ export class Stereo{
   if(pilot){this.level(old,0)}
   this.side=1-this.side;
   this.program=next==='camp'?'camp':'lake';this.list=[entry];this.index=0;
-  this.beginSegue(pilot||old,SHORE_FADE,!pilot,position);
+  this.beginSegue(pilot||old,this.prefs.approachFilm===false?SHORE_NORMAL_FADE:SHORE_FADE,!pilot,position);
   this.element.loop=true;this.cue(this.deck,entry);
   for(const n of document.querySelectorAll('[data-mix]'))n.setAttribute('aria-pressed','false');
   this.resetUI();return true

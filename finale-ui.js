@@ -53,7 +53,7 @@ export function installAuthorLinks(){
  addEventListener('resize',schedule);schedule()
 }
 
-export function bindFilm(film,change){
+export function bindFilm(film,change,approach){
  const dialog=get('shoreFilm'),pause=get('shorePause'),skip=get('shoreSkip'),back=get('shoreReturn');
  const titles=get('shoreCredits'),actions=get('shoreActions');
  const show=()=>{dialog.showModal();dialog.focus({preventScroll:true})}
@@ -92,15 +92,15 @@ export function bindFilm(film,change){
  const mask=get('shoreCreditMask'),roll=get('shoreRoll'),signature=get('shoreSignature');
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
  const rows=[...roll.children],rowSeconds=2.0;
- let clock=null,lastPhase=-1,maskH=0,rollH=0,lastRow=-1;
+ let clock=null,lastPhase=-1,maskH=0,rollH=0,lastRow=-1,leadMatte=0;
  const measure=()=>{if(!titles.hidden&&!mask.hidden){maskH=mask.clientHeight;rollH=roll.offsetHeight}};
  new ResizeObserver(measure).observe(mask);
- const reset=()=>{
-  clock=null;lastPhase=-1;lastRow=-1;
+ const reset=(lead=0)=>{
+  clock=null;lastPhase=-1;lastRow=-1;leadMatte=lead;
   delete dialog.dataset.endcard;delete dialog.dataset.still;
   mask.hidden=false;signature.hidden=back.hidden=true;skip.hidden=false;
   for(const row of rows)row.classList.remove('current');
-  roll.style.transform='';dialog.style.setProperty('--matte-off','100%')
+  roll.style.transform='';dialog.style.setProperty('--matte-off',((1-leadMatte)*100).toFixed(3)+'%')
  };
  const updateRoll=t=>{
   if(clock===null||signature.hidden===false)return;
@@ -121,11 +121,12 @@ export function bindFilm(film,change){
  };
  let lastMist,lastDusk;
  film.onFrame=(mist,dusk)=>{
-  // Use flight time, not the credits timer: sit and smoke stay full frame.
+  // Preserve the already introduced approach matte during the seated scene.
+  // Flight time blends from that exact height, never from a second set of bars.
   if(film.lift!=null&&film.active){
    const u=reduced.matches?1:Math.max(0,Math.min(1,(film.age-film.lift)/12));
    if(lastPhase!==u){lastPhase=u;const p=u*u*(3-2*u);
-    dialog.style.setProperty('--matte-off',((1-p)*100).toFixed(3)+'%')}
+    dialog.style.setProperty('--matte-off',((1-leadMatte)*(1-p)*100).toFixed(3)+'%')}
   }
   updateRoll(film.age);
   const m=mist.toFixed(3),d=dusk.toFixed(3);
@@ -134,7 +135,7 @@ export function bindFilm(film,change){
  };
  film.onChange=event=>{
   if(event==='begin'){
-   reset();document.body.dataset.shore='film';
+   reset(approach?.beginFilm()??0);document.body.dataset.shore='film';
    if('pointerLockElement' in document)document.addEventListener('mousemove',lockedLook);
    actions.hidden=false;titles.hidden=true;
    film.onFrame(0,0);show()
@@ -146,7 +147,7 @@ export function bindFilm(film,change){
   }
   if(event==='end'){
    if('pointerLockElement' in document)document.removeEventListener('mousemove',lockedLook);
-   dialog.close();reset();delete document.body.dataset.shore;
+   dialog.close();reset();approach?.endFilm();delete document.body.dataset.shore;
    get('view').focus({preventScroll:true})
   }
   pause.textContent=film.paused?'Продолжить':'Пауза';

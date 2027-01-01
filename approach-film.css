@@ -1,0 +1,32 @@
+/* This trial lives entirely outside the permanent HUD/film layout.
+   The matte is below all controls, hit testing never goes through black bars. */
+#approachMatte{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+#approachMatte[hidden]{display:none!important}
+#approachMatte::before,#approachMatte::after{content:"";position:absolute;left:0;right:0;height:var(--approach-matte,0%);background:#000;pointer-events:none}
+#approachMatte::before{top:0}#approachMatte::after{bottom:0}
+body[data-approach] :is(#distance,#shortcuts,#map-box,.meter,#marker){opacity:var(--approach-ui,1);transition:none}
+body[data-approach] #authorLinks{opacity:calc(.4 * var(--approach-ui,1));transition:none}
+body[data-approach] #tools{opacity:var(--approach-tool,1);transition:none}
+body[data-approach]:not(.touch) :is(#footSmoke,#footOut,#footCamera){opacity:var(--approach-ui,1);transition:none}
+body[data-approach] :is(#distance,#shortcuts,#map-box,#authorLinks,#tools,#footSmoke,#footOut,#footCamera):focus-within,
+body[data-approach] #tools:hover{opacity:1!important}
+/* The remaining contextual hints, arrival, door, bench and pause controls
+   keep their normal visibility and pointer targets. No container opacity. */
+body[data-approach-ui=hidden] :is(#distance,#shortcuts,#map-box,#authorLinks),
+body[data-approach-ui=hidden] :is(#shortcuts,#map-box,#authorLinks) :is(button,input,select,a),
+body[data-approach-ui=hidden]:not(.touch) :is(#footSmoke,#footOut,#footCamera){pointer-events:none!important}
+body[data-approach-ui=hidden] :is(#distance,#shortcuts,#map-box,#authorLinks):focus-within,
+body[data-approach-ui=hidden] :is(#shortcuts,#map-box,#authorLinks):focus-within :is(button,input,select,a),
+body[data-approach-ui=hidden] :is(#footSmoke,#footOut,#footCamera):focus{pointer-events:auto!important}
+/* Touch keeps its real driving and walking controls, including cabin actions,
+   radio and pause. Viewport-height fractions adapt the bars to landscape,
+   portrait recovery and notch safe areas without covering the controls. */
+html[data-mobile] body[data-approach] :is(#tools,#shortcuts,#footSmoke,#footOut,#footCamera),
+body.touch[data-approach] :is(#tools,#shortcuts,#footSmoke,#footOut,#footCamera){opacity:1!important}
+html[data-mobile] body[data-approach-ui=hidden] :is(#footSmoke,#footOut,#footCamera),
+html[data-mobile] body[data-approach-ui=hidden] #shortcuts,
+html[data-mobile] body[data-approach-ui=hidden] #shortcuts :is(button,input,select,a),
+body.touch[data-approach-ui=hidden] #shortcuts,
+body.touch[data-approach-ui=hidden] #shortcuts :is(button,input,select,a){pointer-events:auto!important}
+#settings .approach-option{cursor:pointer}
+@media(prefers-reduced-motion:reduce){#approachMatte{display:none!important}}

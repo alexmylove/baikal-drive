@@ -472,9 +472,16 @@ export class CarPhysics {
       w.bare=!!(this.wheelMask&(1<<i));
       if(ground.nearCurb&&!w.bare)w.h=envelope(surface,x,z,yaw+this.wheelSteer[i],ground);
       w.mu = clamp(Number.isFinite(ground.grip) ? ground.grip : winter ? 0.41 : 0.96, 0.025, 1.5);
-      // Winter tyres improve grip on packed snow. Do not apply a blanket
-      // bonus to summer asphalt or to a patch of exceptionally slick ice.
-      if(winter)w.mu*=1+.115*sat((w.mu-.08)/.21)*sat((.68-w.mu)/.19);
+      // Preserve the original winter tyre term, then rebalance only
+      // the winter-road contact limit. Cleared/compacted roads benefit most;
+      // snow shoulders benefit much less, and ice/water stay unchanged.
+      if(winter){
+        const rawGrip=w.mu;
+        w.mu*=1+.115*sat((rawGrip-.08)/.21)*sat((.68-rawGrip)/.19);
+        const usable=ease(sat((rawGrip-.17)/.12))*sat((.68-rawGrip)/.15);
+        const paved=ground.offroad?0:1-ease(sat(((ground.roughness||0)-.18)/.28));
+        w.mu*=1+(ground.waterDepth>.12?0:usable*(.075+.195*paved));
+      }
       // Loose gravel cannot sustain the same lateral acceleration as clean asphalt.
       w.mu*=ground.offroad?1.015:1.30;
       w.waterDepth=ground.waterDepth||0;
@@ -736,13 +743,14 @@ export class CarPhysics {
     this._tractionCut = follow(this._tractionCut, cut, cut > this._tractionCut ? 55 : 9, dt);
     const limit = R*(a[0].capacity+a[1].capacity)*(1.02-.57*sq(turnDemand)+.1*recovery);
     this.tcActive ||= this._tractionCut > 0.05 || Math.abs(this._drive)>limit;
-    // Damaged bodywork rubs under load. A missing driven wheel also
-    // dissipates torque in the open diff. Keep the throttle and RPM live.
-    const loadLoss=this.wheelMask?(1+(this.wheelMask&12?.48:0)+
-      (this.wheelMask&(this.wheelMask-1)?.165:.086)*speed*speed):1;
-    // An intact drivetrain delivers nominal torque through minor body damage.
-    const loss=Math.max(0,(this.crush-.34)/.66);
-    const transfer=(1-.48*loss*loss)/loadLoss;
+    // A crushed body does not derate the engine or transmission. With
+    // one wheel missing reduce the excessive speed-dependent loss, while
+    // the other three contacts and the dragging hub still govern traction.
+    // Two or more missing contacts retain the original driveline losses.
+    const several=!!(this.wheelMask&(this.wheelMask-1));
+    const loadLoss=this.wheelMask?(1+(this.wheelMask&12?(several?.48:.31):0)+
+      (several?.165:.052)*speed*speed):1;
+    const transfer=1/loadLoss;
     const axleTorque = (1 - this._tractionCut) * clamp(this._drive,-limit,limit)*transfer;
     // Open front differential: equal torque, independent speeds. A spinning
     // wheel can receive extra braking through the traction controller.

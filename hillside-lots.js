@@ -40,6 +40,7 @@ function frame(a,c,y,mid){
 }
 function roof(b,q,w,d,h,lift,c,winter,ends,boards,contactId=0,street=true){
  const S=b.solid;
+ const roofStart=S.idx.length,soffits=winter?[]:null;
  w=w*.5+.339;d=d*.5+.338;
  const side=(s,x,t)=>at(q,x,h+lift*(1-Math.abs(t)/d),s*t);
  for(const s of [-1,1]){
@@ -53,6 +54,7 @@ function roof(b,q,w,d,h,lift,c,winter,ends,boards,contactId=0,street=true){
     skin(S,5,side(s,a,d),side(s,b,d),side(s,b,0),side(s,a,0),c,.94)
    }
   }
+  if(winter)soffits.push(S.pos.length+1);
   S.quad(e0,e1,r1,r0,0x514a3d);
   S.box(q,0,h-.104,s*d,2*w,.148,.101,c);
   if(!winter&&boards&&(contactId||!street)){
@@ -95,7 +97,12 @@ function roof(b,q,w,d,h,lift,c,winter,ends,boards,contactId=0,street=true){
    }
   }else if(lift>1.4)S.box(q,s*(w-.307),h+.25,0,.042,.477,.612,ink);
  }
- S.box(q,0,h+lift-.05,0,w*2,.153,.14,c)
+ S.box(q,0,h+lift-.05,0,w*2,.153,.14,c);
+ // Capture the original tread triangles before any visual separation.
+ if(contactId)S.contact?.triangles(S,4,roofStart,S.idx.length);
+ // Both sides of the solid batch draw. Keep the snow at its original
+ // height and tuck the dark lining inside the ridge cap and fascia.
+ if(winter)for(const y of soffits)for(let i=y;i<y+12;i+=3)S.pos[i]-=.045
 }
 // Only the backs shielded from the local routes. Keep the two end walls
 // on the return bend and the flank toward the path by the stairs intact.
@@ -369,11 +376,7 @@ export function hillsideLot(b,world,id,poly){
   }
   const size=i=>2*Math.max(...spans.map(a=>Math.abs(a[i]))),w=size(0),d=size(1);
   const lift=flats?.895:Math.min(2.51,d*(shed?.166:.237));
-  const roofStart=S.idx.length;
   roof(b,q,w,d,H,lift,tin,ice,id===311546280?0x554539:wall,!shed,ownsContact?id:0,street);
-  // Height-gated TREAD: actual existing roof triangles, no synthetic
-  // flat surface or vertical extension, and no lift from ground level.
-  if(ownsContact)S.contact?.triangles(S,4,roofStart,S.idx.length);
   if(!flats&&!shed){
    S.box(q,w*.277,H-.483,-.699,.388,lift+1.083,.408,0x764b39);
    S.box(q,w*.277,H+lift+.573,-.699,.534,.155,.537,iron)
