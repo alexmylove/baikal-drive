@@ -19,6 +19,29 @@ export function normal(a,b,c){
  const A=v*z-w*y,B=w*x-u*z,C=u*y-v*x,l=Math.hypot(A,B,C)||1;
  return [A/l,B/l,C/l]
 }
+// Both static writers emit packed Float32 triples. Use exactly Three's
+// box midpoint and farthest squared distance, including unindexed vertices.
+// No approximation: the sphere also decides which sector batches can split.
+export function boundBatch(g){
+ const p=g.attributes.position,a=p.array;
+ if(!p.isBufferAttribute||p.itemSize!==3||p.normalized||!(a instanceof Float32Array)||
+    g.morphAttributes.position||a.length<384||a.length%3)return g.computeBoundingSphere();
+ let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity;
+ for(let i=0;i<a.length;i+=3){
+  const x=a[i],y=a[i+1],z=a[i+2];
+  x0=Math.min(x0,x);y0=Math.min(y0,y);z0=Math.min(z0,z);
+  x1=Math.max(x1,x);y1=Math.max(y1,y);z1=Math.max(z1,z)
+ }
+ const cx=(x0+x1)*.5,cy=(y0+y1)*.5,cz=(z0+z1)*.5;
+ let d=0;
+ for(let i=0;i<a.length;i+=3){
+  const x=cx-a[i],y=cy-a[i+1],z=cz-a[i+2];
+  d=Math.max(d,x*x+y*y+z*z)
+ }
+ if(!Number.isFinite(d))return g.computeBoundingSphere();
+ const sphere=g.boundingSphere??=new T.Sphere();
+ sphere.center.set(cx,cy,cz);sphere.radius=Math.sqrt(d)
+}
 export class Batch{
  constructor(){this.pos=[];this.idx=[];this.nor=[];this.uv=[];this.color=[]}
  vertex(p,n,c,u,v,level=1){
@@ -66,7 +89,7 @@ export class Batch{
   if(!this.idx.length)return;
   const g=new T.BufferGeometry();
   for(let [k,d,size] of [['position',this.pos,3],['normal',this.nor,3],['uv',this.uv,2],['color',this.color,3]])g.setAttribute(k,new T.Float32BufferAttribute(d,size));
-  g.setIndex(this.idx);tagGeometry(g,this);g.computeBoundingSphere();
+  g.setIndex(this.idx);tagGeometry(g,this);boundBatch(g);
   const mesh=new T.Mesh(g,material);mesh.castShadow=cast;mesh.receiveShadow=receive;target.add(mesh);return mesh
  }
 }

@@ -4,7 +4,7 @@
 import {registerDetails} from './street-fixtures.js';
 import {lowerLane} from './piskunova.js';
 import {farPlans} from './geo/far-plans.js';
-import {isTown,gasAccess,gradeNoise} from './route.js';
+import {isTown,gasAccess,gradeNoise,width} from './route.js';
 import {upperTractFloor} from './tract-spans.js';
 import {fuelStops,serviceObstacles} from './fuel-stops.js';
 import {ringLevel,steleX,steleZ,steleY} from './landmarks-ring-level.js';
@@ -14,6 +14,47 @@ const CELL=12, KEY=1e5, CONTACT_PADDING=3.25;
 const TREAD=4,ROAD=3,SIDEWALK=2,GRAVEL=1,FILL=.5;
 const key=(x,z)=>Math.floor(x/CELL)*KEY+Math.floor(z/CELL);
 const q=x=>Math.round(x*5);
+
+// The return-side curb is already rendered. Take the cap from that very
+// batch, only on the two runs where the imported walk stops short of it.
+// Never put a contact across an opening or on a lower carriageway.
+function bindLeftCaps(part,b,from,to){
+ const r=part.world.route,{pos,idx}=b.solid;
+ const starts=new Map();
+ for(let s=from;s<to;s+=2){
+  const p=r.at(s),l=width(s).l-.13;
+  starts.set(Math.round((p.x+p.rx*l)*1000),[s,p.z+p.rz*l,p.y+.123])
+ }
+ for(let k=0;k+5<idx.length;k+=3){
+  const j=idx[k]*3,match=starts.get(Math.round(pos[j]*1000));
+  if(!match||Math.abs(pos[j+2]-match[1])>.001||Math.abs(pos[j+1]-match[2])>.001)continue;
+  const n=idx[k+1]*3;
+  if(Math.abs(Math.hypot(pos[n]-pos[j],pos[n+2]-pos[j+2])-.26)>.001||
+     idx[k]!==idx[k+3]||idx[k+2]!==idx[k+4])continue;
+  part.walkQuad(b.solid,k,true)
+ }
+}
+function portalApron(part,b){
+ const r=part.world.route,road=b.road,first=road.idx.length;
+ // Only the surveyed hairline openings between the upper carriageway,
+ // slip road and its kerb. Recess the overlap under the existing asphalt.
+ const strip=(rows)=>{
+  const row=([s,inner,outer])=>{
+   const p=r.at(s),edge=width(s).l;
+   return [outer,inner].map(off=>[p.x+p.rx*(edge-off),p.y-.006,p.z+p.rz*(edge-off)])
+  };
+  let a=row(rows[0]);
+  for(let i=1;i<rows.length;i++){
+   const c=row(rows[i]);
+   road.quad(a[0],a[1],c[1],c[0],part.world.winter?0xeef1f2:0xbfc0c0,[0,0,.03,.3],[0,1,0]);
+   a=c
+  }
+ };
+ strip([[4582,-.003,.008],[4584,-.003,.024],[4586,-.003,.046],[4588,-.003,.058],[4590,-.003,.058]]);
+ strip([[4588.99,.763,.806],[4589.54,.195,.265],[4589.56,.19,.247],[4589.8,.14,.181],[4590,.081,.133]]);
+ strip([[4633.1,-.01,.012],[4633.8,.157,.204],[4633.84,.165,.247],[4634.34,.66,.731]]);
+ part.triangles(road,ROAD,first,road.idx.length,true)
+}
 
 class ContactSector{
  constructor(world,index){
@@ -395,6 +436,8 @@ export class TerrainContact{
   if(part.roadsPrepared)return;
   part.roadsPrepared=true;
   part.triangles(b.road,ROAD);part.triangles(b.sidewalk,SIDEWALK);part.triangles(b.gravel,GRAVEL);
+  if(part.index===18){bindLeftCaps(part,b,4590,4626);portalApron(part,b)}
+  if(part.index===36)bindLeftCaps(part,b,9090,9102)
  }
  commit(part,b,group){
   const index=part.index;

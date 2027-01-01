@@ -27,9 +27,33 @@ const follow=(a,b,k,dt)=>mix(a,b,1-Math.exp(-dt*k));
 const arc=(a,b,k,dt)=>a+angle(b-a)*(1-Math.exp(-dt*k));
 const cssColor=v=>'rgb('+v.map(n=>Math.round(n)).join(' ')+')';
 
+// Seat-relative, underdamped response. Use an analytic step so the same
+// acceleration does not excite a different resonance on slow frames.
+function seatResponse(view,c,dt,scale){
+ const h=view.seat??={x:0,y:0,z:0,vx:0,vy:0,vz:0,up:c._dy||0};
+ if(!(dt>0))return h;
+ const moving=smooth(Math.abs(c.speed),.9,6.4)*scale;
+ const up=c._dy||0,vertical=clamp((up-h.up)/Math.max(.009,dt),-9,9);
+ h.up=up;
+ const side=clamp(c.lateralAccel/7,-1,1);
+ const turn=clamp((c.steer||0)*2.1+(c.yawRate||0)*.21,-1,1);
+ const along=clamp(c.accel/6,-1,1);
+ const decay=Math.exp(-12.4*dt),cs=Math.cos(10*dt),sn=.1*Math.sin(10*dt);
+ function move(key,rate,target){
+  const pos=h[key]-target,v=h[rate];
+  h[key]=target+decay*(pos*cs+(v+12.4*pos)*sn);
+  h[rate]=decay*(v*cs-(253.76*pos+12.4*v)*sn)
+ }
+ move('x','vx',(-.0048*side+.0028*turn)*moving);
+ move('y','vy',-.00095*vertical*moving);
+ move('z','vz',along*(along<0?.0068:.0045)*moving);
+ return h
+}
+
 export class DriverCamera{
  constructor(renderer,car,compact){
   this.renderer=renderer;this.car=car;this.mode=0;this.effects=matchMedia('(prefers-reduced-motion: reduce)').matches?.28:1;
+  this.seatScale=this.effects;
   this.fade=document.getElementById('impactShade');this.main=new T.PerspectiveCamera(46,1,.115,3700);
   this.cockpit=false;this.orbit=0;this.lift=0;this.delay=0;this.back=false;this.drag=false;this.distance=this.defaultDistance=6.38;
   this.compact=compact;this.lastMirror=-10;
@@ -59,6 +83,7 @@ export class DriverCamera{
   this.lastMirror=-10
  }
  reset(){
+  this.seat=null;
   this.arrivalFrame=0;this.yaw=null;this.pitch=0;this.sway=0;this.shock=0;this.orbit=0;this.lift=0;this.drag=false;
   this.delay=0;this.back=false;this.lastMirror=-10;
   this.reverseLook=0;this.reverseTimer=0;this.reverseLock=false;this.reverseSide=1;
@@ -171,17 +196,24 @@ export class DriverCamera{
    eye.z-=glance*.036+consoleLook*.04;
    eye.x+=consoleLook*.112;
    eye.y+=consoleLook*.026;
-   eye.z+=Math.min(.027,this.long*.024-nod*.083);
+   const seat=seatResponse(this,c,dt,this.passenger||c._flight?0:Math.min(fx,this.seatScale));
+   const blend=this.passenger||c._flight?0:1-smooth(this.jolt,.012,.22);
+   const sx=seat.x*blend-this.sway*.004,sy=seat.y*blend;
+   const sz=Math.min(.027,this.long*.024-nod*.083)+seat.z*blend;
+   // Bound only normal seat travel. Free look and impacts keep their own offsets.
+   const norm=sx*sx+sy*sy+sz*sz;
+   const limit=blend===1&&norm>.048*.048?.048/Math.sqrt(norm):1;
+   eye.z+=sz*limit;
    eye.x+=shake*.018;
    eye.y-=Math.max(0,nod)*.044;
    // Apply head motion in the seat frame, even when the chassis is inverted.
-   eye.x-=this.sway*.004;eye.y+=bump*.19;
+   eye.x+=sx*limit;eye.y+=bump*.19+sy*limit;
    jet.body.localToWorld(eye);
    cam.position.copy(eye);
    jet.body.getWorldQuaternion(cam.quaternion);
    cam.rotateY(-theta*.98-clamp(c.yawRate*.057,-.083,.083));
-   cam.rotateX(-.152-this.lift*.69+bump*.3+aimLift*.69);
-   cam.rotateZ(this.sway*.00117*fx+shake*.012);
+   cam.rotateX(-.152-this.lift*.69+bump*.3+aimLift*.69+(seat.z*.42+seat.y*.10)*blend);
+   cam.rotateZ(this.sway*.00117*fx+shake*.012-seat.x*.93*blend);
    cam.fov=(vertical?82:wide?68.5:72.5)+this.zoom*6.52+this.long*1.72;
    cam.near=.016;
    if(vertical)cam.rotateY(this.passenger?.138:-.138)

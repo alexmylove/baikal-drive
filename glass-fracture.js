@@ -138,8 +138,11 @@ export function glassDamage(){
     stamp(i,x,y,impact,true);
    }
   },
-  impact({x,z,impact,nx=0,nz=0}){
+  impact({x,z,impact,nx=0,nz=0,y=.58,ground=false}){
    if(!Number.isFinite(impact)||impact<5.4)return;
+   // A low sill/valance landing is below the glass. Only transmit the
+   // existing severe-impact load through the pillars in this case.
+   if(ground&&y<.45&&impact<19)return;
    const side=x<0?-1:1,energy=smooth(impact,6,24);
    if(z< -1.32&&impact>7.5){
     stamp(0,side*(.455+.124*clamp(Math.abs(x),0,1)),.156+energy*.091,impact);

@@ -232,7 +232,39 @@ function wc(world,b,g){
  roadSign(g,p,0,1.663,.808,.417,.235,plaque,Math.PI);
  footprint(b,p,1.512,1.533,2.492,'wc-14091109743')
 }
+// OSM towers and double-circuit line bearings. Approximate steel profile.
+// One footing and one low upright contact per leg, no invisible centre box.
+function lineTower(world,b,x,z,h,id){
+ const p=axis(x,world.ground(x,z),z,h),M=b.metal;
+ const steel=0x747e83,light=0xa9ada9,foot=world.winter?0xcbd1d3:0x96948b;
+ const rod=(a,c,r=.055,col=steel)=>M.rod(a,c,r,col,4);
+ const levels=[[.46,.98],[3.3,.98],[8,.83],[13,.71],[17,.58],[21,.46],[25,.34]];
+ for(let i=0;i<4;i++){
+  const u=[1,1,-1,-1][i],v=[1,-1,-1,1][i];
+  const corner=(k,j=0)=>at(p,(i%2&&j?-u:u)*levels[k][1],levels[k][0],(i%2||!j?v:-v)*levels[k][1]);
+  const [a,y,c]=corner(0),base=Math.min(world.ground(a,c)-.32,y-.3);
+  const leg=axis(a,base,c,h),key='tower-'+id+'-'+i;
+  b.solid.box(leg,0,0,0,.465,y-base,.465,foot);
+  footprint(b,leg,.465,.465,y-base,key);
+  b.physical?.circle(a,y,c,.124,levels[1][0]-levels[0][0],'local-'+key+'-post');
+  for(let k=1;k<levels.length;k++){
+   rod(corner(k-1),corner(k),k<3?.124:.084);
+   rod(corner(k),corner(k,1),.061);
+   if(k===1)continue;
+   rod(corner(k-1),corner(k,1));
+   if(!world.mobile)rod(corner(k-1,1),corner(k),.042,light)
+  }
+ }
+ for(const side of [-1,1])for(const j of [0,1,2]){
+  const y=16+j*4,w=side*(j===1?4.7:3.72),tip=at(p,w,y);
+  for(const z of [-.35,.35])rod(at(p,0,y,z),tip,.087);
+  rod(at(p,0,y+1.41),tip,.065,light);
+  rod(tip,at(p,w,y-1.26),.125,0x535f5b)
+ }
+}
 export function mappedDetails(world,b,g,i){
+ if(i===15)lineTower(world,b,-16690.810,-13830.872,1.222,6373470223);
+ if(i===27)lineTower(world,b,-14857.878,-11817.586,.581,10951376398);
  if(i===284)litter(world,b,21930.27,33383.51,5063311601,.118);
  if(i===284)litter(world,b,21993.26,33456.25,5063311599,.118);
  if(i===283)litter(world,b,21841.11,33281.2,5063311603,.118);

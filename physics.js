@@ -232,6 +232,7 @@ class FreeChassis {
     this.L.y -= c.yawRate*YAW_I;
     this.points = [];
     this.roofLoad = 0;
+    this.shellDelay = 0;
     this.sleep = 0;
   }
 
@@ -337,6 +338,10 @@ class FreeChassis {
           c.roofImpact={x,y,z,nx:Math.sign(x),nz:0,impact,roof:true};
         }
       }
+      // Keep the local hull sample until the impulse solver tells us
+      // which contact actually took the load. Ignore tyres and roof.
+      p.shell=!tyre&&closing>5.5&&SHELL[i-4][1]<1.4?SHELL[i-4]:null;
+      p.closing=closing;
       if(closing>5.5)c.landingHit=Math.max(c.landingHit,closing);
       p.arm.copy(r);p.normal=0;p.bounce=closing>1.8?.08*closing:0;
       p.friction.set(0,0,0);p.mu=Math.min(.57,c._mu*.58);
@@ -346,6 +351,25 @@ class FreeChassis {
     for(let n=0;n<12;n++)for(let k=0;k<count;k++){
       const p=this.points[n%2?count-k-1:k];
       this.contact(c,p,true);this.contact(c,p,false);
+    }
+    // A landing can hit a bumper, shoulder or lower sill before the
+    // wheels. Reuse the normal impact channel and the existing contacts.
+    // Send at most one loaded corner per bounce, never a tyre landing.
+    if(this.shellDelay>0)this.shellDelay-=h;
+    if(count&&this.shellDelay<=0&&c.landingHit>5.5){
+      let hit=null;
+      for(let i=0;i<count;i++){
+        const p=this.points[i];
+        if(p.shell&&p.normal>MASS*.65&&(!hit||p.normal>hit.normal))hit=p;
+      }
+      if(hit&&hit.closing>(c.lastImpact?.speed??0)){
+        const [sx,sy,sz]=hit.shell;
+        // Project world down into the car's local horizontal axes.
+        const nx=-2*(q.x*q.y+q.w*q.z),nz=2*(q.w*q.x-q.y*q.z);
+        c.lastImpact={x:x+hit.arm.x,z:z+hit.arm.z,nx:0,nz:0,speed:hit.closing,
+          body:{x:sx,y:sy,z:sz,nx,nz,impact:hit.closing,ground:true}};
+        this.shellDelay=.16
+      }
     }
     // Finite contact patch on the roof or sill dissipates rocking energy.
     // No damping torque or target orientation in free flight.

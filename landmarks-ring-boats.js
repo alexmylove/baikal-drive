@@ -66,10 +66,10 @@ export function moor(b,s,d,yaw,length,variant,roofed=false){
 
 // The spectator views these narrow finger piers obliquely from the road.
 // The upper landing joins the road terrace and the steps meet the low float.
-export function finger(b,from,to,height=3.208,width=1.214,stairs=9,timber=true){
+export function finger(b,from,to,height=3.208,width=1.214,stairs=9,timber=true,stairRun){
   const length=span(from,to),yaw=heading(from,to)+PI/2;
   b.site(from,yaw,()=>{
-    const H=.572,D=length,run=Math.min(D*.64,(height-H)*1.627);
+    const H=.572,D=length,run=Math.min(D*.64,stairRun??(height-H)*1.627);
     const W=width,finish=b.winter?snow:timber?deck:0xadaba5;
     b.box(0,H-.489,(run+D)*.5,W,.492,D-run,black);
     b.box(0,H-.087,(run+D)*.5,W+.097,.116,D-run,finish);

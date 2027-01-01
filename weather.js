@@ -55,11 +55,12 @@ void main(){
 `;
 const fallVertex=`
  attribute float seed;attribute vec2 corner;
+ uniform vec2 flurry;
  uniform float time,snow,rain,storm,roof,ground;
  uniform vec3 velocity;
  uniform mat4 bodyFromWorld;
  uniform vec4 lampMask,cone;
- varying vec2 uvp;varying float alpha,flake,lit;
+ varying vec2 uvp;varying float alpha,flake,lit,spin;
  float beam(vec3 p,float side){
   vec3 q=p-vec3(side*.677,.71,-2.031);
   float z=-q.z;
@@ -96,25 +97,59 @@ const fallVertex=`
   vec3 local=(bodyFromWorld*vec4(cameraPosition+p,1.)).xyz;
   // No particles inside the shell, through the bonnet, or in the space
   // where smaller simulated grains actually collide with the glass.
+  // Reuse a small fraction of snow quads for near powder during a slide.
+  // Both banks decay independently. All centres stay outside the bonnet.
+  float puff=-1.;
+  if(seed>.967&&snow>.001){
+   float side=seed>.9835?1.:-1.;
+   float strength=side>0.?flurry.y:flurry.x;
+   float t=fract(position.z+time*(1.9+.9*fract(position.x)));
+   if(strength>.005+.58*fract(position.z*1.14)){
+    vec3 bank=vec3(side*(.99+1.55*fract(position.y)+.43*t),
+      .83+.48*t+.95*fract(position.z*2.7),-4.39+2.01*t+.61*fract(position.x));
+    p+=(bank-local)*mat3(bodyFromWorld);
+    local=bank;d=length(p);
+    puff=strength*smoothstep(0.,.26,t)*(1.-smoothstep(.53,1.,t));
+   }
+  }
   float hull=max(max(abs(local.x)-.96,abs(local.z-.12)-2.36),local.y-1.51);
   float mask=smoothstep(.74,1.63,d)*(1.-smoothstep(14.,19.,d))*smoothstep(-.16,.045,hull);
+  // Let the near stream continue over the bonnet. Its centre stays
+  // outside the windscreen. The final centimetres use triangle contacts.
+  float forward=smoothstep(1.34,2.1,-local.z)*(1.-smoothstep(3.,6.,-local.z));
+  float nearSnow=flake*forward*smoothstep(.94,1.22,local.y)*(1.-smoothstep(.88,1.93,abs(local.x)));
+  mask=max(mask,nearSnow*smoothstep(.71,1.17,d));
   mask*=smoothstep(-.12,.06,p.y+cameraPosition.y-ground);
+  spin=seed*53.+time*(.61+seed*.71);
   lit=lampMask.x*beam(local,-1.)+lampMask.y*beam(local,1.)+lampMask.z*fogBeam(local,-1.)+lampMask.w*fogBeam(local,1.);
   vec4 v=viewMatrix*vec4(cameraPosition+p,1.);
   vec3 u=mat3(viewMatrix)*(air-velocity);
   vec2 slope=u.xy-u.z*v.xy/min(-.95,v.z);
-  vec2 a=normalize(slope+vec2(.0001)),b=vec2(-a.y,a.x);
+  // corner.x follows b, corner.y follows a. Keep the quad front-facing.
+  vec2 a=normalize(slope+vec2(.0001)),b=vec2(a.y,-a.x);
   float l=mix(clamp(length(slope)*.0065,.027,.31),.008+.01*seed+min(.045,length(slope)*.00168),flake);
   float w=mix(.0026+d*.00029,.004+.009*seed+d*.00061,flake);
+  w*=1.+.32*nearSnow;
+  l=mix(l,min(l,w*2.7),flake*forward);
+  if(puff>=0.){
+   w+=puff*(.014+.034*fract(position.y*3.3));
+   l=mix(l,w*1.14,puff);
+   mask*=.36*puff;spin=-1.;
+  }
   v.xy+=a*l*corner.y+b*w*corner.x;
   uvp=corner;alpha=mask*amount*mix(.36,.79,flake)*roof;
   gl_Position=projectionMatrix*v;
  }
 `;
 const fallFragment=`
- varying vec2 uvp;varying float alpha,flake,lit;uniform float flash;
+ varying vec2 uvp;varying float alpha,flake,lit,spin;uniform float flash;
  void main(){
-  float v=alpha*(1.-smoothstep(.067,1.,dot(uvp,uvp)));
+  float q=dot(uvp,uvp);
+  if(flake>.5&&alpha>.12&&spin>=0.){
+   float a=atan(uvp.y,uvp.x+.00001)+spin;
+   q*=1.+.26*cos(6.*a)+.107*sin(12.*a+spin);
+  }
+  float v=alpha*(1.-smoothstep(.067,1.,q));
   if(v<.002)discard;
   vec3 c=mix(vec3(.39,.5,.68),vec3(.72,.805,.92),flake)+flash*.43;
   c+=vec3(1.,.817,.58)*lit*mix(.76,1.86,flake);
@@ -138,6 +173,7 @@ function precipitation(u,compact){
 export class Weather{
  constructor(scene,jet,compact){
   this.u=U({night:0,bodyFromWorld:new T.Matrix4(),lampMask:new T.Vector4(0,0,0,0),cone:new T.Vector4(),time:0,overcast:0,storm:0,snow:0,rain:0,flash:0,roof:1,ground:0,bolt:new T.Vector3(),velocity:new T.Vector3(),horizon:new T.Color()});
+  this.u.flurry={value:new T.Vector2()};
   this.sky=new T.Mesh(new T.SphereGeometry(2900,38,19),new T.ShaderMaterial({uniforms:this.u,
    vertexShader:`varying vec3 dir; void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);${mobile?'gl_Position.z=gl_Position.w;':''}}`,
    fragmentShader:weatherSky,side:T.BackSide,depthWrite:false,transparent:true}));
@@ -145,6 +181,7 @@ export class Weather{
   this.particles=precipitation(this.u,compact);
   scene.add(this.sky,this.particles);
   this.glass=new Windshield(jet);this.contact=new GlassContact(jet.body);
+  this.contact.mesh.material.uniforms.glintTint=this.glass.u.glintTint;
   this.puddles=new Puddles(compact);
   this.rand=rng(2525);
   this.reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -158,11 +195,35 @@ export class Weather{
   }
   this.kind=kind;
   if(instant){
+   this.u.flurry.value.set(0,0);
    this.rain=kind==='rain'?.7:+(kind==='storm');
    this.snow=+(kind==='snow');this.storm=+(kind==='storm');
    this.wet=this.rain;this.cloud=+(kind!=='sun');
    this.glass.reset();this.puddles.reset()
   }
+ }
+ // Sample the day cycle's existing local lights once for all glass surfaces.
+ moisture(L,c,dt,snow,cockpit,body){
+  const tint=this.glass.u.glintTint.value,lamps=L.cycle?.lights;
+  const night=L.night||0;
+  tint.setRGB(.91-.34*night,.96-.25*night,1.-.08*night);
+  if(lamps&&night>.001){
+   const e=body.matrixWorld.elements;
+   let r=0,g=0,b=0,w=0;
+   for(let i=0;i<lamps.length;i++){
+    const a=lamps[i];if(!a.visible||a.intensity<=0)continue;
+    const d2=(a.position.x-e[12])**2+(a.position.y-e[13])**2+(a.position.z-e[14])**2;
+    const k=a.intensity*Math.max(0,1-d2/(a.distance*a.distance))**2/(18+d2);
+    r+=k*a.color.r;g+=k*a.color.g;b+=k*a.color.b;w+=k
+   }
+   const gain=1/(.37+w);
+   tint.setRGB((.37*tint.r+1.86*r)*gain,(.37*tint.g+1.86*g)*gain,(.37*tint.b+1.86*b)*gain)
+  }
+  const bank=this.u.flurry.value,side=c.lateralSpeed||0;
+  if(!cockpit||snow<.01||dt>.16){bank.set(0,0);return}
+  const powder=smooth(Math.abs(c.speed),4,10)*smooth(Math.abs(side),.82,2.7);
+  bank.x=drift(bank.x,side<0?powder:0,side<0?14:6,dt);
+  bank.y=drift(bank.y,side>0?powder:0,side>0?14:6,dt)
  }
  update(stage,dt){
   this.elapsed+=dt;
@@ -211,6 +272,7 @@ export class Weather{
   u.velocity.value.set(c.vx,Math.sin(c.slopePitch)*c.speed,c.vz);
   stage.jet.body.updateWorldMatrix(true,false);
   u.bodyFromWorld.value.copy(stage.jet.body.matrixWorld).invert();
+  this.moisture(L,c,dt,snow,view.cockpit&&!stage.walk?.active,stage.jet.body);
   u.lampMask.value.copy(stage.projectors.beamMask);u.cone.value.copy(stage.projectors.cone);
   this.sky.position.copy(cam.position);this.sky.visible=cloud>.001;
   this.particles.visible=rain+snow>.01;
@@ -220,7 +282,9 @@ export class Weather{
   precip.setDrawRange(0,desktopTier===2?Math.min(precip.index.count,6*(desktopEco?2100:4000)):desktopTier===1?Math.min(precip.index.count,6*7500):precip.index.count);
   sim.route.wetness=wet;sim.route.snowfall=this.snow;
   this.glass.update({dt,time:t,rain:rain*close,snow:snow*close,storm,speed:c.speed,cockpit:view.cockpit&&!stage.walk?.active,engine:sim.engine});
-  this.contact.update(stage,dt);
+  const tier=mobile||stage.eco||stage.style==='low'||stage.compact&&stage.style!=='high'?2:
+   stage.style==='medium'?1:desktopTier;
+  this.contact.update(stage,dt,tier);
   this.puddles.update(stage,dt,t,wet,storm);
  }
 }

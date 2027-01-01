@@ -379,7 +379,13 @@ export function bayApartments(world,b,id,a,c,h,end){
 // the photographed end of No.198, August 2024. The central painted
 // artwork is deliberately not copied; only architectural components.
 // Other colours are conservative approximations rather than a survey.
-const panelRowColours={80579586:0xd0c8b9,80579598:0xc9c9bf,80579591:0xcfc5bb,80579624:0xcac0bf,101005053:0xc6c9c9};
+// Five-storey panel buildings on both sides, including Nos.161/163.
+// Window rhythm and muted finishes are typological estimates.
+const panelRowColours={
+ 80579453:0xcac0bf,80579473:0xc6c9c9, // 161, 163
+ 80579573:0xd0c8b9,80579677:0xc9c9bf, // 178, 180
+ 80579424:0xcfc5bb,80579538:0xd0c8b9, // 184, 186
+ 80579586:0xd0c8b9,80579598:0xc9c9bf,80579591:0xcfc5bb,80579624:0xcac0bf,101005053:0xc6c9c9};
 export const panelRowTone=id=>panelRowColours[id];
 
 // Baikalskaya 207, opposite Tsvetnoy Park. June 2026 street views

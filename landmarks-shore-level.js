@@ -41,6 +41,9 @@ export function retainingProfile(s,d,bank,h,y){
 export function shoreVisual(p,h){
   // The detailed beach is collected by terrain-contact as gravel.
   if(p.s>71666&&p.s<71815&&p.d>1.91&&p.d<p.bank+6)return Math.min(h,-.77);
-  if(p.d<3.015||p.d>p.bank+6||!isRetained(p.s))return h;
+  // One grid vertex under the footway at the start of the quay. Its
+  // seaward triangles otherwise protrude above the first gravel row.
+  const approach=p.s>68254&&p.s<68255&&p.d>7.5&&p.d<8;
+  if(p.d<3.015||p.d>p.bank+6||(!approach&&!isRetained(p.s)))return h;
   return Math.min(h,(p.bank-p.d)*.102-.746);
 }

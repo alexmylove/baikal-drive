@@ -583,7 +583,11 @@ function landing(b){
     }
   }
   const pier=lines[864525028];
-  finger(b,xyz(72187.68,42.71),pier[0],3.242,1.582,11);
+  // Way 864525028 maps the deck. Carry its axis through the stairs
+  // so the last tread meets the landward endpoint. Fit the stairs to the game bank.
+  const [tip,,heel]=pier,height=2.71,run=2.60,ratio=run/span(heel,tip);
+  const approach=heel.map((p,i)=>p+(p-tip[i])*ratio);
+  finger(b,approach,tip,height,1.582,11,true,run);
   const a=xyz(72019.9,28.432),c=xyz(72036.7,30.689);
   b.shared?.solid?.contact?.box((a[0]+c[0])/2,2.605,(a[1]+c[1])/2,-heading(a,c),span(a,c),6.213,.771,'landing');
   b.site(a,heading(a,c),()=>{

@@ -125,6 +125,14 @@ function gravelRow(batch,seg,winter){
 }
 function beachStrip(batch,a,c,winter){
   const A=gravelRow(batch,a,winter),B=gravelRow(batch,c,winter);
+  if(a.s===68254&&c.s===68255){
+    // At the first end wall the inner edge steps seaward. Continue the
+    // last gravel triangle to the landward foot of that same wall.
+    const corner=batch.pos.length/3,h=batch.pos[3*B+1];
+    batch.vertex(xyz(c.p,wallInner-.032,h),[0,1,0],winter?0xb7d7f0:0xb1aaa0,
+      batch.uv[2*B]-.18,batch.uv[2*B+1]-.14);
+    batch.idx.push(A,B,corner)
+  }
   for(let i=0;i<8;i++)batch.idx.push(A+i,A+i+1,B+i+1,A+i,B+i+1,B+i);
 }
 

@@ -105,10 +105,13 @@ export class SpeedCameras{
   freeRead(j.read);
   if(!j.workerMode)j.sceneCount=j.builder?{car:j.builder.shot.nodes.length,world:j.builder.worldCount,tri:j.builder.shot.tri+j.builder.worldTri}:null;
   releaseBuild(j.builder);j.read=j.pixels=j.builder=j.shot=j.cams=null;j.finished=true;
-  // Notice timing is independent of capture timing. Promote the next
-  // physical event immediately instead of blocking it behind the 5s toast.
+  this.enqueueFinished(j,now)
+ }
+ enqueueFinished(j,now){
+  // When both display slots are occupied, keep this completed roll in
+  // its existing active slot. Never evict older photos to make room.
+  if(this.notices.length>=2)return;
   this.notices.push(j);
-  if(this.notices.length>2){const old=this.notices.shift();this.releaseJob(old);this.overflow={event:old.event,created:old.created}}
   this.active=this.pending;this.pending=null;if(this.active)activate(this.active,now)
  }
  present(now){
@@ -119,11 +122,12 @@ export class SpeedCameras{
   // or its bounded photo lifetime ends; don't cancel it with the next toast.
   if(this.shown?.workerPending&&now<this.shown.created+MAX_PHOTO_LATE+300)return;
   if(this.shown?.readyAt&&now-this.shown.readyAt<2000)return;
-  if(n&&now>=n.created+NOTICE_DELAY){
+  const older=this.overflow&&(!n||this.overflow.created<n.created);
+  if(!older&&n&&now>=n.created+NOTICE_DELAY){
    this.notices.shift();this.lastShown=now;
    this.recordNotice(n,now);
    this.show(n,n.event)
-  }else if(!n&&this.overflow&&now>=this.overflow.created+NOTICE_DELAY){
+  }else if(older&&now>=this.overflow.created+NOTICE_DELAY){
    const q=this.overflow;this.overflow=null;this.lastShown=now;this.show({event:q.event,created:q.created,photos:[],sizes:photoSizes(this.stage,true)},q.event)
   }
  }
@@ -131,6 +135,7 @@ export class SpeedCameras{
   if(this.suspended||document.hidden||document.body.dataset.state!=='play')return;
   const j=this.active,safe=()=>this.slack(deadline);
   if(j){
+   if(j.finished){this.present(now);this.enqueueFinished(j,now);return}
    if(j.workerMode){if(!j.workerPending||now>=j.created+NOTICE_DELAY-35)this.finish(j,now);this.present(now);return}
    if(!j.sizes){
     j.slow=this.gap>35||this.stage.compact||this.stage.eco||this.stage.style==='low';j.sizes=photoSizes(this.stage,j.slow)

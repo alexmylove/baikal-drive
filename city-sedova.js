@@ -497,7 +497,7 @@ function quarterGuide(world,b,g,porch){
   indices.push(start,start+2,start+1,start+2,start+3,start+1)
  }
  const a=(cut-5)/W,t=cut/W;
- panel(porch,-5.785,7.746,-2.091,3.076,.771,[[0,1],[a,1],[0,0],[a,0]]);
+ panel(porch,-5.785,7.342,-3.488,2.973,.698,[[0,1],[a,1],[0,0],[a,0]]);
  panel(post,0,1.296,-.047,.847,1.979,[[1,1],[1,0],[t,1],[t,0]]);
  for(const [key,data,n] of [['position',pos,3],['normal',norm,3],['uv',uv,2]])
   m.geometry.setAttribute(key,new Float32BufferAttribute(data,n));
@@ -695,7 +695,18 @@ function entranceSquare(world,b,g){
  }
  // Retain the fascia under the porch without a rail across the new glass.
  S.box(p,0,4.045,-1.616,l+.129,.101,.144,0x446450);
- S.box(p,-5.785,7.347,-1.93,3.119,.147,.228,pine);
+ // July 2026: the porch has its own lower projecting eave over
+ // the landing. The lettering sits on that eave, below the main trim.
+ const hood=-5.785;
+ S.box(p,hood,6.925,-2.472,3.108,.138,2.064,pine);
+ S.box(p,hood,7.063,-2.474,3.181,.065,2.134,winter?0xe4e9e9:0x366054);
+ band(S,p,hood,6.94,-3.512,3.108,.072,0xe4dcc2);
+ band(S,p,hood,7.038,-3.548,3.196,.036,0x263e39);
+ for(const side of [-1,1]){
+  const x=hood+side*1.418;
+  S.box(p,x,6.84,-2.445,.113,.085,1.957,0x4f3930);
+  S.box(p,x,7.126,-3.451,.054,.165,.074,0x3c4740)
+ }
  quarterGuide(world,b,g,p);
 }
 function plaza(world,b){

@@ -549,7 +549,7 @@ export class Scenery{
  }
  async batch(n){
   if(!this.parts.has(n)){
-   const task=fetch(new URL('geo/sector-'+String(n).padStart(3,'0')+'.json',import.meta.url)).then(r=>{if(!r.ok)throw Error('Не загружен участок №'+n);return r.json()});
+   const task=fetch(new URL('geo/sector-'+String(n).padStart(3,'0')+'.json'+(n===10||n===11?'?v=r109-city-sector':'') ,import.meta.url)).then(r=>{if(!r.ok)throw Error('Не загружен участок №'+n);return r.json()});
    this.parts.set(n,task);
    task.catch(()=>{if(this.parts.get(n)===task)this.parts.delete(n)})
   }

@@ -410,7 +410,9 @@ export function villageYards(b,world,tree){
  };
  strip(122.6,122.6,-3.591,-11.53,2.26,0x9c9788);
  strip(236,236,-3.591,-5.08,2.12,0xafa48a);
- strip(426.7,427.9,3.591,6.87,2.8,0x968c7e);
+ // Keep the existing gravel apron inside the 4.30 m opening. Centre
+ // it on the two set-back gate leaves in port-overlook, not the right post.
+ strip(425.1,425.22,3.591,6.87,2.8,0x968c7e);
  strip(334.72,334.72,3.591,7.13,4.79,0x9b9584);
  for(const [a,c,d,paint,h,solid] of [
   [88,108,-6.79,0x32734f,1.52,true],[129,154,-7.31,0x826149,1.16,false],
@@ -451,17 +453,17 @@ export function villageYards(b,world,tree){
   [[342.8,4.8],[373.2,4.56]],
   [[373.2,4.56],[382.5,4.49],[398,5.06],[410,5.62]]
  ];
- const fence=(run,sample=point,joinsGate=false)=>{
-  const start=run[0][0],cross=start===87.8,wood=start===128,green=start===373.2;
-  const height=cross?1.1:wood?1.23:1.75;
+ const fence=(run,sample=point,joinsGate=false,clinic=false)=>{
+  const start=run[0][0],cross=start===87.8,wood=start===128,green=start===373.2||clinic;
+  const height=cross?1.1:wood?1.23:clinic?1.49:1.75;
   let a=sample(...run[0]);
-  S.box(a,0,-.28,0,.126,height+.36,.126,oak);
+  if(!clinic)S.box(a,0,-.28,0,.126,height+.36,.126,oak);
   for(let j=1;j<run.length;j++){
    const [m,d]=run[j-1],[u,v]=run[j],n=Math.ceil(Math.hypot(m-u,d-v)/2.53);
    for(let k=1;k<=n;k++){
     const t=sample(m+(u-m)*k/n,d+(v-d)*k/n);
     if(!joinsGate||j<run.length-1||k<n)S.box(t,0,-.28,0,.126,height+.36,.126,oak);
-    S.contact?.edge(at(a),at(t),.062,height,'village-fence');
+    S.contact?.edge(at(a),at(t),.062,height,clinic?'clinic-287000385':'village-fence');
     const angle=Math.atan2(t.z-a.z,t.x-a.x);
     const p=(u,y,v=.01)=>{
      const x=a.x+(t.x-a.x)*u,h=a.y+(t.y-a.y)*u,z=a.z+(t.z-a.z)*u;
@@ -493,6 +495,13 @@ export function villageYards(b,world,tree){
   }
  };
  for(const run of runs)fence(run);
+ // Gorkogo 12, OSM 287000385. The mapped gate is too close to the
+ // widened shoulder, so follow the existing game posts on either side.
+ // Keep the road clear and stop at 2906663200 before the steep shore.
+ // The green horizontal profile continues the last observed panel.
+ const tie=point(410,5.62),pole=point(413,5.94),groundFrame=(x,z)=>axis(x,world.ground(x,z),z);
+ fence([[tie.x,tie.z],[pole.x,pole.z],[22869.22,34332.296]],groundFrame,true,true);
+ fence([[22873.188,34333.955],[22906.12,34341.5]],groundFrame,false,true);
  // OSM 287000385 turns inland at 8184398465 beside the convex mirror.
  // Join the existing left post of 8184398480 in port-overlook.js,
  // leaving the mapped private driveway and the road shoulder open.

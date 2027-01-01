@@ -389,14 +389,41 @@ function portal(b,g,p,world){
  for(const [h,w] of [[2.27,.45],[2.378,.605],[2.492,.735],[2.606,.563]])
   band(S,q,4.202,h,-.147,w,.032,0x72594d);
  // Granite plaque on the left pier between pharmacy and main entrance.
- // Abstract bronze inset only. The portrait and event banner are omitted.
+ // September 2026: stone on a pale mounting panel, four corner
+ // studs and a raised bronze bust. Abstract planes, no facial likeness.
  const plaque=-4.212;
  S.box(q,plaque,1.452,-.123,.832,1.36,.096,0x55595a);
- band(S,q,plaque,1.48,-.181,.774,1.294,0xb8b9b7);
- for(let j=0;j<12;j++){
-  const t=j*Math.PI/6,u=t+Math.PI/6;
-  const point=v=>at(q,plaque+.225*Math.cos(v),2.347+.288*Math.sin(v),-.199);
-  S.tri(at(q,plaque,2.347,-.199),point(t),point(u),j<6?0x77583e:0x624730,undefined,[-q.fx,0,-q.fz])
+ band(S,q,plaque,1.278,-.081,1.398,1.742,0xd1d7dc);
+ S.box(q,plaque,1.449,-.121,1.057,1.369,.11,0x656467);
+ band(S,q,plaque,1.467,-.181,1.025,1.331,0xa7a6a4);
+ for(const x of [-.454,.454])for(const y of [1.543,2.713])
+  S.box(q,plaque+x,y-.018,-.192,.036,.036,.027,0x3c3934);
+ // The bottom of the relief clears the existing two inscription panels.
+ const bust=(x,y,d)=>at(q,plaque+x,y,-d);
+ const courses=[[2.084,.302,.227],[2.178,.348,.258],[2.228,.291,.257],[2.3,.115,.235],[2.335,.105,.264],
+  [2.395,.137,.279],[2.519,.144,.296],[2.611,.122,.272],[2.658,.075,.243],[2.667,.041,.219]];
+ for(let j=1;j<courses.length;j++){
+  const [a,u,d]=courses[j-1],[h,v,e]=courses[j];
+  for(const k of [-1,1]){
+   const A=bust(0,a,d),B=bust(u*k,a,.213),C=bust(v*k,h,.213),D=bust(0,h,e);
+   const L=bust(u*k,a,.181),R=bust(v*k,h,.181);
+   if(k>0){S.quad(A,B,C,D,0x493a30);S.quad(B,L,R,C,0x322c27)}
+   else{S.quad(B,A,D,C,0x584638);S.quad(L,B,C,R,0x3c332c)}
+  }
+ }
+ for(const k of [-1,1]){
+  const lapel=(u,h,d,v,g,e,w,i,f)=>{
+   const A=bust(u*k,h,d),B=bust(v*k,g,e),C=bust(w*k,i,f);
+   S.tri(A,k>0?B:C,k>0?C:B,k>0?0x655040:0x79614b,undefined,[-q.fx,0,-q.fz])
+  };
+  lapel(.021,2.104,.254,.178,2.216,.247,.104,2.294,.245);
+  lapel(.031,2.199,.263,.093,2.287,.249,.012,2.246,.258)
+ }
+ for(const [j,up] of [[0,false],[courses.length-1,true]]){
+  const [h,w,d]=courses[j],l=up?-w:w;
+  const A=bust(l,h,.213),B=bust(-l,h,.213);
+  S.quad(A,B,bust(-l,h,.181),bust(l,h,.181),0x43362e);
+  S.tri(A,bust(0,h,d),B,0x493b32,undefined,[0,up?1:-1,0])
  }
  S.box(q,0,5.256,-1.12,7.34,.086,2.64,snow?chalk:al);
  S.box(q,0,4.52,.28,10.84,1.24,1.21,chalk);

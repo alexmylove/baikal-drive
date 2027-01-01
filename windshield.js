@@ -84,6 +84,7 @@ export const paneVertex=`
 const fragment=`
  varying vec2 plane;
  varying float level;
+ uniform vec3 glintTint;
  uniform vec2 advection;
  uniform vec2 runoff;
  uniform sampler2D swept;
@@ -109,7 +110,7 @@ const fragment=`
   float fall=smoothstep(.43,1.,age);
   vec2 center=vec2(.23+.54*rnd,.37+.45*k);
   vec2 d=fract(g)-center;
-  float slide=step(.6,rnd)*fall;
+  float slide=pane<.5&&inside>.5?0.:step(.6,rnd)*fall;
   vec2 drag=pane<.5?vec2(0.,mix(.31,-.43,speed)):pane>1.5?vec2(-sideFlow*.64,.31-.23*speed):vec2(0.,.28);
   d+=drag*slide;
   d.y*=.82+.24*rnd-.14*flow;
@@ -121,8 +122,8 @@ const fragment=`
   float glint=exp(-19.*dot(h-vec2(-.3,.57),h-vec2(-.3,.57)));
   float sheen=exp(-9.*dot(h-vec2(.05,-.65),h-vec2(.05,-.65)));
   float edge=smoothstep(.59,.93,length(h));
-  vec3 col=mix(vec3(.012,.026,.037),vec3(.65,.83,.97),clamp(.091-.32*h.y+.38*edge+sheen*.7,0.,1.));
-  col+=vec3(glint*3.4);
+  vec3 col=mix(vec3(.012,.026,.037),vec3(.65,.83,.97),clamp(.091-.32*h.y+.38*edge*(1.-1.53*inside)+sheen*.7,0.,1.));
+  col+=glintTint*glint*3.4;
   col=mix(col,vec3(.85,.89,.98),frost*(1.-smoothstep(.1,.35,age))*.83);
   float film=shape*(.36+.44*glint+.13*edge+.09*flow);
   return vec4(col,film*presence);
@@ -150,7 +151,7 @@ const fragment=`
   float shape=1.-smoothstep(.62,1.14,length(d));
   float glint=exp(-9.*dot(d-vec2(-.43,.35),d-vec2(-.43,.35)));
   float tone=clamp(.24-.43*d.y+.18*abs(d.x),0.,1.);
-  vec3 col=mix(vec3(.31,.44,.53),mix(vec3(.019,.032,.06),vec3(.91,.97,1.),tone)+glint*3.,shape);
+  vec3 col=mix(vec3(.31,.44,.53),mix(vec3(.019,.032,.06),vec3(.91,.97,1.),tone)+glintTint*glint*3.,shape);
   return vec4(col,max(.16*tail,shape*(.43+.4*glint))*live);
  }
  void main(){
@@ -160,11 +161,18 @@ const fragment=`
   vec2 q=plane+vec2(seed,.17*seed);
   vec4 a=bead(q,36.,.24,fresh,0.,air);
   vec4 b=bead(q,78.,12.87,fresh,0.,air);
-  vec2 drift=pane<.5?-advection*.54:pane>1.5?-runoff*.57:vec2(0.,time*.029);
-  vec4 c=bead(q+drift,23.,4.72,fresh,1.,air);
-  vec4 d=a.a>b.a?a:b;if(c.a>d.a)d=c;
-  vec4 e=trickles(plane,fresh,air);
-  if(e.a>d.a)d=e;
+  vec4 d=a.a>b.a?a:b;
+  // Actual cockpit runoff and melting grains are drawn by GlassContact.
+  // Keep the fine suspended beads, but don't slide a second film over them.
+  if(pane>.5||inside<.5){
+   vec2 drift=pane<.5?-advection*.54:pane>1.5?-runoff*.57:vec2(0.,time*.029);
+   vec4 c=bead(q+drift,23.,4.72,fresh,1.,air);if(c.a>d.a)d=c;
+   vec4 e=trickles(plane,fresh,air);if(e.a>d.a)d=e;
+  }else{
+   // In pane metres, fine beads gather above the blade tips and by the posts.
+   float fringe=max(smoothstep(.43,.64,abs(plane.x)),smoothstep(.48,.75,plane.y));
+   d.a*=mix(.32,1.08,fringe);
+  }
   float fog=.014+.018*fresh;
   float amount=intensity*(pane>1.5?smoothstep(.93,.947,level):1.);
   float wet=d.a*amount*(1.-frost*.48);
@@ -195,6 +203,7 @@ export class Windshield{
   this.jet=jet;
   this.u=Object.fromEntries(['intensity','time','frost','cycle','speed','swept','parked','inside'].map(x=>[x,{value:0}]));
   this.u.advection={value:new T.Vector2()};this.u.runoff={value:new T.Vector2()};
+  this.u.glintTint={value:new T.Color(1,1,1)};
   this.u.sideFlow={value:0};this.reset()
  }
  reset(){
