@@ -482,6 +482,51 @@ function filmSectorReady(world,i){
  }
  return true
 }
+// Babr / 3 Iyulya. Sector 8 owns this raised pavement, including its
+// rounded end. Follow the existing edge without adding a second deck.
+function babrMarker(r,b){
+ const edge=[[-17982.143,-14054.683],[-17986.566,-14057.357],[-17987.242,-14057.583],
+  [-17987.967,-14057.458],[-17988.518,-14056.982],[-17988.742,-14056.282],
+  [-17988.643,-14055.607],[-17986.541,-14050.908]];
+ const pos=b.sidewalk.pos,lip=[];
+ for(let i=0;i<pos.length;i+=3){
+  if(pos[i]<-17989||pos[i]>-17982||pos[i+2]<-14058||pos[i+2]>-14050)continue;
+  const j=edge.findIndex(([x,z])=>Math.abs(pos[i]-x)<.003&&Math.abs(pos[i+2]-z)<.003);
+  if(j>=0)lip[j]=pos.slice(i,i+3)
+ }
+ for(let i=1;i<lip.length;i++){
+  const a=lip[i-1],c=lip[i];
+  if(a&&c)b.solid.quad(a,raise(a,-.135),raise(c,-.135),c,0xaaa79f)
+ }
+ const q=r.at(2451.628,4.502),eye=r.at(2444.353,.680);
+ const p=axis(q.x,q.y+.114,q.z,Math.atan2(q.x-eye.x,eye.z-q.z));
+ const face=(x,y,s=-.107)=>at(p,x,y,s),white=0xf5f6ef;
+ // The shaft registers one native pole contact. Thin plates stay decorative.
+ b.metal.rod(at(p),at(p,0,1.99),.048,0x858d92,8);
+ b.metal.box(p,0,.24,-.078,.56,1.12,.05,0x93999a);
+ b.solid.quad(face(-.28,.24),face(.28,.24),face(.28,1.36),face(-.28,1.36),white);
+ for(const y of [.42,.77,1.12])for(const x of [-.28,.28]){
+  const v=(u,h)=>face(u,h,-.112);
+  const lo=v(x,y-.16),hi=v(x,y+.005),a=v(0,y),c=v(0,y+.165);
+  if(x>0)b.solid.quad(a,lo,hi,c,0xcd2920);else b.solid.quad(lo,a,c,hi,0xcd2920)
+ }
+ const n=[-p.fx,0,-p.fz],back=[p.fx,0,p.fz];
+ const rim=(i,s,t=.39)=>face(t*Math.cos(i*Math.PI/12),1.94+t*Math.sin(i*Math.PI/12),s);
+ for(let i=0;i<24;i++){
+  const a=rim(i,-.105),c=rim(i+1,-.105),d=rim(i+1,-.066),e=rim(i,-.066);
+  b.metal.quad(a,e,d,c,0x92999b);
+  b.metal.tri(face(0,1.94,-.066),d,e,0x909597,undefined,back);
+  const u=rim(i,-.105,.368),v=rim(i+1,-.105,.368);
+  b.solid.quad(a,c,v,u,white,undefined,n);
+  b.solid.tri(face(0,1.94,-.105),u,v,0x0755b6,undefined,n)
+ }
+ for(const side of [-1,1]){
+  const v=(x,h)=>face(side*x,1.94+h,-.112);
+  const a=v(0,.154),c=v(.06,.206),d=v(.222,-.095),e=v(.156,-.131);
+  b.solid.quad(...(side<0?[a,c,d,e]:[e,d,c,a]),white,undefined,n);
+  b.solid.tri(v(.254,-.224),...(side>0?[v(.254,.01),v(.056,-.109)]:[v(.056,-.109),v(.254,.01)]),white,undefined,n)
+ }
+}
 export class Scenery{
  constructor(route,scene,mats,winter){
   this.route=route;this.mats=mats;this.scene=scene;this.winter=winter;
@@ -596,6 +641,7 @@ export class Scenery{
    if(extra){
     const start=i===42?[b.sidewalk.idx.length,b.solid.idx.length]:null;
     layOut(this,b,extra);
+    if(i===8)babrMarker(r,b);
     if(start)trimTractWalk(b,mainRoad,start)
    }
    const mappedRoad=roadLimits(b);

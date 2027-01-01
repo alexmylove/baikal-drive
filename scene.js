@@ -261,7 +261,7 @@ export class DriverCamera{
   }
   cam.updateProjectionMatrix();cam.updateMatrixWorld()
  }
- mirrors(scene,sim,gain=0){
+ mirrors(scene,sim,gain=0,poseReady=false){
   if(!this.cockpit)return;
   // On land all multipliers refer to the original Low clock. The camera
   // is always compact on Low, including full-width desktop displays.
@@ -275,7 +275,9 @@ export class DriverCamera{
   let visible=0;
   for(const [i,face] of this.car.mirrors.entries()){
    if(!face.visible||!face.parent)continue;
-   face.updateWorldMatrix(true,false);
+   // A shared Low cockpit pass has just propagated the entire door rig.
+   // Standalone and underwater calls still refresh the parent chain.
+   if(!poseReady)face.updateWorldMatrix(true,false);
    if(f.intersectsObject(face))visible|=1<<i
   }
   if(!visible){this.lastMirror=-10;return}
@@ -324,6 +326,31 @@ export class DriverCamera{
    for(const node of hidden)node.visible=true;
    hidden.length=0
   }
+ }
+}
+// The steering skin disables ordinary frustum culling for its morphs.
+// All four grip poses, plus both clearance and wrist extremes, fit in
+// 0.148 m from the local origin. Leave extra room for float precision.
+// Test in local space so the mirrored hand uses the same bound.
+function drawLowCabin(stage){
+ const {scene,camera,renderer,jet}=stage;
+ const q=stage.palmCull??={pv:new T.Matrix4(),clip:new T.Matrix4(),f:new T.Frustum(),
+  sphere:new T.Sphere(new T.Vector3(),.17),hidden:[]};
+ q.pv.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+ try{
+  for(const part of jet.driver.hands){
+   const skin=part.hand.children[0],w=skin?.morphTargetInfluences;
+   if(!part.mount.visible||!part.hand.visible||!skin?.visible||skin.name!=='Skin'||skin.castShadow||
+      skin.geometry.attributes.position.count!==38511||!skin.geometry.morphTargetsRelative||
+      w?.length!==5||!(w[0]>=0&&w[1]>=0&&w[2]>=0&&w[0]+w[1]+w[2]<=1.000001&&
+      w[3]>=0&&w[3]<=1&&Math.abs(w[4])<=1))continue;
+   q.f.setFromProjectionMatrix(q.clip.multiplyMatrices(q.pv,skin.matrixWorld));
+   if(!q.f.intersectsSphere(q.sphere)){q.hidden.push(skin);skin.visible=false}
+  }
+  renderer.render(scene,camera)
+ }finally{
+  for(const mesh of q.hidden)mesh.visible=true;
+  q.hidden.length=0
  }
 }
 export class Stage{
@@ -691,7 +718,7 @@ export class Stage{
   try{
    if(reflect&&cockpit){
     const tier=this.style==='auto'?(phone?(this.constrained||this.quality<.85?2:1):desktopTier):this.style==='low'?2:this.style==='medium'?1:0;
-    view.mirrors(this.scene,sim,tier===0?3:tier===1?1.5:1)
+    view.mirrors(this.scene,sim,tier===0?3:tier===1?1.5:1,shared&&!phone&&this.style==='low')
    }
    if(!phone)scheduleSun(this,dt);
    else if(this.renderer.shadowMap.enabled){
@@ -701,7 +728,9 @@ export class Stage{
     if(refresh){this.light.sun.shadow.needsUpdate=true;this.sunTime=time}
    }
    if(dt>0&&Math.abs(c.speed)>1&&!walk)this.tramView.prepare(p.s,r,this.camera,this.scene,direct||!this.film.ready?null:this.film.hdr);
-   if(direct)r.render(this.scene,this.camera);
+   if(shared&&!phone&&this.style==='low'&&jet.kind==='web'&&!this.entryCamera&&
+      (view.passenger||view.back||Math.abs(view.orbit)>.45)&&jet.driver.root.visible)drawLowCabin(this);
+   else if(direct)r.render(this.scene,this.camera);
    else this.film.render(r,this.scene,this.camera,this.light,c.speed,cockpit,c,jet.root,this.motion);
   }finally{if(shared)this.scene.matrixWorldAutoUpdate=true}
   this.historyGuide?.draw(r,this.camera,direct||!this.film?.ready?null:this.film.hdr.depthTexture);

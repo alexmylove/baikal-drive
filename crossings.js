@@ -243,6 +243,14 @@ export function layOut(world,b,bin){
   const base=surface.pos.length/3;
   for(let k=0;k<count;k++){
    const pt=position(kind);verts.push(pt);
+   // Open westbound merge at 11.45 km. The usual 60 mm underlay
+   // projects past the shoulder here. Follow the return road at the lip
+   // and fade back into the mapped apron away from its edge.
+   if(kind===0&&pt[0]>-10438&&pt[0]<-10411&&pt[2]>-11517&&pt[2]<-11502){
+    const q=otherRoad(world.route,pt[0],pt[2]);
+    if(q&&q.off<7&&q.s>11443&&q.s<11467)
+     pt[1]=mix(q.y-.006,pt[1],smooth(q.off,3.8,7))
+   }
    if(covered&&pt[0]>-18516&&pt[0]<-18465&&pt[2]>-15816&&pt[2]<-15724){
     const t=world.route.past(pt[0],pt[2]);
     covered[k]=t.s>=586&&t.s<670.12&&t.d>6.66&&t.d<11.94

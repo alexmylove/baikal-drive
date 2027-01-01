@@ -497,6 +497,20 @@ function bankTower(b,o,H){
    S.quad(oval(i,1.11,.12),oval(i,1.22,.083),oval(i+1,1.22,.083),oval(i+1,1.11,.12),0xd39867)
   }
  }
+ // Temporary timber shoring at the bank entrance. The two jambs and
+ // short knee braces are an approximation. Only the posts reach grade.
+ const timber=0x9b7753,cut=0xba9569,strap=0x504839;
+ S.box(q,0,4.995,-5.052,2.63,.365,.255,timber);
+ for(const side of [-1,1]){
+  const x=side*1.14;
+  // The tower datum is above the local ground on both sides.
+  S.box(q,x,-.485,-5.01,.184,5.48,.19,side<0?0xab855f:0xa27b54);
+  S.box(q,x,-.515,-5.01,.253,.207,.249,0x765d46);
+  S.rod(at(q,x,4.154,-5.04),at(q,.414*side,5.043,-5.04),.115,cut,4);
+  for(const y of [4.027,4.824])M.box(q,x,y,-5.01,.199,.063,.205,strap);
+  band(S,q,x+side*.046,-.25,-5.109,.021,4.265,cut);
+  band(S,q,x,5.023,-5.184,.176,.296,cut)
+ }
  // Thin iron rail around the projecting arc only.
  for(let j=-18;j<=18;j++){
   const a=.043*j;

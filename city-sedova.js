@@ -1,6 +1,6 @@
 import {ShapeUtils,Vector2,Float32BufferAttribute,FrontSide} from 'three';
 import {fitRoof,supported} from './roof-plan.js';
-import {axis,at,boardTexture,roadSign} from './mesh.js';
+import {axis,at,normal,boardTexture,roadSign} from './mesh.js';
 import {band,frame,ribbon,steps,tint,sign,pin,half,ball} from './city-parts.js';
 import {addressPlate,survey,drain,districts,footprint,roofHip,storey} from './city-parcels.js';
 import {shop,pane,pediment,windowBay,ogee} from './city-windows.js';
@@ -319,6 +319,44 @@ function pavaEnd(world,b,o,e,H){
  // Preserve the original per-building seeded roof variation.
  for(let i=0;i<4;i++)o.rnd()
 }
+// Sedova 12. A recessed attic over the two log storeys, on the street
+// pitch only. The six openings follow the existing bay rhythm. The cuts,
+// setbacks and heights are estimates in the surveyed main-wall frame.
+function marussiaAttic(b,p,H,steel){
+ const S=b.solid,wall=0xdec599,frame=0xf2e5c7,reveal=0x8c7155,cap=0x554739;
+ const v=.337,half=6.18,ledge=H+2.32,peak=H+3.18;
+ const pt=(x,y,d)=>at(p,x,y,d);
+ // Side cheeks follow the roof back into the existing fitted slopes.
+ // All returns meet the roof inside its first notch at depth 6.14.
+ band(S,p,0,H+.14,v,2*half,2.18,wall);
+ const a=pt(-half,ledge,v),c=pt(half,ledge,v);
+ const left=pt(-half,H+.14,5.51),right=pt(half,H+.14,5.51);
+ const m=pt(-2.46,peak,3.54),n=pt(2.46,peak,3.54);
+ const tri=(x,y,z,paint)=>S.tri(x,y,z,paint,undefined,normal(x,y,z));
+ tri(pt(-half,H+.14,v),a,left,tint(wall,.89));
+ tri(pt(half,H+.14,v),right,c,tint(wall,.89));
+ S.quad(a,c,n,m,steel);
+ S.quad(right,left,m,n,steel);
+ tri(left,a,m,tint(steel,.91));
+ tri(c,right,n,tint(steel,.91));
+ // Shallow folded eave with a shadow line and a return over each cheek.
+ const e=pt(-half-.14,ledge-.084,.059),f=pt(half+.14,ledge-.084,.059);
+ S.quad(e,f,c,a,steel);
+ S.box(p,0,ledge-.199,.109,2*half+.28,.115,.104,cap);
+ S.box(p,0,ledge-.246,.195,2*half+.11,.059,.245,frame);
+ S.box(p,0,H+.478,.246,2*half+.07,.103,.207,reveal);
+ for(let i=0;i<6;i++){
+  const x=(i-2.5)*1.956,y=H+.775,w=1.156,h=1.177;
+  band(S,p,x,y-.078,.309,w+.205,h+.163,reveal);
+  band(b.glass,p,x,y,.285,w,h,i%2?0x536874:0x455b67,undefined,.79);
+  for(const k of [-1,1])band(S,p,x+k*(w+.068)*.5,y-.027,.255,.074,h+.063,frame);
+  band(S,p,x,y,.258,.053,h,frame);
+  band(S,p,x,y+h*.732,.256,w,.048,frame);
+  S.box(p,x,y-.082,.222,w+.31,.091,.205,frame);
+  S.box(p,x,y+h,.245,w+.234,.085,.156,frame);
+ }
+}
+
 function assemble(world,b,g,o,c){
  if(o.id===125726854)return gotlibov(world,b,g,o);
  const [wall,trim,eave,n,base,title,f={}]=c;
@@ -371,6 +409,7 @@ function assemble(world,b,g,o,c){
   }
   roofHip(b,p,x,H,-.471,4.117,3.19,1.733,steel);
   for(let k of [-1,1])S.rod(at(p,x+1.48*k,2.848,-.037),at(p,x+1.48*k,h,-1.181),.152,wall,7)
+  if(o.id===125726922)marussiaAttic(b,p,H,steel);
  }
  if(f.chapel){
   S.box(p,0,H-.51,.271,6.42,1.103,.854,wall);
