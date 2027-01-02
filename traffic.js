@@ -25,7 +25,7 @@ const dims={
 // Slots govern service, lanes and collisions; model IDs describe the exterior AND its
 // dimensions. A permutation keeps the existing 32 ordinary road/side actors, fleet
 // assets and render/LOD slots. New civilian bodies aren't confined to side streets.
-const civilSwap={0:19,19:0,4:21,21:4,12:27,27:12,14:30,30:14};
+const civilSwap={0:19,19:0,4:21,21:4,12:27,27:12,14:34,30:14};
 const civilSUV=new Set([1,13,21,24,27,30]);
 const passenger=v=>v.type==='bus'||v.type==='paz'||v.type==='pazVector'||v.type==='trolley';
 const eligible=(v,s)=>v.type==='paz'?s<10789:v.type==='pazVector'?s>5185:true;
@@ -45,6 +45,28 @@ export const RURAL_DENSITY=.70;
 // vehicle per direction. Charge each group for every car, not just its
 // leader, so changing the size or internal spacing never changes density.
 const PITCH=128;
+// Extra horizon, not extra vehicles. Live presets choose the old display
+// distance as their base, and keep a camera-independent window in BOTH
+// directions. The original pool, headways and density remain authoritative.
+export function trafficRange(legacy=385,multiplier=2){
+ const draw=legacy*multiplier;
+ // The old rear physical cutoff was 198 m even on High. Extend THAT
+ // boundary, not the much larger front draw budget; otherwise the fixed
+ // roster accumulates behind a fast driver and the road ahead goes empty.
+ const rearDraw=Math.min(draw,198*multiplier),rear=Math.max(174*multiplier,rearDraw+50);
+ const remoteCut=Math.max(300,Math.min(562,legacy+120));
+ return {legacy,multiplier,draw,rearDraw,remoteCut,admit:Math.min(300,Math.max(180,draw*.47)),
+  front:510*multiplier,rear,
+  retireFront:Math.max(562*multiplier,draw+82),
+  retireRear:Math.max(198*multiplier,rear+54)}
+}
+function streamWindow(range,s,travelSign=1){
+ const city=isTown(s),forward=(city?334:492)*range.multiplier;
+ const rear=Math.max((city?135:174)*range.multiplier,range.rearDraw+50);
+ return travelSign<0?{far:rear,near:-forward}:{far:forward,near:-rear}
+}
+const spatialGap=(v,player)=>Math.hypot(v.x-player.x,v.z-player.z);
+const spatialNear=(v,player,r)=>{const dx=v.x-player.x,dz=v.z-player.z;return dx*dx+dz*dz<r*r};
 function stream(s,dir,density,rand,initial){
  const pitch=PITCH/(RURAL_DENSITY*Math.max(density,1e-10));
  const groups=[];
@@ -134,7 +156,9 @@ function lane(v,s,w=width(s)){
  if(v.dir<0){
   // The 15 m tram's rear overhang swings out beyond the rail at Lenina.
   const railTurn=smooth(s,1694,1737)*(1-smooth(s,1766,1793));
-  const outer=w.l+Math.min(w.back*.5,1.81-.15*railTurn);
+  // Taltsy's photographed outer apron extends the pavement, not the
+  // selected opposing traffic path. Existing bus and lane offsets stay put.
+  const outer=(w.leftTravelEdge??w.l)+Math.min(w.back*.5,1.81-.15*railTurn);
   let normal=v.inner?(w.sovietOuter??outer):w.opposite;
   if(s>10591&&s<10650&&!v.inner){
    normal+=(Math.min(3.7243,w.back-3.62)+outer-normal)*smooth(s,10591,10650)
@@ -142,6 +166,9 @@ function lane(v,s,w=width(s)){
   if(s>=22504&&s<22557)normal+=(outer-normal)*(1-smooth(s,22504,22557));
   return normal+(outer-normal)*tram-.29*pull
  }
+ // Keep stopping buses alongside the Taltsy platform through the merge.
+ if(pull&&s>48404&&s<48482&&Math.abs(v.stop.s-48446)<3)
+  return w.drive+(w.edge-1.6-w.drive)*pull;
  const offset=w.pocketBlend?3.56-.86*w.pocketBlend:s>=10591&&s<10650?3.56+.1643*smooth(s,10591,10650):3.56;
  return w.drive-(v.inner?(w.sovietShift??clamp(w.fw-3.63,0,offset)*(1-tram)):0)+.29*pull;
 }
@@ -351,6 +378,7 @@ export class Traffic{
  constructor(route){
   this.route=route;
   this.density=1;
+  this.range=trafficRange();
   const query=routeQuery(route);
   const create=(type,color,id)=>{
    const variantId=civilSwap[id]??id;
@@ -387,6 +415,20 @@ export class Traffic{
   }
  }
  setTrams(list){this.trams=list||[]}
+ configureRange(legacy,multiplier=2){
+  if(this.range.legacy!==legacy||this.range.multiplier!==multiplier)this.range=trafficRange(legacy,multiplier)
+ }
+ // Only while the loading screen owns the trip: establish the roster
+ // for the selected preset and populate real feeder roads before play.
+ prepareStream(p){this.reset(p.s)}
+ prepareFeeders(p,t){this.side.refresh(p,t);this.trolley.refresh(p,t)}
+ // Runtime entries always respect a geometric exclusion, including a
+ // route that bends back past the camera at a distant station.
+ spawnEntry(v,s,inner,player){
+  this.spawn(v,s,inner);
+  if(v.active&&spatialGap(v,player)<this.range.admit)v.active=false;
+  return !!v.active
+ }
  // The surveyed Listvyanka entrance sign is at 66,869.2 m, after Nikola.
  // Affect new vehicles only. Crossing the sign never deletes visible cars.
  densityAt(station){return this.density*(station>=66869.2?.5:1)}
@@ -400,7 +442,13 @@ export class Traffic{
   // density affect the next entries at the boundaries of the stream.
   if(wasOff||!density){
    this.reset(s);
-   if(wasOff)for(const v of this.cars)if(v.active&&Math.abs(v.s-s)<142)v.active=false
+   if(wasOff){
+    const player=this.route.at(s,width(s).drive);
+    // Live slider toggle is not a loading screen: feeder actors also wait
+    // for a remote origin rather than seed the intersection beside us.
+    this.side.first=false;
+    for(const v of this.cars)if(v.active&&(Math.abs(v.s-s)<this.range.draw+32||spatialGap(v,player)<this.range.admit))v.active=false
+   }
   }else{
    this.streams=null;this.delay=[0,0];this.nextSpawn=0
   }
@@ -458,7 +506,7 @@ export class Traffic{
  reset(s){
   this.rnd=rng(731+Math.floor(s/3));this.rosterCursor=[0,0];this.next=0;this.nextSpawn=0;
   this.courtesy=null;
-  this.streams=null;this.spawnS=s;this.elapsed=0;this.delay=[0,0];
+  this.streams=null;this.spawnS=s;this.elapsed=0;this.delay=[0,0];this.travelSign=1;this.decisionSerial=0;
   this.pass=0;this.passPan=0;
   this.side.reset(s);
   this.trolley.reset();
@@ -475,8 +523,12 @@ export class Traffic{
   // is being initialized: no already visible vehicle can disappear here.
   const listed=[Math.floor(s/97)&1,1-(Math.floor(s/97)&1)];
   this.cars.forEach((v,i)=>{
-   const offset=placements[i]/this.density;
-   if(offset< -150||offset>(town?351:495))return;
+   let offset=placements[i]/this.density;
+   // Preserve the familiar near layout. Seed only previously excluded slots
+   // on both sides during loading, rather than create a rear queue in view.
+   if(offset>(town?351:495)&&(i===16||i===19))offset=-offset*.86;
+   const window=streamWindow(this.range,s);
+   if(offset<window.near||offset>window.far)return;
    const at=s+offset+(i<2?0:this.rnd()*16);
    if(dual&&!width(at).tract&&i>=10)return;
    const index=dual&&width(at).tract?
@@ -490,6 +542,15 @@ export class Traffic{
   if(v.street)return this.side.position(v);
   if(v.type==='trolley')return this.trolley.position(v);
   const w=width(v.s);
+  // Divide existing rural followers between the two approach lanes.
+  // Both offsets coincide again at the end of the painted merge.
+  if(v.dir>0&&v.member&&v.s>=48164&&v.s<48484)
+   v.inner=v.s<48482&&v.member.n%2===1&&!passenger(v);
+  // Same rural platoons and spacing. Keep alternate followers on the
+  // original through path, with buses on the outer path for stops.
+  // Release the assignment at the single-lane end of the taper.
+  if(v.dir>0&&v.member&&v.s>=26782&&v.s<27840)
+   v.inner=v.s<27824&&v.member.n%2===1&&!passenger(v);
   if(v.dir<0&&onReturn(v.s)){
    const q=returnPose(this.route,v.s,v.inner);
    v.poseS=v.s;v.d=q.d;v.x=q.x;v.z=q.z;v.y=q.y;v.h=q.h;v.scale=q.scale;
@@ -500,7 +561,7 @@ export class Traffic{
   if(w.tract&&v.laneAt){
    v.tract=true;v.index=tractLane(v,w);
    if(!v.pass&&v.index>0&&laneCount(w,v.dir)<=v.index&&
-      (v.dir>0?w.fw:w.back)<=v.index*w.pw+.06)v.index=laneCount(w,v.dir)-1;
+      (v.dir>0?(w.activeFw??w.fw):w.back)<=v.index*w.pw+.06)v.index=laneCount(w,v.dir)-1;
    const a=carriageway(v,v.s,w);
    v.poseS=v.s;v.d=a.d;v.x=a.x;v.z=a.z;v.y=a.y;v.slope=a.slope;
    v.h=a.h;v.scale=Math.max(.15,a.scale);
@@ -728,7 +789,7 @@ export class Traffic{
   }
   v.braking=v.a<-.81||v.speed<.46;
  }
- platoons(s,initial=false){
+ platoons(s,initial=false,player=this.route.at(s,width(s).drive)){
   if(!this.streams)this.streams=[-1,1].map(dir=>stream(s,dir,this.density,this.rnd,initial));
   const speed=limit(s)*.86*(this.route.winter?.845:1)*weatherPace(this.route)/3.6;
   for(const line of this.streams){
@@ -742,35 +803,41 @@ export class Traffic{
     // pose, and cannot be duplicated by its former timetable marker.
     for(const member of g.members){
      const gap=front-dir*member.offset;
-     if(gap< -171||gap>510){member.inside=false;continue}
+     const {front:horizon,rear,rearDraw,draw}=this.range;
+     const forwardGap=gap*this.travelSign;
+     if(forwardGap< -rear||forwardGap>horizon){member.inside=false;continue}
      if(member.inside)continue;
-     member.inside=true;
-     if(!initial&&gap> -140&&gap<462||Math.abs(gap)<(dir<0?14:67))continue;
+     if(!initial&&forwardGap<0&&dir!==this.travelSign){member.inside=true;continue}
+     // A full pool postpones an edge entry, never backfills a missed
+     // marker inside the camera's envelope. Preserve its timetable.
+     if(!initial&&forwardGap> -rear+Math.min(75,rear-rearDraw-22)&&forwardGap<horizon-Math.min(95,Math.max(20,horizon-draw-22))||Math.abs(gap)<(dir<0?14:67)){
+      member.inside=true;continue
+     }
      const at=s+gap;
      if(this.renderCars.some(v=>v.active&&!v.street&&v.dir===dir&&
-       (v.member===member||Math.abs(at-v.s)<25)))continue;
+       (v.member===member||Math.abs(at-v.s)<25))){member.inside=true;continue}
      // Buses lead a queue rather than interrupting a group at each stop.
      const slots=this.cars.filter(v=>!v.active&&v.dir===dir&&eligible(v,at)&&
        (!member.n||!passenger(v)));
      const v=slots[Math.floor(this.rnd()*slots.length)];
      if(!v)continue;
-     this.spawn(v,at,false);
+     if(initial)this.spawn(v,at,false);else this.spawnEntry(v,at,false,player);
      if(!v.active)continue;
-     v.member=member;
+     member.inside=true;v.member=member;
      v.speed=Math.min(this.desired(v),speed*g.pace/.86);
      this.position(v)
     }
    }
   }
  }
- refresh(s){
-  if(twoLaneTract(s)){this.platoons(s);return}
+ refresh(s,player=this.route.at(s,width(s).drive)){
+  if(twoLaneTract(s)){this.platoons(s,false,player);return}
   this.streams=null;
   for(const dir of [-1,1]){
    const vehicles=this.renderCars.filter(v=>v.active&&!v.street&&v.dir===dir);
    const city=isTown(s);
    const dual=!!width(s).tract;
-   const far=city?334:492,near=city?-135:-174;
+   const {far,near}=streamWindow(this.range,s,this.travelSign);
    const pitch=(city?52:dual?72:123)+this.rnd()*(city?45:dual?46:86);
    const ahead=this.densityAt(s+far),behind=this.densityAt(s+near);
    // The occupied window includes a previously spawned car at each end.
@@ -791,22 +858,31 @@ export class Traffic{
    // A rejected far spawn used to mask the existing valid outbound entry
    // from behind while returning to Listvyanka. Respect the same cap and
    // density spacing; never seed cars on the branch without NPC navigation.
-   const farLegal=s+far<=LENGTH+98,nearLegal=s+near<=LENGTH+98;
-   const station=farLegal?s+far:s+near,legal=v=>v.dir===dir&&!v.active&&eligible(v,station);
-   // Preserve the established passenger-service priority and RNG/spacing. Among free
-   // civilian actors rotate after a SUCCESSFUL spawn instead of starving the last ID.
-   let slot=this.cars.find(legal);
-   if(slot&&!passenger(slot)){
-    for(let n=0;n<this.cars.length;n++){
-     const v=this.cars[(this.rosterCursor[k]+n)%this.cars.length];
-     if(!passenger(v)&&legal(v)){slot=v;break}
+   // A direction change can expose the rear boundary immediately. Give
+   // the direction of travel priority, but both directions can enter.
+   // If the road ends at the forward edge the legal rear edge still works.
+   const primary=this.travelSign<0?near:far,inbound=dir>0?near:far;
+   const entries=primary===inbound?[primary]:[primary,inbound];
+   for(const gap of entries){
+    const station=s+gap,forward=gap>0;
+    if(station< -72||station>LENGTH+98||
+       (forward?max>=far-spacing(ahead)*.74:min<=near+spacing(behind)*.91))continue;
+    const legal=v=>v.dir===dir&&!v.active&&eligible(v,station);
+    // Preserve passenger service priority and the civilian rotation.
+    let slot=this.cars.find(legal);
+    if(slot&&!passenger(slot)){
+     for(let n=0;n<this.cars.length;n++){
+      const v=this.cars[(this.rosterCursor[k]+n)%this.cars.length];
+      if(!passenger(v)&&legal(v)){slot=v;break}
+     }
     }
+    if(!slot)continue;
+    if(!this.spawnEntry(slot,station,dual&&width(station).tract?slot.id%3:
+       forward?slot.id%3===0:slot.id%4===1,player))continue;
+    if(!passenger(slot))this.rosterCursor[k]=(slot.id+1)%this.cars.length;
+    if(demand<.25)this.delay[k]=pitch*.76/demand;
+    break
    }
-   if(!slot)continue;
-   if(farLegal&&max<far-spacing(ahead)*.74)this.spawn(slot,s+far,dual&&width(s+far).tract?slot.id%3:slot.id%3===0);
-   else if(dir>0&&nearLegal&&min>near+spacing(behind)*.91)this.spawn(slot,s+near,dual&&width(s+near).tract?slot.id%3:slot.id%4===1);
-   if(slot.active&&!passenger(slot))this.rosterCursor[k]=(slot.id+1)%this.cars.length;
-   if(demand<.25&&slot.active)this.delay[k]=pitch*.76/demand
   }
  }
  tramGap(s,d,dir,len){
@@ -929,23 +1005,38 @@ export class Traffic{
    if(!this.courtesy&&exit&&p.d> -12&&p.d< -6&&Math.abs(car.speed)<.5&&Math.sin(car.heading-p.h)>.72)
     this.courtesy={s:exit.exit,from:t}
   }
-  if(decide)this.next+=.1;
+  if(decide){this.next+=.1;this.decisionSerial++}
   if(this.nextSpawn<=0){
-   this.nextSpawn=.38;this.refresh(p.s);this.trolley.refresh(p,t);this.side.refresh(p,t);this.spawnS=p.s;this.elapsed=0
+   if(Math.abs(p.s-this.spawnS)>1)this.travelSign=Math.sign(p.s-this.spawnS);
+   this.nextSpawn=.38;this.refresh(p.s,car);this.trolley.refresh(p,t);this.side.refresh(p,t);this.spawnS=p.s;this.elapsed=0
   }
+  const {retireFront,retireRear,admit,remoteCut}=this.range;
+  const min=this.travelSign<0?-retireFront:-retireRear,max=this.travelSign<0?retireRear:retireFront;
   this.pass=0;
   for(const v of this.renderCars){
    if(!v.active)continue;
    if(v.street){
     const away=v.street.path.station-p.s;
-    if(away< -208||away>516){v.active=false;continue}
-    if(decide||v.newborn)this.side.decide(v,car,p,t);
+    if((away<min||away>max)&&!spatialNear(v,car,admit)){v.active=false;continue}
+    // Only distant, uncommitted side-street approach segments use the
+    // staggered clock. Keep signals, conflict edges, buses and the live
+    // player neighbourhood at the original 10 Hz.
+    const m=v.street,link=m.path;
+    const remoteSide=!passenger(v)&&!v.dynamic&&!m.go&&Math.abs(away)>remoteCut&&!spatialNear(v,car,300)&&
+      link.hold-m.u>65&&!(link.conflicts||[]).some(e=>Math.abs(e.here-m.u)<65);
+    if(v.newborn||decide&&(!remoteSide||(this.decisionSerial+v.id)%3===0))this.side.decide(v,car,p,t);
     if(v.dynamic){this.freeMotion(v,dt,car);this.side.relocate(v)}
     else this.side.move(v,dt);
     continue
    }
-   if(v.s< -78||v.s>LENGTH+103||v.s<p.s-198||v.s>p.s+562){v.active=false;continue}
-   if(decide||v.newborn)this.decide(v,car,p,t);
+   if(v.s< -78||v.s>LENGTH+103||
+      (v.s<p.s+min||v.s>p.s+max)&&!spatialNear(v,car,admit)){v.active=false;continue}
+   // Far vehicles keep their exact station integration and normal limits,
+   // but stagger their expensive route/queue decisions at 3.3 Hz. Restore
+   // 10 Hz well before the playable/legacy envelope or any spatial fold.
+   const remote=!passenger(v)&&!v.dynamic&&Math.abs(v.s-p.s)>remoteCut&&!spatialNear(v,car,300);
+   const decideVehicle=decide&&(!remote||(this.decisionSerial+v.id)%3===0);
+   if(decideVehicle||v.newborn)this.decide(v,car,p,t);
    if(v.dynamic){
     this.freeMotion(v,dt,car);
     if(v.type==='trolley')v.wireS=v.s
@@ -960,9 +1051,9 @@ export class Traffic{
     v.s+=v.speed*dt*v.dir/v.scale;v.distance+=v.speed*dt;
     if(v.type==='trolley')this.trolley.depart(v);
     if(v.pass)this.changeLane(v);
-    if(Math.abs(v.s-p.s)<35||decide||v.dir<0&&onKirov(v.s)||
+    if(Math.abs(v.s-p.s)<35||decideVehicle||v.dir<0&&onKirov(v.s)||
        v.tract&&v.dir<0&&Math.abs(v.x-car.x)+Math.abs(v.z-car.z)<48)this.position(v);
-    else if(!v.tract)v.d=lane(v,v.s)
+    else if(!v.tract&&!remote)v.d=lane(v,v.s)
    }
    if(v.dynamic&&v.door>0)v.door=Math.max(0,v.door-dt*1.6);
    if(Math.abs(v.s-p.s)<16||v.tract&&v.dir<0){

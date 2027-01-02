@@ -41,9 +41,22 @@ export function railSheen(material){
        vec2 railPx=(railOther.xy/railOther.w-gl_Position.xy/gl_Position.w)*uRailViewport*.5;
        float railWidth=length(railPx);
        if(railWidth>.075&&railWidth<1.){
-        float railPad=min(.5,(1.-railWidth)*.5)*smoothstep(12.,55.,length(mvPosition.xyz))*smoothstep(.075,.24,railWidth);
+        // Beyond a block the bevel, crown and dark groove occupy the
+        // same screen sample. Rasterize that optical footprint with a
+        // bounded support (never widen the collision or actual rail).
+        float railDepth=length(mvPosition.xyz);
+        // Fade back into the ordinary coverage when the paired rails approach
+        // the horizon, rather than turning a distant junction into a stipple.
+        float railFar=smoothstep(120.,185.,railDepth)*(1.-smoothstep(220.,285.,railDepth))
+          *(1.-smoothstep(.72,1.,railWidth));
+        float railSupport=mix(1.,1.62,railFar);
+        float railPad=min(.70,(railSupport-railWidth)*.5)*smoothstep(12.,55.,length(mvPosition.xyz))*smoothstep(.075,.24,railWidth);
         gl_Position.xy+=railPx/railWidth*railPad*2./uRailViewport*gl_Position.w;
         vRailCoverage=railWidth/max(railWidth+2.*railPad,.0001);
+        // Keep a quarter-sample highlight from being quantized away
+        // by the four MSAA coverage bins. Actual light and fog do
+        // all the shading, including rain, dusk and night.
+        vRailCoverage=mix(vRailCoverage,max(vRailCoverage,.80),railFar);
        }
       }
      }
@@ -72,6 +85,6 @@ export function railSheen(material){
     gl_FragColor.a=vRailCoverage;
    `);
  };
- material.customProgramCacheKey=()=> 'rail-sheen-distance-v3';
+ material.customProgramCacheKey=()=> 'rail-sheen-optical-v5';
  return material
 }

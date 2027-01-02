@@ -42,6 +42,24 @@ export function groundContact(root,shade){
  }
 }
 
+// At an intersection a stopped driver can still see moving NPC shadows.
+// Spend another High world-depth pass only when a visible nearby car has
+// moved roughly a shadow texel since the last pass. Cheaper profiles and
+// walking keep their existing budgets.
+function movingNearCaster(stage,c,gap,s){
+ if(desktopTier!==0||stage.compact||stage.walk?.active||gap<=0||stage.style!=='high'&&stage.style!=='auto')return false;
+ const traffic=stage.sim.traffic,cars=traffic?.renderCars??traffic?.cars,objects=stage.others;
+ if(!cars||!objects)return false;
+ const texel=.75*(s.camera.right-s.camera.left)/s.mapSize.x,limit=texel*texel;
+ for(let i=0;i<cars.length;i++){
+  const v=cars[i];if(!v.active||!objects[i]?.visible)continue;
+  const dx=v.x-c.x,dz=v.z-c.z;if(dx*dx+dz*dz>42*42)continue;
+  const speed=v.speed||0,vx=v.vx||0,vz=v.vz||0;
+  if(Math.max(speed*speed,vx*vx+vz*vz)*gap*gap>limit)return true
+ }
+ return false
+}
+
 // Keep the cached world texture and its shadow matrix together.
 export function scheduleSun(stage,dt){
  const sun=stage.light.sun,s=sun.shadow,c=stage.sim.car,sky=stage.weather;
@@ -58,7 +76,8 @@ export function scheduleSun(stage,dt){
  if(!budget&&desktopTier===1&&stage.light.playerShadow&&s.map&&dt>0&&
     gap>=0&&gap<.031&&Math.hypot(c.x-stage.sunX,c.z-stage.sunZ)<2)return;
  if(!s.map||dt===0||gap<0||moved||Math.abs(c.speed)>1||Math.abs(c.roll)>.05||
-    Math.abs(c.heave)>.02||Math.abs(c.yawRate)>.03||gap>=(sky.cloud>.75?.045:.031)){
+    Math.abs(c.heave)>.02||Math.abs(c.yawRate)>.03||gap>=(sky.cloud>.75?.045:.031)||
+    !budget&&movingNearCaster(stage,c,gap,s)){
   s.needsUpdate=true;stage.sunTime=t;stage.sunX=c.x;stage.sunZ=c.z
  }
 }

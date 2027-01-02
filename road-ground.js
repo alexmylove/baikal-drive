@@ -173,7 +173,12 @@ function* measured(world,part,q,closed,faceOnly=false){
    if(!onCurrentPaving(part,x-nx*.055,y,z-nz*.055)||covered(part,x+nx*.15,z+nz*.15)){valid=false;break}
   }
   // Unlike a sloping strip this face has zero horizontal footprint.
-  if(valid&&(faceOnly||clearFootprint(world,part,a,b,nx,nz,len,Math.abs(runLimit))))yield {a,b,nx,nz,len,closed,faceOnly,runLimit:Math.abs(runLimit),wallOnly:runLimit<0,main:false}
+  if(valid&&(faceOnly||clearFootprint(world,part,a,b,nx,nz,len,Math.abs(runLimit)))){
+   const estate=closed&&part.index===26&&q===joinedEdges[26],zazerkalye=closed&&part.index===202&&q===joinedEdges[202],near=(v,x,z)=>Math.abs(v[0]-x)<.008&&Math.abs(v[2]-z)<.008,khutora=closed&&part.index===250&&q===joinedEdges[250]&&near(a,17889.4589844,26984.6796875)&&near(b,17891.3419922,26983.4082031),rv019=closed&&part.index===246&&q===joinedEdges[246]&&near(a,17434.1870117,26102.6191406)&&near(b,17433.1432227,26103.2533594);
+   yield {a,b,nx,nz,len,closed,faceOnly,runLimit:Math.abs(runLimit),wallOnly:runLimit<0,main:false,
+    taperStart:estate&&near(a,-14987.172207,-11909.3832813)||zazerkalye&&near(a,9837.6014453,18400.3849219)||khutora||rv019,
+    taperEnd:estate&&near(b,-14993.1833984,-11901.4044922)||zazerkalye&&near(b,9834.4658203,18403.8886719)||khutora||rv019,lipInset:zazerkalye||khutora||rv019?.006:0,endReach:khutora?.8:rv019?.58:0,startStitch:khutora,startReach:rv019?.8:0,rv019Stitch:rv019}
+  }
  }
 }
 
@@ -184,6 +189,11 @@ function* measured(world,part,q,closed,faceOnly=false){
 // other streets. First checkpoint limits expensive secondary reconstruction to
 // measured areas, while the ordinary through-road bed uses the shared rule.
 const checkedSecondary={
+ 90:[[-2769.89,-4130.31,13]],
+ 182:[[7145.35,14418.51,13]],
+ 198:[[9266.91,17744.26,13]],
+ 240:[[16353.10,24652.61,13]],
+ 252:[[18101.55,27350.65,13]],
  8:[[-17935.54,-14137.91,17],[-17957.49,-14106.4,17],[-17962.99,-14028.20,16],[-17986.59,-14088.0,16]],
  20:[[-16253.82,-12789.52,16]],
  60:[[-7087.04,-10273.72,16]],
@@ -206,6 +216,8 @@ function toeCuts(e){
 function* sealRoadEdges(world,b,part,edges){
  const earth=earthSampler(world),route=world.route,skirts=b.turf;
  let n=0,steps=0,work=0;
+ // Keep the two actual strip-end toes of one convex corner.
+ const corner=part.index===240?[]:null;
  const colour=(x,z,p)=>landTone(x,z,world.winter,isTown(p.s)?1-smooth(p.dist,7,23):0);
  for(const e of edges){
   // Most two-metre main-road edges and small OSM edges take a single pass.
@@ -219,14 +231,20 @@ function* sealRoadEdges(world,b,part,edges){
    const gap=y-earth(x,z);
    // Conventional road layers need a few centimetres of thickness. Preserve
    // tiny curbs/texture offsets; no ramp for a nominal mesh separation.
-   if(gap<(e.faceOnly?.003:e.closed?.05:e.main?.095:.21))continue;
-   let run=e.closed?e.runLimit:Math.min(clamp(.24+gap*1.6,.38,2.7),e.runLimit??2.7);
+   const approach=!e.main&&e.runLimit===undefined&&
+    (part.index===90||part.index===182||part.index===198||part.index===240||part.index===252);
+   // A 7 m edge near the 45.83 km junction loses 19 cm at one end,
+   // yet its midpoint falls below the usual 13.5 cm cutoff. This one
+   // measured half-edge needs its missing batter; no lower global threshold.
+   const shortGap=approach&&part.index===182&&Math.abs(x-7139.697)<.08&&Math.abs(z-14414.50)<.08;
+   if(gap<(shortGap?.043:e.faceOnly?.003:e.closed?.05:e.main?.095:approach?.135:.21))continue;
+   let run=e.closed?e.runLimit:Math.min(approach?clamp(.4+gap*4,.6,2.3):clamp(.24+gap*1.6,.38,2.7),e.runLimit??2.7);
    while(run>.28&&covered(part,x+e.nx*run,z+e.nz*run))run*=.58;
    // Do not write a ramp across a neighbouring driveway/footway.
    const ramp=run>=.28&&!covered(part,x+e.nx*run*.5,z+e.nz*run*.5);
    if(!e.faceOnly&&e.runLimit!==undefined&&!ramp)continue;
    const inset=e.faceOnly?0:.012;
-   const L=[A[0],A[1]-inset,A[2]],R=[B[0],B[1]-inset,B[2]];
+   const lip=e.lipInset||0,L=[A[0]-e.nx*lip,A[1]-inset,A[2]-e.nz*lip],R=[B[0]-e.nx*lip,B[1]-inset,B[2]-e.nz*lip];
    // A narrow facing beneath the original edge also seals sharp convex
    // corners where neighbouring outward batters have different normals.
    const foot=P=>[P[0],Math.min(P[1]-.018,earth(P[0],P[2])-.035),P[2]];
@@ -248,9 +266,37 @@ function* sealRoadEdges(world,b,part,edges){
    const dx=R[0]-L[0],dy=R[1]-L[1],dz=R[2]-L[2],ux=F[0]-L[0],uy=F[1]-L[1],uz=F[2]-L[2];
    const norm=[dy*uz-dz*uy,dz*ux-dx*uz,dx*uy-dy*ux],scale=(norm[1]<0?-1:1)/(Math.hypot(...norm)||1);const normal=norm.map(v=>v*scale);
    vertex(L,normal);vertex(R,normal);vertex(F,normal);vertex(E,normal);
-   if(front<0)skirts.idx.push(base,base+1,base+2,base,base+2,base+3);
+   if(e.rv019Stitch&&(!j||j===chunks-1)){
+    // Use identical Float32 feather endpoints on both exposed ends.
+    // Retessellate each original soil triangle without changing its plane.
+    const fan=(P,Q,a,b,enabled)=>{const edge=[a];if(enabled)for(let i=1;i<8;i++){edge.push(skirts.pos.length/3);vertex(blend(P,Q,i/8),normal)}edge.push(b);return edge};
+    const end=fan(R,F,base+1,base+2,j===chunks-1),startEdge=fan(L,E,base,base+3,!j);
+    for(let i=0;i+1<end.length;i++)if(front<0)skirts.idx.push(base,end[i],end[i+1]);else skirts.idx.push(base,end[i+1],end[i]);
+    for(let i=0;i+1<startEdge.length;i++)if(front<0)skirts.idx.push(startEdge[i],base+2,startEdge[i+1]);else skirts.idx.push(startEdge[i],startEdge[i+1],base+2)
+   }else if(e.startStitch&&!j){
+    // Share the feather's exact Float32 cross-edge at this measured start.
+    // The old two-point edge and independently rounded subdivisions opened
+    // a sub-millimetre hole. Retessellate only the adjacent soil triangle.
+    const edge=[base];
+    for(let i=1;i<8;i++){edge.push(skirts.pos.length/3);vertex(blend(L,E,i/8),normal)}
+    edge.push(base+3);
+    if(front<0){
+     skirts.idx.push(base,base+1,base+2);
+     for(let i=0;i<8;i++)skirts.idx.push(edge[i],base+2,edge[i+1])
+    }else{
+     for(let i=0;i<8;i++)skirts.idx.push(edge[i],edge[i+1],base+2);
+     skirts.idx.push(base,base+2,base+1)
+    }
+   }else if(front<0)skirts.idx.push(base,base+1,base+2,base,base+2,base+3);
    else skirts.idx.push(base,base+3,base+2,base,base+2,base+1);
-   part.soilTop(skirts,start);steps++
+   // soilTop registers a two-triangle quad; the local stitched fan
+   // has more faces. Register its full range as the same FILL type.
+   if(e.startStitch&&!j||e.rv019Stitch&&(!j||j===chunks-1))part.triangles(skirts,.5,start,skirts.idx.length);
+   else part.soilTop(skirts,start);
+   steps++
+   if(corner&&!e.main&&e.runLimit===undefined){
+    for(const [top,end] of [[L,E],[R,F]])if(Math.abs(top[0]-16353.324)<.026&&Math.abs(top[2]-24651.773)<.026)corner.push([top,end])
+   }
    if(e.closed){
     // Close only the two exposed ends. The adjoining halves share their
     // exact toe. These vertical faces add no wheel floor or solid wall.
@@ -259,8 +305,53 @@ function* sealRoadEdges(world,b,part,edges){
      vertex(top,n,true);vertex(foot,n,true);vertex(toe,n,true);
      if(sign*front<0)skirts.idx.push(j,j+1,j+2);else skirts.idx.push(j,j+2,j+1)
     };
-    if(!j)cap(L,D,E,-1);
-    if(j===chunks-1)cap(R,C,F,1)
+    // Feather only explicitly measured strip ends into existing dry
+    // soil. The adjacent pavement remains above the fill; do not broaden it.
+    const blendEnd=(top,toe,sign)=>{
+     const tx=sign*(e.b[0]-e.a[0])/e.len,tz=sign*(e.b[2]-e.a[2])/e.len,reach=sign>0&&e.endReach?e.endReach:sign<0&&e.startReach?e.startReach:1.38;
+     const floor=(x,z)=>{
+      const seen=new Set(),cells=[part.map.get(Math.floor(x/12)*1e5+Math.floor(z/12)),...(world.contacts.cells.get(Math.floor(x/12)*1e5+Math.floor(z/12))||[])];let y=Infinity;
+      for(const cell of cells)if(cell&&!seen.has(cell)){seen.add(cell);for(const q of cell.faces){
+       if(q.type<1||x<q.lo||x>q.hi||z<q.near||z>q.far)continue;
+       const dx=x-q.x,dz=z-q.z,u=dx*q.a+dz*q.b,v=dx*q.c+dz*q.d;
+       if(u>=-.00002&&v>=-.00002&&u+v<=1.00002)y=Math.min(y,q.y+u*q.y1+v*q.y2)
+      }}return y
+     };
+     const cross=[-.26,-.13,0,.125,.25,.375,.5,.625,.75,.875,1];
+     const row=f=>cross.map(u=>{
+      const P=blend(top,toe,u),x=P[0]+tx*reach*f,z=P[2]+tz*reach*f,base=earth(x,z)-.018;
+      const B=blend(top,toe,Math.max(0,u)),rise=B[1]-(earth(B[0],B[2])-.018);
+      let y=base+(1-f)*Math.max(0,rise)*(u<0?clamp((u+.26)/.26,0,1):1);
+      if(f===0&&u>=0)y=P[1];else y=Math.min(y,floor(x,z)-.025);
+      return [x,y,z]
+     });
+     let q=row(0);
+     for(let v=1;v<=8;v++){
+      const p=row(v/8);
+      for(let u=0;u+1<cross.length;u++){
+       const A=q[u],B=q[u+1],C=p[u+1],D=p[u],U=B.map((x,k)=>x-A[k]),V=C.map((x,k)=>x-A[k]),n=[U[1]*V[2]-U[2]*V[1],U[2]*V[0]-U[0]*V[2],U[0]*V[1]-U[1]*V[0]],scale=(n[1]<0?-1:1)/(Math.hypot(...n)||1),N=n.map(x=>x*scale),first=skirts.idx.length,j=skirts.pos.length/3;
+       for(const P of [A,B,C,D])vertex(P,N);
+       if(n[1]<0)skirts.idx.push(j,j+3,j+2,j,j+2,j+1);else skirts.idx.push(j,j+1,j+2,j,j+2,j+3);
+       part.soilTop(skirts,first)
+      }q=p
+     }
+    };
+    if(!j){cap(L,D,E,-1);if(e.taperStart)blendEnd(L,E,-1)}
+    if(j===chunks-1){cap(R,C,F,1);if(e.taperEnd)blendEnd(R,F,1)}
+   }
+  }
+ }
+ // Neighbouring road-edge normals diverge here. Their two tapered strips
+ // shared the same high vertex but left a wedge back down to the DEM.
+ // Join the *actual* emitted tops and toes; never extend a road surface.
+ if(corner&&corner.length===2){
+  const [[top,a],[top2,d]]=corner,area=(a[0]-top[0])*(d[2]-top[2])-(a[2]-top[2])*(d[0]-top[0]);
+  if(Math.abs(top[1]-top2[1])<.001&&Math.abs(area)>.02&&Math.abs(area)<1.8){
+   const b0=area>0?d:a,b1=area>0?a:d,x=(top[0]+a[0]+d[0])/3,z=(top[2]+a[2]+d[2])/3;
+   if(!covered(part,x,z)){
+    const start=skirts.idx.length,j=skirts.pos.length/3,dx=b0[0]-top[0],dy=b0[1]-top[1],dz=b0[2]-top[2],ux=b1[0]-top[0],uy=b1[1]-top[1],uz=b1[2]-top[2],normal=[dy*uz-dz*uy,dz*ux-dx*uz,dx*uy-dy*ux],l=Math.hypot(...normal),N=normal.map(v=>v/l),C=colour(x,z,route.past(x,z));
+    for(const p of [top,b0,b1])skirts.vertex(p.map(Math.fround),N,C,p[0]/9,p[2]/9);
+    skirts.idx.push(j,j+1,j+2);part.soilTop(skirts,start);steps++
    }
   }
  }

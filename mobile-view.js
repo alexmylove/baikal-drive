@@ -23,7 +23,7 @@ export function phoneView({pause,clear,refresh}){
   if(vertical!==!screenBox.hidden){
    clear();if(vertical)pause();
    screenBox.hidden=!vertical;
-   if(vertical)document.activeElement?.blur?.()
+   if(vertical&&!document.activeElement?.closest?.('#history-card[open]'))document.activeElement?.blur?.()
   }
   full.hidden=!request||active;
   hint.textContent=!vertical?defaultHint:manualTurn?'Поверни телефон на бок вручную. Если экран не меняется, отключи блокировку поворота.':

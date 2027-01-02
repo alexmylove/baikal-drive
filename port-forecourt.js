@@ -35,8 +35,15 @@ export function forecourt(world,b,g,road){
    const [m,d,a,k,c,y,grade,bank]=row[i],q=road(m,d,m>71000);
    q.y=y+.004;
    quayCar(cars,[q.x,q.y,q.z],q.h+a,grade,bank,k,palette[c],i%5,uv);
-   fittings(M,q,a,k,grade,bank)
   }
+  // 2026 panorama occupancy at the right picnic turnout before the hotel.
+  // Nose-in on the existing dry verge, not new permanent bays or vehicle identities.
+  // Plan fits from forward/reverse views; each slope is fitted to the actual tire support.
+  for(const [x,y,z,h,grade,bank,style,tint] of [
+   [22988.687,16.667255,34349.918,3.135482,-0.050514,-0.042488,3,0xc2c7c7],
+   [22982.537,16.427289,34349.279,3.015482,-0.048759,-0.049698,1,0x87554c],
+   [22976.500,16.080189,34350.500,3.135482,-0.039482,-0.047096,2,0x536e87]
+  ])quayCar(cars,[x,y,z],h,grade,bank,style,tint,0,uv);
  });
 
  // Two glazed raised bays behind the existing iron fence, 2026.
@@ -77,42 +84,3 @@ export function forecourt(world,b,g,road){
  for(const h of [.194,1.836])M.box(o,-2.098,h,-.224,.043,.061,.17,dark)
 }
 
-// Short fittings live in the sector's existing opaque batch. The shade
-// reserves the car as one body, including luggage rails and wheel trim.
-function fittings(M,q,turn,style,grade,bank){
- const s=Math.sin(turn),c=Math.cos(turn),point=(x,y,z)=>at(q,c*x+s*z,y+grade*z+bank*x,c*z-s*x);
- const [L,W,,B]=style===4?[2.36,.949,2.036,1.126]:style===3?[2.31,.936,1.82,1.054]:
-  style===2?[2.23,.876,1.571,.951]:[2.18,.887,1.482,.893];
- const black=0x1c2023,chrome=0x9ca5a3;
- for(const f of [-1,1]){
-  const face=(x,y,off=0)=>point(x,y,f*(L+.018+off-(y-.407)*(f<0?.075:.1)/(B-.407)));
-  const panel=(x1,x2,y,h,col,a)=>M.quad(face(x1,y,a),face(x2,y,a),face(x2,y+h,a),face(x1,y+h,a),col);
-  panel(-W*.86,W*.86,.34,.07,black,.003);
-  panel(-W*.68,W*.68,.413,.023,chrome,.005);
-  if(f>0){
-   panel(-.41,.41,B-.312,.183,black,.006);
-   for(let j=0;j<3;j++)panel(-.391,.391,B-.294+j*.055,.015,chrome,.011)
-  }else{
-   panel(-.487,.487,B-.236,.034,black,.007);
-   panel(-.313,.313,B-.183,.025,chrome,.009)
-  }
-  for(const a of [-1,1]){
-   const u=a*(W-.31),col=f>0?0xcad3d6:0x9c2020;
-   panel(u-a*.167,u+a*.159,B-.306,.175,col,.008);
-   panel(u-a*.148,u+a*.078,B-.248,.041,0xe2dfd2,.013);
-   panel(u-.101,u+.101,.452,.038,f>0?black:0x8e2821,.01);
-   const p=(z,y)=>point(a*(W+.014-.023*(y-.407)/(B-.407)),y,z*f);
-   M.quad(p(L-.385,B-.293),p(L-.202,B-.293),p(L-.202,B-.124),p(L-.385,B-.179),col)
-  }
- }
- for(const a of [-1,1]){
-  const p=(z,y)=>point(a*(W+.006-.023*(y-.407)/(B-.407)),y,z);
-  M.quad(p(-1.04,.389),p(1.04,.389),p(1.04,.433),p(-1.04,.433),black);
-  M.quad(p(-.299,.427),p(-.277,.427),p(-.277,B-.018),p(-.299,B-.018),0x363941);
-  for(const f of [-1,1]){
-   const y=style>=3?.352:.312,z=f*L*.625;
-   const rim=t=>point(a*(W+.033),y+.004+Math.sin(t)*y*.201,z+Math.cos(t)*y*.201);
-   for(let k=0;k<6;k++)M.tri(rim(k*1.0472),rim((k+1)*1.0472),point(a*(W+.034),y+.004,z),0x353a41)
-  }
- }
-}

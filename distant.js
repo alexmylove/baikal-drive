@@ -2,7 +2,7 @@ import * as T from 'three';
 import {ringRoadTree} from './city-ring.js';
 import {plazaBlock,plazaGround} from './kirov-grade.js';
 import {desktopTier} from './desktop-quality.js';
-import {Batch,clearGeometry} from './mesh.js';
+import {Batch,clearGeometry,packedTerrainNormals} from './mesh.js';
 import {rng,clamp,smooth,mix} from './route.js';
 import {landTone} from './land-tone.js';
 import {otherRoad,reverseCut} from './tract-world.js';
@@ -423,7 +423,18 @@ export class Distant{
  }
  bare(x,z,code){
   const h=this.world.route.terrain(x,z),type=code&15;
-  if(type===6)return Math.min(h,-3.15);
+  if(type===6){
+   const bed=Math.min(h,-3.15);
+   // One native winter bank cell: the nearest mask can mark water 5m
+   // before the actual emitted basin quad (lower-left cell ownership).
+   // Retain the source DEM on that dry side, with a bounded lateral
+   // feather. The actual basin/ice cell and summer bathymetry stay as-is.
+   if(this.world.winter&&code===38&&x> -12208&&x< -12192&&z>= -11260&&z< -11250&&this.waterCellAt(x,z)===32){
+    const edge=smooth(x,-12208,-12204)*(1-smooth(x,-12196,-12192));
+    return mix(bed,h,edge)
+   }
+   return bed
+  }
   if(type===7)return Math.min(h,-36.15);
   return reservoirBed(x,z,h)
  }
@@ -467,7 +478,8 @@ export class Distant{
    const mesh=b[name].emit(g,this.mats[name],false,false);
    if(mesh)mesh.name='background-'+name;
   }
-  ground.geometry.computeVertexNormals();
+  if(!this.world.mobile&&desktopTier===2)packedTerrainNormals(ground.geometry);
+  else ground.geometry.computeVertexNormals();
   const index=ground.geometry.index;
   index.setUsage(T.DynamicDrawUsage);
   const first=tiles[0];

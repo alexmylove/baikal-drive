@@ -8,6 +8,7 @@ import {seat,bin,edging,blossoms,postAt,solidAt,bulbAt} from './landmarks-square
 import {Batch} from './mesh.js';
 import {desktopTier} from './desktop-quality.js';
 import {bush} from './verge.js';
+import {earthSampler} from './road-ground.js';
 
 const iron=sheet(0x282e2d),trim=sheet(0x47473c),lamp=glow(0xfff6de),granite=0x985e4b;
 const curb=0xbcb29f,brass=bronze(0xb28949),grass=0x829453,walkway=0xc4a08d;
@@ -164,6 +165,44 @@ function artistBoards(b){
     }
   });
 }
+// Small green service pavilion behind the west railing. Observed in the
+// 2026 Lenina panoramas on either side of the main path; the visible
+// form is known, the precise use/interior is not. Original local mesh.
+function greenPavilion(b){
+ const x=-18375.614,z=-15299.411,w=3.9,d=2.38,y=b.world?earthSampler(b.world)(x,z):b.r.past(x,z).y-.2;
+ b.at(x-b.base.x,y-b.base.y,z-b.base.z,-PI/2-.165,()=>{
+  const wall=0x65745a,edge=sheet(0x747c65),shade=0x35463d,roof=sheet(0x4b5350);
+  // One coarse, rooted contact matches the entire low closed structure.
+  solidAt(b,'kirov-green-pavilion',4.04,2.52,2.52,0,-.18,0);
+  b.box(0,-.18,0,4,.26,2.46,0x818478);
+  // Horizontal body halves share the same exterior and avoid redundant
+  // facade contacts over the intentional complete body box.
+  b.box(0,.08,0,w,1.08,d,wall);b.box(0,1.16,0,w,1.08,d,wall);
+  b.box(0,2.24,0,4.04,.10,2.52,b.winter?snow:roof);
+  b.box(0,2.194,0,4.02,.067,2.50,edge);
+  const flank=(W,depth,front)=>{
+   for(let j=1;j<=10;j++)
+    b.panel(0,.105+j*.185,depth,W-.014,.019,0,0x495c48,.94);
+   for(const k of sides)b.panel(k*(W*.5-.041),.08,depth+.019,.082,2.16,.033,edge);
+   if(front){
+    // Small square pale-edged opening visible from the street.
+    b.panel(.25,.97,depth+.012,.645,.594,.041,0xc0c5b5);
+    b.panel(.25,1.047,depth+.058,.484,.443,.01,shade);
+    b.panel(.25,.941,depth+.026,.713,.053,.095,edge);
+   }
+  };
+  flank(w,d*.5+.011,true);
+  b.at(-w*.5,0,0,-PI/2,()=>{
+   flank(d,.011,false);
+   b.panel(.02,.081,.017,1.1,1.925,.029,shade);
+   for(const k of sides)b.panel(.02+k*.533,.081,.049,.067,1.975,.027,edge);
+   b.panel(.02,1.989,.042,1.14,.056,.038,edge);
+   b.panel(-.37,1.04,.07,.131,.039,.033,0x818c7e)
+  });
+  // Unobserved back and second end remain the plain original box.
+ });
+}
+
 export function approach(b){
   // Paired paths widen to the square at the western crossing.
   const west=garden[287807930],east=garden[287807935];
@@ -176,6 +215,7 @@ export function approach(b){
   for(const [id,shrubs] of [[264114492,true],[264114494,true],[264114499,true],
     [264114501,true],[264114504,true],[264114483,false],[264114497,false],[264114496,false]])
     lawn(b,id,shrubs);
+  greenPavilion(b);
   place(b,-18382.4,-15330.6,-PI/2-.165,()=>map(b),.049);
   place(b,-18382.28,-15339.73,-PI/2-.165,()=>bicyclePosts(b),.024);
   for(const [j,id] of [264114483,264114497,264114496].entries()){
@@ -183,21 +223,34 @@ export function approach(b){
     const pairs=j===0?[[0,3]]:j===1?[[0,1]]:[[0,1],[1,2]];
     for(const [a,c] of pairs){
       const start=vertex(b,...points[a],.048),end=vertex(b,...points[c],.048);
-      edging(b,start,end,.918,iron);
+      // Only the Lenina run facing the university. Match the collider
+      // to the stone base and keep both existing axial openings.
+      const west=id===264114483;
+      edging(b,start,end,west?1.014:.918,iron,west?.325:.059);
       // Pink stone plinth beneath the existing ironwork. Keep the gaps
       // in front of the axial paths and follow the grade of each panel.
       const [x,y,z]=start,[u,v,w]=end,L=Math.hypot(u-x,w-z),n=Math.ceil(L/2.39);
       for(let k=0;k<n;k++){
         const t=(k+.5)/n;
         b.at(x+(u-x)*t,y+(v-y)*t,z+(w-z)*t,Math.atan2(z-w,u-x),()=>{
-          b.box(0,-.139,0,L/n,.295,.25,0xab7e72);
-          b.box(0,.156,0,L/n,.044,.283,b.winter?snow:0xcc9b8c);
+          if(west){
+            b.box(0,-.163,0,L/n-.008,.451,.298,k%3===0?0xa2766e:0xb08175);
+            b.box(0,.288,0,L/n-.006,.063,.325,b.winter?snow:0xd19c8c);
+            const d=L/n;
+            for(const flip of [0,PI])b.at(0,0,0,flip,()=>{
+              for(const s of sides)for(const v of sides)b.strip(0,.674+v*.296,s*.518,.674,.022,.096,0,iron);
+              b.strip(-d*.5,.976,d*.5,.976,.022,.085,0,iron)
+            })
+          }else{
+            b.box(0,-.139,0,L/n,.295,.25,0xab7e72);
+            b.box(0,.156,0,L/n,.044,.283,b.winter?snow:0xcc9b8c)
+          }
         });
       }
     }
   }
   // Pink granite cap and repeating lozenges on the west railing.
-  for(const [id,i,j] of [[264114483,0,3],[264114497,0,1],[264114496,0,1]]){
+  for(const [id,i,j] of [[264114497,0,1],[264114496,0,1]]){
     const a=garden[id][i],c=garden[id][j],d=Math.hypot(a[0]-c[0],a[1]-c[1]),n=Math.ceil(d/2.39);
     for(let k=0;k<n;k++){
       const t=(k+.5)/n;
@@ -372,6 +425,45 @@ export function mainAvenue(b){
   }
   chess(b);
 }
+// Temporary dark sheet-metal wall on the Lenina side of Tikhvin square,
+// directly observed in the 2026 street panoramas. Stop short of the
+// existing south pedestrian paving: the further gate and canopy join
+// are not part of this source-supported strip.
+function tikhvinWorksFence(b){
+  const A=[-18322.277,-15151.852],B=[-18328.387,-15118.901];
+  const dx=B[0]-A[0],dz=B[1]-A[1],L=Math.hypot(dx,dz),len=32.55;
+  const yaw=Math.atan2(-dz,dx),earth=b.world?earthSampler(b.world):null;
+  const side=[sheet(0x293641),sheet(0x2d3944),sheet(0x2b3742)],rib=sheet(0x3c4853),seam=sheet(0x202c37),cap=sheet(0x394550);
+  // Keep the 1.65m interval surrounding the mapped old railing crossing
+  // unbuilt rather than overlapping the historic railing or inventing a gate.
+  let span=0;
+  for(const [lo,hi] of [[0,10.95],[12.6,len]]){
+   const n=Math.ceil((hi-lo)/2.325),step=(hi-lo)/n;
+   for(let j=0;j<n;j++,span++){
+    const t=(lo+(j+.5)*step)/L,x=A[0]+dx*t,z=A[1]+dz*t;
+    const y=earth?earth(x,z):b.r.past(x,z).y-.2;
+    b.at(x-b.base.x,y-b.base.y,z-b.base.z,yaw,()=>{
+      const W=step+.018,H=2.76;
+      solidAt(b,'tikhvin-works-fence',W,H+.16,.135,0,-.16,0);
+      // A low stack rather than duplicated facade-wall contacts. Rear
+      // remains plain, the side facing the driver carries the folds.
+      for(let v=0;v<4;v++){
+        const a=-.16+v*.73,c=a+.73,l=-W*.5,r=W*.5,z=.046,m=side[span%3];
+        b.face([l,a,z],[r,a,z],[r,c,z],[l,c,z],m);
+        b.face([r,a,-z],[l,a,-z],[l,c,-z],[r,c,-z],m);
+      }
+      b.face([-W*.5,-.16,-.046],[-W*.5,-.16,.046],[-W*.5,H,.046],[-W*.5,H,-.046],side[span%3]);
+      b.face([W*.5,-.16,.046],[W*.5,-.16,-.046],[W*.5,H,-.046],[W*.5,H,.046],side[span%3]);
+      b.box(0,H-.035,0,W,.052,.133,b.winter?snow:cap);
+      for(let k=1;k<11;k++){
+        const u=(k/11-.5)*step;
+        b.panel(u,-.142,.064,.039,H+.125,0,rib);
+      }
+      b.panel(step*.5-.035,-.142,.065,.07,H+.125,0,seam);
+    });
+   }
+  }
+}
 export function southern(b){
   for(const id of [195680609,195680610,195680615])axis(b,id,2.973);
   for(const [x,z,yaw] of [[-18305.19,-15162.5,-.443],[-18287.41,-15155.29,-1.785],
@@ -381,6 +473,7 @@ export function southern(b){
       b.at(-1.826,0,0,0,()=>bin(b));
     },.055);
   }
+  tikhvinWorksFence(b);
   // Existing verge between the pedestrian paths and Lenin Street.
   const path=garden[264138136];
   for(let i=0;i<7;i++){

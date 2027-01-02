@@ -30,6 +30,7 @@ function structure(node,items){
     if(obj.geometry?.userData.chapelFaces&&items.get('japanese-memorial')?.bind)
      for(const faces of obj.geometry.userData.chapelFaces)add(obj,'japanese-memorial',null,false,faces);
     if(items.get('planetarium')?.bind)for(const faces of obj.geometry?.userData.planetariumFaces||[])add(obj,'planetarium',null,false,faces);
+    if(items.get('diagnostic-centre')?.bind)for(const faces of obj.geometry?.userData.clinicFaces||[])add(obj,'diagnostic-centre',null,false,faces);
     // quarterGuide shares one atlas and mesh between a veranda sign and the
     // district map. Only the two front triangles at the map post belong here.
     if(guide?.mesh&&guide.anchor?.length===2&&obj.name===guide.mesh){
@@ -121,6 +122,8 @@ function fullscreen(mat){
  const s=new T.Scene(),m=new T.Mesh(new T.PlaneGeometry(2,2),mat);m.frustumCulled=false;s.add(m);return s
 }
 const filter=T.NearestFilter;
+// Native sectors follow the walking player while the car can stay far behind.
+const selectionStation=stage=>{const walk=stage.walk;return walk?.active&&walk.mode==='walk'&&Number.isFinite(walk.p?.s)?walk.p.s:stage.sim.p.s};
 export class HistoryPicker{
  constructor(stage,items){
   this.stage=stage;this.items=items;this.cache=new WeakMap();this.mode='';this.pass=0;this.picks=0;this.queries=0;this.lastPickMs=0;this.peakPickMs=0;
@@ -134,9 +137,8 @@ export class HistoryPicker{
   this.edge=fullscreen(this.edgeMat);this.rt=null
  }
  structure(node){let s=this.cache.get(node);if(!s)this.cache.set(node,s=structure(node,this.items));return s}
- sync(){
+ sync(pos=selectionStation(this.stage)){
   const s=this.stage,w=s.world,groups=[];if(!w)return groups;
-  const pos=s.sim.p.s;
   for(const [id,p] of w.poi)if(p.g.isObject3D&&p.g.visible&&this.items.has(hKey(id)))groups.push(this.structure(p.g));
   for(const [i,p] of w.segments)if(p.g.visible&&Math.abs(i*250+125-pos)<880)groups.push(this.structure(p.g));
   return groups
@@ -156,22 +158,27 @@ export class HistoryPicker{
   }return out
  }
  hit(camera,x,y){
-  const t=performance.now(),stage=this.stage,rect=stage.renderer.domElement.getBoundingClientRect();
-  ndc.set((x-rect.left)/rect.width*2-1,-(y-rect.top)/rect.height*2+1);
+  const t=performance.now(),stage=this.stage,canvas=stage.renderer.domElement,rect=canvas.getBoundingClientRect();
+  // GPU visibility is tested against one raster sample, not the boundary
+  // between two samples. Cast through the centre of the actual display
+  // pixel so the CPU and the depth test look at the same sloping face.
+  const w=canvas.width,h=canvas.height,u=(x-rect.left)/rect.width,vv=(y-rect.top)/rect.height;
+  if(!w||!h||!(u>=0&&u<1&&vv>=0&&vv<1))return null;
+  ndc.set((Math.floor(u*w)+.5)/w*2-1,1-(Math.floor(vv*h)+.5)/h*2);
   ray.setFromCamera(ndc,camera);ray.near=camera.near;ray.far=Math.min(camera.far,850);
-  const groups=this.sync();let best=null,snap=null,indices=0;
+  const pos=selectionStation(stage),groups=this.sync(pos);let best=null,snap=null,indices=0;
   for(const group of groups)indices+=group.indices;
   // Small scenes are already cheap to crop; keep their original path.
   const broadPick=indices>=30000;
   for(const entry of this.items.values()){
-   if(!entry.bind||Math.abs(entry.routeM-stage.sim.p.s)>850)continue;
+   if(!entry.bind||Math.abs(entry.routeM-pos)>850)continue;
    // Offshore rocks are physically tiny (1.5 m, >550 m from the road).
    // Save an on-screen aim only; a real, visible triangle still has to be hit.
    const aim=entry.bind.distantAim;
    if(aim && !snap && camera.position.distanceTo(v.fromArray(aim))>180){
     v.project(camera);
     if(v.z>=-1 && v.z<=1 && Math.abs(v.x)<=1 && Math.abs(v.y)<=1 &&
-       Math.hypot((v.x-ndc.x)*rect.width/2,(v.y-ndc.y)*rect.height/2)<=8)
+       Math.hypot((v.x-(u*2-1))*rect.width/2,(v.y-(1-vv*2))*rect.height/2)<=8)
      snap={id:entry.id,uv:new T.Vector2(v.x,v.y)};
    }
    for(const obj of this.parts(entry.id,groups,broadPick)){

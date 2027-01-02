@@ -121,12 +121,48 @@ function carriage(b,p,q,W,U,y,side,city,winter,crossings){
    stripe(inner(s),inner(t))
   }
   if(s>=16302)stripe(edge-.214,end-.214)
+ }else if(east&&(s>=16770&&s<16990||s>=17260&&s<17462||s>=17692&&s<17776)){
+  // Local paint only at #681–696. The sealed width and the two left
+  // lanes are continuous through the off-ramp. No physical gore.
+  if(s<16990){
+   const lip=k=>mix(5.231,1.815,smooth(k,16770,16806));
+   band(lip(s),lip(t),.13);
+   if(s>=16930){
+    const gap=k=>mix(3.416,.26,smooth(k,16930,16990));
+    band(1.815+gap(s),1.815+gap(t),.13);
+    if(s>=16942)band(r-.214,c-.214,.106);
+    if(s%8===0&&gap(t)>.84){
+     const x=1.815+gap(t)/2;
+     band(2.02,x,.19);band(1.61+gap(s),x,.19)
+    }
+   }
+  }else{
+   // Local right merge alongside the existing left pocket. Fade back
+   // into the same deck. No change to the median or U-turn opening.
+   const [start,full,fade,stop]=s<17500?[17260,17300,17428,17462]:[17692,17724,17744,17776];
+   const extra=k=>3.2*smooth(k,start,full)*(1-smooth(k,fade,stop));
+   edge=r+extra(s);end=c+extra(t);
+   if(s===start)b.road.tri(at(p,r),at(q,end),at(q,c),roadColor,[r/6.4,s/6.4,end/6.4,t/6.4,c/6.4,t/6.4]);
+   else if(t===stop)b.road.tri(at(p,r),at(p,edge),at(q,c),roadColor,[r/6.4,s/6.4,edge/6.4,s/6.4,c/6.4,t/6.4]);
+   else quadRoad(b.road,p,q,r,edge,c,end,0,0,roadColor,[r/6.4,s/6.4,edge/6.4,t/6.4]);
+   band(edge-.214,end-.214,.106);
+   if(s%12<4&&Math.min(extra(s),extra(t))>1.3)band(r-.214,c-.214,.142);
+   if(s===17406){
+    const x=r+1.5;
+    band(x,x-.55,.18)
+   }
+   if(s===17408){
+    const x=r+.95;
+    b.paint.tri(at(p,x-.49,.018),at(p,x+.53,.018),at(q,x-.58,.018),white)
+   }
+  }
  }else if(east?!rightExit:!leftExit)band(outerA-(east?inset(s):.214),outerB-(east?inset(t):.214),east&&verge?.106:.149);
  // Always measure dashed lane boundaries from the outside shoulder.
  if((s%12)<4&&!crossings.some(u=>u>=s-1.82&&u<=t+1.82)){
   const u=Math.min(r-l,c-a);
   for(let k=1;k<4;k++){
    if(u-k*W.pw<1.38)break;
+   if(east&&k===1&&s>=16770&&s<16990)continue;
    band(east?r-k*W.pw:l+k*W.pw,east?c-k*U.pw:a+k*U.pw,.142)
   }
  }
@@ -181,19 +217,128 @@ function bridgeSupport(b,a,q,A,B){
   for(let k of [-1,1])b.concrete.rod(at(a,k*d*.61,-8.6),at(a,k*d*.61,-1.87),.519,0xcac9be,10)
  }
 }
+// Elovy outbound beam only. Keep the existing chord and trim both
+// its W profile and contact capsule with the same two endpoints.
+function elovyRail(b,p,q,A,B,winter,rail,lo,hi){
+ if(p.s>=lo&&q.s<=hi)return;
+ const cut=p.s<lo?lo:hi,f=(cut-p.s)/(q.s-p.s);
+ const m={s:cut,x:mix(p.x,q.x,f),y:mix(p.y,q.y,f),z:mix(p.z,q.z,f),
+  rx:mix(p.rx,q.rx,f),rz:mix(p.rz,q.rz,f),fx:mix(p.fx,q.fx,f),fz:mix(p.fz,q.fz,f)};
+ const edge={c:mix(A.c,B.c,f)};
+ if(p.s<lo)rail(b,p,m,A,edge,winter);
+ else rail(b,m,q,edge,B,winter)
+}
+// OSM 374086904 joins 1259042238. Follow the measured inner lip of
+// the existing feeder mesh, not the separate westbound carriageway.
+// Delineator placement is approximate. These are flexible markers.
+function mergeNose(b,r,winter){
+ const lip=[[11340,-13.48,-.038],[11343.071,-13.078,-.045],[11350.351,-12.123,-.007],
+  [11357.633,-11.168,.0115],[11364.889,-10.209,.015],[11372.172,-9.254,.015],
+  [11379.454,-8.299,.015],[11380.136,-8.006,.015],[11380.603,-7.475,.015],
+  [11380.717,-6.785,.015],[11381,-6.785,.015]];
+ let prev;
+ for(const [s,d,h] of lip){
+  const p=r.at(s),l=at(p,d-.016,h-.001),u=at(p,-5.857,-.021+.035*smooth(s,11378,11381));
+  const shade=winter?0xededee:0xbdbec2;
+  if(s===11340){
+   // Fit the unsealed end to the native ground cross section. Only
+   // the inside edges meet the existing paved lips at road height.
+   const bank=[l,at(p,-13.452,-.307),at(p,-12.26,-.294),at(p,-9.75,-.246),
+    at(p,-6.49,-.223),at(p,-5.857,-.021)];
+   prev={s,l,u,bank};continue
+  }
+  if(prev.bank){
+   const f=[0,.012,.16,.49,.92,1];
+   const edge=t=>l.map((x,j)=>mix(x,u[j],t));
+   for(let j=1;j<f.length;j++)b.road.quad(prev.bank[j-1],prev.bank[j],edge(f[j]),edge(f[j-1]),shade,
+    [f[j-1],prev.s/6,f[j],s/6],[0,1,0])
+  }else b.road.quad(prev.l,prev.u,u,l,shade,[0,prev.s/6,1,s/6],[0,1,0]);
+  prev={s,l,u}
+ }
+ const yellow=0xf2bc30,red=0xd23e28,white=0xfaf5e9;
+ // Use the non-colliding paint batch for flexible posts.
+ const marker=(p,d,h)=>{
+  const post=(lo,hi,col)=>b.paint.rod(at(p,d,h+lo),at(p,d,h+hi),.048,col,6);
+  post(0,.29,red);post(.29,.48,white);post(.48,.68,red);
+  b.paint.rod(at(p,d,h+.68),at(p,d,h+.69),.048,white,6,0)
+ };
+ for(const outer of [true,false]){
+  let last;
+  for(let s=11344;s<=11425;s++){
+   const p=r.at(s),t=smooth(s,11384,11425);
+   const d=outer?Math.min(-6.48,-13.08+.131*(s-11340))+1.36*t:-6.04+1.23*t;
+   let h=.015*(1-smooth(d,-5.49,-5.43));
+   if(s<11381){
+    const j=lip.findIndex(v=>v[0]>=s),[a,x,y]=lip[Math.max(0,j-1)],[c,z,w]=lip[j];
+    const f=(s-a)/(c-a||1);
+    h=mix(mix(y,w,f),-.021+.035*smooth(s,11378,11381),clamp((d-mix(x,z,f))/(-5.857-mix(x,z,f)),0,1))
+   }
+   const l=at(p,d-.086,h+.049),u=at(p,d+.086,h+.049);
+   const a=at(p,d-.098,h-.045),c=at(p,d+.098,h-.045);
+   if(last){
+    if(s<=11422){
+     b.solid.quad(last.l,last.u,u,l,yellow,undefined,[0,1,0]);
+     b.solid.quad(last.a,last.l,l,a,0xb98524);
+     b.solid.quad(last.u,last.c,c,u,0xd59e2a);
+     if(s===11345)b.solid.quad(last.a,last.c,last.u,last.l,yellow);
+     if(s===11422)b.solid.quad(l,u,c,a,yellow)
+    }else quadRoad(b.paint,last.p,p,last.d-.071,last.d+.071,d-.071,d+.071,.032,.032,white)
+   }
+   if(s>=11348&&(s-11348)%6===0&&s<=11420)marker(p,d,h+.048);
+   last={p,l,u,a,c,d}
+  }
+ }
+}
 export function dualRoad(b,r,p,q,winter,rail){
  const s=p.s,t=q.s,A=tractProfile(s),B=tractProfile(t);
+ // The left branch crosses the beam at 19590.45–19605.00.
+ let lo=19590,hi=19605.35;
+ // Outbound zebra at 19158. Half-width 1.62 plus 0.31 beam and
+ // 0.23 pedestrian radii. The opposite road is over 100 m away.
+ if(t>19155.82&&s<19160.18){lo=19155.82;hi=19160.18}
  const back=westPoint(r,s,A),next=westPoint(r,t,B);
  carriage(b,p,q,A,B,0,1,false,winter,r.crossings);
  carriage(b,back,next,A,B,0,-1,false,winter,returnCrossings);
+ // Retain the soil nose, and the full independent west rail.
+ if(t>lo&&s<hi){
+  elovyRail(b,p,q,A,B,winter,rail,lo,hi);
+  rail(b,back,next,{c:A.back*.5+1.04},{c:B.back*.5+1.04},winter);
+  return
+ }
  if(s>=10952&&s<11176)bridgeSupport(b,back,next,A,B);
  if(s<22466&&!(s>11415&&s<11502||s>17444&&s<17597||s>18382&&s<18439||s>20998&&s<21060||s>22348&&s<22408)){
-  rail(b,p,q,A,B,winter);
+  if(s>=13616&&s<13624){
+   // OSM 530895047. Clip each W-beam independently at the mapped
+   // asphalt, including the 0.31 m contact cap on each rail end.
+   const clip=(u,v,left,right,lo,hi)=>{
+    if(s>=lo&&t<=hi)return;
+    const cut=s<lo?lo:hi,f=(cut-s)/(t-s);
+    const m={s:cut,x:mix(u.x,v.x,f),y:mix(u.y,v.y,f),z:mix(u.z,v.z,f),
+     rx:mix(u.rx,v.rx,f),rz:mix(u.rz,v.rz,f),fx:mix(u.fx,v.fx,f),fz:mix(u.fz,v.fz,f)};
+    const mid={c:mix(left.c,right.c,f)};
+    if(s<lo)rail(b,u,m,left,mid,winter);
+    else rail(b,m,v,mid,right,winter)
+   };
+   clip(p,q,A,B,13617.35,13623.86);
+   clip(back,next,{c:A.back*.5+1.04},{c:B.back*.5+1.04},13616.74,13622.67);
+   return
+  }
+  // Volchiy–Zharki, views 745–759. The outbound left rail is absent
+  // through #758; restart near #759 in the observed transition bracket.
+  if(s<18656||s>=19100){
+   if(s<11340||s>=11416)rail(b,p,q,A,B,winter);
+   else if(s===11340)mergeNose(b,r,winter);
+  }
+  else if(s<18666)rail(b,p,q,{c:A.c-.54*smooth(s,18656,18666)},
+   {c:B.c-.54*smooth(t,18656,18666)},winter);
   if(A.split>2.65)rail(b,back,next,{c:A.back*.5+1.04},{c:B.back*.5+1.04},winter)
  }
  if(s>=10650&&s<10880||s>11600&&s<16650){
   if(A.split<2.8)quadRoad(b.solid,p,q,A.c-A.split,A.c,B.c-B.split,B.c,.029,.029,winter?0xe3e6ee:0x958f83)
  }
  if(s>10954&&s<11176||s>=17976&&s<18110)rail(b,back,next,{c:-A.back*.5},{c:-B.back*.5},winter);
- if(s>18004&&s<18216)rail(b,p,q,{c:A.r+1.03},{c:B.r+1.03},winter)
+ // Continuous outside W-beam, including opposite the median opening.
+ // crashRail shares the exact endpoints with the collision capsule.
+ if(s>18004&&s<18666)rail(b,p,q,{c:A.r+1.03+.54*smooth(s,18656,18666)},
+  {c:B.r+1.03+.54*smooth(t,18656,18666)},winter)
 }

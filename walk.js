@@ -4,7 +4,7 @@ import {TOP,GATE,BOTTOM,STEP,N,WALL,OUT,tread} from './lake-steps.js';
 import {nearCastle,onCastleStairs,stairPosition,stairLength,stairPoint,rimStep} from './port-access.js';
 import {bench,stand,canRest} from './shore-rest.js';
 import {ShoreFlight,seatRoute} from './shore-flight.js';
-import {footPoint,ground,pathTo,via} from './foot-path.js';
+import {footPoint,footClear,ground,pathTo,via} from './foot-path.js';
 import {createWalker} from './vehicle-person.js';
 import {footLakeSample,footLakeStep,swimMotion,ICE_TOP} from './foot-water.js';
 
@@ -78,6 +78,39 @@ function guideAhead(p,path,theta){
 // First-person eye stabilisation; the feet, head input, route and all world
 // contacts remain authoritative. Do not lock the camera bob to a short
 // spatial sine (at 3.95 m/s that was more than five cycles every second).
+// Only bridge the existing external camera mode/shore switches. Keep
+// aim and boom offsets in the current yaw frame, so mouse/steering input
+// still changes the view directly. Outside a switch the old camera is exact.
+function externalSwimBoom(w,cam,p,mode,aim,dt){
+ const si=Math.sin(w.yaw),co=Math.cos(w.yaw),clock=w.clock;
+ const goal=[(p.x-cam.position.x)*si+(cam.position.z-p.z)*co,cam.position.y-p.h,
+  (aim.x-p.x)*si-(aim.z-p.z)*co,aim.y-p.h,cam.fov,cam.near];
+ const prior=w.externalSwimBoom;
+ if(!prior||clock<prior.clock){w.externalSwimBoom={mode,values:goal,blend:null,clock};return}
+ let blend=prior.blend,values=goal;
+ if(prior.mode!==mode)blend={delta:prior.values.map((v,i)=>v-goal[i]),age:0};
+ if(blend){
+  // The critically damped correction starts with zero velocity and
+  // vanishes while the unfiltered current input continues to set the goal.
+  blend.age+=clamp(Number(dt)||0,0,.1);
+  const t=8*blend.age,weight=(1+t)*Math.exp(-t);
+  if(weight<.0005)blend=null;
+  else{
+   values=goal.map((v,i)=>v+blend.delta[i]*weight);
+   const arm=Math.max(0,values[0]),x=p.x-arm*si,z=p.z+arm*co;
+   const water=footLakeSample(w.sim,p,x,z),r=w.sim.route;
+   const bed=water?.bottom??ground(w.sim,x,z,r.past(x,z,p.s),false,p.h);
+   // An intermediate boom position must remain above the same native
+   // lake bed or dry support used by the two original cameras.
+   const clear=water?.depth>.035?.23:.418;
+   cam.position.set(x,Math.max(p.h+values[1],Number.isFinite(bed)?bed+clear:-Infinity),z);
+   values[0]=arm;values[1]=cam.position.y-p.h;
+   cam.lookAt(p.x+si*values[2],p.h+values[3],p.z-co*values[2]);
+   cam.fov=values[4];cam.near=values[5];
+  }
+ }
+ w.externalSwimBoom={mode,values,blend,clock}
+}
 function eyeMotion(w,p,stairs,seat,dt){
  const m=w.headMotion??={phase:0,speed:0,stairs:+stairs,y:w.y,vy:0,last:w.distance};
  const t=clamp(Number.isFinite(dt)?dt:0,0,.1);
@@ -115,6 +148,7 @@ function eyeMotion(w,p,stairs,seat,dt){
   // Exact critically damped response for a constant frame target. The
   // second-order eye follows ramp/ground with continuous velocity through
   // changing frame times, landings, and the final slowdown.
+  if(w.air)target=w.air.y;
   const omega=mix(15,14.4,m.stairs),j=m.y-target,k=m.vy+omega*j,e=Math.exp(-omega*t);
   m.y=target+(j+k*t)*e;m.vy=(m.vy-omega*k*t)*e;
  }
@@ -123,6 +157,49 @@ function eyeMotion(w,p,stairs,seat,dt){
  const bob=amplitude*Math.sin(m.phase);
  const roll=mix(.0011,.00165,run)*mix(1,.25,m.stairs)*moving*fade*Math.sin(m.phase*.5);
  return {y:mix(m.y,w.y,seat),bob,roll}
+}
+
+// Manual feet can stand on the small solids that footPoint treats as
+// clearance. Keep the existing route, traffic, pier and ladder queries.
+function footprintContains(o,x,z){
+ const dx=x-o.x,dz=z-o.z;
+ if(o.kind==='box'){
+  const c=Math.cos(o.h),s=Math.sin(o.h);
+  return Math.abs(dx*c+dz*s)<o.wid*.5+.255&&Math.abs(dx*s-dz*c)<o.len*.5+.255
+ }
+ const r=o.r+.23;
+ if(o.kind==='circle')return dx*dx+dz*dz<r*r;
+ const a=o.x2-o.x,b=o.z2-o.z,u=clamp((dx*a+dz*b)/(a*a+b*b||1),0,1);
+ return (dx-a*u)**2+(dz-b*u)**2<r*r
+}
+function supportedStep(w,x,z){
+ const {sim,p,air}=w,r=sim.route;
+ const wet=footLakeStep(sim,p,x,z);
+ if(wet!==undefined)return wet;
+ let q=footPoint(sim,x,z,p.s,p.h);
+ let top=-Infinity;
+ r.obstacles?.(x,z,.39,o=>{
+  if(o.maxY>top&&o.maxY>p.h-.32&&o.maxY<=p.h+.66&&o.minY<=p.h+.36&&footprintContains(o,x,z))top=o.maxY
+ });
+ if(!q){
+  // Only retry a rejection for a measured low solid. Never bypass
+  // a shore / pier boundary or the vehicle hull.
+  if(!Number.isFinite(top)||top>p.h+.35)return null;
+  const b=r.past(x,z,p.s),{s,d,bank}=b;
+  if(s<590&&d>bank-1.6||s>64450&&d>bank-.31)return null;
+  const h=ground(sim,x,z,b,false,p.h);
+  if(!Number.isFinite(h)||top<=h||Math.abs(h-p.h)>.317)return null;
+  q={x,z,h,s,d,bank,yaw:b.h}
+ }
+ const floor=q.h;
+ if(top>floor+.305)return null;
+ if(top>floor+.008){q.h=top;q.support=true}
+ // A hop can clear a slightly higher lip only after the feet reach it.
+ // Never chain a stack of props into a staircase over a wall.
+ if(q.h>p.h+.22001&&(!air||q.h>air.y+.001))return null;
+ if(air&&q.h>p.h+.015&&q.h>air.y+.015)return null;
+ if((q.support||air)&&!footClear(sim,x,z,q.h,true,1.79+Math.max(0,(air?.y??q.h)-q.h)))return null;
+ return q
 }
 
 function local(c,dx,dz){
@@ -164,6 +241,27 @@ export class Walk {
   this.ready=false;this.auto=[];this.mode='off';this.clock=0;
   this.side=1;this.external=false;this.closeView=false;this.msgUntil=0
  }
+ get canJump(){
+  return this.active&&this.mode==='walk'&&!this.finale.active&&!this.seated&&!this.pose&&!this.sitPath&&
+   !this.air&&(this.waterMode==='land'||this.onIce)
+ }
+ jump(){
+  if(!this.canJump||document.body.dataset.state!=='walk'||document.hidden)return;
+  const p=this.p;
+  if(!footClear(this.sim,p.x,p.z,p.h,true,2.15))return;
+  this.path=this.benchNav=null;this.seatLook=this.shoot=false;this.finale.cancel();
+  this.air={y:p.h,v:2.6}
+ }
+ fall(dt){
+  const a=this.air,p=this.p;
+  if(!a)return;
+  if(this.wetFoot&&!this.onIce){this.air=null;return}
+  const y=a.y+(a.v-4.905*dt)*dt;
+  a.v-=9.81*dt;
+  if(y<=p.h&&a.v<=0){this.air=null;return}
+  if(y>a.y&&!footClear(this.sim,p.x,p.z,p.h,true,1.79+y-p.h))a.v=0;
+  else a.y=Math.max(p.h,y)
+ }
  get waterMode(){return this.p?.waterMode||'land'}
  get onIce(){return this.active&&this.mode==='walk'&&this.waterMode==='ice'}
  get swimming(){return this.active&&this.mode==='walk'&&this.waterMode==='swim'}
@@ -173,6 +271,7 @@ export class Walk {
   return this.p&&(this.wetFoot||this.p.s>71623&&this.p.s<71671&&this.p.h<.65&&this.p.d>=15.85||
    this.p.s>=71812&&this.p.d>this.p.bank-3.78||this.p.s>64400&&this.p.d>this.p.bank-1.94)
  }
+ get atIceDoor(){return this.onIce&&!this.air&&this.door?.waterMode==='ice'&&this.nearCar&&dist(this.p,this.door)<.67}
  get nearCar(){return this.p&&dist(this.p,this.sim.car)<3.72}
  get onSteps(){const {s,d}=this.p;return s>TOP-.46&&s<BOTTOM+.5&&d>WALL&&d<OUT||onCastleStairs(this.p)||!!rimStep(this.p)}
  get first(){return this.finale.active||this.mode!=='film'&&(!this.external||this.mode==='exit'||this.mode==='enter')}
@@ -190,8 +289,30 @@ export class Walk {
    }
    if(door)break
   }
+  // Keep the ordinary shore/deck door (including the passenger side) first.
+  // Only a car already resting on the same solid lake ice may use a frozen door.
+  if(!door&&this.sim.route.winter&&this.sim.canExit){
+   const from={x:c.x,z:c.z,s:p.s,h:c.height},ice=footLakeSample(this.sim,from);
+   if(ice?.frozen&&ice.depth>=.035&&Math.abs(c.height-ice.level)<.15){
+    for(const sign of [-1,1]){
+     for(const d of [1.73,1.52,1.94,1.29]){
+      const v=local(c,d*sign,-.05),q=footLakeStep(this.sim,from,v.x,v.z);
+      if(q?.waterMode==='ice'&&this.sim.route.mapMargin(q)>48){door=q;side=sign;break}
+     }
+     if(door)break
+    }
+   }
+  }
   if(!door)return false;
-  this.seated=false;this.sitPath=false;this.pose=0;this.seatWait=0;this.swimEye=null;this.swimVisualEye=null;this.swimVelocity={x:0,y:0,z:0};this.lastDry=door;
+  this.seated=false;this.sitPath=false;this.pose=0;this.seatWait=0;this.swimEye=null;this.swimVisualEye=null;this.swimVelocity={x:0,y:0,z:0};this.lastDry=door.waterMode==='ice'?null:door;
+  this.air=null;
+  let jump=$('footJump');
+  if(!jump){
+   jump=document.createElement('button');jump.id='footJump';jump.type='button';
+   jump.textContent='Прыжок';jump.style.cssText='font-size:13px;width:68px';
+   $('footMove').append(jump)
+  }
+  jump.onclick=()=>{jump.blur();this.jump()};
   let restAction=$('footRest');
   if(!restAction){
    restAction=document.createElement('button');
@@ -213,7 +334,8 @@ export class Walk {
   this.finale.stop();
   if(!this.active)return;
   const {jet,view}=this.stage;
-  this.active=false;this.mesh.root.visible=false;this.trail(null);
+  if(this.stage.smoke.wetTime!=null)this.stage.smoke.extinguishWater();
+  this.air=null;this.active=false;this.mesh.root.visible=false;this.trail(null);
   if($('footRest'))$('footRest').hidden=true;
   this.seated=false;this.sitPath=false;this.pose=0;
   this.mode='off';this.path=null;this.benchNav=null;this.trailHome=null;this.drag=false;this.swimEye=this.swimVisualEye=null;this.swimVelocity={x:0,y:0,z:0};if($('footSmoke'))$('footSmoke').disabled=false;jet.driver.setSeated(true);
@@ -289,8 +411,17 @@ export class Walk {
    return
   }
   if(this.mode!=='walk')return;
-  if(this.wetFoot&&['KeyH','KeyP','KeyE','Digit5'].includes(code)){this.message('Сначала вернитесь на берег');return}
-  if(this.swimming&&code==='KeyG')return;
+  if(code==='Space')return this.jump();
+  if(this.air&&['KeyH','KeyP','KeyE','Digit5'].includes(code))return;
+  if((code==='KeyE'||code==='Digit5')&&this.onIce&&this.door?.waterMode==='ice'){
+   if(this.atIceDoor)this.enter();
+   return
+  }
+  if(this.wetFoot&&['KeyH','KeyP','KeyE','Digit5'].includes(code))return
+  if(this.swimming&&code==='KeyG'){
+   if(this.underwater&&pack.wetAttempt())this.external=false;
+   return
+  }
   if(code==='KeyH')return this.rest();
   if(this.seated&&(code==='Escape'||code==='KeyP')){this.seated=false;return}
   if(code==='KeyC')this.external=!this.external;
@@ -306,21 +437,27 @@ export class Walk {
   }
  }
  beginSwim(){
-  this.path=null;this.benchNav=null;this.sitPath=false;this.seated=false;this.pose=0;this.shoot=false;this.puffDue=false;
+  this.air=null;this.path=null;this.benchNav=null;this.sitPath=false;this.seated=false;this.pose=0;this.shoot=false;this.puffDue=false;
   this.swimEye=(this.p.waterLevel??0)+.17;this.swimVisualEye=this.stage.camera?.position?.y??this.swimEye;
-  this.swimVelocity={x:0,y:0,z:0};this.stage.smoke.extinguishWater();this.trail(null);
+  this.swimBodyTilt=this.swimBodyLift=null;this.swimVelocity={x:0,y:0,z:0};this.stage.smoke.extinguishWater();this.trail(null);
   this.speed=0;this.msgUntil=0;this.headMotion=null;
  }
  swimStep(dt){
   const p=this.p,next=swimMotion(this.sim,p,this.swimEye??p.waterLevel+.17,this.swimVelocity??{x:0,y:0,z:0},dt,this.input,this.yaw,this.pitch);
   this.p=next.p;this.swimEye=next.eye;this.swimVelocity=next.v;this.speed=next.speed;this.distance+=dist(p,this.p);
   const v=next.v;if(Math.hypot(v.x,v.z)>.08)this.body=damp(this.body,Math.atan2(v.x,-v.z),5.2,dt);
-  if(!this.swimming){if(!this.wetFoot)this.lastDry=this.p;this.y=(this.swimVisualEye??next.eye)-1.656;this.headMotion=null;this.swimEye=this.swimVisualEye=null;this.swimVelocity={x:0,y:0,z:0};this.speed=0;this.msgUntil=0;}
+  if(!this.swimming){if(!this.wetFoot)this.lastDry=this.p;this.y=(this.swimVisualEye??next.eye)-1.656;
+   // The first standing frame otherwise seeds the eye spring after the
+   // separate body-height smoothing, producing a visible upward jump.
+   // Keep the existing spring continuous from the last safe swim eye.
+   this.headMotion=!this.external&&this.waterMode==='wade'&&this.y+1.656>=this.p.h+.23?
+    {phase:0,speed:0,stairs:+this.onSteps,y:this.y,vy:0,last:this.distance}:null;
+   this.swimEye=this.swimVisualEye=null;this.swimVelocity={x:0,y:0,z:0};this.speed=0;this.msgUntil=0;}
  }
  step(dt){
   if(this.swimming){this.swimStep(dt);return}
   const {steer=0,brake=0,throttle=0,handbrake,run}=this.input;
-  // Space, gamepad and the existing mobile hold action still work.
+  // Shift, gamepad and the existing mobile hold action still run.
   const running=run||handbrake;
   let fore=throttle-brake,side=steer,mag=Math.hypot(fore,side);
   if(mag>.08||!this.path&&!this.seatLook&&!this.seated)this.benchNav=null;
@@ -448,7 +585,7 @@ export class Walk {
   if(delta<.00012)return;
   const dx=delta*Math.sin(heading),dz=-delta*Math.cos(heading);
   const test=(x,z)=>{
-   if(!path){const q=footLakeStep(this.sim,p,p.x+x,p.z+z);if(q!==undefined)return q}
+   if(!path)return supportedStep(this,p.x+x,p.z+z);
    return footPoint(this.sim,p.x+x,p.z+z,p.s,p.h)
   };
   const q=test(dx,dz)||Math.abs(dx)>.0001&&test(dx,0)||Math.abs(dz)>.0001&&test(0,dz);
@@ -468,6 +605,7 @@ export class Walk {
    if(n>1&&dist(q,trail[n-2])<.52)trail.pop();
    else if(dist(q,last)>=.80&&dist(q,last)<1.6&&n<8192)trail.push(q)
   }
+  if(this.air){this.stepId=Math.floor(this.distance/(s?.34:.741));return}
   if(this.onIce||this.waterMode==='wade'){
    if(p.waterMode!==this.waterMode)this.stepTravel=0;
    this.stepTravel=(this.stepTravel||0)+dist(q,p);
@@ -498,7 +636,7 @@ export class Walk {
   }else{
    if(a>1.37)jet.setCockpit(false);
    if(a>1.7)jet.state.doorTargets[this.slot]=0;
-   if(a>2.38){this.mode='walk';this.age=0;this.message(this.atWater||nearCastle(this.door,this.p)||this.p.s>71606&&this.p.s<71693||this.p.s>=71812&&this.p.s<72115?'Мышью можно оглядеться · P  К воде':'Мышью можно оглядеться · E  К машине',2.9)}
+   if(a>2.38){this.mode='walk';this.age=0;if(!this.wetFoot)this.message(this.atWater||nearCastle(this.door,this.p)||this.p.s>71606&&this.p.s<71693||this.p.s>=71812&&this.p.s<72115?'Мышью можно оглядеться · P  К воде':'Мышью можно оглядеться · E  К машине',2.9)}
   }
  }
  swimCamera(dt,cam){
@@ -516,11 +654,60 @@ export class Walk {
    const water=footLakeSample(this.sim,p,cam.position.x,cam.position.z);
    if(water?.depth>.3)cam.position.y=Math.max(cam.position.y,water.bottom+.23);else cam.position.set(p.x-.24*si,vis+.15,p.z+.24*co);
    // When the bed limits the boom, the forward target can still rise.
-   cam.lookAt(p.x+si*.72,vis-.16+tilt*.46,p.z-co*.72);cam.fov=61;cam.near=.04;
+   const aim=new V(p.x+si*.72,vis-.16+tilt*.46,p.z-co*.72);
+   cam.lookAt(aim);cam.fov=61;cam.near=.04;
+   externalSwimBoom(this,cam,p,water?.depth>.3?'swim-far':'swim-near',aim,dt);
    const yaw=this.body;rig.root.position.set(p.x-1.30*Math.sin(yaw),eye-.22,p.z+1.30*Math.cos(yaw));
    rig.root.rotation.set(-1.36,-yaw,0,'YXZ');
    rig.update(dt,0,0,{swim:true,swimSpeed:this.speed,ground:()=>0,rebase:!was});
+   // The swimmer's animated legs trail behind the physical eye. On the
+   // sloping lake bed they can otherwise pass through the actual shingle.
+   // Pivot the visual rig about its forward anchor *after* IK; the physical
+   // swimmer, camera, gait state and surface/shore transitions stay intact.
+   const base=1.36,anchor=1.33,sinBase=Math.sin(base),cosBase=Math.cos(base);
+   const fy=eye-.22+anchor*cosBase,sy=Math.sin(yaw),cy=Math.cos(yaw),route=this.sim.route;
+   let goal=cosBase,armLift=0;
+   if(route.contacts?.earth){
+    const bed=(x,z)=>{
+     const tile=this.stage.world?.cells?.get(Math.floor(x/160)+':'+Math.floor(z/160));
+     return tile?route.contacts.earth(x,z,p):footLakeSample(this.sim,p,x,z)?.bottom
+    };
+    // Native 4 m terrain triangles; only this external pose needs the
+    // small clearance envelope, not each of the animated mesh vertices.
+    for(const [along,side,margin] of [[.06,.24,.27],[.42,.30,.28],[.78,.34,.30],[1.08,.38,.32]]){
+     const forward=along*sinBase-1.30;
+     for(const lateral of [-side,0,side]){
+      const x=p.x+forward*sy+lateral*cy,z=p.z-forward*cy+lateral*sy;
+      const floor=bed(x,z);
+      if(Number.isFinite(floor))goal=Math.min(goal,(fy-floor-margin)/(anchor-along))
+     }
+    }
+    // The near-eye swimming stroke has a wider envelope than the legs.
+    // Keep an extra small visual-only rise when the side of the bed is
+    // within arm reach; the camera and physical eye do not move.
+    for(const forward of [.12,.36])for(const lateral of [-.52,.52]){
+     const floor=bed(p.x+forward*sy+lateral*cy,p.z-forward*cy+lateral*sy);
+     if(Number.isFinite(floor))armLift=Math.max(armLift,floor+.45-eye)
+    }
+   }
+   const target=Math.acos(clamp(goal,Math.cos(1.94),cosBase));
+   const prior=was&&Number.isFinite(this.swimBodyTilt)?this.swimBodyTilt:target;
+   const poseTilt=this.swimBodyTilt=Math.max(target,mix(prior,target,1-Math.exp(-dt*8)));
+   if(poseTilt>base+1e-6){
+    // Preserve the same local forward anchor exactly, so the head does not
+    // detach from the swimmer when the trailing feet rise over the bed.
+    const dx=anchor*(sinBase-Math.sin(poseTilt));
+    rig.root.position.x+=dx*sy;rig.root.position.z-=dx*cy;
+    rig.root.position.y+=anchor*(cosBase-Math.cos(poseTilt));rig.root.rotation.x=-poseTilt
+   }
+   // As the existing wade threshold approaches, remove only the small
+   // arm correction continuously; the next standing pose adds no offset.
+   const shoreFade=smooth(Number.isFinite(p.bottom)?level-p.bottom:1,.64,.98),liftCap=.09*shoreFade;
+   const liftTarget=clamp(armLift,0,.09)*shoreFade,priorLift=was&&Number.isFinite(this.swimBodyLift)?this.swimBodyLift:liftTarget;
+   const bodyLift=this.swimBodyLift=Math.min(liftCap,Math.max(liftTarget,mix(priorLift,liftTarget,1-Math.exp(-dt*8))));
+   rig.root.position.y+=bodyLift
   }else{
+   this.externalSwimBoom=null;
    cam.position.set(p.x,vis+bob,p.z);cam.rotation.set(this.pitch,-this.yaw,.006*Math.sin(this.clock*3.1)*smooth(this.speed,.05,1),'YXZ');cam.fov=cam.aspect<1?78:66;cam.near=.016;
   }
   this.trail(null);
@@ -529,11 +716,12 @@ export class Walk {
   if(this.swimming){this.swimCamera(dt,cam);return}
   const seat=smooth(this.pose||0,0,1),from=this.p,s=this.onSteps;
   const p=seat?{...from,x:mix(from.x,bench.x,seat),z:mix(from.z,bench.z,seat),h:mix(from.h,this.seatY,seat)}:from;
-  this.y=mix(this.y,p.h,1-Math.exp(-dt*(s?10:17)));
+  this.y=mix(this.y,this.air?.y??p.h,1-Math.exp(-dt*(s?10:17)));
   const motion=this.mode==='walk'?eyeMotion(this,p,s,seat,dt):{y:this.y,bob:0,roll:0};
   const head=new V(p.x,motion.y+1.656-.406*seat+motion.bob+.004*Math.sin(this.clock*2.7),p.z);
   const film=this.mode==='film',rig=this.mesh;
   if(film){
+   this.externalSwimBoom=null;
    const u=smooth(this.age,0,1.4),t=smooth(this.age,.38,10.8);
    const roll=t*1.07,az=this.filmYaw-.09-roll;
    const arm=.033+u*1.73+t*18.57;
@@ -553,8 +741,10 @@ export class Walk {
    cam.position.set(p.x-arm*Math.sin(angle)*Math.cos(this.pitch),this.y+1.827-.19*seat-arm*Math.sin(this.pitch),p.z+arm*Math.cos(angle)*Math.cos(this.pitch));
    const q=this.sim.route.past(cam.position.x,cam.position.z,p.s);
    cam.position.y=Math.max(cam.position.y,ground(this.sim,cam.position.x,cam.position.z,q,false,p.h)+.418);
-   cam.lookAt(aim);cam.fov=54;cam.near=.077
+   cam.lookAt(aim);cam.fov=54;cam.near=.077;
+   if(this.mode==='walk'&&seat<.01)externalSwimBoom(this,cam,p,'foot',aim,dt);else this.externalSwimBoom=null
   }else{
+   this.externalSwimBoom=null;
    cam.position.copy(head);
    cam.rotation.set(this.pitch,-this.yaw,motion.roll,'YXZ');
    cam.fov=cam.aspect<1?78:66;cam.near=.016
@@ -564,7 +754,8 @@ export class Walk {
   if(rig.root.visible){
    const r=this.sim.route,pack=this.stage.smoke;
    const lit=['puff','smoke','exhale'].includes(pack.phase),drag=pack.phase==='puff'||film&&this.age<1.6;
-   rig.root.position.set(p.x,p.h,p.z);rig.root.rotation.set(0,-this.body,0,'YXZ');
+   const hop=this.air?clamp((this.air.y-p.h)/.34,0,1):0;
+   rig.root.position.set(p.x,this.air?.y??p.h,p.z);rig.root.rotation.set(0,-this.body,0,'YXZ');
    // Both stairs use the actual tread frame rather than the road yaw.
    // The castle has six flights of fifteen treads separated by landings.
    let stairs=null;
@@ -592,7 +783,7 @@ export class Walk {
    const dx=bench.x-from.x,dz=bench.z-from.z,co=Math.cos(this.body),si=Math.sin(this.body);
    // Destination-lateral displacement relative to the standing feet.
    const seatSpan=seat?{x:co*dx+si*dz,z:-si*dx+co*dz}:null;
-   rig.update(dt,this.speed,lit?drag?1:.265:0,{stairs,steppedGround:s,ground:earth,remaining:pack.remaining,seat,seatSpan,rebase:!wasVisible});
+   rig.update(dt,this.speed,lit?drag?1:.265:0,{hop,stairs:hop?null:stairs,steppedGround:s&&!hop,ground:hop||p.support?null:earth,remaining:pack.remaining,seat,seatSpan,rebase:!wasVisible});
    this.trail(rig,dt,lit,pack.phase==='exhale'&&pack.elapsed<1.83||film&&this.age>1.57&&this.age<2.77)
   }else this.trail(null)
  }
@@ -606,8 +797,9 @@ export class Walk {
    const q=footLakeSample(this.sim,this.p);
    if(this.sim.route.winter&&(!q||!q.frozen)){
     const dry=this.lastDry||this.door;
-    this.p={...dry,waterMode:'land'};this.y=dry.h;this.headMotion=null;this.speed=0;
-    this.swimEye=this.swimVisualEye=null;this.message('Открытая вода зимой · вернулись на берег');
+    const icyHome=dry.waterMode==='ice'&&footLakeSample(this.sim,dry)?.frozen;
+    this.p={...dry,waterMode:icyHome?'ice':'land'};this.y=dry.h;this.headMotion=null;this.speed=0;
+    this.swimEye=this.swimVisualEye=null;if(icyHome)this.msgUntil=0;else this.message('Открытая вода зимой · вернулись на берег');
    }else if(this.sim.route.winter&&this.waterMode!=='ice'&&q?.frozen){
     this.p={...this.p,h:q.level+ICE_TOP,waterMode:'ice',waterLevel:q.level};this.y=this.p.h;this.headMotion=null;this.speed=0;
     this.swimEye=this.swimVisualEye=null;
@@ -619,11 +811,12 @@ export class Walk {
   }
   if(this.mode==='film'&&this.age>2.42&&this.age<4.2&&pack.canPuff)pack.action();
   if(this.mode==='walk'){
-   const n=Math.max(1,Math.ceil(dt*60));for(let i=0;i<n&&this.mode==='walk';i++)this.step(dt/n);
+   const n=Math.max(1,Math.ceil(dt*60));for(let i=0;i<n&&this.mode==='walk';i++){this.step(dt/n);if(this.air)this.fall(dt/n)}
+   if(!this.underwater&&pack.wetTime!=null)pack.extinguishWater();
    if(this.swimming){if(pack.phase!=='idle')pack.extinguishWater();this.shoot=this.puffDue=false}
    else if(this.puffDue&&pack.canPuff){pack.action();this.puffDue=false}
    if(this.shoot&&!this.atWater)this.shoot=false;
-   if(this.shoot&&pack.phase==='puff'&&pack.elapsed>.299)this.shot()
+   if(!this.air&&this.shoot&&pack.phase==='puff'&&pack.elapsed>.299)this.shot()
   }
   if(this.mode==='enter'||this.mode==='exit')this.transition(cam);
   else this.camera(dt,cam);
@@ -673,14 +866,16 @@ export class Walk {
   set('footBack',film?'К прогулке':this.path&&this.backIn?'Остановиться':dist(this.p,this.door)<.67?'E · Сесть в машину':'E · К машине');
   set('footGo',this.path&&!this.backIn?'Остановиться':this.atWater?'P · Панорама':destination&&!canRest(this.p)?'P · К лавочке':'P · К воде');
   set('footSmoke',pack.phase==='idle'?(pack.reservedOnly?'G · Последняя сигарета':'G · Закурить ('+pack.count+')'):'G · Затяжка');
-  $('footSmoke').disabled=this.swimming;
+  $('footSmoke').disabled=this.swimming&&(!this.underwater||pack.count<=0||pack.reservedOnly);
   $('footSmoke').hidden=this.swimming&&!touch;
   $('footOut').hidden=this.swimming||pack.phase==='idle';
   $('footGo').hidden=film||this.seated||!(destination||this.atWater||nearCastle(this.door,this.p)||this.p.s>71606&&this.p.s<71693||this.p.s>=71812&&this.p.s<72115);
-  $('footBack').hidden=this.wetFoot;
+  $('footBack').hidden=this.wetFoot&&!this.atIceDoor;
   if(this.wetFoot)$('footGo').hidden=true;
   $('footCamera').hidden=film||(this.wetFoot&&!touch);
   $('footDrive').hidden=!free;
-  $('footMove').hidden=!free||this.seated
+  $('footMove').hidden=!free||this.seated;
+  const jump=$('footJump');
+  if(jump){jump.hidden=!free||this.wetFoot&&!this.onIce||this.sitPath;jump.disabled=!this.canJump}
  }
 }

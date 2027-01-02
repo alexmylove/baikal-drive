@@ -4,6 +4,7 @@
 import {ShapeUtils,Vector2} from 'three';
 import {axis,at,normal,Batch,boardTexture,roadSign} from './mesh.js';
 import {rng} from './route.js';
+import {landTone} from './land-tone.js';
 import {uphill,villageRoad} from './port-road.js';
 import {birch as drawTree,bush} from './verge.js';
 import {insideBuilding} from './geo/occupied.js';
@@ -135,9 +136,14 @@ export function portLayer(b){
    // The main S286 undergrowth fades by distance to the old pier.
    // Keep the bushes at the stairs in their own frustum bounds.
    if(!world.winter)near.herb=new Batch();
+   near.stairTread=world.mats.stairTread?new Batch():near.solid;
    portAccess(near,world,g);
    terminalWood(b,world);
    near.solid.emit(g,world.mats.solid,true);
+   if(near.stairTread!==near.solid){
+    const treads=near.stairTread.emit(g,world.mats.stairTread,true);
+    if(treads)treads.name='Stair tread light field'
+   }
    near.metal.emit(g,world.mats.metal,true);
    if(!world.winter)near.herb.emit(g,world.mats.herb,true)
   }
@@ -200,6 +206,25 @@ function forestFork(world,g,terrain,b){
    last=row
   }
   length+=run
+ }
+ // Share the gravel draw, without adding tyre or foot support to the soil.
+ // OSM 953990302, second leg from 8829701288 to 8829701287. The wear
+ // narrows at the existing bend and skirts the seasonal trunk colliders.
+ const x=23131.64,z=34262.58,dx=23140.27-x,dz=34284.29-z,len=Math.hypot(dx,dz);
+ const trail=winter?0xd5dce1:0xa29378;
+ let prev;
+ for(let i=0;i<=36;i++){
+  const m=len*i/36;
+  const bend=(at,r)=>Math.max(0,1-((m-at)/r)**2)**2;
+  const shift=.27*bend(2.6,2.4)-.93*bend(9.7,4.6)-.46*bend(17.5,5.3);
+  const half=(.48+.034*Math.sin(1.7*m)+.02*Math.cos(3.2*m))*
+   Math.min(1,.1+m/1.1,.1+(len-m)/2.4);
+  const row=[shift-half,shift+half].map(d=>{
+   const X=x+(m*dx-d*dz)/len,Z=z+(m*dz+d*dx)/len;
+   return [X,terrain(X,Z)+.024,Z]
+  });
+  if(prev)strip.quad(prev[0],prev[1],row[1],row[0],trail,[0,(m-len/36)/2.2,1,m/2.2],[0,1,0]);
+  prev=row
  }
  strip.emit(g,world.mats.gravel).name='188627222'
 }
@@ -481,122 +506,50 @@ function upperPartizanskaya(b,world,terrain){
   drawTree(b,[x,terrain(x,z)-.13,z],height,kind,rnd,false,world.winter)
  }
 }
-// L030/L031 locate the parking edge. The connection below the rim is
-// an estimate constrained by the existing grade and fourth landing.
-const rimTop=17.87,rimBase=17.734-60*.174,rimRise=(rimTop-rimBase)/57;
-const tieIn=at(waterLine,.84,0,run*4/6);
-const axisNodes=[[23073.791,34342.685],[23078.03,34345.53],[23083.05,34343.36],
- [tieIn[0]+4.89*waterLine.rx,tieIn[2]+4.89*waterLine.rz],[tieIn[0],tieIn[2]]];
-const rimFlights=axisNodes.slice(0,-1).map(([x,z],i)=>{
- const [a,c]=axisNodes[i+1],length=Math.hypot(a-x,c-z);
- const n=i?15:12,lead=i?.53:1.13,tail=i===3?.46:.53;
- const y=rimTop-(i?12+15*(i-1):0)*rimRise;
- const p=axis(x,y,z,Math.atan2(a-x,z-c));
- return {p,length,n,lead,step:(length-lead-tail)/n,i}
-});
-export function rimStep(pos){
- if(pos.x<23071||pos.x>23093||pos.z<34340||pos.z>34347)return null;
- for(const f of rimFlights){
-  const {p,length,step,lead,n,i}=f,x=pos.x-p.x,z=pos.z-p.z;
-  const along=x*p.fx+z*p.fz,side=x*p.rx+z*p.rz;
-  if(along<(i?-.32:-1.32)||along>length+(i<3?.32:0)||Math.abs(side)>(i?.83:1.08))continue;
-  return {i,u:(along-lead)/step,along,n,step,rise:rimRise,top:p.y,h:p.h}
- }
- return null
-}
-export function rimPoints(r){
- const a=rimFlights[0].p;
- return [[a.x-a.fx*1.52,a.z-a.fz*1.52],...axisNodes.slice(0,-1)].map(([x,z])=>{
-  const p=r.past(x,z,72525);
-  return {x,z,s:p.s,h:r.surface(x,z,undefined,p.s).height}
- })
-}
-
-function parkingStair(b,terrain,snow){
- const S=b.solid,M=b.metal,stone=snow?0xd4d8dc:0xa5a29b,edge=0x827f78,iron=0x46484a;
- const atHeight=(p,h)=>[p[0],h,p[2]];
- // Bisect the corner so both halves of each landing share their edge.
- const join=(i,k,y)=>{
-  const a=rimFlights[i-1].p,c=rimFlights[i].p;
-  const d=k/(1+a.rx*c.rx+a.rz*c.rz);
-  return [c.x+d*(a.rx+c.rx),y,c.z+d*(a.rz+c.rz)]
- };
- for(const {p,length,n,step,lead,i} of rimFlights){
-  const row=(s,y,k)=>{
-   if(i&&s===0)return join(i,k,y);
-   if(i<3&&s===length)return join(i+1,k,y);
-   return at(p,k,y-p.y,s)
-  };
-  const width=s=>!i&&s<=lead?1.08:i===3&&s===length?.704:.81;
-  function tread(a,c,y,drop){
-   const l=row(a,y,-width(a)),r=row(a,y,width(a)),u=row(c,y,-width(c)),v=row(c,y,width(c));
-   S.quad(l,r,v,u,stone,undefined,[0,1,0]);
-   S.contact?.walkQuad(S);
-   const A=atHeight(l,y-.36),B=atHeight(r,y-.36),C=atHeight(u,y-.36),D=atHeight(v,y-.36);
-   S.quad(A,l,u,C,edge);S.quad(r,B,D,v,edge);S.quad(A,C,D,B,edge);
-   if(drop){
-    S.quad(u,v,atHeight(v,y-rimRise),atHeight(u,y-rimRise),edge);
-    S.quad(D,C,atHeight(C,y-.36-rimRise),atHeight(D,y-.36-rimRise),edge)
-   }
-   else if(i===3&&c===length)S.quad(u,v,D,C,edge)
-  }
-  const end=lead+n*step,low=p.y-n*rimRise,start=i?0:-1.32;
-  tread(start,lead,p.y,true);
-  for(let j=0;j<n;j++)tread(lead+j*step,lead+(j+1)*step,p.y-(j+1)*rimRise,j<n-1);
-  tread(end,length,low,false);
-  // Piers carry the intermediate landings above the steep turf.
-  if(i){
-   const depth=p.y-terrain(p.x,p.z)+.37;
-   if(depth>.55){
-    S.box(p,0,-depth,0,.68,depth-.22,.52,edge);
-    S.box(p,0,-.55,0,1.51,.27,.54,stone)
-   }
-  }
-  for(const sign of [-1,1]){
-   const point=(s,y)=>row(s,y,sign*(width(s)-(i===3&&s===length?.023:.056)));
-   if(!i){
-    const d=sign*1.024;
-    S.box(p,d,-.5,-.095,.148,.744,2.45,stone);
-    S.box(p,d,.244,-.095,.174,.059,2.45,snow?0xe7ebed:0xb8b4ac)
-   }
-   const link=(a,c)=>{
-    M.contact?.edge(a,c,.052,1.02,'parking-stair-rail');
-    for(const h of [.48,1])M.rod(atHeight(a,a[1]+h),atHeight(c,c[1]+h),h===1?.036:.021,iron,6);
-    M.rod(atHeight(a,a[1]-.12),atHeight(a,a[1]+1.02),.034,iron,5)
-   };
-   link(point(start,p.y),point(lead,p.y));
-   for(let j=0;j<n;j+=3)link(point(lead+j*step,p.y-j*rimRise),point(lead+(j+3)*step,p.y-(j+3)*rimRise));
-   link(point(end,low),point(length,low));
-   if(i===3)M.rod(point(length,low-.16),point(length,low+1.02),.034,iron,5)
-  }
- }
-}
+// The retired speculative parking-rim flight and its orphan entrance are
+// not a walking route. The user explicitly requested removal of that
+// leftover slab/cheeks/timber slats and restoration of the apron fence.
+// The separate original straight shore descent below remains untouched.
+// Retain the old Walk classifier ABI as a null/empty result.
+export function rimStep(){return null}
+export function rimPoints(){return []}
 
 function portAccess(b,world,g){
  const S=b.solid,M=b.metal,snow=world.winter;
  const q=axis(start[0],17.734,start[1],direction);
  const span=run/6,going=.36,rise=.174,landing=(span-going*15)/2;
  const iron=0x262b2c,side=.79;
+ const H=b.stairTread??S;
  function slab(z,length,h,coat){
   S.box(q,0,h-1.42,z,1.68,1.42,length+.002,coat);
   S.contact?.walkQuad(S,S.idx.length-36);
+  if(H!==S){
+   // Batch.box emits its exact top quad first. Move only that existing
+   // cap (four vertices/six indices), after the original contact records
+   // it; the other five faces and their attributes remain in solid.
+   const first=S.pos.length/3-24,at=S.idx.length-36,to=H.pos.length/3;
+   for(const [key,n] of [['pos',3],['nor',3],['uv',2],['color',3]])
+    H[key].push(...S[key].splice(first*n,4*n));
+   H.idx.push(...S.idx.splice(at,6).map(i=>to+i-first));
+   for(let i=at;i<S.idx.length;i++)S.idx[i]-=4
+  }
   // In March 2026 recorded thaw left refrozen runoff down these steps.
   // Show an asymmetric frozen tread strip in winter, never an extra
-  // slippery collision plane. Geometry shares the existing solid batch.
+  // slippery collision plane. The same overlay uses the tread material.
   if(snow){
    const edge=u=>-.39+.095*Math.sin(.53*u)+.051*Math.sin(1.38*u);
    const half=u=>.095+.052*(1+Math.cos(.71*u))+.117*(u/run);
    const a=z-length*.5+.002,c=z+length*.5-.002;
    const xy=(u,k)=>at(q,edge(u)+k*half(u),h+.009,u);
-   S.quad(xy(a,-1),xy(a,1),xy(c,1),xy(c,-1),0x92a6ae,undefined,[0,1,0]);
+   H.quad(xy(a,-1),xy(a,1),xy(c,1),xy(c,-1),0x92a6ae,undefined,[0,1,0]);
    // A narrow broken lip gives the cascade a readable edge in oblique light.
-   if(Math.cos(2.4*z)>.14)S.quad(xy(a,.48),xy(a,.68),xy(c,.61),xy(c,.39),0xc9d7dc,undefined,[0,1,0])
+   if(Math.cos(2.4*z)>.14)H.quad(xy(a,.48),xy(a,.68),xy(c,.61),xy(c,.39),0xc9d7dc,undefined,[0,1,0])
   }
   // Speckled nosing, worn corners. Reuse the physical cap, no step lips.
   const atTop=(x,t)=>at(q,x,h+.004,z+length*(.5-t));
   for(let i=0;i<3;i++){
    const k=Math.sin(9*z+13*i),x=-.61+.487*i+.135*k;
-   S.tri(atTop(x,.004),atTop(x+.052+.027*k,.004),atTop(x+.033,.041+.029*k),snow?0xbcc5cc:0x827f77)
+   H.tri(atTop(x,.004),atTop(x+.052+.027*k,.004),atTop(x+.033,.041+.029*k),snow?0xbcc5cc:0x827f77)
   }
   S.quad(at(q,-.84,h-.049,z+length/2+.003),at(q,.84,h-.049,z+length/2+.003),at(q,.84,h,z+length/2+.003),at(q,-.84,h,z+length/2+.003),snow?0xbbc5c6:0x828078)
  }
@@ -662,6 +615,23 @@ function portAccess(b,world,g){
    drawTree(b,[x,y-.14,z],h,kind,woods,nearby,snow);
    if(!snow&&nearby)bush(b,[x+.63,y-.05,z+.36],1.3+woods()*1.25,j%4,woods,false)
   }
+ }
+ // The 2026 direct views at 104.885659/51.841717 and 104.885613/51.841610
+ // show dense head-high broadleaf growth on the landward side of this
+ // short service lane. Keep the existing tree grove, public lane, stair
+ // opening and lookout; only add low seasonal cards on the dry verge.
+ if(!snow)for(const [x,z,height,kind] of [
+  [23096.25,34299.4,2.50,3],[23095.5,34302.0,2.85,3],
+  [23092.8,34305.5,2.40,3],[23093.1,34307.75,2.45,3],
+  [23093.4,34310.0,2.40,4],[23094.7,34312.8,2.50,3],
+  [23097.55,34303.0,2.95,3],[23097.1,34305.75,2.90,3],
+  [23097.0,34308.5,2.90,3],[23097.5,34311.0,2.65,4],
+  [23096.7,34313.1,2.40,3]
+ ]){
+  const p=world.route.past(x,z);
+  if(portClearing({...p,x,z})||insideBuilding(x,z)||portSetback(p.s,p.d,p.bank)<6)continue;
+  const y=terrain(x,z);if(y<2)continue;
+  bush(b,[x,y-.025,z],height,kind,rng(Math.round(x*100)^Math.imul(Math.round(z*100),31)),!world.mobile)
  }
  // Flat sign faces use simple original map-like marks, not the panorama.
  for(const [x,z,a,tint] of [[23099.4,34315.5,-1.34,0x88a59c],[23100.5,34320.0,-1.19,0x8097a4]]){
@@ -764,6 +734,38 @@ function portAccess(b,world,g){
  for(const [x,z,h] of [[22938,34332,18.3],[22956,34333,14.4],[22969,34330,19.1],[23011.52,34335.89,13.7]]){
   const y=terrain(x,z);drawTree(b,[x,y-.137,z],h,4,stones,true,snow)
  }
+ // Final picnic verge, 2026 forward/backward views from 104.883839,
+ // 104.884270 and 104.884580. Three visible coastal conifers, two paired
+ // roots below the shelf and one on the upper edge. Keep existing land,
+ // roads, rocks, paths and parked-vehicle slots. Dedicated per-root seed.
+ for(const [x,z,h,kind,seat] of [[23007.528,34350.481,13.2,3,0],[23009.333,34358.433,18.3,3,.18],[23007.501,34359.011,18.8,3,.28]]){
+  const y=world.route.surface(x,z,undefined).height;
+  drawTree(b,[x,y-.025-seat,z],h,kind,rng(Math.round(x*1000)^Math.imul(Math.round(z*1000),31)),true,snow)
+ }
+ // The real timber A support has two roots in the earlier picnic pullout,
+ // not on the road. Taper the original round timber and use banded steel
+ // fittings at the common head. Its separate wires' endpoints were not
+ // measured here; no speculative cable span or collision across the gap.
+ {
+  const feet=[[22972.042,34347.609],[22972.445,34349.659]].map(([x,z])=>[x,world.route.surface(x,z,undefined).height,z]);
+  const top=[22972.283,Math.max(...feet.map(v=>v[1]))+6.32,34348.827];
+  const lerp=(a,c,u)=>a.map((v,i)=>v+(c[i]-v)*u);
+  const wood=[0x554b3c,0x645546],iron=0x42413e,WB=Object.create(S,{contact:{value:null}}),MB=Object.create(M,{contact:{value:null}});
+  for(let i=0;i<2;i++){
+   const a=feet[i],q=lerp(a,top,.157);
+   S.contact?.circle(q[0],a[1]-.08,q[2],.281,2.52,'picnic-a-pole');
+   WB.rod([a[0],a[1]-.22,a[2]],lerp(a,top,.985),.156,wood[i],7,.089);
+   for(const u of [.16,.87,.954])MB.rod(lerp(a,top,u),lerp(a,top,u+.012),.168-.066*u,iron,6,.166-.066*u);
+  }
+  const cap=[top[0],top[1]+.31,top[2]];
+  WB.rod(lerp(feet[0],top,.95),cap,.105,0x4b4338,7,.082);
+  for(const z of [-.105,.105]){
+   const p=[top[0],top[1]-.35,top[2]+z];
+   MB.rod(p,[p[0],p[1]+.32,p[2]],.025,iron,5);
+   WB.rod([p[0],p[1]+.16,p[2]],[p[0],p[1]+.265,p[2]],.059,0x8c8275,5,.051)
+  }
+  MB.rod(lerp(feet[0],top,.92),lerp(feet[1],top,.92),.047,iron,5)
+ }
  // Timber information boards on the triangular verge between the paths.
  for(const [x,z,az] of [[22966.28,34334.31,2.14],[23008.84,34335.95,1.79]]){
   const p=axis(x,terrain(x,z),z,az);
@@ -786,9 +788,9 @@ function portAccess(b,world,g){
    if(y>1.8)bush(b,[x,y-.08,z],.57+.39*rnd(),j%5,rnd,false)
   }
  }
- // Dry, graded banks bury the slab sides. Register only the skin,
- // not a high platform or retaining wall. Stop short of the pebble trail.
- parkingStair(b,terrain,snow);
+ // No secondary concrete entrance at the parking rim. The continuous
+ // existing apron-edge rail is restored by port-overlook; retain the
+ // separate straight staircase and all of its original banks.
  const rnd=rng(302910881);
  const floor=z=>{
   const f=Math.min(5,Math.floor(z/span)),u=z-f*span;
@@ -808,7 +810,6 @@ function portAccess(b,world,g){
   y+=((left?q.y-.17:y)-y)*Math.max(0,Math.min(1,(k-5.06)*2))*(1-end);
   const fade=Math.min(1,z/2,(run-z)/2)*(1-meet);
   p[1]=Math.max(a-.07,(a-.08)*(1-fade)+y*fade);
-  if(!left&&k<=2.38&&Math.abs(z-span*4)<1.07)p[1]=Math.min(p[1],rimBase-.095);
   return p
  };
  for(const sign of [-1,1]){
@@ -831,8 +832,7 @@ function portAccess(b,world,g){
   if(!snow)for(let j=0;j<68;j++){
    const h=.46+rnd()*(j%3?.63:1.29),d=sign*(.94+.74*h+rnd()*.36);
    const u=3.8+j*.519+rnd()*.37;
-   const shift=sign>0&&Math.abs(u-span*4)<1.86?(u<span*4?-1.94:1.94):0;
-   const p=bank(d,u+shift);p[1]-=.092;
+   const p=bank(d,u);p[1]-=.092;
    bush(b,p,h,j%5,rnd,j%3===0)
   }
  }
@@ -933,8 +933,38 @@ function portAccess(b,world,g){
    const k=.84,u=i/8,v=(i+1)/8;
    gravel.quad(edge(-k,u),edge(k,u),edge(k,v),edge(-k,v),!snow?0x9fb0b4:color,[0,u,1,v],[0,1,0])
   }
+  // The lower tie used to float up to half a metre over the 4 m terrain.
+  // Keep the existing walking surface and close its sides with a short
+  // soil shoulder. Every upper edge is the original gravel vertex; the
+  // outer seam is buried in the existing terrain, not a retaining wall.
+  const soil=b.turf;
+  for(const sign of [-1,1]){
+   const row=t=>{
+    const inner=edge(sign*.84,t),ground=terrain(inner[0],inner[2]);
+    const width=.24+1.26*Math.max(0,inner[1]-ground);
+    const outer=at(q,sign*(.84*(1+.19*t)+width),0,a+(end-a)*t);
+    outer[1]=terrain(outer[0],outer[2])-.07;
+    return [inner,outer]
+   };
+   let previous=row(0);
+   // Close the small exposed end of the fill beside the real concrete slab.
+   const [top,outer]=previous,buried=[top[0],terrain(top[0],top[2])-.07,top[2]];
+   const cap=[top,buried,outer];if(sign<0)cap.reverse();
+   soil.tri(...cap,landTone(top[0],top[2],snow),[top[0]/9,top[2]/9,buried[0]/9,buried[2]/9,outer[0]/9,outer[2]/9],normal(...cap));
+   for(let i=1;i<=8;i++){
+    const next=row(i/8),p=[previous[0],previous[1],next[1],next[0]];
+    if(sign<0)p.reverse();
+    const x=(p[0][0]+p[1][0]+p[2][0]+p[3][0])*.25,z=(p[0][2]+p[1][2]+p[2][2]+p[3][2])*.25;
+    soil.quad(...p,landTone(x,z,snow),[p[0][0]/9,p[0][2]/9,p[2][0]/9,p[2][2]/9]);
+    S.contact?.groundedLooseTop(soil,soil.idx.length-6);
+    previous=next
+   }
+  }
  }
  for(let j=0;j<margins.length;j++){
+  // The unverified clay descent under the removed bridge is no longer
+  // painted onto the hillside. Native soil, clearing and collision stay.
+  if(j===1||j===2)continue;
   const {a,c,u,v}=margins[j],length=Math.hypot(u,v),count=Math.ceil(length/.55);
   const piece=(i,k)=>{
    const t=i/count,x=a+t*u-v/length*k,z=c+t*v+u/length*k;

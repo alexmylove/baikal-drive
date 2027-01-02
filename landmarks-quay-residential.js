@@ -160,12 +160,53 @@ export function ochreHouse(b,id){
 // L-shaped grey corner on Surikova St. The road side is the restrained
 // rendered facade. Recessed circulation and glazed bays face the courtyard.
 export function surikova(b,id){
-  const grey=0x9d9890,concrete=0x746e64,dark=0x635e54,roof=b.winter?snow:sheet(0x697b6d);
+  const grey=0xa7a6a1,concrete=0x767671,dark=0x666863,roof=b.winter?snow:sheet(0x52735f);
   b.shell(id,15.804,grey,{stone:concrete,skirt:.824,roof,lift:-.076},(i,w,h)=>{
     const main=i===1,front=main||i===2,rear=i===3||i===4;
     b.panel(0,h-.454,.007,w,.313,.067,0xb9b7ac);
     b.panel(0,h-.144,.02,w,.157,.274,roof);
-    b.grid(w,.787,h-.807,.014,3.349,2.973,0x84827b,.023);
+    b.grid(w,.787,h-.807,.014,3.349,2.973,0x8c8e8a,.032);
+    if(front){
+      // Low-contrast casting joints, rain streaks and isolated local repairs.
+      // Use a local pattern so that the original window colours remain fixed.
+      const n=Math.round(w/3.349),unit=w/n;
+      for(let j=0;j<n;j++){
+        const axis=unit*(j+.5-n/2);
+        for(let k=0;k<5;k++){
+          const y=.836+k*2.99;
+          b.panel(axis,y,.004,unit-.055,2.927,0,grey,.949+.016*((j*7+k*3)%6));
+          if((j+2*k)%3===1){
+            const x=axis+unit*.419;
+            b.panel(x,y+.194,.009,.087,.234+.056*(j%4),0,0x93948e,.962);
+            b.panel(x-.137,y+.236,.009,.157,.128,0,0x999891,.982)
+          }
+        }
+      }
+    }
+    if(main){
+      // 2026 pano at the Surikova/Lenina junction: the four-storey
+      // dark banner is on the long street wall, just beyond the
+      // corner, not on the short end wall. Original generic plumbing
+      // pictogram; do not copy the advertiser's art or claims.
+      const x=-w*.5+3.03,y=3.15,width=4.35,height=10.6;
+      b.panel(x,y,.209,width,height,.075,0x535f64);
+      b.panel(x,y+.08,.289,width-.16,height-.16,.009,0x303f50);
+      for(const k of sides){
+        b.panel(x+k*(width*.5-.043),y-.052,.265,.086,height+.098,.041,zinc);
+        for(let j=0;j<5;j++)b.panel(x+k*(width*.5+.047),y+.231+j*2.04,.008,.156,.095,.257,iron)
+      }
+      for(const k of [y-.018,y+height-.054])b.panel(x,k,.268,width+.148,.08,.041,zinc);
+      // Large understated geometric motif, unlike the photographed ad.
+      const z=.301,light=0x9ca8ae,dull=0x76868e;
+      const path=[[x-.79,y+4.4],[x-.79,y+7.16],[x-.55,y+7.72],[x,y+7.91],[x+.66,y+7.75],[x+.87,y+7.36],[x+.87,y+6.84]];
+      for(let j=1;j<path.length;j++)b.strip(...path[j-1],...path[j],z,.15,0,light);
+      b.panel(x-.79,y+4.24,z,.77,.14,0,dull);
+      b.panel(x+.87,y+6.65,z,.46,.17,0,light);
+      for(const k of [-.11,.11])b.strip(x+.87+k,y+6.54,x+.87+k,y+5.95,z,.039,0,dull);
+      b.panel(x,y+3.45,z,2.38,.038,0,dull);
+      b.panel(x,y+1.66,z,2.91,.067,0,0x7d8992);
+      b.panel(x,y+1.39,z,2.39,.047,0,0x687987)
+    }
     if(main){
       b.roof(0,h,-8.311,w+.537,1.596,16.98,roof,w-11.944);
       for(let j=0;j<7;j++){

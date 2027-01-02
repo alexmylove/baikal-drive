@@ -7,6 +7,8 @@ import {sheet,glass,snow,sides,PI} from './landmarks-masonry.js';
 import {black,salt,silver,heading,span} from './landmarks-ring-tools.js';
 import {harbour,lines} from './landmarks-ring-banks.js';
 import {shoreGround} from './coast-level.js';
+import {halfWidth,portLevel} from './port-road.js';
+import {earthSampler} from './road-ground.js';
 import {barrier,jetty,moor,finger} from './landmarks-ring-boats.js';
 
 export const harbourIds=Object.keys(harbour).map(Number);
@@ -522,26 +524,66 @@ function strand(b){
     const p=O.at(s,d);return b.xyz([p.x,p.z],y,true);
   };
   const edge=s=>O.at(s).bank+.371;
+  const ground=b.world&&earthSampler(b.world);
   const level=(s,d)=>{
     const h=(shoreGround(O.at(s,d))??3.191)+.132;
     // The terrain is sampled every four metres. Bridge the convex part
     // of the drop without burying the paving in the coarser triangle fan.
     const bump=Math.max(0,1-Math.abs(d-4.728)/2.219);
-    return Math.max(3.315,h+.322*bump);
+    const y=Math.max(3.315,h+.322*bump);
+    if(s<=72003||s>end||d< -12.43)return y;
+    const axis=center(s),edge=axis+halfWidth(s),top=portLevel(s,4.555);
+    const weight=Math.min(1,(s-72003)/7);
+    if(d>=edge){
+      // Ease into the existing quay, keeping both tie-in elevations.
+      const t=(d-edge)/(7-edge),u=Math.max(0,(t-.58)/.42);
+      return y+weight*(top-(top-3.315)*(.69*t*t+.31*u*u*(3-2*u))-y)
+    }
+    if(d<axis&&ground){
+      const p=O.at(s,-12.43),toe=ground(p.x,p.z)+.026;
+      const t=Math.max(0,(axis-halfWidth(s)-d)/(axis-halfWidth(s)+12.43));
+      return y+weight*(top+(toe-top)*t-y)
+    }
+    return y;
   };
   function slope(a,c,x0,x1,y0,y1,tiles=6){
     for(let i=0;i<tiles;i++){
       const lo=x0+(x1-x0)*i/tiles,hi=x0+(x1-x0)*(i+1)/tiles;
       const l=y0+(y1-y0)*i/tiles,h=y0+(y1-y0)*(i+1)/tiles;
-      b.slab(make(a,lo,level(a,lo)),make(a,hi,level(a,hi)),make(c,h,level(c,h)),make(c,l,level(c,l)),
-        b.winter?snow:0xbdb6a9,[lo/4.817,a/4.817,hi/4.817,c/4.817],'sidewalk');
+      const points=[make(a,lo,level(a,lo)),make(a,hi,level(a,hi)),make(c,h,level(c,h)),make(c,l,level(c,l))];
+      const tint=b.winter?snow:0xbdb6a9,uv=[lo/4.817,a/4.817,hi/4.817,c/4.817];
+      // Before the service spur ends, the visible slope connects the
+      // raised tile strip to the quay. Register its original triangles.
+      // The broad final shelf still has its own existing foot-level rule.
+      if(a<end)quayPanel(b,...points,tint,uv);
+      else b.slab(...points,tint,uv,'sidewalk');
     }
+  }
+  // The wheel spur narrows after the turn. Keep the existing paving
+  // boundaries and grade just the exposed strip between them.
+  function shoulder(a,c,side){
+    const soil=b.shared?.turf;
+    if(!soil||a<72006)return;
+    const row=s=>{
+      const w=halfWidth(s),d=center(s),lip=d+side*4.78;
+      const edge=O.at(s,d+side*w),top=O.at(s,lip);
+      return [[edge.x,portLevel(s,edge.y)-.002,edge.z],[top.x,level(s,lip)-.002,top.z]]
+    };
+    const [A,B]=row(a),[D,C]=row(c),start=soil.idx.length;
+    soil.quad(...(side>0?[A,B,C,D]:[B,A,D,C]),b.winter?0xd4d8da:0xa8a28b,[0,a/4,.5,c/4],[0,1,0]);
+    b.shared.solid.contact?.soilTop(soil,start)
   }
   function apron(a,c){
     if(a<end){
       const x=center(a)+4.78,y=center(c)+4.78;
-      slope(a,c,-12.43,x-9.56,-12.43,y-9.56,2);
-      slope(a,c,x,7,y,7);
+      // Follow the crests of the four-metre earth grid at the outer edge.
+      const cuts=a>=72026&&c-a>1?4:1;
+      for(let j=0;j<cuts;j++){
+        const s=a+(c-a)*j/cuts,t=a+(c-a)*(j+1)/cuts;
+        slope(s,t,-12.43,center(s)-4.78,-12.43,center(t)-4.78,2)
+      }
+      slope(a,c,x,7,y,7,a>=72006?10:6);
+      shoulder(a,c,-1);shoulder(a,c,1);
       b.face(make(a,x,3.051),make(c,y,3.051),make(c,y,level(c,y)),make(a,x,level(a,x)),stone);
     }else{
       slope(a,c,-27.91,7,-27.91,7,13);
@@ -554,7 +596,12 @@ function strand(b){
     b.rod(make(a,u,3.216),make(c,v,3.216),.144,0xa59c8f,4);
   }
   let x=first;
-  for(const stop of [...section.slice(1).map(a=>a[0]),72117.4]){
+  for(const stop of [...section.slice(1,4).map(a=>a[0]),72006,end,72117.4]){
+    // Share exact two-metre road sections, including the last 10 cm.
+    if(stop===end){
+      for(let s=x;s<end;s+=2)apron(s,Math.min(end,s+2));
+      x=stop;continue
+    }
     const n=Math.ceil((stop-x)/2.535);
     for(let k=0;k<n;k++)apron(x+(stop-x)*k/n,x+(stop-x)*(k+1)/n);
     x=stop;

@@ -12,9 +12,9 @@ const civic=0xf6ebd9;
 const facade={
  80927093:[4,16.3,3.98,0xe5ddd2,0xcac0ad,'bay',{rust:1}],
  80927151:[2,10.1,3.44,0xd3cfc6,0xc6bdb2,'arch',{rust:1,hip:1,trim:0xf8f5e9}],
- 80238954:[4,16.7,3.7,0xf5ebd6,0xc8bca9,'flat',{tile:true,accent:'ЕВРАЗИЯ',top:1}],
+ 80238954:[4,16.7,3.7,0xd1d2cd,0xb4b6b4,'flat',{tile:true,trim:0xe4e3de}],
  122211151:[4,21.3,3.45,0xeab771,0xd39b57,'frame',{campus:1,rust:1,trim:0xfff4dd}],
- 103155576:[4,22.2,3.74,0x817a72,0x665e57,'frame',{rust:2,arc:1,trim:0xeadaC4,cityHall:true}],
+ 103155576:[4,22.2,3.74,0x858887,0x686966,'frame',{rust:2,arc:1,trim:0xd9d8d1,base:0x62615e,cityHall:true}],
  103155558:[4,19.1,4.14,0xf2bc9f,0xebae8d,'bay',{rust:1,trim:0xffe6c6,base:0x85827e}],
  103155582:[4,17.1,4.02,0xf2e5d1,0xc59477,'bay',{triples:true,trim:0xfff6eb,base:0x8c715e}],
  864549674:[2,15.2,3.25,0xf3dcba,0xc47a62,'arch',{arc:2,rust:1,trim:0xffedce,university:1,hip:1}],
@@ -242,7 +242,8 @@ function amurskiy(b,g,o,H){
 function sibirCorner(b,o,e,c){
  const {p,l,j}=e,[levels,H,pitch]=c,S=b.solid;
  const n=Math.round((l-.29)/pitch),span=l/n,w=2.09;
- const chalk=0xefe9e1,clay=0xc47a59,trim=0xe6e5df,shadow=0x645953;
+ // Lenina 18. Keep the four stepped chords from the mapped footprint.
+ const chalk=0xe5e5e1,clay=0xc57e5f,trim=0xe6e5df,shadow=0x645953;
  const strip=(...args)=>band(S,p,...args);
  const glass=[0x4d5a61,0x697980,0x859499,0x58676e];
  // Preserve the parcel seed for the unmodified return at the far end.
@@ -250,11 +251,18 @@ function sibirCorner(b,o,e,c){
  storey(b,p,l,-.11,H+.11,'lime',chalk,.94);
  strip(0,-1.19,-.029,l,1.27,0x82766c);
  strip(0,H-.34,-.03,l,.15,0xc3bcb0);
+ strip(0,H-.48,-.036,l,.094,0x9a9b97);
+ strip(0,.128,-.046,l,.074,0xb6b1a9);
+ strip(0,-.036,-.052,l,.157,0x7e7773);
  for(let i=0;i<n;i++){
   const x=(i+.5)*span-l/2,door=j===8&&i>=1,hood=j===9&&i===0;
   // Only the two upper gaps have the tall orange infill over the entrance.
   const start=j<9||hood?5.1:1.04;
   strip(x,start,-.041,w,15.46-start,clay);
+  for(const side of [-1,1]){
+   const u=x+side*(w*.5+.031);
+   strip(u,start,-.046,.044,15.46-start,side>0?0xb47259:0xd49775)
+  }
   for(let k=0;k<4;k++){
    if(!k&&(door||hood))continue;
    const y=1.04+k*4.06,h=2.24;
@@ -262,7 +270,9 @@ function sibirCorner(b,o,e,c){
    strip(x,y,-.069,w,h,trim);
    for(let a=-1;a<=1;a++){
     const u=x+a*.675;
-    strip(u,y+.071,-.081,.61,h-.142,glass[(j+i*3+k+a)%4]);
+    band(b.glass,p,u,y+.071,-.081,.61,h-.142,glass[(j+i*3+k+a)%4]);
+    strip(u-.302,y+.069,-.097,.026,h-.137,0x9ea3a3);
+    strip(u,y+h-.112,-.098,.617,.041,0xc3c6c3);
     if(a===-1&&(j+i+k)%3===0)strip(u,y+1.57,-.096,.62,.066,trim)
    }
    S.box(p,x,y-.102,-.072,w+.143,.091,.221,o.snow?0xe6eaec:shadow)
@@ -272,7 +282,9 @@ function sibirCorner(b,o,e,c){
    strip(x,.038,-.078,1.72,3.071,trim);
    for(const k of [-1,1]){
     const u=x+k*.397;
-    strip(u,.832,-.093,.736,2.139,0x43545b);
+    band(b.glass,p,u,.832,-.093,.736,2.139,0x43545b);
+    strip(u,.826,-.108,.788,.056,shadow);
+    strip(u+k*.364,.133,-.124,.054,2.902,0xa9aba8);
     strip(u,.123,-.092,.716,.616,0xc6c6bf)
    }
    strip(x-.105,1.08,-.117,.051,.502,0x373c3d)
@@ -286,7 +298,11 @@ function sibirCorner(b,o,e,c){
     S.quad(...(k>0?points.reverse():points),o.snow?0xe0e7eb:0x264a7b)
    }
    S.tri(v(-1.63,-1.07),v(1.63,-1.07),v(0,-1.07),0x214371,undefined,[-p.fx,0,-p.fz]);
-   S.box(p,x,3.28,-.561,3.26,.084,1.04,0x203757)
+   S.box(p,x,3.28,-.561,3.26,.084,1.04,0x203757);
+   for(const side of [-1,1]){
+    const u=x+side*1.35;
+    b.metal.rod(at(p,u,2.628,-.077),at(p,u,3.268,-.954),.032,0x47535e,5)
+   }
   }
  }
  if(j===8){
@@ -294,6 +310,40 @@ function sibirCorner(b,o,e,c){
   steps(b,p,mid,-.49,-1.21,6.11,1.16,.52,3,o.snow);
   for(const k of [-1,1])S.box(p,mid+k*3.165,-.72,-.63,.213,.904,1.2,0xa27d6a)
  }
+}
+
+// Lenina 6. Keep the existing footprint and openings. Sections of the
+// street facade visible from Lenina have a light, small-panel cladding.
+function eurasiaEntry(b,g,p,x,H,winter){
+ const S=b.solid,M=b.metal,metal=0x5b6362,stone=0x8e8d88;
+ const top=.619,from=-3.174,run=1.902,base=.022,wide=4.657;
+ const first=S.idx.length;
+ S.box(p,x,-.342,-.68,wide,.961,1.251,winter?0xe2e6e9:stone);
+ S.contact?.stepTop(S,first);
+ steps(b,p,x,base,from,wide,run,top-base,4,winter);
+ const A=at(p,x-wide*.54,base-.017,-5.631),B=at(p,x+wide*.54,base-.017,-5.631);
+ const C=at(p,x+wide*.54,base+.008,from),D=at(p,x-wide*.54,base+.008,from);
+ b.sidewalk.quad(A,B,C,D,winter?0xd4dce3:0xbbbfbe,[0,0,1.82,.909],[0,1,0]);
+ for(const side of [-1,1]){
+  const off=x+side*(wide*.5-.124);
+  for(const [v,y] of [[from,base],[-2.223,.313],[from+run,top],[-.278,top]]){
+   M.rod(at(p,off,y-.128,v),at(p,off,y+.924,v),.039,metal,6);
+   M.rod(at(p,off,y,v),at(p,off,y+.063,v),.087,metal,6)
+  }
+  for(const h of [.442,.913]){
+   M.rod(at(p,off,base+h,from),at(p,off,top+h,from+run),.035,metal,6);
+   M.rod(at(p,off,top+h,from+run),at(p,off,top+h,-.272),.035,metal,6)
+  }
+  S.box(p,off,3.37,-.92,.104,.182,1.844,metal)
+ }
+ S.box(p,x,3.434,-.959,wide+.427,.149,2.029,winter?0xe1e6e9:metal);
+ // Use only the place name already present on the game's sign.
+ for(const d of [-4.02,-1.34,1.34,4.02]){
+  M.rod(at(p,d,H-.123,.184),at(p,d,H+1.929,.184),.043,metal,6);
+  M.rod(at(p,d,H+.017,1.106),at(p,d,H+1.391,.184),.025,metal,4)
+ }
+ S.box(p,0,H+.315,.113,9.951,1.601,.151,0x535b60);
+ sign(g,p,0,H+1.117,.027,9.836,1.501,'ЕВРАЗИЯ','#f0eadc','','bold 94px Arial',4)
 }
 
 function frontSide(world,b,g,o,c,e){
@@ -355,7 +405,13 @@ function frontSide(world,b,g,o,c,e){
   for(let k=-l*.5+.35;k<l*.5;k+=1.161)b.metal.box(p,k,H,.22,.038,.612,.038,m);
   for(const dy of [.204,.588])b.metal.box(p,0,H+dy,.22,l,.036,.042,m)
  }
- if(grand&&f.tile)for(let y=.8;y<H-.44;y+=1)band(S,p,0,y,-.017,l,.022,tint(wall,.75));
+ if(grand&&f.tile){
+  for(let y=.8;y<H-.44;y+=1)band(S,p,0,y,-.017,l,.022,tint(wall,.75));
+  if(id===80238954){
+   const columns=Math.round(l/.956);
+   for(let j=1;j<columns;j++)band(S,p,l*(j/columns-.5),.804,-.019,.023,H-1.42,0x979e9f);
+  }
+ }
  const n=Math.max(1,Math.round((l-.29)/pitch));
  const span=l/n,dx=k=>span*(k+.5)-l*.5,mid=Math.floor((n-1)/2);
  const door=f.campus&&front&&l<22?mid:main&&!f.campus&&!f.bank?f.corner||f.urban?0:mid:-70;
@@ -402,7 +458,9 @@ function frontSide(world,b,g,o,c,e){
     }
     const shopWidth=Math.min(span*(f.shops?.866:.602),4.3);
     const shopHeight=Math.min(3.24,low-.88);
-    shop(b,p,x,entry?.09:.26,-.013,shopWidth,shopHeight,k,entry||k%7===1&&!!f.shops);
+    const officeDoor=id===80238954&&main&&entry;
+    shop(b,p,x,officeDoor?.624:entry?.09:.26,-.013,shopWidth,officeDoor?shopHeight-.526:shopHeight,k,entry||k%7===1&&!!f.shops);
+    if(officeDoor)eurasiaEntry(b,g,p,x,H,o.snow);
     if(f.arc)ogee(S,p,x,shopHeight*.91,-.226,shopWidth*.512,.57,.17,trim,14,true);
     continue
    }

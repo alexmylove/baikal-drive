@@ -212,6 +212,9 @@ function graph(ctx) {
   link(asphalt, filter('highpass', 33), filter('peaking', 145, 1.25, 4), tyreFilter, road, exterior);
   const wind = gain(), gust = filter('lowpass', 2300, -1.5);
   link(loop(air, 0.85), filter('highpass', 190), gust, wind, exterior);
+  // The bird is outside the car. Reuse its existing unpitched air loop
+  // without a second source, asset, or the parked Jetta's window filter.
+  const flightWind=gain();link(gust,flightWind,limiter);
   const crunch = gain(), crystals = loop(snow, 0.21);
   link(crystals, filter('highpass', 220), filter('lowpass', 4400), crunch, exterior);
   const slide = gain(), slideFilter = filter('bandpass', 1150, 3.2);
@@ -283,7 +286,7 @@ function graph(ctx) {
   return {
     master, output, windows, exterior, motor, shell, fire, valves, tick, intake, intakeFilter,
     turbo, compressor, release, damp, rain, roof, spray, patter, pour, strike, rumble, thunderFilter,
-    road, asphalt, tyreFilter, wind, gust, crunch, crystals, slide, slideFilter, brake,
+    road, asphalt, tyreFilter, wind, gust, flightWind, crunch, crystals, slide, slideFilter, brake,
     disk, abs, water, pass, pan, traffic, whoosh, horn, pilotHorn, bump, crash, shift,
     baseRpm: source.rpm
   };
@@ -344,6 +347,7 @@ export class DriveAudio {
     this._gate();
     return this.enabled;
   }
+  endFlightWind(){if(this.ctx)target(this._g.flightWind.gain,0,this.ctx.currentTime,.13)}
   pause(paused = true) {
     this.paused = !!paused;
     this._gate();
@@ -364,7 +368,7 @@ export class DriveAudio {
       this._pilotHornHeld=false;
       // Silence after the compressor to avoid leaking delayed transients.
       for (const voice of [g.master, g.horn, g.pilotHorn, g.bump, g.crash, g.shift, g.motor, g.tick,
-          g.intake, g.turbo, g.release, g.road, g.wind, g.crunch, g.slide, g.brake,
+          g.intake, g.turbo, g.release, g.road, g.wind, g.flightWind, g.crunch, g.slide, g.brake,
           g.abs, g.water, g.pass, g.rain, g.roof, g.spray, g.patter.bus, g.pour.bus, g.strike, g.rumble]) {
         voice.gain.cancelScheduledValues(now);
         voice.gain.setValueAtTime(0, now);
@@ -510,6 +514,7 @@ export class DriveAudio {
     set(g.gust.frequency, 1050 + roll * 2910);
     const snowfall = winter ? sat(state.snow ?? 0) : 0;
     set(g.wind.gain, 0.007 + snowfall * (0.017 + roll * 0.014) + 0.375 * roll * roll + 0.098 * sat((speed - 32) / 17));
+    set(g.flightWind.gain,.024*sat(state.flightWind),.16);
     set(g.crystals.playbackRate, 0.41 + 0.85 * roll);
     set(g.crunch.gain, moving * ((winter ? 0.135 + roll * 0.18 + 0.32 * slip : 0) + rough * 0.23));
     set(g.slideFilter.frequency, (winter ? 290 : 840) + 490 * slip + roll * 225);

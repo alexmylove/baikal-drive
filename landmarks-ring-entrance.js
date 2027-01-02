@@ -8,6 +8,7 @@ import {pole} from './landmarks-ring-bridges.js';
 import {span,heading,lerp,black,salt,silver,curb} from './landmarks-ring-tools.js';
 import * as T from 'three';
 import {Batch} from './mesh.js';
+import {mark} from './history-tags.js';
 
 export const entrancePoint=[19173.161,30595.198];
 const signS=66869.2,signD=32.9;
@@ -247,7 +248,7 @@ function meshFence(b,root){
 export function entrance(b,root){
   b.extraGroup=root;
   b.hasVehicles=!!(b.shared?.solid&&b.shared?.metal&&typeof document!=='undefined');
-  pavement(b);villageSign(b);map(b);lampLine(b);signs(b);meshFence(b,root);
+  pavement(b);mark(b,'listvyanka-entry-stele',()=>villageSign(b));map(b);lampLine(b);signs(b);meshFence(b,root);
   for(let i=0;i<31;i++){
     const p=b.r.at(66749.617+3.983*i,10.132+b.random()*1.34);
     b.grass([p.x,p.z],.341+b.random()*.292,i%3);

@@ -61,6 +61,13 @@ export function bindFilm(film,change,approach){
  const dialog=get('shoreFilm'),pause=get('shorePause'),skip=get('shoreSkip'),back=get('shoreReturn');
  const titles=get('shoreCredits'),actions=get('shoreActions');
  const show=()=>{dialog.showModal();dialog.focus({preventScroll:true})}
+ // The safe-area band is part of the actual shot. The entry cue reads this
+ // only while seeking the first gull pixel, never along the long flight.
+ film.frameWindow=()=>{
+  const width=dialog.clientWidth||innerWidth,height=dialog.clientHeight||innerHeight;
+  const matte=parseFloat(getComputedStyle(dialog,'::before').height);
+  return {width,height,matte:Number.isFinite(matte)?matte:height*.116}
+ };
  // The modal owns free mouse motion. A locked mouse reports relative
  // deltas to its lock target instead. Never capture, lock or unlock it here.
  dialog.onpointermove=e=>{
@@ -97,8 +104,12 @@ export function bindFilm(film,change,approach){
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
  const rows=[...roll.children],rowSeconds=2.0;
  let clock=null,maskH=0,rollH=0,lastRow=-1;
- const measure=()=>{if(!titles.hidden&&!mask.hidden){maskH=mask.clientHeight;rollH=roll.offsetHeight}};
- new ResizeObserver(measure).observe(mask);
+ const measure=()=>{
+  if(titles.hidden||mask.hidden||!dialog.open)return false;
+  const h=mask.clientHeight,r=roll.offsetHeight;
+  if(!h||!r)return false;
+  const changed=h!==maskH||r!==rollH;maskH=h;rollH=r;return changed
+ };
  const reset=(active=false)=>{
   clock=null;lastRow=-1;
   delete dialog.dataset.endcard;delete dialog.dataset.still;
@@ -129,6 +140,10 @@ export function bindFilm(film,change,approach){
    mask.hidden=true;dialog.dataset.endcard='';
   }
  };
+ // A paused portrait rotation or window resize still changes the measured
+ // roll window. Reproject the same film age; do not advance the credit clock.
+ const sizeObserver=new ResizeObserver(()=>{if(measure()&&clock!==null)updateRoll(film.age)});
+ sizeObserver.observe(mask);sizeObserver.observe(roll);
  let lastMist,lastDusk,lastMatte;
  film.onFrame=(mist,dusk)=>{
   // The film clock freezes on pause. Slide the existing pair into view

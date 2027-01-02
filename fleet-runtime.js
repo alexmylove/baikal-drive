@@ -1,6 +1,9 @@
 // Shape replacement only. Physics, spawning and path following belong to the game.
 import * as T from 'three';
 import {desktopTier} from './desktop-quality.js';
+import {makeTrafficHatch} from './moving-hatch.js';
+import {parkHatch} from './park-hatch.js';
+import {parkMicra} from './park-micra.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from './vendor/addons/meshopt_decoder.module.js';
 import files from './fleet-index.js';
@@ -25,7 +28,7 @@ const park0R19=new Set(['park0']);
 const park1R19=new Set(['park1']);
 const park2R19=new Set(['park2']);
 const r22Traffic=new Set(["19","21","27","30"]);
-const url=(id,k)=>new URL('assets/traffic-r4/'+files[id][k]+(String(id)==='9'||String(id)==='16'?'?v=r107-traffic':String(id)==='5'?'?v=r58-paz65':String(id)==='1'?'?v=r56-lc200':String(id)==='7'?'?v=r56-camry40':String(id)==='6'?'?v=r57-paz30':String(id)==='2'?'?v=r55-nexia':String(id)==='13'?'?v=r55-w463':String(id)==='4'?'?v=r108-fielder':String(id)==='3'?'?v=r114-van-id3':String(id)==='10'?'?v=r54-panel':String(id)==='27'&&Number(k)===2?'?v=r109-lc100-far':r22Traffic.has(String(id))?'?v=r22-rc1':park2R19.has(String(id))?'?v=r19park2':park1R19.has(String(id))?'?v=r19park1':park0R19.has(String(id))?'?v=r19park0':String(id)==='20'?'?v=r70-vaz20':sevenR19.has(String(id))?'?v=r19seven':parkedR18.has(String(id))?'?v=r18park':String(id)==='18'?'?v=r119-delivery18':vanR18.has(String(id))?'?v=r19x250':genericBusR18.has(String(id))?'?v=r129-bus15':tramR18.has(String(id))?'?v=r18tram':vmzR18.has(String(id))?'?v=r18vmz':String(id)==='8'?'?v=r122-bus8':String(id)==='11'?'?v=r132-route11':vectorR18.has(String(id))?'?v=r20vector':pazR18.has(String(id))?'?v=r20paz':String(id)==='31'&&Number(k)===2?'?v=r68-id31-lod2':kopekR18.has(String(id))?'?v=r18kopek':sevenR17.has(String(id))?'?v=r17seven':lacR17.has(String(id))?'?v=r17lac':suvR17.has(String(id))?'?v=r17suv':c5R16.has(String(id))?'?v=r16':String(id)==='17'?'?v=r116-taxi17':String(id)==='0'?'?v=r125-sedan0':xv40R15.has(String(id))?'?v=r15':'?v=r14'),import.meta.url).href;
+const url=(id,k)=>new URL('assets/traffic-r4/'+files[id][k]+(String(id)==='9'||String(id)==='16'?'?v=r107-traffic':String(id)==='5'?'?v=r58-paz65':String(id)==='1'?'?v=r56-lc200':String(id)==='7'?'?v=r56-camry40':String(id)==='6'?'?v=r57-paz30':String(id)==='2'?'?v=r55-nexia':String(id)==='13'?'?v=r55-w463':String(id)==='4'?'?v=r108-fielder':String(id)==='3'?'?v=r114-van-id3':String(id)==='10'?'?v=r54-panel':String(id)==='27'&&Number(k)===2?'?v=r109-lc100-far':r22Traffic.has(String(id))?'?v=r22-rc1':park2R19.has(String(id))?'?v=park2-side-normal-r2':String(id)==='park1'&&Number(k)===2?'?v=park1-normal-seam-r2':park1R19.has(String(id))?'?v=r19park1':park0R19.has(String(id))?'?v=r19park0':String(id)==='20'?'?v=r70-vaz20':sevenR19.has(String(id))?'?v=r19seven':parkedR18.has(String(id))?'?v=r18park':String(id)==='18'?'?v=r119-delivery18':vanR18.has(String(id))?'?v=r19x250':genericBusR18.has(String(id))?'?v=r129-bus15':tramR18.has(String(id))?'?v=r18tram':vmzR18.has(String(id))?'?v=r18vmz':String(id)==='8'?'?v=r122-bus8':String(id)==='11'?'?v=r132-route11':vectorR18.has(String(id))?'?v=r20vector':pazR18.has(String(id))?'?v=r20paz':String(id)==='31'&&Number(k)===2?'?v=r68-id31-lod2':kopekR18.has(String(id))?'?v=r18kopek':sevenR17.has(String(id))?'?v=r17seven':String(id)==='14'&&Number(k)===2?'?v=leaf-rear-trim-r1':lacR17.has(String(id))?'?v=r17lac':suvR17.has(String(id))?'?v=r17suv':c5R16.has(String(id))?'?v=r16':String(id)==='17'?'?v=r116-taxi17':String(id)==='0'?'?v=r125-sedan0':xv40R15.has(String(id))?'?v=r15':'?v=r14'),import.meta.url).href;
 const mobile=!!globalThis.document?.documentElement?.hasAttribute?.('data-mobile');
 // A live mesh borrows geometry and maps from the GLB. Only close bitmap
 // sources on final eviction, never on a WebGL context reset.
@@ -105,7 +108,7 @@ function load(id,k){
  const name=url(id,k),tracked=licensedDetail.has(String(id)),controlled=detailedBoost(id);
  if(!cache.has(name))cache.set(name,fetchDesktop(name,String(id)==='19'&&k===(promotedImpreza()?0:1),controlled).then(g=>{
   g.scene.updateMatrixWorld(true);if(tracked)decodedDetail.set(name,g.scene);detailRetryAt.delete(name);return g.scene
- }).catch(e=>{cache.delete(name);if(tracked)detailRetryAt.set(name,performance.now()+8000);throw e}));return cache.get(name)
+ }).catch(e=>{cache.delete(name);if(String(id)!=='19')detailRetryAt.set(name,performance.now()+8000);throw e}));return cache.get(name)
 }
 // Reuse the normal decoded-template cache rather than retaining another asset.
 // A broken/missing asset may use the legacy body during a bounded retry window.
@@ -272,9 +275,13 @@ function setHits(v,marks,length,width){
   const result=damage(src,hits,mat);if(result)mesh.geometry=result
  }
 }
+export function mintTraffic(contactShadow){return makeTrafficHatch(contactShadow,k=>load('park4',k),k=>borrow('park4',k),mobile,()=>desktopTier)}
 export function attachFleet(root,id,{wire=false}={}){
  id=String(id);if(!files[id])return root;
  const original=root.children.slice(),versions=[],pending=new Map(),data=root.userData;
+ // Per-actor backoff only for a failed Subaru target mesh. Its decoded
+ // admission template remains drawable while that existing LOD retries.
+ const heroRetry=id==='19'?[]:null;
  const wireNames=['Штанга','Трос штангоуловителя','Sliding shoe'];
  skipHiddenMatrices(root);for(const child of original)if(child.children.length)skipHiddenMatrices(child);
  data.fleetLoading=true;
@@ -363,8 +370,8 @@ export function attachFleet(root,id,{wire=false}={}){
    if(k===2&&d<320&&!versions[1]&&!pending.has(1))primeDetailed(id);
    if(k===1&&d<90&&!versions[0]&&!pending.has(0))primeDetailed(id,0)
   }else{
-   if(id!=='19'&&!desktopTier&&k===2&&d<94&&!versions[1]&&!pending.has(1))load(id,1).catch(()=>{});
-   if(id!=='19'&&!desktopTier&&k===1&&d<34&&!versions[0]&&!pending.has(0))load(id,0).catch(()=>{})
+   if(id!=='19'&&!desktopTier&&k===2&&d<94&&!versions[1]&&!pending.has(1)&&!retryDetail(id,1))load(id,1).catch(()=>{});
+   if(id!=='19'&&!desktopTier&&k===1&&d<34&&!versions[0]&&!pending.has(0)&&!retryDetail(id,0))load(id,0).catch(()=>{})
   }
   wanted=k;if(versions[k]){show(k);return}
   if(boost){
@@ -378,14 +385,20 @@ export function attachFleet(root,id,{wire=false}={}){
    else if(!live&&versions[2])show(2,true)
    if(retryDetail(id,k))return
   }
-  if(id==='19'&&imprezaPin?.k===k&&imprezaPin.model){
-   const v=instantiate(imprezaPin.model,id);versions[k]=v;v.body.name='fleet-r4/'+id+'/LOD'+k;root.add(v.body);show(k);return
+  if(heroRetry&&imprezaPin?.model&&(imprezaPin.k===k||!live)){
+   // The exact Subaru is already decoded before simulated admission. First
+   // sight may be in the middle or far band; don't wait on that second mesh
+   // with fleetLoading=true and the unrelated procedural body exposed.
+   const pin=imprezaPin.k;installDesktop(pin,imprezaPin.model);show(pin,pin!==k);
+   if(pin===k)return
   }
-  if(pending.has(k))return;
+  // Ordinary desktop actors share one GLB retry window. Retain the old or
+  // procedural body until recovery; prefetch and recycled actors obey it too.
+  if(pending.has(k)||heroRetry&&performance.now()<(heroRetry[k]||0)||!heroRetry&&retryDetail(id,k))return;
   pending.set(k,load(id,k).then(template=>{
    if(versions[k])return; // shared warm slot can mount before this promise callback
    installDesktop(k,template);show(k)
-  }).catch(e=>{if(wanted===k)data.fleetLoading=false;console.warn('Traffic model unavailable',id,k,e.message)}).finally(()=>{if(boost)pending.delete(k)}));
+  }).catch(e=>{if(heroRetry)heroRetry[k]=performance.now()+8000;if(wanted===k)data.fleetLoading=false;console.warn('Traffic model unavailable',id,k,e.message)}).finally(()=>{pending.delete(k)}));
  }
  if(mobile){
   // Keep the outgoing LOD (including dents) until the replacement is posed.
@@ -416,7 +429,14 @@ export function attachFleet(root,id,{wire=false}={}){
    if(!live)hooks.setDistance?.(d);
    const k=id==='19'?imprezaLevel(d,wanted):d<(wanted===1?43:36)?1:2;
    if(wanted!==k){request?.release();request=null;pending.clear();wanted=k;retryAt=0}
-   if(request||data.fleetLOD===k||performance.now()<retryAt)return;
+   if(request||data.fleetLOD===k||performance.now()<retryAt||(id!=='19'&&retryDetail(id,k)))return;
+   if(id==='19'&&!live&&imprezaPin?.model&&imprezaPin.k!==k){
+    // Share the already-decoded pinned asset, not a second download. This
+    // short-lived visual lease follows normal mobile discard/release rules.
+    const pk=imprezaPin.k,bridge=instantiate(imprezaPin.model,id);
+    bridge.lease=borrow(id,pk);versions[pk]=bridge;bridge.body.name='fleet-r4/'+id+'/LOD'+pk;
+    root.add(bridge.body);show(pk,true)
+   }
    const lease=request=borrow(id,k);
    const mount=model=>{
     if(request!==lease)return;
@@ -427,7 +447,15 @@ export function attachFleet(root,id,{wire=false}={}){
     root.add(v.body);show(k);request=null;pending.clear()
    };
    if(id==='19'&&imprezaPin?.k===k&&imprezaPin.model){mount(imprezaPin.model);return}
-   pending.set(k,lease.promise.then(mount).catch(error=>{
+   // A real failed ordinary mobile GLB has the same URL after a tier switch
+   // or stream recycle. Keep its existing 8 s window across those lifetimes;
+   // a different tier may still load, and the outgoing native body stays visible.
+   // Record only the fetched/decoded asset rejection here, even if its old
+   // actor has switched bands. Do not retry a partially mounted body globally.
+   const ready=id==='19'?lease.promise:lease.promise.then(model=>{
+    if(model)detailRetryAt.delete(url(id,k));return model
+   },error=>{detailRetryAt.set(url(id,k),performance.now()+8000);throw error});
+   pending.set(k,ready.then(mount).catch(error=>{
     if(request!==lease)return;
     lease.release();request=null;pending.clear();data.fleetLoading=false;
     retryAt=performance.now()+8000;
@@ -449,11 +477,16 @@ export function attachFleet(root,id,{wire=false}={}){
 // Parked rows keep instancing. Shared GLB meshes are baked once per tier;
 // instance matrices and colours vary per bay. Preserve the native plate batch.
 export function parkFleet(parent,placements,fallback){
+ const hatch=placements.filter(v=>v.style===4);if(hatch.length)parkHatch(parent,hatch,load,borrow,mobile);
+ const micra=placements.filter(v=>v.style===5);if(micra.length)parkMicra(parent,micra,load,borrow,mobile);
  const temp=new T.Matrix4();let gone=false;const own=new Set(),leases=[];
+ function releaseParkingLease(lease){
+  const at=leases.indexOf(lease);if(at>=0){leases.splice(at,1);lease.release()}
+ }
  function dispose(){
   if(gone)return;
   gone=true;for(const m of own)m.dispose();
-  for(const lease of leases)lease.release();
+  for(const lease of leases)lease.release();leases.length=0;
   parent.removeEventListener('removed',dispose)
  }
  parent.addEventListener('sector-dispose',dispose);
@@ -467,27 +500,46 @@ export function parkFleet(parent,placements,fallback){
   const lazy=[],groups=[];
   for(const k of mobile?[2]:[2,1,0]){
    const group=new T.Group();lod.addLevel(group,mobile||k===0?0:k===1?18+radius*.3:43+radius,.1);
-   const lease=mobile?borrow('park'+id,k):null;
-   if(lease)leases.push(lease);
-   const proxy=(mobile||desktopTier)&&k===2&&fallback?fallback(id,items,centre):[];
-   for(const mesh of proxy){own.add(mesh);group.add(mesh)}
+   const proxy=k===2&&fallback?fallback(id,items,centre):[];
+   if(proxy.length)group.userData.coldParking=proxy;for(const mesh of proxy){own.add(mesh);group.add(mesh)}
    groups[k]=group;
-   const start=()=>{if(gone)return;lazy[k]=null;
-    (lease?.promise??load('park'+id,k)).then(model=>{if(gone||!model)return;model.traverse(mesh=>{
+   const start=()=>{if(gone||retryDetail('park'+id,k))return;lazy[k]=null;
+    const lease=mobile?borrow('park'+id,k):null;
+    if(lease)leases.push(lease);
+    const request=lease?.promise??load('park'+id,k);
+    // A mobile parking sector kept the cheap preview forever after one failed GLB.
+    // Release that rejected lease, share the URL's 8 s retry window across sectors,
+    // and only rearm the same LOD2 while the existing sector is still visible.
+    // The desktop load/rearm path remains unchanged; do not retry partial mounting.
+    const ready=mobile?request.catch(error=>{
+     detailRetryAt.set(url('park'+id,k),performance.now()+8000);
+     releaseParkingLease(lease);if(!gone)lazy[k]=start;throw error
+    }):request.catch(error=>{if(!gone)lazy[k]=start;throw error});
+    ready.then(model=>{if(gone||!model)return;let plugged=0;model.traverse(mesh=>{
     if(!mesh.isMesh||mesh.material.name.includes('Dynamic_Parking_Plate'))return;
     const batch=new T.InstancedMesh(mesh.geometry,mesh.material,items.length);batch.name='fleet-r4/park'+id+'/LOD'+k;
     batch.userData.keep=true;batch.castShadow=k===0&&!mesh.material.transparent;batch.receiveShadow=true;
     items.forEach((v,i)=>{temp.copy(v.matrix);temp.elements[12]-=centre.x;temp.elements[13]-=centre.y;temp.elements[14]-=centre.z;
      batch.setMatrixAt(i,temp.multiply(mesh.matrixWorld));if(mesh.material.name==='Paint')batch.setColorAt(i,new T.Color(v.tint))});
-    batch.computeBoundingSphere();group.add(batch);own.add(batch)
+    batch.computeBoundingSphere();group.add(batch);own.add(batch);plugged++
    });
-   for(const mesh of proxy){group.remove(mesh);own.delete(mesh);mesh.dispose()}
+   if(plugged){if(mobile)detailRetryAt.delete(url('park'+id,k));delete group.userData.coldParking;for(const mesh of proxy){group.remove(mesh);own.delete(mesh);mesh.dispose()}}
    }).catch(e=>console.warn('Parking model unavailable',id,k,e.message))};
    lazy[k]=start;if(!desktopTier||mobile||k===2)start()
   }
+  if(mobile){const update=lod.update;
+   lod.update=function(camera){lazy[2]?.();update.call(this,camera)}
+  }
   if(!mobile){const update=lod.update,point=new T.Vector3(),eye=new T.Vector3();
    lod.update=function(camera){
-    if(!desktopTier){for(const start of lazy)start?.();update.call(this,camera);return}
+    const bridge=groups[2].userData.coldParking;if(bridge){this.getWorldPosition(point);camera.getWorldPosition(eye);for(const mesh of bridge)mesh.userData.parkBridgeDistance?.(Math.max(0,point.distanceTo(eye)-radius))}
+    if(!desktopTier){for(const start of lazy)start?.();update.call(this,camera);
+     // A native THREE.LOD can select an empty asynchronously-loading group. Keep showing
+     // the nearest *ready* lower detail. This is only a visibility swap: no extra GLB request.
+     const selected=groups.findIndex(g=>g.visible);if(selected>=0&&!groups[selected].children.length){
+       const show=groups[1].children.length&&selected===0?1:groups[2].children.length?2:groups[0].children.length?0:1;
+       groups.forEach((g,k)=>g.visible=k===show)
+     }return}
     this.getWorldPosition(point);camera.getWorldPosition(eye);
     const distance=point.distanceTo(eye),target=desktopTier===1&&distance<22+radius*.3?1:2;
     lazy[target]?.();const chosen=groups[target]?.children.length?target:2;

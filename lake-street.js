@@ -1,4 +1,5 @@
 import {lakeInformation} from './lake-information.js';
+import {desktopTier} from './desktop-quality.js';
 import {at,axis,boardTexture,roadSign,quadRoad} from './mesh.js';
 import {guardRails} from './guardrail.js';
 import {PIER as FINISH,centre,portLevel,END_SPUR} from './port-road.js';
@@ -27,6 +28,14 @@ function bays(world,b,g,index){
   const fraction=s>69324&&s<69584?.79:s>69930&&s<70376?.4:s<68675?.42:s>70822?.36:.155;
   if(rand()<fraction&&!lakeBreaks.some(pos=>Math.abs(pos-s)<8))
    cars.push([s,4.817,1,false,Math.floor(s*11),false,1.161,false])
+ }
+ // Gorkogo, the 2026 forward/reverse views near s70601 show transverse
+ // bay separators in this gap between the two existing parallel rows.
+ // Reuse the surrounding marking width and palette, spacing illustrative.
+ // Paint only: do not extend parallelBays or consume its parked-car RNG.
+ for(let j=1;j<5;j++){
+  const s=70589.44+(70621-70589.44)*j/5;
+  if(within(s)&&width(s).park>=2.36)parkingMark(r,b,s,3.737,5.86,color)
  }
  for(const [s,d,n,a] of [[71410,6.17,6,true],[71428,6.17,5,true],[71516,4.951,5,false]]){
   if(within(s))cars.push([s,d,n,a,s,false,a?2.54:1.291]);
@@ -205,6 +214,186 @@ function memoryStone(world,b){
  for(let j=0;j<3;j++)S.box(p,.073,.69+j*.086,-.405,j===1?.394:.28,.021,.013,0xbda783);
  S.contact?.box(x,p.y-.161,z,p.h,1.078,.761,1.541,'memorial-13042475738')
 }
+// One actual six-wire suspension span from the 2026 views at the west
+// entrance of Gorkogo. The two support coordinates are a multi-view
+// estimate, not electrical or survey data. No unverified adjacent spans.
+function shorelineUtility2026(world,b,index){
+ if(index!==274)return;
+ const r=world.route,B=b.solid,M=b.metal,snow=world.winter,
+   detail=!world.mobile&&desktopTier===0;
+ const points=[[68610.95,-9.147],[68697.03,-6.597]].map(([s,d])=>{
+  const q=r.at(s,d);q.y=world.contactGround(q.x,q.z,r.past(q.x,q.z,s));return q
+ });
+ const arms=[10.40,11.16,11.92],top=13.08,wireColor=0x474541;
+ for(let k=0;k<points.length;k++){
+  const p=points[k],stone=0x8c8981,metal=0x515254,insulator=0x849396;
+  // Actual separate concrete mast landward of the lighting supports.
+  B.contact?.circle(p.x,p.y-.16,p.z,.177,top+.33,'shore-utility-2026');
+  B.rod(at(p,0,-.16),at(p,0,.37),.177,0x78766f,detail?8:4,.161);
+  B.rod(at(p,0,.37),at(p,0,top),.161,stone,detail?8:4,.10);
+  const a=at(p,0,top),N=detail?8:4;
+  for(let j=0;j<N;j++){
+   const x=j*2*Math.PI/N,y=(j+1)*2*Math.PI/N;
+   B.tri(a,at(p,.10*Math.cos(x),top,.10*Math.sin(x)),at(p,.10*Math.cos(y),top,.10*Math.sin(y)),snow?0xb7bdba:stone,undefined,[0,1,0])
+  }
+  for(const yy of arms){
+   // Three narrow steel transverse supports, two small ceramic stubs each.
+   M.rod(at(p,-.88,yy),at(p,.88,yy),.022,metal,4);
+   for(const side of [-1,1]){
+    const x=side*.79;
+    M.rod(at(p,x,yy),at(p,x,yy+.20),.042,insulator,detail?6:4,.035);
+    if(detail){
+     for(const z of [.058,.126,.184])M.rod(at(p,x,yy+z),at(p,x,yy+z+.029),.073,0x788287,6,.055);
+     M.rod(at(p,side*.12,yy-.125),at(p,side*.73,yy-.04),.014,metal,3)
+    }
+   }
+  }
+  // Schematic mounting band and cable coil only on the closer mast.
+  if(detail&&k===1){
+   for(const h of [3.4,6.45,8.14])M.rod(at(p,0,h),at(p,0,h+.062),.171,metal,8);
+   for(let j=0;j<10;j++){const point=a=>at(p,.175,5.24+.24*Math.cos(a),.18*Math.sin(a));M.rod(point(j*Math.PI/5),point((j+1)*Math.PI/5),.016,wireColor,4)}
+  }
+ }
+ const [a,c]=points,steps=detail?9:5;
+ for(const y of arms)for(const side of [-1,1]){
+  const A=at(a,side*.79,y+.20),C=at(c,side*.79,y+.20);
+  const fn=t=>[A[0]+(C[0]-A[0])*t,A[1]+(C[1]-A[1])*t-1.10*4*t*(1-t),A[2]+(C[2]-A[2])*t];
+  // Thin static dark geometry only, well above the pedestrian/vehicle
+  // corridor. Radius <.024 means the native rod writer has no contact.
+  // Detail on both presets shares this same exact sag profile.
+  let A0=fn(0);
+  for(let j=1;j<=steps;j++){const V=fn(j/steps);M.rod(A0,V,detail?.0145:.0175,wireColor,detail?4:3);A0=V}
+ }
+}
+// Gorkogo 2A: actual 2026 roadside volume, not in the local OSM house list.
+// The map outline and street angles support only an approximate exterior.
+// Keep the intact road/shore terrain; a continuous foundation reaches the
+// existing sloped ground, never invent a walkable terrace or open interior.
+function shore2A(world,b){
+ const r=world.route,c=r.at(71257.43,14.17),h=c.h+Math.PI/2,W=32.8,D=10.7;
+ const p=axis(c.x,r.at(71257.43).y-.18,c.z,h),left=-W/2,right=W/2,front=-D/2,back=D/2,join=4.0;
+ const Q=(u,y,v)=>at(p,u,y,v),detail=!world.mobile&&desktopTier===0;
+ let bottom=0;
+ for(let a=0;a<=12;a++)for(let n=0;n<=6;n++){
+  const [x,,z]=Q(left+W*a/12,0,front+D*n/6),q=r.past(x,z,71257.43);
+  bottom=Math.min(bottom,world.contactGround(x,z,q)-p.y)
+ }
+ bottom-=.78;
+ const B=Object.create(b.solid),M=Object.create(b.metal);B.contact=M.contact=null;
+ const G=(u,y,v,w,dy,l,col)=>B.box(p,u,y,v,w,dy,l,col);
+ const panel=(a,z,y,H,v,col)=>B.quad(Q(a,y,v),Q(z,y,v),Q(z,H,v),Q(a,H,v),col);
+ const wall=0x9e9d90,shade=0x85857c,recess=0x535550,cream=0xb9b8ad,glass=0x596568,plinth=0x585a56,iron=0x674338,snow=world.winter;
+ // One low exterior barrier matches the closed plan; upper decorative
+ // panels/stairs have no separate blockers or claimed playable surfaces.
+ b.solid.contact?.box(p.x,p.y+bottom,p.z,h,W,D,3.38-bottom,'gorkogo-2a');
+ G(0,bottom,0,W,.11-bottom,D,plinth);
+ // Main high volume southeast; the lower garage terrace is at the
+ // northwest end. Source shows a single-slope high streetward roof.
+ const main=(left+join)/2,L=join-left,Hf=9.58,Hr=6.96;
+ G(main,.02,0,L,2.68,D,plinth);
+ const tile=(a,z,y,H,v=front)=>{
+  if(z-a<.02||H-y<.02)return;
+  // Tile joints are small physical gaps over a darker backing, not
+  // coplanar painted outlines. Detail levels share the actual openings.
+  panel(a,z,y,H,v+.032,shade);
+  const nx=Math.max(1,Math.ceil((z-a)/(detail?1.16:2.26))),ny=Math.max(1,Math.ceil((H-y)/(detail?.77:1.55)));
+  for(let i=0;i<nx;i++)for(let j=0;j<ny;j++){
+   const x=a+(z-a)*i/nx,u=a+(z-a)*(i+1)/nx,lo=y+(H-y)*j/ny,hi=y+(H-y)*(j+1)/ny;
+   const gap=.013,skin=[wall,0xa3a194,0x999b90][(i+j)%3];
+   panel(x+gap*.5,u-gap*.5,lo+gap*.5,hi-gap*.5,v,skin)
+  }
+ };
+ function opening(a,z,y,H,recessed=.23){
+  // The actual facade has recessed white/grey casements and dark glazed
+  // openings. Close every recess behind its jamb; no visible void.
+  const v=front+recessed;
+  panel(a,z,y,H,v,cream);
+  panel(a+.09,z-.09,y+.09,H-.09,v-.022,glass);
+  panel((a+z)*.5-.026,(a+z)*.5+.026,y+.09,H-.09,v-.037,cream);
+  B.quad(Q(a,y,front),Q(a,y,v),Q(a,H,v),Q(a,H,front),shade);
+  B.quad(Q(z,y,v),Q(z,y,front),Q(z,H,front),Q(z,H,v),shade);
+  B.quad(Q(a,H,v),Q(z,H,v),Q(z,H,front),Q(a,H,front),recess);
+  B.quad(Q(a,y,front),Q(z,y,front),Q(z,y,v),Q(a,y,v),cream)
+ }
+ function row(y0,y1,lo,hi){
+  const n=5,pitch=(L-2.95)/n,stop=join-2.95;
+  for(let j=0;j<n;j++){
+   const a=left+j*pitch,z=a+pitch,u=(a+z)*.5,w=1.48;
+   tile(a,z,y0,lo);tile(a,z,hi,y1);tile(a,u-w*.5,lo,hi);tile(u+w*.5,z,lo,hi);
+   opening(u-w*.5,u+w*.5,lo,hi)
+  }
+  // Narrow upper access-looking shadowed bay at the northwest corner,
+  // visible in the source; it is not an implemented doorway.
+  const a=stop+.58,z=join-.46,lo2=y0+.28,hi2=Math.min(y1-.28,y0+2.36);
+  tile(stop,join,y0,lo2);tile(stop,join,hi2,y1);tile(stop,a,lo2,hi2);tile(z,join,lo2,hi2);
+  opening(a,z,lo2,hi2,.42);
+  M.rod(Q(a,lo2+.61,front+.075),Q(z,lo2+.61,front+.075),.035,iron,4);
+  M.rod(Q(a,lo2+1.01,front+.075),Q(z,lo2+1.01,front+.075),.035,iron,4);
+ }
+ // Two visible upper window ranks. The dark lower level is part of the
+ // existing slope-facing body; the openings are sealed exterior panels.
+ for(let j=0;j<5;j++){
+  const u=left+L*(j+.5)/5;
+  panel(u-.67,u+.67,.27,2.17,front-.023,recess);
+  panel(u-.57,u+.57,.40,2.05,front-.040,0x454b48);
+  panel(u-.022,u+.022,.40,2.05,front-.053,0x99998d)
+ }
+ row(2.70,5.75,3.74,4.78);
+ row(5.75,Hf,6.83,7.88);
+ // Plain lakeward wall and two tapered end faces. The hidden return is
+ // deliberately unadorned. One asymmetric roof corresponds to the
+ // source's distant triangular end and high roadside parapet line.
+ B.quad(Q(join,2.70,back),Q(left,2.70,back),Q(left,Hr,back),Q(join,Hr,back),shade);
+ B.quad(Q(join,2.70,front),Q(join,2.70,back),Q(join,Hr,back),Q(join,Hf,front),wall);
+ B.quad(Q(left,2.70,back),Q(left,2.70,front),Q(left,Hf,front),Q(left,Hr,back),wall);
+ const roof=snow?0xc1c9cc:0x768084;
+ B.quad(Q(left,Hf,front),Q(join,Hf,front),Q(join,Hr,back),Q(left,Hr,back),roof);
+ G(main,Hf-.09,front+.09,L+.08,.14,.21,0x737976);
+ // Low garage terrace, approximate four closed gray shutter bays.
+ const gc=(join+right)/2,GW=right-join,gy=3.12;
+ G(gc,.02,0,GW,gy-.02,D,wall);
+ G(gc,gy-.15,0,GW+.02,.17,D,snow?0xc1c9cc:0x6d716c);
+ for(let j=0;j<4;j++){
+  const a=join+GW*j/4,z=join+GW*(j+1)/4,x=(a+z)/2;
+  panel(a+.19,z-.19,.06,2.51,front-.025,0x555751);
+  panel(a+.25,z-.25,.12,2.43,front-.044,0x9d9e97);
+  const n=detail?10:4;
+  for(let k=1;k<n;k++){let y=.12+2.31*k/n;panel(a+.26,z-.26,y-.009,y+.009,front-.058,0x777a74)}
+  G(x,2.43,front+.05,z-a-.38,.11,.14,cream);
+  if(j===0||j===2)panel(x-.035,x+.035,.12,2.43,front-.063,0x676a65)
+ }
+ // Rust-red terrace guardrail and visible original side stair. These
+ // are decorative silhouettes within the closed lower volume, not
+ // invented walkable routes. No street-fence endpoints are inferred.
+ const rail=(a,z,y,v)=>{
+  const n=Math.max(1,Math.ceil((z-a)/2.05));
+  for(let j=0;j<=n;j++){const u=a+(z-a)*j/n;M.box(p,u,y,v,.095,1.08,.095,iron)}
+  for(const yy of [.08,.40,.73,1.08])M.rod(Q(a,y+yy,v),Q(z,y+yy,v),yy===1.08?.044:.022,iron,4)
+ };
+ rail(join+.12,right-.1,gy,front+.09);
+ M.rod(Q(right-.1,gy+1.08,front+.09),Q(right-.1,gy+1.08,back-.12),.043,iron,4);
+ for(const v of [front+.09,back-.12])M.box(p,right-.1,gy,v,.1,1.08,.1,iron);
+ const upper=6.08,a=join+.48,z=join+4.84,sv=front+1.04,sw=1.27,n=detail?14:10;
+ G(a-.02,upper-.18,sv,.95,.18,sw,iron);
+ // The photographed dark upper side opening meets the exterior landing.
+ // A sealed panel against the closed end wall, not playable access.
+ const endPane=(v0,v1,y0,y1,u,col)=>B.quad(Q(u,y0,v0),Q(u,y0,v1),Q(u,y1,v1),Q(u,y1,v0),col);
+ endPane(sv-sw*.5-.035,sv+sw*.5+.035,upper-.06,upper+1.91,join+.014,shade);
+ endPane(sv-sw*.5+.063,sv+sw*.5-.063,upper+.02,upper+1.83,join+.034,recess);
+ for(let j=0;j<n;j++){
+  const u=a+(z-a)*(j+.5)/n,y=upper-(upper-gy)*(j+.5)/n;
+  G(u,y-.10,sv,(z-a)/n+.026,.10,sw,0x705048)
+ }
+ for(const v of [sv-sw*.5,sv+sw*.5]){
+  M.rod(Q(a,upper-.14,v),Q(z,gy-.14,v),.078,iron,4);
+  M.rod(Q(a,upper+1.04,v),Q(z,gy+1.04,v),.047,iron,4);
+  M.rod(Q(a,upper+.58,v),Q(z,gy+.58,v),.022,iron,4);
+  for(let j=0;j<=4;j++){
+   const t=j/4,u=a+(z-a)*t,y=upper-(upper-gy)*t;
+   M.rod(Q(u,y,v),Q(u,y+1.04,v),.039,iron,4)
+  }
+ }
+}
 export function lakeFurniture(world,b,g,index){
  const lo=index*250,hi=lo+250,r=world.route;
  if(hi<64610)return;
@@ -233,6 +422,7 @@ export function lakeFurniture(world,b,g,index){
   // The garage contact is emitted by stationPlots with its exact foundation.
  }
  if(index===285){
+  shore2A(world,b);
   // OSM 4506571024, on the station apron, between the two kiosks.
   const q=r.at(71437.382);
   lakeInformation(b,22166.92,q.y+.014,33695.4,q.h,world.winter,4506571024);
@@ -267,6 +457,8 @@ export function lakeFurniture(world,b,g,index){
   }
  }
  lights(world,b,g,index);bays(world,b,g,index);
+ if(index===282)ostrovskogoCorner(world,b);
+ shorelineUtility2026(world,b,index);
  if(index===270)cutting(world,b);
  for(const [s,length,d,right] of [[67833,7,-4.98,5.012],[69303,10.6,-4.47,6.964],[70207,10.2,-4.969,8.44],[71096,9.8,-5.7,8.46],[71786,9.16,-5.5,4.52]]){
   if(s<lo||s>=hi&&!(index===286&&s===71786))continue;
@@ -281,6 +473,55 @@ export function lakeFurniture(world,b,g,index){
    }
   }
  }
+}
+
+// Gorkogo/Ostrovskogo corner, selected mapped footprint (no numbered address).
+// Three 2026 direct views show this distinct dark-brown/white two-storey
+// building. Approximate plan/roof/facade proportions, original geometry;
+// preserve gravel court, public branch, existing terrain and all vegetation.
+function ostrovskogoCorner(world,b){
+ const X=21573.26976798664,Z=32985.657690000065,H=Math.atan2(12,15),W=13.4,D=8.5,top=6.18,ridge=6.82;
+ const route=world.route,base=world.contactGround(X,Z,route.past(X,Z,70511))-.055,p=axis(X,base,Z,H),B=Object.create(b.solid);B.contact=null;
+ const Q=(u,y,v)=>at(p,u,y,v),G=(u,y,v,w,h,l,c)=>B.box(p,u,y,v,w,h,l,c),F=-D*.5,L=-W*.5,R=W*.5;
+ const brown=0x5d4940,wood=0x4e3e38,brownLine=0x514139,white=0xe0dfd5,whiteLine=0xc7c8c0,baseTone=0x62615b,trim=0x3d3936,glass=0x677374,metal=0xa0a4a3;
+ const front=(a,c,y,h,v,col)=>B.quad(Q(a,y,v),Q(c,y,v),Q(c,h,v),Q(a,h,v),col);
+ const side=(sign,a,c,y,h,u,col)=>{const A=Q(u,y,a),C=Q(u,y,c),D0=Q(u,h,c),E=Q(u,h,a);if(sign<0)B.quad(C,A,E,D0,col);else B.quad(A,C,D0,E,col)};
+ // Exact selected footprint, one simple lower-building collider. No door
+ // functions or private accessible interior are invented.
+ b.solid.contact?.box(X,base-.16,Z,H,W,D,6.18,'ostrovskogo-corner-house');
+ G(0,-.16,0,W,.33,D,baseTone);
+ const split=2.15;
+ G((L+split)*.5,.16,0,split-L,top-.16,D,brown);
+ G((split+R)*.5,.16,0,R-split,top-.16,D,white);
+ // The photographed road-facing white wing and broad dark brown siding.
+ for(let y=.32;y<top-.09;y+=.275){front(L+.025,split-.015,y,y+.018,F-.018,brownLine);front(split+.02,R-.025,y,y+.018,F-.018,whiteLine);side(-1,-D*.5+.02,D*.5-.02,y,y+.018,L-.018,brownLine)}
+ const pane=(u,w,y,h,v,frame=trim)=>{front(u-w*.5-.07,u+w*.5+.07,y-.07,y+h+.07,v,frame);front(u-w*.5+.035,u+w*.5-.035,y+.035,y+h-.035,v-.015,glass);front(u-.035,u+.035,y,y+h,v-.026,frame)};
+ const sidePane=(v,w,y,h)=>{side(-1,v-w*.5-.065,v+w*.5+.065,y-.065,y+h+.065,L-.026,trim);side(-1,v-w*.5+.035,v+w*.5-.035,y+.035,y+h-.035,L-.041,glass);side(-1,v-.027,v+.027,y,y+h,L-.055,trim)};
+ // Upstream brown side: two narrow upper lights and one low ribbon light.
+ sidePane(-2.39,.62,3.98,1.58);sidePane(1.75,.65,3.98,1.57);sidePane(-1.78,1.38,1.78,.44);
+ // Road side: dark lower entrance under the metal-railed balcony; the
+ // contrasting white wing has a two-by-two dark vertical window rhythm.
+ pane(-4.60,1.00,3.76,1.66,F-.032);pane(-4.58,1.05,.72,1.60,F-.032);
+ pane(-2.32,1.09,3.75,1.69,F-.032);pane(-2.24,1.05,.65,1.65,F-.032);
+ front(-.95,1.53,.32,2.77,F-.025,wood);front(-.82,.31,.49,2.63,F-.043,trim);front(-.66,.15,.65,2.42,F-.057,glass);
+ front(-.95,1.53,3.29,5.90,F-.025,wood);pane(.20,1.70,3.60,1.98,F-.047);
+ for(let u of [3.33,5.16]){pane(u,1.01,3.74,1.53,F-.034);pane(u,1.03,.82,1.44,F-.034)}
+ // Broad low-profile balcony and brushed metal bars, placed only in the
+ // facade recess. The low entrance landing does not change public ground.
+ G(.12,3.05,F-.22,2.78,.18,.76,wood);G(.12,.22,F-.12,2.72,.15,.30,baseTone);
+ for(let y of [3.38,3.67,3.95])G(.12,y,F-.61,2.66,.045,.045,metal);
+ for(let u of [-1.17,-.53,.12,.77,1.41])G(u,3.22,F-.61,.063,.76,.063,metal);
+ for(let u of [-1.17,1.41])for(let y of [3.38,3.67,3.95])G(u,y,F-.30,.045,.045,.63,metal);
+ for(let u of [-1.30,1.52])G(u,.17,F-.032,.14,top-.17,.17,trim);
+ // Very low roof pitch, light under-eave depth, dark neutral galvanized
+ // silhouette as observed; winter season uses existing-type snow tint.
+ const over=.34,e=D*.5+over,r=W*.5+over,roof=world.winter?0xc1c9ca:0x55595a,fascia=0x3f403f;
+ const A=Q(-r,top,e),C=Q(r,top,e),D0=Q(r,ridge,0),E=Q(-r,ridge,0),B0=Q(-r,top,-e),K=Q(r,top,-e);
+ B.quad(C,A,E,D0,roof);B.quad(D0,E,B0,K,roof);
+ B.quad(Q(r,top-.12,e),Q(-r,top-.12,e),A,C,fascia);B.quad(Q(-r,top-.12,-e),Q(r,top-.12,-e),K,B0,fascia);
+ for(const sign of [-1,1]){const u=sign*r,a=Q(u,top,e),c=Q(u,ridge,0),d=Q(u,top,-e);if(sign<0)B.tri(d,c,a,fascia,undefined,[-Math.cos(H),0,-Math.sin(H)]);else B.tri(a,c,d,fascia,undefined,[Math.cos(H),0,Math.sin(H)]);
+ const x=Q(u,top-.12,e),z=Q(u,top-.12,-e);if(sign<0)B.quad(x,z,d,a,fascia);else B.quad(z,x,a,d,fascia)}
+ B.quad(Q(-r,top-.12,-e),Q(-r,top-.12,e),Q(r,top-.12,e),Q(r,top-.12,-e),fascia);
 }
 
 // Rogatka. The cut is visible on the inland side of the footway at 67602.

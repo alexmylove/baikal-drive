@@ -418,6 +418,25 @@ export function piers(world,b,g,index,boats){
     moor(r,g,boats,type,s,d,h);
     const {boat}=boats.at(-1),q=boat.position;
     b.solid.contact?.box(q.x,-.82,q.z,-boat.rotation.y,boat.userData.width*.78,boat.userData.length*.88,2.44,'boat')
+    if(s===71159&&b.solid.contact){
+     // The existing moored tug has a deeper, tapered native hull.
+     // Its common surface box stops at -1.0m, letting the swimming
+     // eye cross the visible keel. Fit only this submerged hull;
+     // retain the earlier surface contact and open water below it.
+     // Measured from the tug's authored mesh, including a small
+     // allowance for the existing heave/roll. Fore/aft taper avoids
+     // filling the entire boat's rectangular footprint underwater.
+     const yaw=boat.rotation.y,ss=Math.sin(yaw),cc=Math.cos(yaw);
+     const bands=[
+      [-1.70,-1.47,[[-7.65,-7.1,.55],[-7.1,-5.75,1.02],[-5.75,6.8,1.16],[6.8,8.15,1.05],[8.15,8.60,.83]]],
+      [-1.47,-1.20,[[-7.79,-7.1,.83],[-7.1,-5.75,1.43],[-5.75,6.8,1.65],[6.8,8.15,1.48],[8.15,8.70,1.15]]],
+      [-1.20,-.98,[[-8.03,-7.1,1.09],[-7.1,-5.75,1.85],[-5.75,6.8,2.02],[6.8,8.15,1.88],[8.15,8.81,1.48]]]
+     ];
+     for(const [lo,hi,sections] of bands)for(const [a,c,half] of sections){
+      const z=(a+c)*.5;
+      b.solid.contact.box(q.x+ss*z,lo,q.z+cc*z,-yaw,2*half,c-a,hi-lo,'boat-71159-lower-hull',0)
+     }
+    }
    }
   }
  }

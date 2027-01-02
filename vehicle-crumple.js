@@ -3,9 +3,9 @@
 // are retained intact, including quantisation, normals and per-vertex colours.
 import * as T from 'three';
 import {clamp,smooth} from './vehicle-mesh.js';
-import {identify,hinges,bend,breakaway,LEFT,WING} from './vehicle-joints.js';
+import {identifySteps,hinges,bend,breakaway,LEFT,WING} from './vehicle-joints.js';
 import {intact,condition,brokenWheels} from './jetta-damage.js';
-import {scratches,paintUV} from './roof-scuffs.js';
+import {scratches,paintUVSteps} from './roof-scuffs.js';
 import {bootHinge,createOpenings} from './vehicle-latches.js';
 
 const sq=x=>x*x;
@@ -43,7 +43,7 @@ function scan(rig){
 // Use the same longest-edge rule on both faces sharing an edge. In particular
 // the numberplate, door skins and strips of trim contain edges over 50 cm long.
 // Subdividing just these edges prevents a straight triangle bridging the dent.
-function refine(layer){
+function* refineSteps(layer,sliced=false){
   const {source,frame,o}=layer;
   const attr=source.attributes,geo=new T.BufferGeometry();
   const threshold=layer.liner?.068:layer.paint?.103:o.name==='Frame_Retroreflective'?.047:
@@ -51,8 +51,12 @@ function refine(layer){
   let index=source.index?.array||Uint32Array.from({length:attr.position.count},(_,i)=>i),split=null;
   if(threshold){
     const p=attr.position,limit=sq(threshold/frame.getMaxScaleOnAxis());
-    const coords=[];
-    for(let i=0;i<p.count;i++)coords.push(p.getX(i),p.getY(i),p.getZ(i));
+    const raw=!p.normalized&&!p.isInterleavedBufferAttribute&&p.itemSize===3&&p.array.length===p.count*3;
+    const coords=raw?Array.from(p.array):[];
+    if(!raw)for(let i=0;i<p.count;i++){
+      if(sliced&&i%2048===0)yield;
+      coords.push(p.getX(i),p.getY(i),p.getZ(i))
+    }
     const edges=new Map(),tri=[];
     split=[];
     function mid(a,b){
@@ -74,18 +78,29 @@ function refine(layer){
       else if(ca>ab){const f=mid(c,a);divide(c,f,b);divide(f,a,b)}
       else{const f=mid(a,b);divide(a,f,c);divide(f,b,c)}
     }
-    for(let i=0;i<index.length;i+=3)divide(index[i],index[i+1],index[i+2]);
+    for(let i=0;i<index.length;i+=3){
+      if(sliced&&i%1536===0)yield;
+      divide(index[i],index[i+1],index[i+2])
+    }
     index=tri;
   }
+  if(sliced)yield;
   geo.setIndex(Array.isArray(index)?index:new T.BufferAttribute(index.slice(),1));
   // Web uses signed shorts in mesh-local units. Writing a dent back to
   // those arrays would wrap at 32767, especially on the tiny lamp meshes.
   for(const name in attr){
+    if(sliced)yield;
     const src=attr[name],n=src.itemSize,original=src.count;
     const array=new Float32Array((original+(split?split.length/2:0))*n);
-    for(let i=0;i<original;i++)for(let j=0;j<n;j++)
-      array[n*i+j]=src.getComponent(i,j);
+    // Identical Float32 conversion for contiguous unnormalised attributes.
+    // Quantised normalised and interleaved buffers retain the getter path.
+    if(!src.normalized&&!src.isInterleavedBufferAttribute&&src.array.length===original*n)array.set(src.array);
+    else for(let i=0;i<original;i++){
+      if(sliced&&i%2048===0)yield;
+      for(let j=0;j<n;j++)array[n*i+j]=src.getComponent(i,j)
+    }
     if(split)for(let k=0;k<split.length;k+=2){
+      if(sliced&&k%4096===0)yield;
       const dest=(original+k/2)*n,a=n*split[k],b=n*split[k+1];
       for(let j=0;j<n;j++)array[dest+j]=.5*(array[a+j]+array[b+j]);
     }
@@ -93,6 +108,7 @@ function refine(layer){
   }
   // Every split is a midpoint. The source box encloses the undeformed
   // mesh including all subdivisions, with a margin for float rounding.
+  if(sliced)yield;
   layer.restBox=source.boundingBox.clone();
   const b=layer.restBox;
   b.expandByScalar(1e-6*Math.max(1,b.min.length(),b.max.length()));
@@ -109,9 +125,29 @@ function refine(layer){
   layer.normalFrame=new T.Matrix3().getNormalMatrix(frame);
   layer.inverseNormal=layer.normalFrame.clone().invert();
   layer.inverseOffset=new T.Matrix3().setFromMatrix4(frame.clone().invert());
-  identify(layer);
-  if(layer.paint)paintUV(layer);
+  if(sliced)yield;
+  yield* identifySteps(layer,sliced);
+  // The door handle inserts share the grain batch with the mirror and
+  // cabin. Both GLBs keep the inserts together. Select by body position
+  // once when the mirror splits, skipping an unfamiliar disjoint layout.
+  if(layer.mirrorOnly&&o.name.endsWith('_Grain')){
+    const p=layer.world;
+    let start=-1,end=-1;
+    for(let i=0;i<p.length;i+=3){
+      if(p[i+2]<-.02||p[i+2]>.19||p[i+1]<.78||p[i+1]>.85||Math.abs(p[i])<.85)continue;
+      if(start<0)start=i;
+      else if(i!==end){start=-1;break}
+      end=i+3;
+    }
+    if(start>=0&&end-start<=3*192){layer.handleStart=start;layer.handleEnd=end}
+  }
+  if(layer.paint)yield* paintUVSteps(layer,sliced);
   return geo;
+}
+function refine(layer){
+  const job=refineSteps(layer);let result;
+  do{result=job.next()}while(!result.done);
+  return result.value
 }
 
 // Same bounded response at all three normal samples. Interpolating tanh
@@ -274,6 +310,30 @@ function abrade(x,y,z,list,dark){
   }
   return amount*Math.min(.74,.085+dark*2.7)
 }
+function insideTyre(x,y,z,dx,dy,dz){
+  const rz=z-Math.sign(z)*1.3255,ry=y-.3305;
+  const lateral=Math.abs(x+dx)-(z<0?.7725:.771);
+  return Math.abs(lateral)<.103&&sq(ry)+sq(rz)>sq(.334)&&
+    sq(ry+dy)+sq(rz+dz)<sq(.2705)&&sq(dx)+sq(dy)+sq(dz)>sq(.112);
+}
+// A fully folded arch no longer changes the mesh. On an actual hard repeat
+// read its existing painted vertices, not contact energy, to check the tyre.
+function foldedArchTouches(current,h){
+  const v=new T.Vector3(),m=new T.Matrix3(),side=Math.sign(h.x),end=Math.sign(h.z);
+  for(const l of current.layers){
+    if(!l.paint||!l.written||!l.box.intersectsBox(h.bounds))continue;
+    const pos=l.geo.attributes.position,rest=l.rest,world=l.world;
+    m.setFromMatrix4(l.frame);
+    for(let i=0;i<world.length;i+=3){
+      const x=world[i],y=world[i+1],z=world[i+2],part=l.tags[i/3];
+      if(part>=3||part===1||y>=.83||x*side<=.657||z*end<=0||
+         sq(x-h.x)+sq(z-h.z)>=sq(.733))continue;
+      v.set(pos.array[i]-rest[i],pos.array[i+1]-rest[i+1],pos.array[i+2]-rest[i+2]).applyMatrix3(m);
+      if(insideTyre(x,y,z,v.x,v.y,v.z))return true;
+    }
+  }
+  return false;
+}
 function displace(layer,list,focus,states){
   const geo=layer.geo||refine(layer);
   const {position,normal,color}=geo.attributes;
@@ -289,7 +349,7 @@ function displace(layer,list,focus,states){
   }
   let changed=false;
   const bounds=focus?.bounds,min=bounds?.min,max=bounds?.max;
-  for(let i=0;i<world.length;i+=3){
+  for(let i=layer.handleStart||0,end=layer.handleEnd||world.length;i<end;i+=3){
     const x=world[i],y=world[i+1],z=world[i+2];
     if(bounds&&(x<min.x||y<min.y||z<min.z||x>max.x||y>max.y||z>max.z))continue;
     // The light-grey batch includes lower trim as well as the ceiling.
@@ -311,11 +371,8 @@ function displace(layer,list,focus,states){
     // Require painted metal to move from outside the nominal tyre to
     // at least 60 mm inside it. Exclude bumper fragments and hood.
     if(states.strike&&layer.paint&&part<3&&part!==1&&y<.83&&Math.abs(x)>.657){
-      const p=states.strike,rz=z-Math.sign(z)*1.3255,ry=y-.3305;
-      const lateral=Math.abs(x+D.x)-(z<0?.7725:.771);
-      if(Math.abs(lateral)<.103&&sq(ry)+sq(rz)>sq(.334)&&
-         sq(ry+D.y)+sq(rz+D.z)<sq(.2705)&&sq(D.x)+sq(D.y)+sq(D.z)>sq(.112)&&
-         sq(x-p.x)+sq(z-p.z)<sq(.733)){
+      const p=states.strike;
+      if(sq(x-p.x)+sq(z-p.z)<sq(.733)&&insideTyre(x,y,z,D.x,D.y,D.z)){
         states.intrusion|=1<<((z>0?2:0)+(x>0?1:0))
       }
     }
@@ -381,8 +438,26 @@ function draw(current,hits,parts,focus=null,restoring=false,strike=null){
   for(const layer of current.layers){
     if(layer.liner&&!(focus?focus.roof:hits.some(h=>h.roof)))continue;
     if(layer.mirrorOnly){
-      if(states.detach&(1<<layer.mirrorOnly)&&!layer.geo)refine(layer);
-      continue;
+      const detached=!!(states.detach&(1<<layer.mirrorOnly));
+      if(!detached){
+        // A door pull belongs to the painted door, not to the mirror.
+        // Only a same-door side contact whose field can reach the small
+        // authored handle box may prepare the cached grain vertex range.
+        if(!layer.o.name.endsWith('_Grain'))continue;
+        const side=layer.mirrorOnly===LEFT?-1:1;
+        const reaches=hits.some(h=>{
+          if(h.roof||h.x*side<=.641||h.nx*side<=.494)return false;
+          const X=.89*side-h.x,Y=.815-h.y,Z=.085-h.z;
+          const nx=Math.abs(h.nx),nz=Math.abs(h.nz);
+          const u=Math.max(0,Math.abs(X*h.nz-Z*h.nx)-(.04*nz+.105*nx))/h.width;
+          const v=Math.max(0,Math.abs(Y)-.035)/h.height;
+          const d=Math.max(0,Math.abs(X*h.nx+Z*h.nz)-(.04*nx+.105*nz))/.859;
+          return sq(u)+sq(v)+sq(d)<1;
+        });
+        if(!reaches&&!layer.written)continue;
+      }
+      if(!layer.geo)refine(layer);
+      if(!layer.handleEnd)continue;
     }
     if(focus&&!layer.box.intersectsBox(focus.bounds))continue;
     const local=hits.filter(h=>layer.box.intersectsBox(h.bounds)&&(!focus||h.bounds.intersectsBox(focus.bounds)));
@@ -430,30 +505,62 @@ export function createCrumple(){
     wheels.apply(current,state,restoring?0:state.wheelMask&~before.wheelMask);
     syncBoot();
   }
-  // Bake the largest connected shell in a browser idle slice. Collision
-  // handlers can still prepare a mesh synchronously on the very first frame.
-  function prime(entry){
+  // Same desktop-only CPU caches and selection as the idle preflight.
+  // During a loading screen, finish them BEFORE play may receive its first
+  // hit. No GPU uploads, shader compilation, visible mesh swaps, or extra
+  // mobile allocation. Yield between tasks to keep progress/abort serviceable.
+  function prime(entry,loading=false){
     if(typeof requestIdleCallback!=='function'||globalThis.document?.documentElement?.hasAttribute('data-mobile'))return;
     const queue=entry.layers.filter(layer=>!layer.geo&&!layer.mirrorOnly&&layer.source.attributes.position.count>512);
     const plans=[];
     queue.sort((a,b)=>a.source.attributes.position.count-b.source.attributes.position.count);
+    const pending=()=>queue.length||plans.length;
+    const work=()=>{
+      if(queue.length){
+        const layer=queue.pop();
+        if(!layer.geo)refine(layer);
+        plans.push(layer);
+      }else entry.boot.prime(plans.shift());
+    };
+    if(loading&&pending())return (async()=>{
+      // Publish a complete cache layer only; a cancelled or failed optional
+      // warmup must leave lazy damage working on the original intact rig.
+      let job=null,commit=null,release=null;
+      try{
+        while(current===entry&&(job||pending())){
+          await new Promise(resolve=>setTimeout(resolve,0));
+          if(current!==entry)return;
+          const start=performance.now();
+          do{
+            if(!job){
+              if(queue.length){
+                const layer=queue.pop();
+                if(layer.geo){plans.push(layer);continue}
+                const temp={...layer};
+                job=refineSteps(temp,true);
+                commit=()=>{Object.assign(layer,temp);plans.push(layer)};
+                release=()=>temp.geo?.dispose();
+              }else{
+                job=entry.boot.primeSteps(plans.shift());commit=()=>{};release=null;
+              }
+            }
+            const result=job.next();
+            if(result.done){commit();job=commit=release=null}
+          }while(current===entry&&(job||pending())&&performance.now()-start<8)
+        }
+      }finally{if(job){job.return();release?.()}}
+    })();
     const next=deadline=>{
       if(current!==entry)return;
-      do{
-        if(queue.length){
-          const layer=queue.pop();
-          if(!layer.geo)refine(layer);
-          plans.push(layer);
-        }else entry.boot.prime(plans.shift());
-      }while((queue.length||plans.length)&&deadline.timeRemaining()>8);
-      if(queue.length||plans.length)requestIdleCallback(next);
+      do{work()}while(pending()&&deadline.timeRemaining()>8);
+      if(pending())requestIdleCallback(next);
     };
-    if(queue.length)requestIdleCallback(next);
+    if(pending())requestIdleCallback(next);
   }
-  function attach(rig){
+  function attach(rig,loading=false){
     if(!rig){current=null;return}
     if(!cache.has(rig))cache.set(rig,scan(rig));
-    current=cache.get(rig);refresh(null,true);prime(current);
+    current=cache.get(rig);refresh(null,true);return prime(current,loading);
   }
   function syncBoot(){
     if(!current||!openings.latches[2])return;
@@ -470,7 +577,20 @@ export function createCrumple(){
       // Keep the original contact patch and sum plastic work. Tiny repeat
       // taps on a saturated fold must not trigger a full mesh rebuild.
       const speed=2+Math.hypot(old.impact-2,h.impact-2);
-      if(old.impact>=42||speed-old.impact<.065)return false;
+      if(old.impact>=42||speed-old.impact<.065){
+        if(!hard||!h.arch)return false;
+        const bit=1<<((h.z>0?2:0)+(h.x>0?1:0));
+        if(state.wheelMask&bit)return false;
+        const miss=old.archMiss;
+        if(miss?.state===state&&miss.x===h.x&&miss.z===h.z)return false;
+        if(!foldedArchTouches(current,h)){
+          old.archMiss={state,x:h.x,z:h.z};
+          return false;
+        }
+        state=condition(hits,state.partMask,state,bit);
+        wheels.apply(current,state,bit);
+        return 'wheel-only';
+      }
       h=makeHit(new T.Vector3(old.x,old.y,old.z),old.nx,old.nz,Math.min(42,speed));
       hits[same]=h
     }else if(hits.length<capacity)hits.push(h);

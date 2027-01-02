@@ -26,22 +26,50 @@ function column(b,p,x,y,z,h,r,c=bone,cap=bone){
 // old projecting colonnade. The city coat of arms is not reproduced.
 function duma(b,o,H){
  const {p,l}=o.main,S=b.solid,M=b.metal;
- const dark=0x39373a,stone=0x665e59,sill=o.snow?0xe6e9eb:0xa9a399;
- const lower=5.61,middle=11.04;
+ // The 2026 approach shows grey wall planes, a recessed stone base
+ // and two-tone horizontal bands. Keep the existing seven bay groups.
+ const dark=0x393b3b,stone=0x646564,sill=o.snow?0xe6e9eb:0xbab9b2;
+ const lower=5.61,middle=11.04,pitch=l/23;
  const joint=(x,y,w,h,c=stone,z=-.031)=>band(M,p,x,y,z,w,h,c);
- // The deeply jointed ground storey gives way to flat vertical panels.
- band(b.concrete,p,0,.01,-.017,l,1.18,0x514d4b,[0,0,l/2.13,.57]);
- for(let n=0;n<9;n++)joint(0,1.14+n*.48,l,.036,0x504944);
- for(let h of [lower,middle]){
-  S.box(p,0,h-.21,-.161,l,.207,.395,0xcfcac1);
-  M.box(p,0,h,-.166,l,.069,.49,sill)
+ const cap=(x,y,w,d,c)=>{
+  const left=x-w/2,right=x+w/2;
+  S.quad(at(p,left,y,-d),at(p,right,y,-d),at(p,right,y,-.023),at(p,left,y,-.023),c,undefined,[0,1,0]);
+  joint(x,y-.061,w,.063,0x737574,-d)
+ };
+ // Lay out the courses inside the existing wall reveal. No box behind
+ // a window or in the central doorway should become a solid obstacle.
+ band(b.concrete,p,0,.01,-.017,l,1.183,0x5c5b59,[0,0,l/2.13,.57]);
+ for(let k=1;k<46;k++){
+  const x=(k-23)*pitch*.5;
+  if(Math.abs(x)>1.59)joint(x,.055,.022,1.063,dark,-.036)
+ }
+ joint(0,.084,l,.111,0x464643,-.041);
+ joint(0,1.109,l,.092,0x717270,-.054);
+ for(let n=0;n<9;n++){
+  const y=1.168+n*.471;
+  joint(0,y,l,.039,dark,-.063);
+  joint(0,y+.038,l,.024,0x83827e,-.064);
+  for(let k=1;k<23;k++){
+   const x=(k-11.5+(n%2?.067:-.067))*pitch;
+   if(Math.abs(x)>2.016)joint(x,y+.059,.026,.419,0x454644,-.058)
+  }
+ }
+ for(const h of [lower,middle]){
+  joint(0,h-.406,l,.207,0x5b5e5e,-.059);
+  joint(0,h-.335,l,.061,0x949591,-.061);
+  S.box(p,0,h-.21,-.161,l,.207,.395,0xd4d3cd);
+  M.box(p,0,h,-.166,l,.069,.49,sill);
+  joint(0,h+.075,l,.096,0x777977,-.047)
  }
  // The broad intermediate wings each have five lights. The stepped
  // outer bays have three. Narrower paired lights flank the central trio.
- const pitch=l/23;
  const light=(x,w,y,h,arch,glazing)=>{
   const rise=arch?w*.49:0,t=h-rise;
-  joint(x,y,w,t,0x483b36,-.087);
+  joint(x,y,w,t,y<5?0x493f3a:0x4c4945,-.087);
+  if(!arch){
+   joint(x,y+t+.023,w+.152,.067,y>5?0xa9aaa6:0x767877,-.084);
+   for(const side of [-1,1])joint(x+side*(w*.5+.039),y,.065,t,y>5?0x737876:0x575956,-.071)
+  }
   if(arch){
    ogee(S,p,x,y+t,-.091,w/2,rise,.155,0x57504c,10,true);
    const top=j=>at(p,x+w*.49*Math.cos(j*Math.PI/10),y+t+rise*Math.sin(j*Math.PI/10),-.092);
@@ -52,12 +80,13 @@ function duma(b,o,H){
   band(b.glass,p,x,y+.077,-.101,w-.152,t-.765,glazing,undefined,.7);
   band(b.glass,p,x,y+t-.61,-.102,w-.152,.534,0x80949e);
   joint(x,y+.07,.056,t-.741,0x453935,-.124);
-  joint(x,y-.053,w+.18,.097,sill,-.129)
+  joint(x,y-.053,w+.18,.097,sill,-.129);
+  cap(x,y-.053,w+.183,.159,sill)
  };
  for(let k=-11;k<=11;k++){
   const a=Math.abs(k),end=a>=9,broad=a>=4&&!end,center=a<2;
   const x=pitch*(center?k*.68:k),w=pitch*(center?.299:broad?.526:.51);
-  if(!center)light(x,w*.927,1.298,3.25,!broad,0x354349);
+  if(!center)light(x,w*.927,1.298,3.25,!broad,[0x48585c,0x3c474c,0x4b595d][a%3]);
   for(let j=0;j<3;j++){
    const y=6.303+j*5.225;
    light(x,w,y,3.47,false,(a+j)%3===1?0x657986:0x536977);
@@ -74,12 +103,13 @@ function duma(b,o,H){
   joint(x,6.071,4.98*pitch,.134,0xafa99d,-.121);
   S.box(p,x,H-.31,-.147,4.96*pitch,.257,.32,sill);
   for(const u of [9.5,10.5]){
-   joint(k*u*pitch,middle,.528,H-middle,0x706965,-.071)
+   joint(k*u*pitch,middle,.528,H-middle,0x737675,-.071)
   }
  }
  for(const group of [-10,0,10]){
   const w=3*pitch,h=group?.54:1.19,x=group*pitch;
-  S.box(p,x,H-.15,.095,w,h,.485,0x807870);
+  S.box(p,x,H-.15,.095,w,h,.485,0x808482);
+  joint(x,H+h-.317,w,.158,0x606462,-.157);
   M.box(p,x,H+h-.156,.09,w+.07,.087,.561,sill)
  }
  // Rectangular stone reveal, one timber door and two burgundy plaques.
@@ -273,7 +303,12 @@ function bazanovElevation(b,e,H,snow,edges){
   for(let i=0;i<panes;i++){
    const u=x+(i-(panes-1)/2)*span;
    band(b.glass,p,u,y+.086,-.091,span-.067,h-.842,upper?0x3e4d54:0x514346);
-   band(b.glass,p,u,y+h-.68,-.092,span-.067,.588,0x697478)
+   band(b.glass,p,u,y+h-.68,-.092,span-.067,.588,0x697478);
+   // Trim the transom and the two-leaf upper lights with narrow wood.
+   front(u,y+h-.745,.102,span,.063,0x684638);
+   front(u,y+h-.683,.103,span-.052,.026,0xbc9477);
+   if(span>.436)front(u,y+h-.685,.108,.031,.584,wood);
+   if(!upper&&span>.43)front(u,y+1.013,.111,span-.06,.04,wood)
   }
   relief(x,y-.186,.194,frame+.127,.143,plaster);
   for(const s of [-1,1]){
@@ -331,6 +366,13 @@ function bazanovElevation(b,e,H,snow,edges){
    front(s*.503,.171,.156,.894,2.637,0x41282a);
    bar(0,3.737,s*.434,3.221,.164,.063,shadow);
    bar(s*.434,3.221,s*.259,2.986,.164,.063,shadow)
+  }
+  // A second line of recessed brick under the pointed reveal.
+  for(const s of [-1,1]){
+   bar(s*1.467,3.911,0,5.627,.199,.084,brick);
+   bar(s*.939,2.987,0,4.291,.182,.049,shadow);
+   for(const h of [.542,2.517])front(s*.505,h,.171,.762,.084,0x815b42);
+   front(s*.134,1.157,.179,.048,.574,0xc0a37a)
   }
   front(0,2.904,.166,2.167,.077,shadow);
   front(0,5.331,.21,.272,.411,plaster);
@@ -559,7 +601,17 @@ export function accents(world,b,g,o,c){
     }else windowBay(b,p,v,1.21,-1.56,1.65,4.17,'arch',3+j,bone,true);
     windowBay(b,p,v,8.489,-1.519,1.74,4.43,'arch',6+j,bone,true)
    }
+   // Carry the moulded bands across the salmon projections. The
+   // through-wall and its original entrance opening remain intact.
    for(let h of [6.82,7.03,H-.67,H+.315])S.box(p,x,h,-.983,w+.493,.29,1.561,bone);
+   for(const k of [-1,1]){
+    const u=x+k*(w*.5-.272);
+    band(S,p,u,.781,-1.519,.391,5.977,0xffe6c6);
+    band(S,p,u,.603,-1.537,.526,.296,0xe4c49e);
+    band(S,p,u,6.389,-1.555,.547,.363,0xf2d8af);
+    band(S,p,u,6.584,-1.573,.617,.112,0xffedd0)
+   }
+   for(const y of [6.728,7.287,H-.746])band(S,p,x,y,-1.772,w+.501,.071,0xcaad88);
    for(let k of [-1,1])column(b,p,x+k*w*.445,7.372,-1.549,H-7.922,.25,0xffe6c1);
    const roof=snow?0xe5e9f1:0x505150;
    roofHip(b,p,x,H+.541,3.051,w+.61,9.633,2.708,roof);

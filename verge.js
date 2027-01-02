@@ -247,7 +247,10 @@ function grassFringe(b,r,lo){
     const d=edge+side*(lip.hard+lip.loose+.259+dx);
     const h=(.13+rand()**1.23*.36)*(.51+mood*.94);
     const mark=at(p,d,-.119-dx*.044);
-    bush(b,mark,h,rand()>.483?0:rand()>.21?1:2,rand,false)
+    const variant=rand()>.483?0:rand()>.21?1:2;
+    // Leave the short gravel entrance bare without perturbing adjacent plants.
+    if(side>0&&Math.abs(u-64592.5)<5.2){rand();rand();rand();continue}
+    bush(b,mark,h,variant,rand,false)
    }
   }
  }

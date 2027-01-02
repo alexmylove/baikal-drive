@@ -209,6 +209,74 @@ export function exitFlare(s,edge){
  const lip=2.55+.72*smooth(s,7886,7894)+2.64*smooth(s,7894,7921)-.11*smooth(s,7921,7934);
  return Math.max(0,lip-edge)
 }
+// At the institute, the original walking surface is a fan of long
+// triangles. Split only the triangles cut by the parallel parking bay.
+// Surviving pieces retain the source slope, winding and paving UVs.
+function instituteWalk(r,surface,p,q,t,cx,cz,color,scale){
+ if(Math.max(p[0],q[0],t[0])<-18442||Math.min(p[0],q[0],t[0])>-18431||
+    Math.max(p[2],q[2],t[2])<-15485||Math.min(p[2],q[2],t[2])>-15458)return false;
+ let inside=[p,q,t].map(pt=>{
+  const {s,d}=r.past(pt[0],pt[2]);
+  return {pt,s,d}
+ });
+ if(!inside.some(v=>v.d>6.49&&v.d<9.21)||
+    !inside.some(v=>v.s>926)||!inside.some(v=>v.s<950))return false;
+ const emit=poly=>{
+  if(poly.length<3)return;
+  const first=surface.pos.length/3;
+  for(const {pt} of poly)surface.vertex(pt,up,color,(pt[0]-cx)/scale,(pt[2]-cz)/scale);
+  const a=poly[0].pt;
+  for(let i=1;i<poly.length-1;i++){
+   const b=poly[i].pt,c=poly[i+1].pt;
+   const cross=(b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]);
+   if(cross<-.000001)surface.idx.push(first,first+i,first+i+1);
+   if(cross>.000001)surface.idx.push(first,first+i+1,first+i)
+  }
+ };
+ for(const value of [v=>v.s-926,v=>950-v.s,v=>9.204-v.d]){
+  if(!inside.length)break;
+  const outer=[],rest=[];
+  let a=inside.at(-1),d=value(a);
+  for(const z of inside){
+   const f=value(z);
+   if((d<0)!==(f<0)){
+    const k=d/(d-f),point={pt:a.pt.map((v,i)=>v+(z.pt[i]-v)*k),s:mix(a.s,z.s,k),d:mix(a.d,z.d,k)};
+    outer.push(point);rest.push(point)
+   }
+   (f<0?outer:rest).push(z);
+   a=z;d=f
+  }
+  emit(outer);
+  inside=rest
+ }
+ return true
+}
+
+// RV019's dated OSM way 291346598 is ground/gravel, not asphalt.
+// The packed tile contains several unrelated roads. Only the exact
+// 132-face interior of this 142-face connected component is eligible.
+// Ten triangles at the existing paved mouth/transition remain road.
+const rv019GroundFaces=new Set([111,112,113,114,115,116,117,118,119,120,121,122,123,124,125,126,127,128,129,130,131,132,133,134,137,138,139,140,141,142,143,144,145,146,147,148,149,150,151,155,156,157,158,159,160,161,162,165,166,167,168,169,170,171,172,173,174,175,176,177,178,179,180,181,182,183,184,331,332,333,334,335,336,337,338,339,341,342,343,344,345,346,347,348,349,350,351,352,353,354,355,357,358,359,360,361,362,363,364,465,466,467,468,469,470,471,472,473,474,475,476,477,478,479,480,481,482,483,484,485,486,487,488,489,491,492,493,494,495,496,497,498]);
+// Move only render indices, after every road-ground and contact pass.
+// Keep the original ROAD triangle registration and physical grade.
+export function finishRv019Ground(b,winter){
+ const marks=b.rv019Ground;
+ if(!marks||marks.length!==132)return;
+ const r=b.road,g=b.gravel;
+ if(!g||marks.some(([k,a,c,d])=>r.idx[k]!==a||r.idx[k+1]!==c||r.idx[k+2]!==d))return;
+ const remap=new Map(),skip=new Set(marks.map(q=>q[0])),keep=[];
+ const id=v=>{
+  if(remap.has(v))return remap.get(v);
+  const p=r.pos.slice(v*3,v*3+3),n=r.nor.slice(v*3,v*3+3),k=g.pos.length/3;
+  g.vertex(p,n,winter?0xcbd1d2:0xb6ab99,(p[0]-17402.162109375)/4.2,(p[2]-26027.5625)/4.2);
+  remap.set(v,k);return k
+ };
+ for(let k=0;k<r.idx.length;k+=3){
+  if(skip.has(k))g.idx.push(id(r.idx[k]),id(r.idx[k+1]),id(r.idx[k+2]));
+  else keep.push(r.idx[k],r.idx[k+1],r.idx[k+2])
+ }
+ r.idx=keep
+}
 export function layOut(world,b,bin){
  const data=new DataView(bin);
  let j=0;
@@ -225,6 +293,7 @@ export function layOut(world,b,bin){
   const p=world.route.past(x,z);
   return p.d>3.3&&p.d<11&&isRetained(p.s,p.bank)
  };
+ let taltsyLip;
  const position=kind=>{
   let x=cx+sgn()/40,z=cz+sgn()/40;
   // Rzhanova: the street tiles were cut to the former 100 m taper.
@@ -255,6 +324,26 @@ export function layOut(world,b,bin){
     x=a.x;z=a.z
    }
   }
+  // Taltsy crossing. Only the two road-facing vertices of the
+  // mapped path used to span the new outer lane. Keep its far end.
+  if(kind===2&&x>8303&&x<8305&&z>16720&&z<16723){
+   const p=world.route.past(x,z);
+   if(p.s>48484&&p.s<48486&&Math.abs(p.d-3.63)<.01){
+    const q=world.route.at(p.s,width(p.s).edge);
+    x=q.x;z=q.z;
+    (taltsyLip??=new Set()).add(b.sidewalk.pos.length/3)
+   }
+  }
+  // The opposite road-facing vertices of this same mapped walk span
+  // the new photographed pavement. Relocate them to the new kerb only.
+  if(kind===2&&x>8308&&x<8310&&z>16715&&z<16718){
+   const p=world.route.past(x,z);
+   if(p.s>48483.7&&p.s<48485.8&&Math.abs(p.d+3.61)<.045){
+    const q=world.route.at(p.s,width(p.s).l);
+    x=q.x;z=q.z;
+    (taltsyLip??=new Set()).add(b.sidewalk.pos.length/3)
+   }
+  }
   // Match only the two inner pavement vertices before the zebra.
   // Leave the outer walk, the signal corner and the stop line in place.
   if(kind===2&&x>-16783&&x<-16775&&z>-13946&&z<-13942){
@@ -279,6 +368,10 @@ export function layOut(world,b,bin){
   // Mapped sidewalk triangles in this cell used to poke up through the
   // asphalt of the parking bays. Clip only complete triangles inside them.
   const covered=kind===2&&station>749&&station<751?new Uint8Array(count):null;
+  // Exact tile header and piece; later validate the selected raw
+  // triangle indices and quantized X/Z against the source-backed fit.
+  const rv019=cx===17402.162109375&&cz===26027.5625&&pieces===2&&lines===0&&i===0&&kind===0&&count===498&&n===1653?[]:null;
+  let rv019Hash=2166136261;
   const color=(world.winter?[0xeef1f4,0xe9ebed,0xe0e2e5]:[0xc4c5c6,0xb9babb,0xdedcda])[kind];
   const base=surface.pos.length/3;
   for(let k=0;k<count;k++){
@@ -322,7 +415,10 @@ export function layOut(world,b,bin){
   }
   for(let k=0;k<n;k+=3){
    const a=int(),d=int(),c=int(),p=verts[a],q=verts[d],r=verts[c];
-   if(covered&&covered[a]&&covered[d]&&covered[c])continue;
+   if(covered){
+    if(covered[a]&&covered[d]&&covered[c])continue;
+    if(instituteWalk(world.route,surface,p,q,r,cx,cz,color,scale))continue
+   }
    if(shoreCell&&(kind===2||station>71400&&kind===1)){
     const x=(p[0]+q[0]+r[0])/3,z=(p[2]+q[2]+r[2])/3;
     if(kind===2&&quay(x,z))continue;
@@ -334,8 +430,18 @@ export function layOut(world,b,bin){
    }
    const sign=(q[0]-p[0])*(r[2]-p[2])-(q[2]-p[2])*(r[0]-p[0]);
    if(sign<0)surface.idx.push(base+a,base+d,base+c);
-   else surface.idx.push(base+a,base+c,base+d)
+   else surface.idx.push(base+a,base+c,base+d);
+   if(rv019&&rv019GroundFaces.has(k/3)){
+    for(const v of [k/3,a,d,c,...[p,q,r].flatMap(P=>[Math.round((P[0]-cx)*40),Math.round((P[2]-cz)*40)])])
+     rv019Hash=Math.imul(rv019Hash^v,16777619)>>>0;
+    rv019.push([surface.idx.length-3,...surface.idx.slice(-3)])
+   }
+   // The hard shoulder lies underneath the old raised path. Reuse
+   // only the touching faces as raised TREAD (4), like curbTop.
+   if(kind===2&&taltsyLip&&(taltsyLip.has(base+a)||taltsyLip.has(base+c)||taltsyLip.has(base+d)))
+    b.solid.contact?.triangles(surface,4,surface.idx.length-3,surface.idx.length,true)
   }
+  if(rv019?.length===132&&rv019Hash===3503210257)Object.defineProperty(b,'rv019Ground',{value:rv019});
  }
  const tram=[];
  for(let i=0;i<lines;i++){

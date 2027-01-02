@@ -234,15 +234,20 @@ export function verges(world,b,leaves,road,bush,place){
    plant(t,h*(.47+.61*r()),i%5,true)
   }
  }
- // A short visible span on the wooded side by the information board.
- // Do not infer branch lines in the stretch missing from the survey.
+ // 2026 views at 104.882559 and 104.882986 now cover the gap.
+ // One previously missing concrete pole and the re-sited first approximation
+ // join the older second pole on the wooded side.
+ // The adjacent old wooden support does not invent an additional feeder.
+ const old=road(438,-5.9),M=b.metal;
+ M.rod(at(old,0,-.21),at(old,0,7.43),.143,0x725f50,7,.087);
+ for(const h of [.26,.51,5.22,5.35])M.rod(at(old,0,h),at(old,0,h+.066),.15,0x4e4b42,6,.145);
  let last;
- for(const [m,d] of [[491,-6.69],[520,-5.77]]){
+ for(const [m,d,concrete] of [[441.5,-4.65,true],[478.2,-4.75,true],[520,-5.77,true]]){
   const q=road(m,d),M=b.metal;
   M.contact?.circle(...at(q,0,-.16),.15,7.88,'gorkogo-coast-pole');
-  M.rod(at(q,0,-.34),at(q,0,7.69),.147,0x776553,7,.087);
+  M.rod(at(q,0,-.34),at(q,0,7.69),.147,concrete?0xada99d:0x776553,concrete?4:7,.087);
   M.box(q,0,7.14,0,1.56,.117,.123,iron);
-  fittings(S,q,0,7.14,.67,true);
+  fittings(S,q,0,7.14,.67,!concrete);
   for(const s of [-1,1]){
    const end=at(q,.67*s,7.412);
    M.rod(at(q,.67*s,7.16),end,.041,iron,4);

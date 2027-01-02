@@ -17,11 +17,24 @@ export function configureBaikalIce(map){
 export const baikalMacroSource=`
  uniform sampler2D closeIceMap;
  uniform float macroIceReady;
+ // The optional second aligned mask exists only in desktop programs.
+ // At rest every sample is exactly the original textureGrad call.
+ #ifndef ICE_PRIMARY_ONLY
+ uniform sampler2D iceSwitchMap;
+ uniform float iceSwitchMix;
+ #endif
+ vec4 sampleIce(vec2 q,vec2 dx,vec2 dy){
+  vec4 c=textureGrad(closeIceMap,q,dx,dy);
+  #ifndef ICE_PRIMARY_ONLY
+  if(iceSwitchMix>0.)c=mix(c,textureGrad(iceSwitchMap,q,dx,dy),iceSwitchMix);
+  #endif
+  return c;
+ }
  vec3 baikalMacroIce(vec2 q,vec3 view,vec3 sky,vec2 dx,vec2 dy,float signedEdge,vec3 fallbackSheet){
   vec2 rel=q-vec2(23093.35,34362.96);
   const mat2 macroRot=mat2(.91,.414,-.414,.91);
-  vec4 a=textureGrad(closeIceMap,rel/560.,dx/560.,dy/560.);
-  vec4 b=textureGrad(closeIceMap,macroRot*rel/1760.+vec2(.31,.67),macroRot*dx/1760.,macroRot*dy/1760.);
+  vec4 a=sampleIce(rel/560.,dx/560.,dy/560.);
+  vec4 b=sampleIce(macroRot*rel/1760.+vec2(.31,.67),macroRot*dx/1760.,macroRot*dy/1760.);
   float F=.022+.91*pow(clamp(1.-view.y,0.,1.),4.80);
   vec3 base=mix(vec3(.022,.056,.091),vec3(.055,.122,.152),a.b*.58+b.b*.38);
   vec3 c=mix(base,sky,F*.70);
@@ -49,7 +62,7 @@ export const baikalMacroSource=`
   vec2 u=mat2(ct,st,-st,ct)*f;
   u.x*=.73+.72*fract(hash*97.3);
   float ridge=max(abs(u.x),max(abs(dot(u,vec2(.49,.872))),abs(dot(u,vec2(-.52,.854)))));
-  vec4 tex=textureGrad(closeIceMap,q/8.1,dx/8.1,dy/8.1);
+  vec4 tex=sampleIce(q/8.1,dx/8.1,dy/8.1);
   ridge+=tex.g*.10+.035*sin(atan(u.y,u.x)*4.3+rotation);
   float width=mix(.085,.29,hash);
   float aa=clamp(length(dx)/7.+length(dy)/7.,.015,.25);
@@ -70,11 +83,11 @@ export const baikalIceSource=`
   vec2 uv=rel/64., ux=dx/64., uy=dy/64.;
   vec3 ray=refract(-view,vec3(0.,1.,0.),.7634); // n_ice=1.31
   vec2 under=ray.xz/max(.64,-ray.y);
-  vec4 face=textureGrad(closeIceMap,uv,ux,uy);
+  vec4 face=sampleIce(uv,ux,uy);
   // One plane ~40 cm below the polished surface; view-angle offset changes
   // where you see a trapped bubble or the cloudy root of a stress crack.
   const mat2 drift=mat2(.825,.565,-.565,.825);
-  vec4 subs=textureGrad(closeIceMap,drift*(rel+under*.41)/28.+vec2(.31,.17),drift*dx/28.,drift*dy/28.);
+  vec4 subs=sampleIce(drift*(rel+under*.41)/28.+vec2(.31,.17),drift*dx/28.,drift*dy/28.);
   float air=clamp((subs.a-.502)*2.02,0.,1.);
   float snowDust=face.b;
   float fineFade=1.-smoothstep(.065,.24,footprint);
@@ -85,7 +98,7 @@ export const baikalIceSource=`
   // and a footprint filter prevent thin white lines from blinking by pixels.
   if(closeIceBudget<1.5&&fineFade>.015){
    const mat2 fineRot=mat2(.428,-.904,.904,.428);
-   vec4 fineTex=textureGrad(closeIceMap,fineRot*(rel+under*.12)/9.3+vec2(.42,.79),fineRot*dx/9.3,fineRot*dy/9.3);
+   vec4 fineTex=sampleIce(fineRot*(rel+under*.12)/9.3+vec2(.42,.79),fineRot*dx/9.3,fineRot*dy/9.3);
    snowDust=max(snowDust,fineTex.b*fineFade*.19);
    core=max(core,fineTex.r*fineFade*.30);
    fracture=max(fracture,smoothstep(.18,.70,fineTex.r)*fineFade*.39);

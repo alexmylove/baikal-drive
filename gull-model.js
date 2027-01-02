@@ -89,8 +89,41 @@ export function createGull(scene){
  }
  scene.add(group);
  const displacement=new T.Vector3(),euler=new T.Euler(0,0,0,'YXZ');
- return {group,update(t,cam,night,frame){
-  group.visible=t>1.0;if(!group.visible)return;
+ const screenPoint=new T.Vector3(),clip=new T.Matrix4(),meshClip=new T.Matrix4();
+ const pieces=[body,...wings.flatMap(w=>[w.inner,w.outer])];
+ const projected=pieces.map(o=>new Float64Array(o.geometry.attributes.position.count*3));
+ // The first on-screen pixel, not visibility of the submitted group: the
+ // first part of the current glide is hidden below the cinematic matte.
+ // Short-circuit at the first pixel. Called only around the entry cue.
+ function firstPixel(cam,{width,height,matte}){
+  if(!group.visible||!(width>0&&height>0))return false;
+  const left=0,right=Math.ceil(width)-1,top=Math.max(0,Math.ceil(matte-.5)),bottom=Math.min(Math.ceil(height)-1,Math.floor(height-matte-.5));
+  if(bottom<top)return false;
+  group.updateMatrixWorld(true);clip.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);
+  for(let m=0;m<pieces.length;m++){
+   const o=pieces[m],g=o.geometry,p=g.attributes.position,I=g.index,xy=projected[m];
+   meshClip.multiplyMatrices(clip,o.matrixWorld);
+   for(let i=0;i<p.count;i++){
+    screenPoint.fromBufferAttribute(p,i).applyMatrix4(meshClip);
+    xy[i*3]=(screenPoint.x+1)*width*.5;xy[i*3+1]=(1-screenPoint.y)*height*.5;xy[i*3+2]=screenPoint.z
+   }
+   for(let i=0;i<I.count;i+=3){
+    const a=I.getX(i)*3,b=I.getX(i+1)*3,c=I.getX(i+2)*3;
+    if(xy[a+2]<-1||xy[a+2]>1||xy[b+2]<-1||xy[b+2]>1||xy[c+2]<-1||xy[c+2]>1)continue;
+    const ax=xy[a],ay=xy[a+1],bx=xy[b],by=xy[b+1],cx=xy[c],cy=xy[c+1];
+    const x0=Math.max(left,Math.ceil(Math.min(ax,bx,cx)-.5)),x1=Math.min(right,Math.floor(Math.max(ax,bx,cx)-.5));
+    const y0=Math.max(top,Math.ceil(Math.min(ay,by,cy)-.5)),y1=Math.min(bottom,Math.floor(Math.max(ay,by,cy)-.5));
+    if(x0>x1||y0>y1)continue;
+    const det=(by-cy)*(ax-cx)+(cx-bx)*(ay-cy);if(Math.abs(det)<1e-10)continue;
+    for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+     const u=((by-cy)*(x+.5-cx)+(cx-bx)*(y+.5-cy))/det,v=((cy-ay)*(x+.5-cx)+(ax-cx)*(y+.5-cy))/det;
+     if(u>=0&&v>=0&&u+v<=1)return true
+    }
+   }
+  }return false
+ }
+ return {group,firstPixel,update(t,cam,night,frame){
+  group.visible=t>=0;if(!group.visible)return;
   // A smoother asymmetric stroke: every pulse shares the same phase.
   // Glide intervals fade in/out gradually, and the outer hand lags the
   // shoulder by a fraction of a beat, never changing pose abruptly.
@@ -125,8 +158,8 @@ export function createGull(scene){
   if(t<16.5){
    const settle=glide(t,10.2,16.5),depth=mix(1.86,3.54,glide(t,2.15,10.6));
    const lens=cam.projectionMatrix.elements;
-   const x=.30+.86*(1-glide(t,.9,5.5))+.023*Math.sin(t*.77);
-   const y=-.12-1.14*(1-glide(t,.75,5.2))+.18*glide(t,4,9)+.029*Math.sin(t*.73);
+   const x=.30+.72*(1-glide(t,0,5.5))+.023*Math.sin(t*.77);
+   const y=-.12-.81*(1-glide(t,0,5.2))+.18*glide(t,4,9)+.029*Math.sin(t*.73);
    displacement.set(mix(depth*x/lens[0],displacement.x,settle),
     mix(depth*y/lens[5]+bob,displacement.y,settle),-mix(depth,dist,settle));
    approach=1-glide(t,2.4,6.45)

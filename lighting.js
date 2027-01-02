@@ -5,6 +5,7 @@ import {windows,streetField} from './night-lights.js';
 import {DayCycle} from './day-cycle.js';
 import {wetUniforms,wetRoad} from './puddles.js';
 import {railSheen} from './rail-sheen.js';
+import {pit} from './shore-rest.js';
 import {HDRLoader} from 'three/addons/loaders/HDRLoader.js';
 import {mix,smooth,clamp,rng} from './route.js';
 const envLoader=new HDRLoader(),imgLoader=new T.TextureLoader();
@@ -117,8 +118,55 @@ export async function makeMaterials(winter,detail=false,lite=false){
  }
  const snowM=mat({map:snow,normalMap:smN,normalScale:new T.Vector2(.52,.52),roughness:.84});
  const sidewalk=mat({map:paving,normalMap:paveN,normalScale:new T.Vector2(.36,.36)});
- streetField([road,paint,sidewalk,gravelM]);
- return {...Object.fromEntries(await wallTextures),glass:mat({roughness:.185,metalness:.27,envMapIntensity:1.04}),road,paint,trunk,wood:facades[2],herb:grassCards,forest:mat({map:forest}),tree:trees,old:facades[0],modern:facades[1],turf:mat({map:grass,roughness:1}),sidewalk,gravel:gravelM,concrete:mat({map:concrete}),metal:mat({roughness:.48,metalness:.45}),tramHead:railSheen(mat({roughness:.31,metalness:.66,envMapIntensity:.96,side:T.FrontSide})),solid:mat({}),lit:new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}),snow:snowM}
+ const materials={...Object.fromEntries(await wallTextures),glass:mat({roughness:.185,metalness:.27,envMapIntensity:1.04}),road,paint,trunk,wood:facades[2],herb:grassCards,forest:mat({map:forest}),tree:trees,old:facades[0],modern:facades[1],turf:mat({map:grass,roughness:1}),sidewalk,gravel:gravelM,concrete:mat({map:concrete}),metal:mat({roughness:.48,metalness:.45}),tramHead:railSheen(mat({roughness:.31,metalness:.66,envMapIntensity:.96,side:T.FrontSide})),solid:mat({}),lit:new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}),snow:snowM}
+ // Keep the existing untextured solid appearance, except for the shared
+ // nocturnal ground field on the actual staircase treads. No ordinary
+ // sector Batch, new light or texture; the terminal alone emits this mesh.
+ const stairTread=materials.solid.clone();
+ // The one-slot phone light can fade out at the fire/guide rank crossover.
+ // Only the existing terminal terrain cell receives the same guide-light
+ // floor, in its short walking pocket. No new texture, draw or light.
+ const campTurf=mobile?materials.turf.clone():null;
+ streetField(campTurf?[road,paint,sidewalk,gravelM,stairTread,campTurf]:[road,paint,sidewalk,gravelM,stairTread]);
+ if(campTurf){
+  const field=campTurf.onBeforeCompile,key=campTurf.customProgramCacheKey();
+  const campSource={value:new T.Vector4()},campColor=new T.Color(0xff993e);
+  // The actual emitter supplies its unranked power, even when the sole
+  // physical phone slot fades to a guide. Use the same material response
+  // as the point light, as a floor (never an additional copy of it).
+  campTurf.userData.campReceiver=(source,power)=>{
+   if(source&&power>0)campSource.value.set(source[0],source[1],source[2],power);
+   else campSource.value.w=0
+  };
+  campTurf.onBeforeCompile=function(shader,renderer){
+   field.call(this,shader,renderer);
+   shader.uniforms.campSource=campSource;
+   shader.fragmentShader=shader.fragmentShader.replace('uniform sampler2D lampGrid;','uniform sampler2D lampGrid; uniform vec3 lampBase; uniform vec4 campSource;')
+    .replace('vec3 floorLight=diffuseColor.rgb*streetColour*lampMix*level*distanceFade;',`float campDistance=length(litRoad.xz-(vec2(${pit.x.toFixed(5)},${pit.z.toFixed(5)})-lampBase.xz));
+     float campReceiver=smoothstep(4.8,6.1,campDistance)*(1.-smoothstep(8.8,11.2,campDistance));
+     vec3 floorLight=diffuseColor.rgb*streetColour*lampMix*level*distanceFade*campReceiver;
+     float fireReceiver=1.-smoothstep(8.8,11.2,campDistance);
+     if(campSource.w>0.&&fireReceiver>0.){
+      vec3 fireVector=(campSource.xyz-lampBase)-litRoad;
+      float fireDistance=max(.01,length(fireVector));
+      vec3 fireDir=mat3(viewMatrix)*(fireVector/fireDistance);
+      float fireEnergy=campSource.w*getDistanceAttenuation(fireDistance,13.5,1.86)*saturate(dot(normal,fireDir));
+      vec3 fireColour=vec3(${campColor.r.toFixed(8)},${campColor.g.toFixed(8)},${campColor.b.toFixed(8)});
+      vec3 fireIrradiance=fireColour*fireEnergy*fireReceiver;
+      vec3 fireFloor=BRDF_Lambert(material.diffuseContribution)*fireIrradiance;
+      floorLight=max(floorLight,fireFloor);
+      vec3 fireSpecular=fireIrradiance*BRDF_GGX_Multiscatter(fireDir,geometryViewDir,geometryNormal,material);
+      reflectedLight.directSpecular=max(reflectedLight.directSpecular,fireSpecular);
+     }`);
+  };
+  campTurf.customProgramCacheKey=()=>key+'-camp-turf';
+  campTurf.userData.campCircle=[pit.x,pit.z,11.2];
+  Object.defineProperty(materials,'campTurf',{value:campTurf});
+  materials.turf.addEventListener('dispose',()=>campTurf.dispose())
+ }
+ Object.defineProperty(materials,'stairTread',{value:stairTread});
+ materials.solid.addEventListener('dispose',()=>stairTread.dispose());
+ return materials
 }
 const environments={};
 async function environment(winter,dusk=false,custom,lite=false){

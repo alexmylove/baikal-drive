@@ -46,14 +46,14 @@ export function lantern(b,arms=1,height=3.951){
 }
 
 // Decorative low fence, in sections following the original sidewalk grade.
-export function edging(b,a,c,h=.762,m=black){
+export function edging(b,a,c,h=.762,m=black,depth=.059){
   const [x,y,z]=a,[u,v,w]=c;
   const len=Math.hypot(u-x,w-z),n=Math.max(1,Math.ceil(len/2.39));
   for(let j=0;j<n;j++){
     const t=(j+.5)/n,l=len/n;
     b.at(x+(u-x)*t,y+(v-y)*t,z+(w-z)*t,Math.atan2(z-w,u-x),()=>{
       const dy=(v-y)/n;
-      solidAt(b,'park-rail',l,h+.105,.059,0,-.02);
+      solidAt(b,'park-rail',l,h+.105,depth,0,-.02);
       b.box(-l/2,-.417-dy/2,0,.056,h+.507,.058,m);
       for(const q of [.167,h])b.rod([-l/2,q-dy/2,0],[l/2,q+dy/2,0],.024,m,4);
       for(let k=0;k<8;k++){

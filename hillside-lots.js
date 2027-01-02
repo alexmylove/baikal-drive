@@ -484,10 +484,29 @@ export function villageYards(b,world,tree){
      for(const y of [.21,.92])rect(0,1,y,y+.088,oak);
      for(let i=0;i<13;i++)rect(i/13,(i+.83)/13,-.12,height,i%2?0x745240:0x855f46)
     }else{
-     const paint=green?0x376452:[0x3365a8,0x3e70af,0x426fac,0x3965a1][(Math.floor(m)+Math.floor(k/4))%4];
+     // Panorama 2026: Gorkogo 12 has a short galvanised end to its
+     // otherwise dark horizontal fence. The shapes below are original,
+     // generic paint, not a crop or reproduction of the actual tags.
+     const galvanized=clinic&&a.x>22892.1&&a.x<22907&&a.z>34334;
+     const paint=green?(galvanized?0xbbbbb3:0x376452):[0x3365a8,0x3e70af,0x426fac,0x3965a1][(Math.floor(m)+Math.floor(k/4))%4];
      const gate=!green&&((m===153&&k===4)||(m===206&&(k===7||k===8))||(m===342.8&&k===3));
      const top=height+.041*Math.sin((k+m)*.79);
      sheetMetal(S,(u,y,v)=>p(u,y,-v),paint,top,k,green,gate);
+     if(galvanized){
+      const U=x=>(x-a.x)/(t.x-a.x);
+      for(const [x0,y0,rx,ry,c0,c1] of [[22895.64,.72,.69,.52,0x514842,0xa34b38],[22903.49,.73,.86,.46,0x333333,0xa94932]]){
+       for(const [r,s,c,depth] of [[1,.58,c0,-.030],[.78,.40,c1,-.037]]){
+        for(let i=0;i<32;i++){
+         const f=(j,k)=>[x0+Math.cos(j*Math.PI/16)*rx*k,y0+Math.sin(j*Math.PI/16)*ry*k];
+         const points=[f(i,r),f(i+1,r),f(i+1,s),f(i,s)];
+         if(points.every(([x,y])=>U(x)>=.008&&U(x)<=.992&&y<top-.07&&y>.03))
+          S.quad(...points.map(([x,y])=>p(U(x),y,depth)),c);
+        }
+       }
+      }
+      if(a.x>22896&&a.x<22902)
+       S.quad(p(.09,.24,-.042),p(.18,.18,-.042),p(.85,1.26,-.042),p(.79,1.33,-.042),0x45413c);
+     }
      S.rod(at(a,0,top),at(t,0,top),.023,ice?snow:iron,4)
     }
     a=t
@@ -502,6 +521,12 @@ export function villageYards(b,world,tree){
  const tie=point(410,5.62),pole=point(413,5.94),groundFrame=(x,z)=>axis(x,world.ground(x,z),z);
  fence([[tie.x,tie.z],[pole.x,pole.z],[22869.22,34332.296]],groundFrame,true,true);
  fence([[22873.188,34333.955],[22906.12,34341.5]],groundFrame,false,true);
+ // The old standalone timber support at the lakeward fence end,
+ // visible at 104.882986/51.841404 in the 2026 panorama. Keep the
+ // mapped fence/gate geometry and avoid the adjacent clearing.
+ const endPole=groundFrame(22906.12,34341.5);
+ M.rod(at(endPole,0,-.19),at(endPole,0,6.51),.105,0x706453,7,.071);
+ for(const h of [.31,.63,1.16])M.rod(at(endPole,0,h),at(endPole,0,h+.032),.112,0x4f4e47,6);
  // OSM 287000385 turns inland at 8184398465 beside the convex mirror.
  // Join the existing left post of 8184398480 in port-overlook.js,
  // leaving the mapped private driveway and the road shoulder open.
@@ -544,21 +569,23 @@ export function villageYards(b,world,tree){
   if(no)plate(S,p,w*.5-.5,2.51,no);
   roof(b,axis(q.x,q.y,q.z,q.h+Math.PI/2),l,w,h,w*.254,tin,ice,wall,true);
   if(m===159){
-   const deck=0x6a4839;
+   // Actual 2026 L007 view shows a dark external stair and metal balcony rail.
+   // Preserve the timber platform, wall/window/door, existing treads and all contacts.
+   const deck=0x6a4839,ironwork=0x3e4143;
    S.box(p,0,2.884,-.71,w,.136,1.46,deck);
    S.box(p,-1.92,3.015,-.09,.92,1.96,.21,deck);
    S.box(p,1.55,3.39,-.07,1.41,1.17,.16,white);
    band(S,p,1.55,3.49,-.167,1.19,.96,ink);
-   for(const y of [3.15,3.84])S.box(p,1.1,y,-1.41,w-2.2,.073,.078,deck);
-   for(let j=0;j<=15;j++)band(S,p,-1.55+j*.33,3,-1.42,.065,.87,deck);
+   for(const y of [3.15,3.84])S.box(p,1.1,y,-1.41,w-2.2,.073,.078,ironwork);
+   for(let j=0;j<=15;j++)band(S,p,-1.55+j*.33,3,-1.42,.065,.87,ironwork);
    for(let i=0;i<16;i++){
-    S.box(p,2.48-i*.293,.063+i*.188,-2.05,.32,.147,1.03,deck);
+    S.box(p,2.48-i*.293,.063+i*.188,-2.05,.32,.147,1.03,ironwork);
     S.contact?.stepTop(S);
-    if(i%3===0)S.box(p,2.48-i*.293,.18+i*.188,-2.56,.077,.904,.079,deck)
+    if(i%3===0)S.box(p,2.48-i*.293,.18+i*.188,-2.56,.077,.904,.079,ironwork)
    }
    for(const z of [-1.57,-2.56]){
-    S.rod(at(p,2.62,.08,z),at(p,-2.11,3.04,z),.088,deck,4);
-    S.rod(at(p,2.62,1.04,z),at(p,-2.11,4,z),.043,deck,4)
+    S.rod(at(p,2.62,.08,z),at(p,-2.11,3.04,z),.088,ironwork,4);
+    S.rod(at(p,2.62,1.04,z),at(p,-2.11,4,z),.043,ironwork,4)
    }
   }
  }
@@ -614,7 +641,19 @@ export function villageYards(b,world,tree){
  const gate=front(246,-5.48);
  S.contact?.box(...at(gate,0,-.18),gate.h,7.61,.17,1.92,'gorkogo-133');
  S.box(gate,0,-.18,0,7.61,1.91,.121,0x249c9c);
- S.box(gate,0,1.94,0,5.28,.157,.96,ice?snow:0x427949);
+ // 2026 panorama L010: small green gabled canopy, not a flat slab.
+ // Keep the existing plan, eave and maximum height; the source does
+ // not measure the pitch. The gate's original contacts are unchanged.
+ {
+  const c=ice?snow:0x427949,pt=(d,s,h)=>at(gate,d,h,s);
+  const a=pt(-2.64,.48,1.94),v=pt(2.64,.48,1.94),k=pt(-2.64,-.48,1.94),u=pt(2.64,-.48,1.94);
+  const l=pt(-2.64,0,2.097),r=pt(2.64,0,2.097);
+  S.contact?.column(gate,0,1.94,0,5.28,.157,.96);
+  S.quad(a,l,r,v,c);S.quad(l,k,u,r,c);
+  S.tri(a,k,l,c,undefined,[-gate.rx,0,-gate.rz]);
+  S.tri(v,r,u,c,undefined,[gate.rx,0,gate.rz]);
+  S.quad(a,v,u,k,c)
+ }
  for(const d of [-2.46,0,2.46])S.box(gate,d,-.34,0,.112,2.31,.154,0x28645b);
  for(const x of [-1.21,1.21])for(const [r,t,col] of [[.72,-.083,0xf2cc72],[.515,-.092,0xc56869]]){
   const v=(a,h)=>at(gate,x+a,.929+h,t);
@@ -653,6 +692,13 @@ export function villageYards(b,world,tree){
   }
   S.box(stall,0,2.486,1.28*s,9.85,.108,.089,c)
  }
+ // 2026 at 104.879383/51.843421: the existing brown low stall has
+ // a red/white striped roof edge on its road-facing side. Keep the
+ // green roof, shape, supports and original contacts. Stripe subdivision
+ // is an original illustrative pattern, not a counted facade survey.
+ const stripeWidth=9.85/20;
+ for(let j=0;j<20;j++)band(S,stall,(j-9.5)*stripeWidth,2.488,-1.329,
+  stripeWidth,.104,j%2?0xe2ddd1:0xb54b42);
  for(let j=0;j<7;j++){
   const x=(j-3)*1.12;
   S.box(stall,x,1.061,0,.996,.016,.653,0xddd2bb);
@@ -719,4 +765,33 @@ export function villageYards(b,world,tree){
  for(const [m,d,h] of [[92,-8,8],[104,-16,11],[133,-9,7],[139,-16,12],[151,-15,9],[170,-10,7],[199,-9,7],[205,-16,10],[215,-10,9],[241,-12,8],[272,-9,8],[277,-14,11],[308,-13,9],[313,-9,6],[341,-8,9],[339,-17,12],[354,-13,7],[359,-11,10],[379,-11,7],[402,-15,12],[408,13.2,8],[416,9.62,11],[437,6.68,7],[382,11,12],[377,9,9],[206,14,8],[212,10,7],[258,11,11],[265,12,7],[335,14,10]]){
   const q=point(m,d);tree(b,[q.x,q.y-.223,q.z],h,rand()<.65?1:3,rand,true,ice)
  }
+ // Previously unsurveyed 90 m between the greenhouse and the 2026 picnic
+ // turnout. Preserve the existing forest and seed. Only four observed
+ // mature roadside trunks are represented, not an exact census.
+ const gapRandom=rng(3059926);
+ for(const [m,d,h] of [[409,-8.8,15.4],[424,-8.1,17.1],[441.5,-8.8,13.8],[455.8,-8,17.6]]){
+  const q=point(m,d);tree(b,[q.x,q.y-.13,q.z],h,4,gapRandom,true,ice)
+ }
+ const lee=point(467.5,6.1),height=12.8;
+ // Iconic sparse leaning tree at the shore opening. Shift its newly
+ // generated vertices only, leaving the true root/collision upright.
+ const parts=['tree','trunk','solid','snow'].map(k=>[b[k],b[k]?.pos.length||0]).filter(v=>v[0]);
+ tree(b,[lee.x,lee.y-.14,lee.z],height,4,gapRandom,true,ice);
+ const ex=lee.rx*1.67/height,ez=lee.rz*1.67/height;
+ for(const [p,start] of parts)for(let k=start;k<p.pos.length;k+=3){
+  const h=Math.max(0,p.pos[k+1]-lee.y);
+  p.pos[k]+=h*ex;p.pos[k+2]+=h*ez;
+  if(h>0&&p.nor[k+1]!=null){
+   const x=p.nor[k],y=p.nor[k+1]-ex*x-ez*p.nor[k+2],z=p.nor[k+2],n=Math.hypot(x,y,z)||1;
+   p.nor[k]=x/n;p.nor[k+1]=y/n;p.nor[k+2]=z/n
+  }
+ }
+ // Small green-and-white board visible by the same tree; no speculative
+ // legible notice or reproduced graphics. Outside the drivable shelf.
+ const board=point(473.2,6.83);
+ for(const d of [-.61,.61])M.rod(at(board,d,-.13),at(board,d,2.1),.041,0x696b5b,5);
+ S.contact?.edge(at(board,-.73,1.14),at(board,.73,1.14),.037,.85,'gorkogo-coast-board');
+ S.box(board,0,1.14,0,1.51,.85,.063,0xd7d8c8);
+ band(S,board,0,1.792,-.043,1.39,.128,0x5c8368);
+ for(let j=0;j<4;j++)band(S,board,0,1.27+j*.11,-.043,1.25-j*.13,.035,0x878d7d);
 }

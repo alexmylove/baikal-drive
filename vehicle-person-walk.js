@@ -237,6 +237,12 @@ export function onFoot(root,m,rig){
     rig.poseBase();rig.lipPoint(mouth);
     for(const f of g.feet){
       const {hip,knee,ankle,leg,shoe,shoulder,elbow,wrist,arm,side,hand}=f.leg;
+      if(terrain?.hop){
+        const lift=terrain.hop;
+        ankle.y+=lift*(.073+.026*side);ankle.z+=.072*lift;
+        shoe.position.copy(ankle);shoe.rotation.x-=.21*lift;
+        f.leg.contact.material.opacity=0
+      }
       if(swim){
         const kick=sin(age*(2.8+2.7*swimPace)+side*PI*.5);
         ankle.set(side*.105,.10+.035*kick,.08+(.055+.09*swimPace)*kick);

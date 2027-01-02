@@ -294,7 +294,10 @@ class ContactSector{
  }
  // Road batter is ground, never a new asphalt lane or a solid vertical obstacle.
  soilTop(batch,start){this.triangles(batch,FILL,start,start+6)}
- triangles(batch,type,start=0,end=batch?.idx.length,raised=false){
+ // A grounded loose shoulder can cover an existing lower gravel face.
+ // This explicit opt-in keeps ordinary earth, roads and gravel precedence.
+ groundedLooseTop(batch,start){this.triangles(batch,GRAVEL,start,start+6,false,true)}
+ triangles(batch,type,start=0,end=batch?.idx.length,raised=false,grounded=false){
   if(!batch)return;
   const p=batch.pos,ids=batch.idx;
   for(let i=start;i<end;i+=3){
@@ -309,6 +312,7 @@ class ContactSector{
     y1:p[b+1]-p[a+1],y2:p[c+1]-p[a+1],
     a:vz/det,b:-vx/det,c:-uz/det,d:ux/det};
    if(raised)face.raised=true;
+   if(grounded)face.grounded=true;
    if(batch.apronStart!==undefined&&i>=batch.apronStart)face.apron=true;
    this.indexBounds(lo,near,hi,far,'faces',face);
    this.faces++
@@ -604,7 +608,8 @@ export class TerrainContact{
    const dx=x-t.x,dz=z-t.z,u=dx*t.a+dz*t.b,v=dx*t.c+dz*t.d;
    const eps=t.type===FILL?1e-8:.0002;
    if(u< -eps||v< -eps||u+v>1+eps)continue;
-   const height=t.y+u*t.y1+v*t.y2;
+   let height=t.y+u*t.y1+v*t.y2;
+   if(t.grounded)height=Math.max(height,this.earth(x,z,p));
    if(portal&&off<2.84&&(lower?height>p.y-3:height<p.y-3))continue;
    // A vehicle arriving beneath the separate bridge does not teleport
    // to the upper deck. An arriving tyre / descending body keeps the floor.

@@ -78,8 +78,7 @@ const stereo=new Stereo(()=>inspection?.active||film()?.paused?'menu':state,pref
 const approachFilm=new ApproachFilm(prefs,()=>put('prefs',prefs),lakeAudioScene,stereo);
 function filmChanged(event){
  keys.clear();last=carry=nextFrameAt=0;
- if(event==='begin'||event==='end')stereo.syncCinematic(null);
- else if(event==='credits')stereo.syncCinematic(0);
+ if(event==='end'){stereo.syncCinematic(null);audio.endFlightWind()}
  audio.pause(document.hidden||film().paused);
  stereo.refresh()
 }
@@ -128,11 +127,14 @@ async function setWeather(kind,winter=kind==='snow'||kind==='sun'&&prefs.snow){
   sim.route.wetness=stage.weather.wet;sim.route.snowfall=stage.weather.snow;
   try{
    await stage.prepare(progress,true);await stage.speedCameras?.prepare();if(contextLost)return;setMode(prev);
-   if(document.hidden&&prev==='play')pause()
+   if((document.hidden||phoneUI?.portrait())&&prev==='play')pause()
   }catch(e){failed(e);return}
  }
  achievements.weather(previousWeather,kind,sim);
- hud.notify(weatherLabel(kind,winter),sim,2.24);write()
+ // A successful settings change while walking/arrived is a parked checkpoint,
+ // even though the settings menu (not that gameplay mode) owns the screen.
+ const parkedCheckpoint=prev==='menu'&&(returnTo==='walk'&&stage.walk.active||returnTo==='arrived'&&sim.completed);
+ hud.notify(weatherLabel(kind,winter),sim,2.24);writeFor(state,parkedCheckpoint)
 }
 function cigarette(putOut){
  const pack=stage.smoke;
@@ -149,15 +151,18 @@ function cigarette(putOut){
  }
  write()
 }
-function write(){
+function write(){writeFor(state)}
+function writeFor(mode,parkedCheckpoint=false){
  if(uncommitted||film()?.active)return;
  if(stage)stereo.remember();
- if(sim?.arrived&&state==='walk')put('save',snapshot());
- if(sim&&sim.p.s>20&&!sim.arrived&&state!=='home'&&state!=='loading'&&returnTo!=='arrived')put('save',snapshot())
+ if(sim?.arrived&&(mode==='walk'||parkedCheckpoint))put('save',snapshot());
+ if(sim&&sim.p.s>20&&!sim.arrived&&mode!=='home'&&mode!=='loading'&&returnTo!=='arrived')put('save',snapshot())
 }
 // These are the same controls in the travelling panel or the paused
 // settings, never duplicate form elements, values or click handlers.
 const carPanelFields=['driveMode','response','assist'];
+// The parked car cannot be recovered while the walking session owns it.
+const pausedWalkService=()=>state==='menu'&&returnTo==='walk'&&!!stage?.walk.active;
 function mountCarPanel(mode){
  const driving=mode==='play';
  for(const id of carPanelFields){
@@ -166,7 +171,8 @@ function mountCarPanel(mode){
  }
  const service=$('#carService'),home=driving?$('#carServiceHere'):$('#carServiceHome');
  if(service.parentElement!==home)home.append(service);
- service.hidden=!driving&&mode!=='menu'
+ service.hidden=!driving&&mode!=='menu';
+ $('#reset').disabled=pausedWalkService()
 }
 for(const toggle of document.querySelectorAll('.car-group'))toggle.onclick=()=>{
  const section=$('#'+toggle.getAttribute('aria-controls')),open=section.hidden;
@@ -178,6 +184,9 @@ for(const toggle of document.querySelectorAll('.car-group'))toggle.onclick=()=>{
 function setMode(mode){
  inspection?.stop();
  if(contextLost&&mode!=='loading')return;
+ // A history card can close between ticks (pointer or keyboard). Consume
+ // held controller edges while its action guard still owns the input.
+ if(state==='history'&&mode!=='history')keys.pollModal();
  if(mode!=='walk')film()?.stop();
  if(mode==='home')activity(false);
  achievements.mode(mode,state);
@@ -413,7 +422,15 @@ async function start(s=0,opt={}){
    window.dispatchEvent(new CustomEvent('baikal:damage-achievement',{detail:{kind:'available'}}));
    stage.maps=maps;
    stage.speedCameras=new cameras.SpeedCameras(stage,()=>audio.shutter());
-   stage.historyGuide=new hist.HistoricalGuide(stage,{mode:()=>state,modeTo:setMode,available:()=>!stereo.shown&&!contextLost&&!film()?.active,reset:()=>{last=carry=nextFrameAt=0}});
+   stage.historyGuide=new hist.HistoricalGuide(stage,{mode:()=>state,modeTo:mode=>{
+    // Closing a card behind the phone rotation overlay must not resume
+    // its underlying drive/walk until the player explicitly continues.
+    if(phoneUI?.portrait()&&['play','walk'].includes(mode)){
+     writeFor(mode);pausedReturn=returnTo=mode;
+     if(stage.walk.active)stage.walk.input={};
+     $('#modalHeading').textContent='Пауза';setMode('menu');$('.panel').scrollTop=0
+    }else setMode(mode)
+   },available:()=>!stereo.shown&&!contextLost&&!film()?.active,reset:()=>{last=carry=nextFrameAt=0}});
 
    stage.smoke.setAudio?.(audio);
    stage.smoke.onLuckyBlocked=()=>{const text='Эту сигарету нужно выкурить у Байкала';if(state==='walk')stage.walk.message(text,3.8);else if(['play','arrived'].includes(state))hud.notify(text,sim,3.8)};
@@ -480,10 +497,12 @@ function help(sound=false){
  if(sound===true)mixer.tab(true)
 }
 function close(){
+ if(phoneUI?.portrait())return;
  if(state==='map'&&returnTo==='menu'){returnTo=pausedReturn;$('#modalHeading').textContent='Пауза';setMode('menu')}
  else{setMode(returnTo);autopause=false}
 }
 function toggleMap(quick=false){
+ if(phoneUI?.portrait())return;
  if(state==='map'){close();return}
  if(!['home','menu','play'].includes(state))return;
  const prev=state;returnTo=prev;
@@ -586,7 +605,7 @@ async function returnFromEdge(walking){
  hud.notify(walking?'Край карты · Снова у машины':'Край карты · Снова на дороге',sim,3.4);write()
 }
 function reset(){
- if(!sim)return;
+ if(!sim||pausedWalkService())return;
  const achievementDamageBefore=stage?.jet?.snapshotDamage?.()??null;
  if(!sim.recover()){setMode('play');return hud.notify(sim.refueling?'Идёт заправка':'Дорога занята. Попробуй ещё раз',sim)}
  stage.speedCameras?.discontinuity(); // successful recovery really relocates the car
@@ -600,6 +619,8 @@ function repair(){
  achievements.repaired();
  sim.car.lastImpact=sim.car.roofImpact=null;
  stage.jet.resetDamage(true);stage.fx?.reset();
+ // Keep the parked checkpoint and explicit Continue when repairing on foot.
+ if(pausedWalkService()){writeFor('walk');return}
  setMode('play');hud.notify('Машина отремонтирована',sim);write()
 }
 function finish(){
@@ -686,6 +707,10 @@ function lampReadout(){
 }
 function action(code){
  if(code==='KeyF'){fullscreen();return}
+ if(phoneUI?.portrait())return;
+ // A controller edge bypasses native dialog keyboard propagation.
+ // Start dismisses the achievement top layer before any underlying menu transition.
+ if(achievements.dialog.open){if(code==='Escape')achievements.dialog.close();return}
  if(film()?.active){
   if(code==='Escape')film().pause(!film().paused);
   return
@@ -844,7 +869,7 @@ $('#carQuality').onchange=async e=>{
   el.disabled=true;
   const previous=stage.jet.kind;stage.carQuality=kind;
   try{
-   if(!await stage.jet.load(kind))return;
+   if(!await stage.jet.load(kind,['home','menu','help'].includes(state)))return;
    if(['menu','help'].includes(state)&&stage.world)stage.tick(0);
    status.textContent=label+' · Готово'
   }catch(error){
@@ -927,7 +952,7 @@ function tick(now){
  }
  if(opening){opening.frame(now);return}
  if(!['play','arrived','walk'].includes(state)){
-  if(state==='menu')keys.poll();
+  if(['menu','map','help'].includes(state))keys.pollModal();
   if(state==='home'||entry&&!entry.freeze)setup.update();
   return
  }
@@ -971,10 +996,10 @@ function tick(now){
  if(state==='play'&&!$('#keyList').hidden)cabinReadout();
  if(state==='play'){hud.draw(sim,stage);journey.update(now)}
  // Walking/arrival are still visible gameplay, including the seated shore.
- // Keep the music phrase aligned to the actual advancing film clock.
- // Pause/hidden mode skips these ticks, and filmChanged clears on stop.
- const cinema=film();
- if(cinema?.active&&cinema.lift!=null&&!cinema.credits)stereo.syncCinematic(Math.max(0,7-(cinema.age-cinema.lift)));
+ // Start on the accepted seat route. Keep the mix across settle and
+ // follow the smoke clock to lift. A cancelled walk drops its cue.
+ const beatLeft=film()?.beatLeft(dt)??null;
+ if(beatLeft!==null||stereo.cinema)stereo.syncCinematic(beatLeft,dt);
  stereo.tick(stage.smoke,!!(guide.playing&&guide.gain>0));
  approachFilm.tick(dt);
  const p=sim.p,c=sim.car,b=sim.traffic;
@@ -982,7 +1007,7 @@ function tick(now){
  audio.update(c,{dt,throttle:c.throttle,brake:c.brake,engine:sim.engine,cockpit:stage.view.cockpit,winter:sim.winter,
   roughness:road.surface(c.x,c.z).roughness,water:stage.walk.onIce?0:stage.walk.active&&stage.walk.atWater?1:(1-clamp((p.bank-12)/88,0,1))*(sim.winter&&p.s>67289?.12:1),
   snow:stage.weather.snow*air,rain:stage.weather.rain*air,storm:stage.weather.storm*air,thunder:stage.weather.thunder*air,open:stage.jet.air,
-  pass:b.pass,passPan:b.passPan});
+  pass:b.pass,passPan:b.passPan,flightWind:film()?.windLevel??0});
  const adaptive=!mobile&&profile()==='auto';
  // Long pauses and tab restores are not a rendering benchmark. A single
  // shader compile can contribute only a small part of one sampling window.

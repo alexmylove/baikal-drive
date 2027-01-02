@@ -25,18 +25,20 @@ function classify(name,c){
     !(x0>-.604&&x1<-.396&&y0<.369))return REAR;
   return 0;
 }
-export function identify(layer){
+export function* identifySteps(layer,sliced=false){
   const geo=layer.geo,p=layer.world,id=new Int32Array(p.length/3),idx=geo.index.array;
-  for(let i=0;i<id.length;i++)id[i]=i;
+  for(let i=0;i<id.length;i++){if(sliced&&i%4096===0)yield;id[i]=i}
   function root(i){
     while(id[i]!==i){id[i]=id[id[i]];i=id[i]}
     return i;
   }
   for(let i=0;i<idx.length;i+=3){
+    if(sliced&&i%6144===0)yield;
     const c=root(idx[i]);id[root(idx[i+1])]=c;id[root(idx[i+2])]=c;
   }
   const groups=new Map();
   for(let j=0;j<id.length;j++){
+    if(sliced&&j%4096===0)yield;
     const i=3*j,r=id[j]=root(j);
     const x=p[i],y=p[i+1],z=p[i+2];
     let a=groups.get(r);
@@ -46,12 +48,14 @@ export function identify(layer){
     a[4]=Math.min(a[4],z);a[5]=Math.max(a[5],z);
   }
   const tag=new Uint8Array(id.length);
-  for(const [k,c] of groups)tag[k]=classify(layer.o.name,c);
+  let n=0;
+  for(const [k,c] of groups){if(sliced&&n++%1024===0)yield;tag[k]=classify(layer.o.name,c)}
   let flags=0;
-  for(let i=0;i<id.length;i++){tag[i]=tag[id[i]];flags|=1<<tag[i]}
+  for(let i=0;i<id.length;i++){if(sliced&&i%4096===0)yield;tag[i]=tag[id[i]];flags|=1<<tag[i]}
   layer.tags=tag;layer.flags=flags;layer.originalIndex=geo.index;
   layer.door=layer.o.name.startsWith('Door_');
 }
+export function identify(layer){for(const _ of identifySteps(layer)){} }
 
 export function hinges(hits,followHood=false){
   const states=[],choose=(id,h,energy)=>{

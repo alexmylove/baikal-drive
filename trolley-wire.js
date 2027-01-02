@@ -1,4 +1,4 @@
-import {clamp,mix} from './route.js';
+import {clamp,mix,width} from './route.js';
 import {sharedLimits,wireLimits,trolleyFrame} from './trolley-line.js';
 import {at} from './mesh.js';
 
@@ -24,6 +24,27 @@ export function linePoint(r,s,dir,side,out){
  const p=a.points[k],q=b.points[k];
  return out.set(mix(p[0],q[0],t),mix(p[1],q[1],t),mix(p[2],q[2],t))
 }
+// The return pair turns away from the straight Lenina alignment.
+// Fit the cross spans to the actual shoes without moving either wire.
+// The two new feet are on the paved outer walk, clear of the merge.
+function squareReturnSpan(m,r,s,f){
+ const p=r.at(s),w=width(s),knot=at(f,0,6.84);
+ const right=at(p,w.r+.92,7.079);
+ let left;
+ if(s===1326)left=at(p,w.l-.85,7.08);
+ else{
+  const side=s===1258?r.at(1265.6,-26.91):r.at(1291.7,-16.274);
+  left=at(side,0,7.303);
+  m.rod(at(side,0,-.343),at(side,0,7.556),.134,0x868986,8,.077);
+  m.rod(at(side,0,.117),at(side,0,.638),.144,0x4e5656,7,.139)
+ }
+ for(const end of [right,left]){
+  m.rod(knot,end,.017,rope,4);
+  const a=knot.map((v,i)=>v+(end[i]-v)*.761),t=knot.map((v,i)=>v+(end[i]-v)*.775);
+  m.rod(a,t,.052,0x494941,5)
+ }
+}
+
 export function powerLines(b,r,sector){
  if(sector<4||sector>32)return;
  const m=b.metal;
@@ -45,7 +66,9 @@ export function powerLines(b,r,sector){
     m.rod(at(f,side*half,5.953,-.15),at(f,side*half,5.953,.15),.032,rope,5);
     m.rod(at(f,0,6.84),at(f,side*.69,6.45),.011,rope,3)
    }
-   if(s<lo||s>hi){
+   if(dir<0&&(s===1258||s===1292||s===1326)){
+    squareReturnSpan(m,r,s,f)
+   }else if(s<lo||s>hi){
     // Off-axis sections are on the connecting streets.
     for(const side of [-1,1]){
      const anchor=at(f,side*10,7.36);

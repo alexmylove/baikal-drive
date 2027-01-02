@@ -1,6 +1,8 @@
 // Parked cars reuse the moving fleet's shells and trim. Both buffers are
 // shared across every streamed city segment. Two draws per body style:
 // opaque paint/interior/wheels, then transparent glazing.
+import {parkedColdInstance} from './quay-parked.js';
+import {hatchSlot} from './park-hatch.js';
 import {parkFleet} from './fleet-runtime.js';
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
@@ -8,7 +10,7 @@ import {vehiclePattern,TYPES,inset} from './vehicle-fleet.js';
 import {hardware,finishTrim} from './vehicle-coachwork.js';
 
 const palette=[0xd4d8dc,0xf5f2e9,0x263645,0x969da4,0x4c5560,0x18202d,0xc0c1ba,0x732024,0x9c9b9c,0x335676,0x252327,0xd9d8d0];
-const entries=[['sedan',4.085,.836,1.467],['sedan',4.536,.866,1.443],['suv',4.651,.939,1.734],['van',4.913,.976,2.108]];
+const entries=[['sedan',4.085,.836,1.467],['sedan',4.536,.866,1.443],['suv',4.651,.939,1.734],['van',4.913,.976,2.108],['sedan',3.78,.835,1.473]];
 const memo=new Map();
 let opaque;
 
@@ -64,13 +66,24 @@ function pattern(kind,level){
 
 const v=new T.Vector3(),euler=new T.Euler(),quat=new T.Quaternion(),scale=new T.Vector3();
 export function parked(b,origin,yaw,grade,bank,style,tint,reg,uv){
-  const [kind,length,w,height]=entries[style],[L,W,H]=TYPES[kind];
+  if(style===0&&hatchSlot(origin[0],origin[2]))style=Math.abs(origin[0]+18422.778381704)<.02&&Math.abs(origin[2]+15340.927587641)<.02?5:4;
+  const [kind,length,w,height]=entries[style===5?4:style],[L,W,H]=TYPES[kind];
   euler.set(Math.atan(grade),-yaw,Math.atan(bank),'YXZ');
   const matrix=new T.Matrix4().compose(v.fromArray(origin),quat.setFromEuler(euler),scale.set(w/W,height/H,length/L));
   b.parked.push({kind,style,matrix:new T.Matrix4().compose(v,quat,new T.Vector3(1,1,1)),tint,roofY:origin[1]+matrix.elements[5]*H});
   const project=(x,y,z)=>v.set(x,y,z).applyMatrix4(matrix).toArray();
   const ao=(side,sign)=>project(side*W*1.49,.0182,sign*L*.609);
   b.shade.quad(ao(-1,-1),ao(1,-1),ao(1,1),ao(-1,1),0xffffff);
+  if(style===4)return; // This hatch already has a plate mounted in its own body atlas.
+  if(style===5){
+    // Existing game registration, mounted on the source Micra plate planes.
+    const own=b.parked[b.parked.length-1].matrix;
+    for(const [z,y,sign] of [[-1.870,.488,-1],[1.742,.737,1]]){
+      const p=(u,v)=>new T.Vector3(sign*u*.237,y+.045*v,z).applyMatrix4(own).toArray();
+      b.paper.quad(p(-1,-1),p(1,-1),p(1,1),p(-1,1),0xffffff,uv('reg'+reg))
+    }
+    return
+  }
   for(const [x,y,z,sign] of pattern(kind,0).reg){
     const p=(u,v)=>project(x+sign*u*.259,y+.054*v,z+.004*sign);
     b.paper.quad(p(-1,-1),p(1,-1),p(1,1),p(-1,1),0xffffff,uv('reg'+reg));
@@ -80,19 +93,7 @@ export {palette};
 
 export function parkingInstances(parent,placements){
  return parkFleet(parent,placements,(style,items,centre)=>{
-  const [kind,length,w,height]=entries[style],[L,W,H]=TYPES[kind];
-  const s=new T.Vector3(w/W,height/H,length/L);
-  return pattern(kind,0).layers.map(([geo,mat])=>{
-   const mesh=new T.InstancedMesh(geo,mat,items.length);
-   mesh.userData.keep=true;mesh.name='Parking fallback';
-   items.forEach((v,i)=>{
-    const m=v.matrix.clone().scale(s);
-    m.elements[12]-=centre.x;m.elements[13]-=centre.y;m.elements[14]-=centre.z;
-    mesh.setMatrixAt(i,m);
-    if(!mat.transparent)mesh.setColorAt(i,new T.Color(v.tint))
-   });
-   return mesh
-  })
+  const [,length,w,height]=entries[style];return [parkedColdInstance(style===1?0:style,items,centre,length,2*w,height)]
  })
 }
 function unusedLegacyParking(parent,placements){

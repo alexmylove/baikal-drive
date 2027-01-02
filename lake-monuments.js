@@ -1,5 +1,6 @@
 import {mark} from './history-tags.js';
 import {chapaevaMemorials} from './lake-chapaeva-memorial.js';
+import {shoreFigures} from './lake-shore-sculptures.js';
 // OSM 1419344939 & 13045118153, both beside Gorkogo Street.
 // Cross sections and sculptural details are hand authored approximations.
 import {at,axis} from './mesh.js';
@@ -299,6 +300,7 @@ function plaza(world,b,g){
 
 export const shoreSites=new Set([1419344939,361826643]);
 export function lakeMonuments(world,b,g,index){
+ if(index===280||index===283)shoreFigures(world,b,g,index);
  if(index===282)mark(b,'baikal-chapel',()=>shrine(world,b,g),g);
  if(index===277)plaza(world,b,g);
  if(index===284)chapaevaMemorials(world,b,g,index)

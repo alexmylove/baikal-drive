@@ -131,6 +131,14 @@ export class GlassContact{
   this.mesh.renderOrder=12;this.mesh.frustumCulled=false;this.mesh.visible=false;
   this.mesh.name='Осадки · контакт с лобовым';body.add(this.mesh)
  }
+ // A new trip/season is a hard cut. Do not carry yesterday's physical
+ // droplets or partly advanced integration time onto the clean windshield.
+ reset(){
+  for(const g of this.particles)g.alive=false;
+  this.birth=this.elapsed=this.clock=0;
+  this.prevCycle=0;this.initial=true;this.mesh.visible=false;
+  this.mesh.geometry.setDrawRange(0,0)
+ }
  // Combine thawed neighbours on a 25 mm grid. Pass one is in pane
  // coordinates, so a change of yaw cannot reshuffle the existing drops.
  join(g,index){

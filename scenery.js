@@ -1,9 +1,10 @@
 import {insideBuilding} from './geo/occupied.js';
 import {woodland} from './geo/woodland.js';
 import {mark,hKey} from './history-tags.js';
+import {childMemorial} from './child-memorial.js';
 import * as T from 'three';
 import {desktopTier,desktopEco} from './desktop-quality.js';
-import {axis,at,raise,Batch,polyline,clearGeometry,boardTexture,roadSign} from './mesh.js';
+import {axis,at,raise,Batch,polyline,clearGeometry,boardTexture,roadSign,packedTerrainNormals} from './mesh.js';
 import {width,rng,clamp,mix,smooth,isTown,onCoast,FUEL,LENGTH,gasAccess} from './route.js';
 import {localDetails,visualGrade} from './route-visual.js';
 import {streets,setSignals} from './streets.js';
@@ -46,7 +47,7 @@ import {bayIds,bayStreet} from './vehicle-bay.js';
 import {birch as drawTree,courtyard,undergrowth,bush,clearing,nikolaRoadTree} from './verge.js';
 import {makeQuay,quayIds} from './landmarks-quay.js';
 import {curbReserved,streetLife,onStopPad} from './vehicle-park.js';
-import {streetFile,pavingLevel,layOut,chevrons,exitNear} from './crossings.js';
+import {streetFile,pavingLevel,layOut,chevrons,exitNear,finishRv019Ground} from './crossings.js';
 import {shoreVisual} from './landmarks-shore-level.js';
 import {portTone} from './port-cliff.js';
 import {portClearing,portLayer} from './port-access.js';
@@ -59,12 +60,16 @@ import {tsimlyanskayaPlot,schoolGrounds} from './tsimlyanskaya.js';
 import {uphill,villageRoad} from './port-road.js';
 import {portPlots} from './geo/port-plots.js';
 import {lakeHouse,cottageIds} from './lake-homes.js';
+import {frontage31,clearCafeDoor} from './gorkogo-club31.js';
 import {lakeMonuments,shoreSites,stairCorridor} from './lake-monuments.js';
 import {lakeRoad} from './listvyanka.js';
 import {branchNear} from './side-traffic.js';
 import {underSpanPlan} from './tract-spans.js';
+import {noiseScreen} from './novolisikha-screen.js';
+import {nikolaApron,apronClearing} from './nikola-apron.js';
 import {piers} from './lake-harbour.js';
-import {roadGroundSteps,roadLimits,addVerifiedRoadGround,trimTractWalk} from './road-ground.js';
+import {shell29,shell29Lot} from './listvyanka-shell.js';
+import {roadGroundSteps,roadLimits,addVerifiedRoadGround,trimTractWalk,earthSampler} from './road-ground.js';
 const shoreLot=(s,d)=>d>3.9&&(s>65520&&s<65625&&d<60||s>65665&&s<65752&&d<43||s>65750&&s<65842&&d<99||s>65993&&s<66057&&d<75||s>66724&&s<66895&&d<52||s>67496&&s<67543&&d<36||s>67029&&s<67162&&d<58)
  ||d< -3&&(s>67731&&s<67826&&d> -54||s>71392&&s<71494&&d> -38||s>71708&&s<71760&&d> -32);
 let plantingData;
@@ -75,8 +80,28 @@ function cinemaCourt(x,z){
  const a=x+16361.48,c=z+12972.94,u=.36206*a+.93215*c,v=.93215*a-.36206*c;
  return u> -44.27&&u<21.16&&v> -15.71&&v<4||u>=21.16&&u<42.8&&v> -15.71&&v<31.59||u>38&&u<58&&Math.abs(v+10.94+.95*(u-48.4))<2.75
 }
+const cutRootSamples=new WeakMap();
 function tree(b,p,h,idx,rnd,near,winter){
- if(nikolaRoadTree(p[0],p[2]))return drawTree(consumeTree,p,h,idx,rnd,near,winter);
+ if(p[0]>19585&&p[0]<19860&&p[2]>31468&&p[2]<31594){
+  const world=b.metal.contact?.world;
+  if(world){
+   const q=world.route.past(p[0],p[2],68100);
+   if(q.s>67984&&q.s<68264&&q.d< -8&&q.d> -21){
+    // Existing four-metre ground triangles, with identical root height
+    // independent of tile load order; do not move the tree horizontally.
+    let sample=cutRootSamples.get(world);
+    if(!sample){sample=earthSampler(world);cutRootSamples.set(world,sample)}
+    p=[p[0],sample(p[0],p[2]),p[2]]
+   }
+  }
+ }
+ // Two procedural summer trunks on the existing m35580.9 residential asphalt.
+ // Preserve the neighboring trees and the original random stream.
+ if(!winter&&((Math.abs(p[0]-1978.196748)<.01&&Math.abs(p[2]-5888.257328)<.01)||(Math.abs(p[0]-2039.231648)<.01&&Math.abs(p[2]-5842.008447)<.01)))return drawTree(consumeTree,p,h,idx,rnd,near,winter,true);
+ if(clearCafeDoor(p[0],p[2])||shell29Lot(p[0],p[2])||nikolaRoadTree(p[0],p[2]))return drawTree(consumeTree,p,h,idx,rnd,near,winter);
+ // Three procedural summer roots block the existing m60626.5 paved branch.
+ // Geometry and contacts are omitted together; the original seed is consumed.
+ if(!winter&&((Math.abs(p[0]-16785.413952)<.01&&Math.abs(p[2]-25092.611541)<.01)||(Math.abs(p[0]-16790.842253)<.01&&Math.abs(p[2]-25088.192337)<.01)||(Math.abs(p[0]-16800.241417)<.01&&Math.abs(p[2]-25078.546245)<.01)))return drawTree(consumeTree,p,h,idx,rnd,near,winter,true);
  // Keep seeded positions everywhere else identical; omit geometry AND its collider.
  if((Math.abs(p[0]+17923.22)<.42&&Math.abs(p[2]+13997.71)<.41)||(Math.abs(p[0]+18322.10)<.37&&Math.abs(p[2]+14922.00)<.38)||stairCorridor(p[0],p[2])||cinemaCourt(p[0],p[2])||sedovaVerge(p[0],p[2])||cutting(p[0],p[2])||clinicPlaza(p[0],p[2])||underSpanPlan(p[0],p[2],2.7)||insideBuilding(p[0],p[2]))return drawTree(consumeTree,p,h,idx,rnd,near,winter);
  b.metal.contact?.circle(p[0],p[1]-.25,p[2],clamp(.015*h,.065,.37),h+.35,'tree');
@@ -93,7 +118,7 @@ function plantStands(world,i,b,list,from=0,to=list?.length??0,rnd=rng(i*61+991))
   if(shoreLot(p.s,d))continue;
   // Do not seed trees or hidden trunk contacts inside the fenced worksite.
   // Consume the same foliage stream so later positions remain deterministic.
-  if(i===2&&p.s>637&&p.s<696&&p.d>11&&p.d<40&&kind<6){
+  if(i===2&&p.s>637&&p.s<731.2&&p.d>11&&p.d<40&&kind<6){
    drawTree(consumeTree,[x,p.y,z],height,kind,rnd,Math.abs(d)<31,world.winter);continue
   }
   if(x>-18431&&x<-18258&&z>-15504&&z<-15466)continue;
@@ -225,6 +250,14 @@ function house(b,r,world,d,detail,g){
   // Keep the entire shop, including its collider, behind the pavement.
   poly.push([path[i]-(shop?1.84*shop.rx:0),path[i+1]-(shop?1.84*shop.rz:0)])
  }
+ // The old generic log facade stood across the observed fenced yard.
+ // Retain both rear corners of this OSM building, and leave all other
+ // footprints alone. Recess its two road-front vertices behind the gate.
+ // The rear depth is not a surveyed floor plan; the footprint remains closed.
+ if(id===519206547)for(const v of poly){
+  const n=r.past(v[0],v[1],68698);
+  if(n.d>-13){const back=Math.min(5.4,Math.max(0,n.d+13.8));v[0]-=n.rx*back;v[1]-=n.rz*back}
+ }
  let x=0,z=0;
  for(const p of poly){x+=p[0]/poly.length;z+=p[1]/poly.length}
  const point=r.past(x,z),s=point.s,dist=point.dist;
@@ -254,10 +287,11 @@ function house(b,r,world,d,detail,g){
  if(s>4028&&s<4220&&trilisseraPlot(world,b,g,id,poly))return;
  // The kiosk builder owns its exact rectangular body and entrance contacts.
  if(id===838952470){novaKiosk(world,b,g,poly);return}
+ if((id===793644856||id===907753041)&&frontage31(world,b,g,id,point,poly))return;
  // The Altan yurt builder owns the exact visible circular shell.
  if(s>68000&&id===907753043&&shorePlace(b,g,id,poly,point,y,world.winter))return;
  // This mapped cafe owns the actual one-storey walls and pitched roof.
- if(s>68000&&id===519206520&&lakeHouse(world,b,g,id,point,poly))return;
+ if(s>68000&&(id===519206520||id===519206557)&&lakeHouse(world,b,g,id,point,poly))return;
  // Gorkogo 69 school has two visible storeys; use its own geometry contacts.
  if(s>68000&&id===418577797&&lakeHouse(world,b,g,id,point,poly))return;
  // This one hillside building owns the surveyed-model wall/roof contact.
@@ -282,7 +316,11 @@ function house(b,r,world,d,detail,g){
  const color=port?0xe1e3df:front[Math.floor(rnd()*front.length)];
  const wallTone=tint??color;
  const pts=poly.map(v=>new T.Vector2(...v)),faces=T.ShapeUtils.triangulateShape(pts,[]);
- const top=corners.map(v=>raise(v,h));
+ // Gorkogo 89: both direct 2026 views show a low single-level street shell.
+ // Keep the original h/floors for physical walls and trim contact. These
+ // are conservative visual proportions, not surveyed building dimensions.
+ const clubShape=id===263772992&&corners.length===4,visualH=clubShape?3.40:h,visualFloors=clubShape?1:floors;
+ const top=corners.map(v=>raise(v,visualH));
  if(port){
   // Shallow cornice on the existing lakefront footprints. Keep the
   // roof silhouette legible even from a low view across the terrace.
@@ -293,7 +331,26 @@ function house(b,r,world,d,detail,g){
    b.solid.quad(raise(lip(a),-.19),raise(lip(v),-.19),lip(v),lip(a),eave)
   }
  }
- for(const [a,i,j] of faces)b.solid.tri(top[a],top[j],top[i],eave);
+ if(id===128489325&&top.length===4){
+  // Actual 2026 views show a low hipped galvanized cap, not a flat top.
+  // A restrained illustrative roof above the old wall top. Existing plan,
+  // walls, colors, doors and physical house contact stay exactly as before;
+  // no measured ridge height, chimney or dormer is inferred.
+  const longFirst=Math.hypot(top[1][0]-top[0][0],top[1][2]-top[0][2])>=Math.hypot(top[2][0]-top[1][0],top[2][2]-top[1][2]);
+  const [A,B,C,D]=longFirst?top:[top[1],top[2],top[3],top[0]],l=mid(A,D),r=mid(B,C);
+  const length=Math.hypot(r[0]-l[0],r[2]-l[2]),width=(Math.hypot(A[0]-D[0],A[2]-D[2])+Math.hypot(B[0]-C[0],B[2]-C[2]))*.5;
+  const inset=Math.min(.40,width*.5/Math.max(.01,length)),left=raise(mid(l,r,inset),2),right=raise(mid(l,r,1-inset),2);
+  const gray=world.winter?0xc6cdd6:0x858b8e;
+  const roofTri=(a,c,d)=>{
+   const U=c.map((v,i)=>v-a[i]),V=d.map((v,i)=>v-a[i]);
+   let n=[U[1]*V[2]-U[2]*V[1],U[2]*V[0]-U[0]*V[2],U[0]*V[1]-U[1]*V[0]];
+   if(n[1]<0){[c,d]=[d,c];n=n.map(v=>-v)}
+   const k=Math.hypot(...n)||1;
+   b.solid.tri(a,c,d,gray,undefined,n.map(v=>v/k))
+  };
+  roofTri(A,B,right);roofTri(A,right,left);roofTri(B,C,right);
+  roofTri(C,D,left);roofTri(C,left,right);roofTri(D,A,left)
+ }else for(const [a,i,j] of faces)b.solid.tri(top[a],top[j],top[i],id===101186190&&!world.winter?0x828b8d:eave);
  const village=(s>64489||s>14489&&low||usage===1&&s>2420&&low);
  // 4650 m: the grey foreground block is distinct from the red courtyard block.
  const frontage=id===101122962,panels=port||frontage;
@@ -307,6 +364,7 @@ function house(b,r,world,d,detail,g){
   return turn*winding>=-.001
  });
  const rise=!convex||lisikha1952?0:port?2.36:low&&area<1140?(usage===1||s>64589?1.82+rnd()*1.23:1.04):0;
+ const visualRise=clubShape?1.56:rise;
  if(id===776679515&&corners.length===4)return ringPost(world,b,corners,top,[x,y+h+rise,z],eave);
  let hasDoor=false;
  for(let j=0;j<corners.length;j++){
@@ -316,14 +374,159 @@ function house(b,r,world,d,detail,g){
   const sy=y+.43,baseA=[a[0],sy,a[2]],baseV=[v[0],sy,v[2]];
   b.concrete.quad(raise(a,-(s>64989?18:6)),raise(v,-(s>64989?18:6)),baseV,baseA,0x8c827e,[0,0,len/3,1.8]);
   if(style===5||low){
-   if(rise)b.solid.tri(top[j],top[k],[x,y+h+rise,z],eave,undefined,[.2,.96,.2])
+   if(visualRise)b.solid.tri(top[j],top[k],[x,y+visualH+visualRise,z],eave,undefined,[.2,.96,.2])
+  }
+  if(id===101186190&&corners.length===12&&j===11){
+   // Baikalskaya 131, the source-visible cyan civic front in actual
+   // 2026 views #271–273. Two storeys and arched closed garage doors;
+   // bay counts are illustrative, not survey measurements. Keep the
+   // existing concave footprint, base, roof shape and perimeter contacts.
+   const nx=-dz/len,nz=dx/len;
+   const face=(u,Y,o=0)=>[a[0]+u*dx+nx*o,y+Y,a[2]+u*dz+nz*o];
+   const band=(l,r,b0,t,c,o=0)=>b.solid.quad(face(l,b0,o),face(r,b0,o),face(r,t,o),face(l,t,o),c);
+   const upper=h*.508,wall=0x65b3ce,tint=0x4ea0b8,frame=0xe0ded2,door=0x516875;
+   band(0,1,.43,upper,tint);band(0,1,upper,h,wall);
+   band(0,1,upper-.085,upper+.095,0xdcdfd8,.016);
+   const n=4,rad=Math.min(1.86,(upper-.75)*.46),spring=upper-rad-.24,baseY=.56;
+   for(let i=0;i<n;i++){
+    const u=(i+.5)/n,R=rad/len,outer=(rad+.16)/len;
+    // The top arch is a shallow original decorative panel, not a cut
+    // through the existing wall or a new entrance collision.
+    band(u-outer,u+outer,baseY,spring,frame,.025);
+    band(u-R,u+R,baseY+.12,spring,door,.044);
+    const center=face(u,spring,.044);
+    for(let k=0;k<12;k++){
+     const A=k*Math.PI/12,B=(k+1)*Math.PI/12;
+     const arc=(t,r,o)=>face(u+r/len*Math.cos(t),spring+r*Math.sin(t),o);
+     b.solid.quad(arc(A,rad+.16,.025),arc(B,rad+.16,.025),arc(B,rad,.025),arc(A,rad,.025),frame);
+     b.solid.tri(center,arc(A,rad,.044),arc(B,rad,.044),door,undefined,[nx,0,nz])
+    }
+    band(u-.034/len,u+.034/len,baseY+.12,spring+.65,0x293d49,.060);
+    for(let H of [baseY+.86,baseY+1.68,spring-.17])if(H<spring-.06)band(u-R,u+R,H,H+.036,0x697f88,.061)
+   }
+   const columns=Math.max(1,Math.round(len/3.7)),lo=upper+(h-upper)*.27,hi=upper+(h-upper)*.76;
+   for(let i=0;i<columns;i++){
+    const u=(i+.5)/columns,R=.89/len;
+    band(u-R-.08/len,u+R+.08/len,lo-.08,hi+.09,frame,.025);
+    band(u-R,u+R,lo,hi,0x3c5765,.041);
+    band(u-.035/len,u+.035/len,lo,hi,frame,.055)
+   }
+   // Identical original cornice dimensions and collision parameters. No
+   // new door/forecourt access or fence is inferred from the source views.
+   if(near){
+    const p=axis((a[0]+v[0])*.5,y,(a[2]+v[2])*.5,Math.atan2(dz,dx));
+    b.solid.box(p,0,h-.19,0,len+.19,.27,.39,world.winter?0xf0f0ef:0x828b8d)
+   }
+   continue
   }
   if(id===133025389&&corners.length===12&&j>=9){
    retail126(world,b,a,v,h,j);
    continue
   }
+  if(id===80579604&&corners.length===4&&j===2&&floors===4){
+   // Baikalskaya 133 near the Donskaya junction. Actual 2026 views
+   // #273–275 describe four storeys with an orange/white striped street
+   // frontage over modest shops. The stripe/window rhythm is illustrative.
+   const nx=dz/len,nz=-dx/len;
+   const face=(u,Y,o=0)=>[a[0]+u*dx+nx*o,y+Y,a[2]+u*dz+nz*o];
+   const band=(l,r,b0,t,c,o=0)=>b.solid.quad(face(l,b0,o),face(r,b0,o),face(r,t,o),face(l,t,o),c);
+   const upper=h*.255,story=(h-upper-.29)/3,orange=0xc98752,cream=0xe6e1d4;
+   band(0,1,.43,upper,0xbcbab1);band(0,1,upper,h,orange);
+   const n=Math.max(1,Math.round(len/3.27));
+   for(let f=0;f<3;f++){
+    const Y=upper+story*f,lo=Y+story*.26,hi=Y+story*.81;
+    band(0,1,Y-.075,Y+.185,cream,.018);
+    for(let i=0;i<n;i++){
+     const u=(i+.5)/n,R=.78/len,side=(i+.97)/n,th=.105/len;
+     band(u-R-.10/len,u+R+.10/len,lo-.08,hi+.09,cream,.026);
+     band(u-R,u+R,lo,hi,0x40525b,.041);
+     band(u-.033/len,u+.033/len,lo,hi,cream,.053);
+     if(i<n-1)band(side-th,side+th,Y+.185,Y+story-.08,cream,.019)
+    }
+   }
+   for(let i=0;i<10;i++){
+    const u=(i+.5)/10,L=u-1.72/len,R=u+1.72/len;
+    band(L,R,.73,upper-.25,cream,.020);
+    band(L+.09/len,R-.09/len,.95,upper-.42,0x485c60,.036);
+    band(u-.04/len,u+.04/len,.95,upper-.42,0xb4bbb5,.051)
+   }
+   // The existing generic cornice, center doorway and threshold retain
+   // exactly their earlier geometry/contact and are emitted unchanged.
+   if(near){
+    const p=axis((a[0]+v[0])*.5,y,(a[2]+v[2])*.5,Math.atan2(dz,dx));
+    b.solid.box(p,0,h-.19,0,len+.19,.27,.39,world.winter?0xf0f0ef:eave);
+    if(old&&style!==5)b.solid.box(p,0,sy-y-.06,0,len,.16,.17,0xb7af9f);
+    if(len>6.7&&dist<58&&style!==5){
+     const dark=usage===3?0x35414b:0x493f3b;
+     b.solid.box(p,0,-.17,0,1.83,2.77,.25,0xdbd1be);
+     b.solid.box(p,0,-.13,0,1.47,2.58,.29,dark);
+     b.solid.box(p,0,2.53,0,2.12,.13,1.53,eave);
+     b.solid.box(p,0,.03,0,1.85,.19,1.09,0x827d78);
+     b.solid.box(p,.39,.87,0,.055,.31,.36,0xc0ad87);
+     if(floors>=2&&len>13&&style<5)for(let k of [-.47,.47])b.solid.box(p,len*k,.46,0,.27,h-.65,.32,0xc3bbad)
+    }
+   }
+   continue
+  }
   if(id===1155710126&&corners.length===12&&j>=7&&j<=9){
    hospitalElevation(world,b,a,v,h,j===8);
+   continue
+  }
+  if(id===80579437&&corners.length===4&&j===2&&floors===6){
+   // Baikalskaya 155: actual 2026 views #283/284 show pale yellow
+   // panels, gray vertical bands and irregular balcony enclosures.
+   // The public housing register has five residential storeys. Preserve
+   // the existing mapped six-level shell/contact height in this visual
+   // scope, but give its visible frontage a five-storey rhythm.
+   const nx=dz/len,nz=-dx/len;
+   const face=(u,Y,o=0)=>[a[0]+u*dx+nx*o,y+Y,a[2]+u*dz+nz*o];
+   const band=(l,r,b0,t,c,o=0)=>b.solid.quad(face(l,b0,o),face(r,b0,o),face(r,t,o),face(l,t,o),c);
+   const p=axis((a[0]+v[0])*.5,y,(a[2]+v[2])*.5,Math.atan2(dz,dx));
+   const V=Object.create(b.solid,{contact:{value:null}}),wall=0xd2c98e,grey=0x9ca5a6,trim=0xd9dcd5;
+   const n=Math.max(1,Math.round(len/3.5)),story=(h-.43-.38)/5;
+   band(0,1,.43,h,wall);
+   for(let i=0;i<n;i++)if(i%3===1){
+    const u=(i+.5)/n;
+    band(u-1.11/len,u+1.11/len,.43,h-.18,grey,.016)
+   }
+   for(let f=0;f<5;f++){
+    const Y=.43+story*f,lo=Y+story*.29,hi=Y+story*.77;
+    for(let i=0;i<n;i++){
+     const u=(i+.5)/n,x=(u-.5)*len,R=.83/len,mode=(i*17+f*7)%7;
+     const balcony=f>0&&i%3===1&&mode!==0&&mode!==3;
+     if(balcony){
+      // A shallow original enclosure silhouette, above the pedestrian
+      // zone; not an invented extension to the collision outline.
+      const W=2.06,base=Y+.22,top=hi+.11,c=mode%2?0xa9aea9:0xc2c3b9,b=mode===2?0x687d83:trim;
+      V.box(p,x,base,.095,W,top-base,.228,c);
+      band(u-W*.43/len,u+W*.43/len,lo,hi,b,.226);
+      for(const k of [-.54,0,.54]){
+       const q=u+k/len;
+       band(q-.24/len,q+.24/len,lo+.07,hi-.07,mode%2?0x435c63:0x54676b,.242)
+      }
+      band(u-W*.5/len,u+W*.5/len,base+.12,lo-.08,mode===4?0x848f91:0xaeb4ad,.225)
+     }else{
+      band(u-R-.08/len,u+R+.08/len,lo-.083,hi+.09,trim,.019);
+      band(u-R,u+R,lo,hi,0x40525b,.034);
+      band(u-.034/len,u+.034/len,lo,hi,trim,.050)
+     }
+    }
+   }
+   // The existing generic cornice, center doorway and threshold retain
+   // their exact earlier geometry and physical contacts.
+   if(near){
+    b.solid.box(p,0,h-.19,0,len+.19,.27,.39,world.winter?0xf0f0ef:eave);
+    if(old&&style!==5)b.solid.box(p,0,sy-y-.06,0,len,.16,.17,0xb7af9f);
+    if(len>6.7&&dist<58&&style!==5){
+     const dark=usage===3?0x35414b:0x493f3b;
+     b.solid.box(p,0,-.17,0,1.83,2.77,.25,0xdbd1be);
+     b.solid.box(p,0,-.13,0,1.47,2.58,.29,dark);
+     b.solid.box(p,0,2.53,0,2.12,.13,1.53,eave);
+     b.solid.box(p,0,.03,0,1.85,.19,1.09,0x827d78);
+     b.solid.box(p,.39,.87,0,.055,.31,.36,0xc0ad87);
+     if(floors>=2&&len>13&&style<5)for(let k of [-.47,.47])b.solid.box(p,len*k,.46,0,.27,h-.65,.32,0xc3bbad)
+    }
+   }
    continue
   }
   // Keep the original plinth, closed roof, lot and collision hull.
@@ -344,35 +547,126 @@ function house(b,r,world,d,detail,g){
   if(len<1.6){
     b.solid.quad(baseA,baseV,top[k],top[j],0xc6bdb2);continue
   }
-  const num=Math.max(1,Math.round(len/(style<6?3.22:3.59))),red=near?1:0;
-  let horiz=near?Math.ceil(num/3):Math.max(1,Math.ceil(num/5));
-  const vert=near?Math.ceil(floors/3):Math.max(1,Math.ceil(floors/5));
-  for(let n=0;n<horiz;n++)for(let f=0;f<vert;f++){
-   const ta=n/horiz,tb=(n+1)/horiz;
-   const la=mid(baseA,baseV,ta),lb=mid(baseA,baseV,tb);
-   const ha=(h-.43)*f/vert,hb=(h-.43)*(f+1)/vert;
-   const repeat=clamp(Math.round(num/horiz),1,3),vrep=clamp(Math.round(floors/vert),1,3);
-   if(frontage&&f===0&&len>13){
-    // Separate shop glazing from the residential storeys, same footprint.
-    tiles.quad(la,lb,raise(lb,2.95),raise(la,2.95),0xa4aeb3,[.669,.003,.997,.163],undefined,.71);
-    tiles.quad(raise(la,2.95),raise(lb,2.95),raise(lb,hb),raise(la,hb),color,[col+.002,row+.003,col+repeat/9-.002,row+.164]);
-    continue
+  const baikal129=id===80579472&&corners.length===4&&j===3&&floors===5;
+  const school93=id===263772991&&corners.length===10&&j===9&&floors===3;
+  if(baikal129){
+   // The long gray five-storey road facade of Baikalskaya 129, observed
+   // in the 2026 forward panorama #269–271. Window rhythm is illustrative,
+   // not a counted survey; the existing footprint and entrance stay put.
+   const nx=dz/len,nz=-dx/len;
+   const face=(u,Y,o=0)=>[a[0]+dx*u+nx*o,y+Y,a[2]+dz*u+nz*o];
+   const band=(l,r,b0,t,c,o=0)=>b.solid.quad(face(l,b0,o),face(r,b0,o),face(r,t,o),face(l,t,o),c);
+   const upper=3.63,story=(h-upper-.31)/4;
+   band(0,1,.43,upper,0x848786);
+   band(0,1,upper,h,0xa9aaa6);
+   band(0,1,upper-.10,upper+.10,0x777d7d,.016);
+   for(let f=0;f<4;f++){
+    const z0=upper+story*f,lo=z0+story*.26,hi=z0+story*.81,columns=Math.max(1,Math.round(len/3.3));
+    for(let i=0;i<columns;i++){
+     const u=(i+.5)/columns,L=u-.87/len,R=u+.87/len;
+     band(L,R,lo-.08,hi+.09,0x717777,.020);
+     band(L+.09/len,R-.09/len,lo,hi,0x39464d,.036);
+     band(u-.033/len,u+.033/len,lo,hi,0xc0c4c0,.051)
+    }
    }
-   tiles.quad(raise(la,ha),raise(lb,ha),raise(lb,hb),raise(la,hb),wallTone,[col+.002,row+.003,col+repeat/9-.002,row+vrep/6-.003],undefined,f===0?.78:1)
+   const shops=8;
+   for(let i=0;i<shops;i++){
+    const u=(i+.5)/shops,L=u-1.82/len,R=u+1.82/len;
+    // Keep the original generic center entry geometry and doorway clear.
+    band(L,R,.76,3.04,0xc5c7bf,.020);
+    band(L+.105/len,R-.105/len,.95,2.88,0x43575c,.035);
+    band(u-.045/len,u+.045/len,.95,2.88,0xb6bbb5,.051)
+   }
+   const rail=Object.create(b.solid,{contact:{value:null}}),n=Math.ceil((len-.6)/3.45);
+   const u0=.3/len,u1=1-u0,bar=(u,H)=>face(u,h+H,-.24),c=0x5d686c;
+   for(let i=0;i<=n;i++){const u=mix(u0,u1,i/n);rail.rod(bar(u,-.055),bar(u,.89),.034,c,4)}
+   for(let H of [.43,.87])rail.rod(bar(u0,H),bar(u1,H),.027,c,4)
+  }else if(school93){
+   // Gorkogo 93: the long street wall in two settled 2026 views is
+   // pale sandy brick with thin red courses and tall white T-grid glazing.
+   // Preserve the imported 3-storey shell and the existing entrance contact.
+   // Reuse the game's brick map; bay counts and colours are illustrative.
+   const nx=dz/len,nz=-dx/len,face=(u,Y,o=0)=>[a[0]+u*dx+nx*o,y+Y,a[2]+u*dz+nz*o],N=[nx,0,nz];
+   const band=(l,m,b0,t,c,o=.018)=>b.solid.quad(face(m,b0,o),face(l,b0,o),face(l,t,o),face(m,t,o),c,undefined,N);
+   const brick=(lo,hi,c)=>b.brick.quad(face(1,lo),face(0,lo),face(0,hi),face(1,hi),c,[len/2.5,lo/1.5,0,hi/1.5],N);
+   const story=(h-.43)/3,wall=0xe0cba3,red=0xb47c65,white=0xe8e8e1;
+   let from=.43;
+   for(const H of [.43+story,.43+story*2,h-.37]){
+    brick(from,H-.055,wall);brick(H-.055,H+.04,red);from=H+.04
+   }
+   brick(from,h,wall);
+   const n=Math.max(1,Math.round(len/3.28)),wide=1.86/len,frame=.095/len;
+   for(let f=0;f<3;f++)for(let k=0;k<n;k++){
+    const u=(k+.5)/n,Y=.43+story*f,lo=Y+story*.245,hi=Y+story*.787,l=u-wide*.5,m=u+wide*.5;
+    if(f===0&&Math.abs(u-.5)*len<4.2)continue;
+    const glass=(k*7+f*3)%5===0?0x879a9d:0x627779;
+    band(l,m,lo,hi,white,.024);
+    band(l+frame,m-frame,lo+.09,hi-.09,glass,.037);
+    for(const t of [-1,1]){
+     const q=u+t*wide/6;
+     band(q-.028/len,q+.028/len,lo+.09,hi-.09,white,.049)
+    }
+    const transom=lo+(hi-lo)*.72;
+    band(l+frame,m-frame,transom-.031,transom+.031,white,.050)
+   }
+   // The photographed three-part entrance is schematic at the original
+   // door centre; the two side panels are decorative on the existing wall.
+   for(const k of [-1,1]){
+    const u=.5+k*2.7/len,l=u-1.11/len,m=u+1.11/len;
+    band(l,m,.48,2.43,white,.027);
+    band(l+.09/len,m-.09/len,1.27,2.34,0x76898c,.041);
+    band(u-.034/len,u+.034/len,1.27,2.34,white,.053)
+   }
+  }else{
+   const num=Math.max(1,Math.round(len/(style<6?3.22:3.59))),red=near?1:0;
+   let horiz=near?Math.ceil(num/3):Math.max(1,Math.ceil(num/5));
+   const vert=near?Math.ceil(visualFloors/3):Math.max(1,Math.ceil(visualFloors/5));
+   for(let n=0;n<horiz;n++)for(let f=0;f<vert;f++){
+    const ta=n/horiz,tb=(n+1)/horiz;
+    const la=mid(baseA,baseV,ta),lb=mid(baseA,baseV,tb);
+    const ha=(visualH-.43)*f/vert,hb=(visualH-.43)*(f+1)/vert;
+    const repeat=clamp(Math.round(num/horiz),1,3),vrep=clamp(Math.round(visualFloors/vert),1,3);
+    if(frontage&&f===0&&len>13){
+     // Separate shop glazing from the residential storeys, same footprint.
+     tiles.quad(la,lb,raise(lb,2.95),raise(la,2.95),0xa4aeb3,[.669,.003,.997,.163],undefined,.71);
+     tiles.quad(raise(la,2.95),raise(lb,2.95),raise(lb,hb),raise(la,hb),color,[col+.002,row+.003,col+repeat/9-.002,row+.164]);
+     continue
+    }
+    tiles.quad(raise(la,ha),raise(lb,ha),raise(lb,hb),raise(la,hb),wallTone,[col+.002,row+.003,col+repeat/9-.002,row+vrep/6-.003],undefined,f===0?.78:1)
+   }
   }
   if(near){
    const mx=(a[0]+v[0])*.5,mz=(a[2]+v[2])*.5;
    const p=axis(mx,y,mz,Math.atan2(dz,dx));
-   b.solid.box(p,0,h-.19,0,len+.19,.27,.39,world.winter?0xf0f0ef:eave);
+   b.solid.box(p,0,visualH-.19,0,len+.19,.27,.39,world.winter?0xf0f0ef:eave);
    if(old&&style!==5)b.solid.box(p,0,sy-y-.06,0,len,.16,.17,0xb7af9f);
    if(len>6.7&&dist<58&&style!==5){
-    const dark=usage===3?0x35414b:0x493f3b;
-    b.solid.box(p,0,-.17,0,1.83,2.77,.25,0xdbd1be);
+    const dark=school93?0xe5e5dd:usage===3?0x35414b:0x493f3b;
+    b.solid.box(p,0,-.17,0,1.83,2.77,.25,school93?0xe8e8e0:0xdbd1be);
     b.solid.box(p,0,-.13,0,1.47,2.58,.29,dark);
-    b.solid.box(p,0,2.53,0,2.12,.13,1.53,eave);
+    b.solid.box(p,0,2.53,0,2.12,.13,1.53,school93?0x603333:eave);
     b.solid.box(p,0,.03,0,1.85,.19,1.09,0x827d78);
     b.solid.box(p,.39,.87,0,.055,.31,.36,0xc0ad87);
-    if(floors>=2&&len>13&&style<5)for(let k of [-.47,.47])b.solid.box(p,len*k,.46,0,.27,h-.65,.32,0xc3bbad)
+    if(school93){
+     // The existing centre threshold, door and hood contacts stay byte
+     // exact; only the observed broad maroon hood gets visual extensions.
+     const V=Object.create(b.solid,{contact:{value:null}}),Q=(u,Y,o)=>at(p,u,Y,o),maroon=0x603333,W=8.6;
+     for(const k of [-1,1])V.box(p,k*(W+2.12)/4,2.53,0,(W-2.12)/2,.13,1.53,maroon);
+     const lowL=Q(-W/2,2.66,.765),lowR=Q(W/2,2.66,.765),highL=Q(-W/2,2.91,.02),highR=Q(W/2,2.91,.02);
+     V.quad(lowR,lowL,highL,highR,world.winter?0xcbd1d3:maroon);
+     V.tri(lowL,Q(-W/2,2.66,.02),highL,maroon,undefined,[-p.rx,0,-p.rz]);V.tri(lowR,highR,Q(W/2,2.66,.02),maroon,undefined,[p.rx,0,p.rz]);
+     const door=(l,m,b,t,col,o)=>V.quad(Q(m,b,o),Q(l,b,o),Q(l,t,o),Q(m,t,o),col);
+     door(-.62,.62,1.19,2.31,0x697f83,.172);door(-.036,.036,1.19,2.31,0xe8e8e0,.184)
+    }
+    if(floors>=2&&len>13&&style<5)for(let k of [-.47,.47]){
+     if(clubShape){
+      // Preserve the exact old generic trim collision, while the
+      // visible pilaster now meets the single-level cornice.
+      b.solid.contact?.column(p,len*k,.46,0,.27,h-.65,.32);
+      const visual=Object.create(b.solid);visual.contact=null;
+      visual.box(p,len*k,.46,0,.27,visualH-.65,.32,0xc3bbad)
+     }else b.solid.box(p,len*k,.46,0,.27,h-.65,.32,0xc3bbad)
+    }
    }
   }
  }
@@ -444,6 +738,7 @@ function scatter(b,r,world,seg,roads){
     if(!town&&j<2)height*=.75+.27*rnd();
     if(dist>15&&!town&&y<-1&&river)continue;
     if(onStopPad(r,u,x,z,dist<17)||tractOpening(seg,x,z))drawTree(consumeTree,[x,y,z],height,id,rnd,near,world.winter);
+    else if(seg===258&&sign>0&&apronClearing(r,x,z))drawTree(consumeTree,[x,y,z],height,id,rnd,near,world.winter);
     else if(hidden&&courtyard(u,d))drawTree(hidden,[x,y,z],height,id,rnd,near,world.winter);
     else tree(b,[x,y,z],height,id,rnd,near,world.winter)
    }
@@ -468,8 +763,15 @@ function groundMesh(world,cx,cz,size,n){
   if(p.s>72300&&h<6.7&&!world.winter)portTone(c,p.s,p.d,h);
   colors.setXYZ(i,c.r,c.g,c.b)
  }
- mesh.setAttribute('color',colors);mesh.computeVertexNormals();
- const obj=new T.Mesh(mesh,world.distant.groundMaterial(cx,cz));
+ mesh.setAttribute('color',colors);
+ if(!world.mobile&&desktopTier===2)packedTerrainNormals(mesh);
+ else mesh.computeVertexNormals();
+ const ground=world.distant.groundMaterial(cx,cz),camp=world.mobile?world.mats.campTurf:null,circle=camp?.userData.campCircle;
+ // This is a material selection on the already emitted native terrain
+ // cell. The fragment limits the floor to the actual fire/guide pocket.
+ const receiver=circle&&ground===world.mats.turf&&
+  Math.abs(cx-circle[0])<=size*.5+circle[2]&&Math.abs(cz-circle[1])<=size*.5+circle[2];
+ const obj=new T.Mesh(mesh,receiver?camp:ground);
  obj.receiveShadow=true;return obj
 }
 // Check the exact native terrain under all three portions of a 250 m
@@ -559,7 +861,18 @@ export class Scenery{
   }
   const radius=city?20:11;
   if(gasAccess(s,d))return h0;
-  if(dist<radius-1&&!(d>0&&bank<radius+5))return s>=10745&&s<22504&&d<0?reverseCut(r,x,z,p,h0):h0;
+  if(dist<radius-1&&!(d>0&&bank<radius+5)){
+   // 2026 shore-entry views: the inland rock/earth slope begins just
+   // behind the sidewalk. The generic urban 19m flat return discarded
+   // bankRidge here and joined its upper side with an abrupt 8–12m wall.
+   // Restore the existing measured-ridge curve only within this source
+   // bracket. No approach, roadway, curb, lamp or shore profile changes.
+   if(s>67984&&s<68264&&d< -8){
+    const sample=smooth(s,67984,67999)*(1-smooth(s,68249,68264))*smooth(-d,8,10.5);
+    return mix(h0,Math.max(h0,bankRidge(s,-d,p.y,h0,noise)),sample)
+   }
+   return s>=10745&&s<22504&&d<0?reverseCut(r,x,z,p,h0):h0
+  }
   const dem=r.terrain(x,z),rise=s>64589&&d<-13?smooth(dist,15,140)*9:0;
   let h=mix(h0,Math.max(dem+rise+noise*(s<10889?.27:1),h0-(city?7:20)),smooth(dist,radius,city?173:118));
   if(d>0&&(onCoast(s)||bank<265&&s>14989)){
@@ -651,6 +964,7 @@ export class Scenery{
    }
    const mappedRoad=roadLimits(b);
    if(i===2)plazaMarkings(this,b);
+   if(i===2)childMemorial(this,b,g);
    if(i===4)approachMarkings(this,b);
    if(i===18)piskunova(this,b);
    if(i===20)sedovaPaint(this,b);
@@ -696,6 +1010,13 @@ export class Scenery{
      if(stream&&performance.now()-start>3&&await yieldFrame())return
     }
    }
+   if(i===3){
+    // Visible mature trunk in the short footway gap between the two
+    // Lenina parking runs in the 2026 source. Root fit at m785.7.
+    // Use its own deterministic seed; keep all existing tree streams.
+    const p=r.at(785.67,8.272),root=[p.x,p.y+.121,p.z];
+    tree(b,root,13.2,1,rng(785672026),true,this.winter);
+   }
    if(i>=43)scatter(b,r,this,i,roads);
    const patch=woodland[i];
    if(patch){
@@ -733,14 +1054,26 @@ export class Scenery{
    if(stream&&performance.now()-start>3&&await yieldFrame())return;
    if(i>=268)shoreDetails(this,b,g,i)
    if(i>=44)undergrowth(b,r,this,i,roads);
+   if(i===258)nikolaApron(this,b,contacts,g);
    if(i>=268)piers(this,b,g,i,boats);
+   if(i===279)shell29(this,b);
    if(stream&&performance.now()-start>2.5&&await yieldFrame())return;
    // Index actual paving in the still-private contact sector. Yield during
    // the earth-batter pass before making render and collision live together.
+   let earlySolid=null;
    if(i<=257){
     this.contacts.prepareRoads(contacts,b);
     for(const slice of roadGroundSteps(this,b,contacts,mainRoad,mappedRoad)){
-     if(stream&&performance.now()-start>2.5&&await yieldFrame())return
+     if(stream&&performance.now()-start>2.5){
+      const pause=yieldFrame();
+      // S8: the solid batch is complete after dressLenina. Pack its CPU
+      // buffers during an existing distant road-work break. Create the
+      // Mesh only at commit, preserving object order and collider timing.
+      if(i===8&&!this.mobile&&!this.cinematic&&desktopTier===2&&!earlySolid&&
+         this.focus===5&&performance.now()-start<5)
+       earlySolid=b.solid.packGeometry();
+      if(await pause){earlySolid?.dispose();return}
+     }
     }
    }
    this.contacts.commit(contacts,b,g);
@@ -751,10 +1084,18 @@ export class Scenery{
    let cameraPoles=[];
    this.contacts.extend(contacts,()=>{
     localDetails(this,b,g,i,contacts);addVerifiedRoadGround(this,b,contacts);
+    if(i===63||i===64)noiseScreen(this,b,g,i,contacts);
     cameraPoles=mountCameraPoles(r,i,contacts)
    });
+   // Source-backed ground turnoff material only: contacts and batters
+   // already use the original road faces, which remain physically exact.
+   if(b.rv019Ground)finishRv019Ground(b,this.winter);
    for(const [kind,v] of Object.entries(b)){
-    const m=v.emit(g,this.mats[kind],['lime','brick','log','solid','old','modern','tree','wood','trunk','concrete','metal'].includes(kind));
+    if(kind==='solid'&&earlySolid&&(earlySolid.index.count!==v.idx.length||
+       earlySolid.attributes.position.array.length!==v.pos.length)){
+     earlySolid.dispose();earlySolid=null
+    }
+    const m=v.emit(g,this.mats[kind],['lime','brick','log','solid','old','modern','tree','wood','trunk','concrete','metal'].includes(kind),true,kind==='solid'?earlySolid:null);
     if(m&&['solid','metal','tree','trunk','herb','wood','concrete','brick'].includes(kind)){
      // Keep full desktop batches intact on the wide HDR path.
      const parts=this.mobile||desktopTier?divideBatch(m):m;
@@ -813,6 +1154,21 @@ export class Scenery{
  contactGround(x,z,p){
   // Use the terrain vertices' own blend until their detailed tile is loaded.
   const y=this.distant.blend(x,z,p,reservoirBed(x,z,this.ground(x,z,p)));
+  // Terrain cells can bridge over the curved footway joint at d=7.
+  // Lower only their hidden substrate; pavement and the lake keep their levels.
+  if(p.s>72001&&p.s<72030&&p.d>1.5&&p.d<12.5){
+   const f=smooth(p.s,72001,72007)*(1-smooth(p.s,72024,72030))*
+    smooth(p.d,1.5,4)*(1-smooth(p.d,9,12.5));
+   return y-Math.max(0,y-3.235)*f
+  }
+  // The coarse land grid rises through the downhill spur by the wheel.
+  // Cut only the dry ground beneath the road and its two flanking strips.
+  if(p.s>72022&&p.s<72056&&p.d> -12.4&&p.d<0){
+   const bed=4.555-1.33*smooth(p.s,72022,72058)-.035;
+   const weight=smooth(p.s,72022,72030)*(1-smooth(p.s,72051,72056))*
+    smooth(p.d,-12.4,-10.65)*(1-smooth(p.d,-3,0));
+   return y+Math.min(0,bed-y)*weight
+  }
   const grade=p.s<=68200?visualGrade(this.route,p,y):y;
   return p.s>4576&&p.s<4644?cutTerrain(x,z,p,grade):grade
  }

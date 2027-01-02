@@ -35,6 +35,53 @@ function settle(mesh,floor,x,z,y,r,lift){
  mesh.position.set(x,y+lift/up.y,z)
 }
 
+// Keep common world-space instances untouched when the lake bed window moves.
+// Only retiring/new edge stones share a slot briefly; no second draw or pool.
+function bedSnapshot(mesh){
+ const n=mesh.count;
+ return {n,m:mesh.instanceMatrix.array.slice(0,n*16),c:mesh.instanceColor?.array.slice(0,n*3),sphere:mesh.boundingSphere?.clone()};
+}
+function bedSwap(mesh,was){
+ const next=bedSnapshot(mesh),lookup=new Map(),enter=[],pairs=[];
+ const key=(a,i)=>a[i*16+12]+':'+a[i*16+14];
+ for(let i=0;i<was.n;i++)lookup.set(key(was.m,i),i);
+ for(let i=0;i<next.n;i++)if(!lookup.delete(key(next.m,i)))enter.push(i);
+ const leave=[...lookup.values()];
+ for(let j=0;j<Math.max(enter.length,leave.length);j++){
+  const to=enter[j]??-1; pairs.push([to<0?next.n+j-enter.length:to,leave[j]??-1,to]);
+ }
+ if(!pairs.length)return null;
+ mesh.count=Math.max(was.n,next.n);
+ if(was.sphere&&mesh.boundingSphere)mesh.boundingSphere.union(was.sphere);
+ // Slots are in ascending destination order. Upload only changed spans
+ // during the reveal, not the hundreds of untouched central stones.
+ const spans=[];
+ for(const [slot] of pairs){
+  const last=spans[spans.length-1];
+  if(last&&last[0]+last[1]===slot)last[1]++;
+  else spans.push([slot,1]);
+ }
+ return {mesh,was,next,pairs,spans};
+}
+function bedBlend(row,u){
+ if(!row||row.u===u)return;
+ const {mesh,was,next,pairs}=row,m=mesh.instanceMatrix.array,c=mesh.instanceColor?.array;
+ const old=u<.5,first=row.u===undefined,paint=first||(row.u<.5)!==old;row.u=u;
+ const src=old?was:next,a=Math.abs(2*u-1),k=a*a*(3-2*a);
+ for(const [slot,from,to] of pairs){
+  const i=old?from:to,j=i*16,d=slot*16;
+  if(i<0){m.fill(0,d,d+16);m[d+15]=1;continue}
+  for(let n=0;n<16;n++)m[d+n]=n<12?src.m[j+n]*k:src.m[j+n];
+  if(paint&&c&&src.c)for(let n=0;n<3;n++)c[slot*3+n]=src.c[i*3+n];
+ }
+ // The first upload must include the complete freshly packed scatter.
+ for(const attr of [mesh.instanceMatrix,...(paint&&c?[mesh.instanceColor]:[])]){
+  if(first)attr.clearUpdateRanges();
+  else for(const [at,n] of row.spans)attr.addUpdateRange(at*attr.itemSize,n*attr.itemSize);
+  attr.needsUpdate=true;
+ }
+ if(u>=1){mesh.count=next.n;if(next.sphere)mesh.boundingSphere.copy(next.sphere)}
+}
 // Small local tile only while submerged. All objects placed in world coordinates
 // on the same triangles the suspension samples. Litter is illustrative.
 export class Dive {
@@ -44,7 +91,7 @@ export class Dive {
   const geometries=new Set(),materials=new Set();
   this.group.traverse(o=>{if(o.geometry)geometries.add(o.geometry);if(o.material)materials.add(o.material);if(o.isInstancedMesh)o.dispose()});
   for(const geo of geometries)geo.dispose();for(const mat of materials)mat.dispose();
-  this.group=this.stones=this.algae=this.litter=null;this.tyres=[]
+  this.bedReveal=null;this.group=this.stones=this.algae=this.litter=null;this.tyres=[]
  }
  clear(){
   this.nearTyre=false;this.waterId=null;
@@ -114,8 +161,9 @@ export class Dive {
    }
   }
   for(const mesh of [stones,algae]){
-   mesh.instanceMatrix.needsUpdate=true;
-   if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
+   // A jump may interrupt a pending partial reveal. Scatter repacks every slot.
+   mesh.instanceMatrix.clearUpdateRanges();mesh.instanceMatrix.needsUpdate=true;
+   if(mesh.instanceColor){mesh.instanceColor.clearUpdateRanges();mesh.instanceColor.needsUpdate=true}
    // The instances live in world coordinates and the old frustum sphere may
    // be several tiles away. The updated sphere keeps the new tile visible.
    mesh.computeBoundingSphere();
@@ -149,7 +197,21 @@ export class Dive {
   if(!this.group){
    this.world=world;this.waterId=zone.id;this.group=new T.Group();scene.add(this.group);
    this.tyres=[];if(zone.lake)this.scatter(stage,x,z)
-  }else if(zone.lake&&Math.hypot(x-this.x,z-this.z)>13)this.scatter(stage,x,z);
+  }else if(zone.lake&&Math.hypot(x-this.x,z-this.z)>13){
+   // A real teleport cannot see the previous window. Nearby movement keeps
+   // the exact same 860/430 slots and blends only the replaced outer cells.
+   if(this.bedReveal)for(const row of this.bedReveal.rows)bedBlend(row,1);
+   this.bedReveal=null;
+   const near=Math.hypot(x-this.x,z-this.z)<25;
+   const old=near?[bedSnapshot(this.stones),bedSnapshot(this.algae)]:null;
+   this.scatter(stage,x,z);
+   if(old)this.bedReveal={start:time,rows:[bedSwap(this.stones,old[0]),bedSwap(this.algae,old[1])]};
+  }
+  if(this.bedReveal){
+   const u=Math.min(1,Math.max(0,(time-this.bedReveal.start)/.96));
+   for(const row of this.bedReveal.rows)bedBlend(row,u);
+   if(u===1)this.bedReveal=null;
+  }
   // Travelling between seabed tiles must not throw away the framebuffer
   // or recompile the full-screen material. Release them when leaving water.
   if(!this.target){

@@ -2,6 +2,7 @@ import {clamp} from './route.js';
 const actionKeys=['Digit8','Digit7','Digit0','Digit5','Digit6','KeyQ','KeyI','KeyO','KeyK','KeyY','Digit1','Digit2','Digit3','Digit4','KeyJ','KeyG','KeyX','KeyT','KeyU','KeyN','KeyC','KeyR','KeyE','KeyH','KeyZ','KeyL','KeyP','KeyM','KeyV','KeyF','Escape','Enter'];
 const driveKeys=['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','KeyB'];
 const read=(pad,i)=>pad.buttons[i]?.value||0;
+const padActions=[[0,'KeyE'],[1,'KeyB'],[3,'KeyC'],[4,'KeyP'],[5,'KeyH'],[8,'KeyM'],[9,'Escape'],[10,'KeyR']];
 // The walking view's distance is accumulated metres travelled, not zoom.
 // Only DriverCamera exposes a boolean cockpit flag and a chase distance.
 const canZoom=view=>typeof view?.cockpit==='boolean'&&!view.cockpit&&Number.isFinite(view.distance);
@@ -23,6 +24,11 @@ export class Controls{
    if(e.code==='ShiftLeft'||e.code==='ShiftRight'){
     if(document.body.dataset.state==='walk')this.keys.add(e.code);
     return
+   }
+   // A single press on dry ground or ice. Keep held Space for swimming and cars.
+   if(e.code==='Space'&&document.body.dataset.state==='walk'&&!this.view()?.swimming){
+    if(!e.repeat&&!e.defaultPrevented)this.action(e.code);
+    e.preventDefault();return
    }
    if(driveKeys.includes(e.code)){
     if(this.active()){this.keys.add(e.code);e.preventDefault()}
@@ -125,21 +131,35 @@ export class Controls{
   if(this.view()){this.view().drag=false;this.view().back=false}
   for(const el of document.querySelectorAll('.pressed'))el.classList.remove('pressed')
  }
+ getPad(){
+  // The host may deny gamepad access in an embedded context. Keep the
+  // same single-query, fail-closed behaviour in driving and paused menus.
+  if(this.padDenied)return;
+  try{return Array.from(navigator.getGamepads?.()||[]).find(Boolean)}
+  catch(error){if(error?.name!=='SecurityError')throw error;this.padDenied=true}
+ }
+ pollModal(){
+  const pad=this.getPad();
+  if(!pad){this.previous.length=0;return}
+  let navigate;
+  // Sample existing button edges while a modal is open, but dispatch only
+  // View/Select or Start. Latch all buttons before one modal transition.
+  for(const [i,code] of padActions){
+   const down=read(pad,i)>.5;
+   if((i===8||i===9)&&down&&!this.previous[i]&&!navigate)navigate=code;
+   this.previous[i]=down
+  }
+  if(navigate)this.action(navigate)
+ }
  poll(){
   const held=(...codes)=>codes.some(k=>this.keys.has(k)),touch=[...this.touch.values()];
   const pressed=(name,...keys)=>held(...keys)||touch.includes(name);
   let steer=+pressed('right','KeyD','ArrowRight')-pressed('left','KeyA','ArrowLeft');
   let throttle=+pressed('gas','KeyW','ArrowUp'),brake=+pressed('brake','KeyS','ArrowDown'),handbrake=pressed('handbrake','Space'),analog=false;
   if(this.view())this.view().back=pressed('back','KeyB');
-  // A cross-origin embed may disallow gamepads while touch and keyboard are allowed.
-  // Stop asking a denied API every frame; keep permission errors out of driving input.
-  let pad;
-  if(!this.padDenied){
-   try{pad=Array.from(navigator.getGamepads?.()||[]).find(Boolean)}
-   catch(error){if(error?.name!=='SecurityError')throw error;this.padDenied=true}
-  }
+  const pad=this.getPad();
   if(pad){
-   for(const [i,code] of [[0,'KeyE'],[1,'KeyB'],[3,'KeyC'],[4,'KeyP'],[5,'KeyH'],[8,'KeyM'],[9,'Escape'],[10,'KeyR']]){
+   for(const [i,code] of padActions){
     const down=read(pad,i)>.5;
     if(i===1&&this.view())this.view().back ||= down;
     else if(down&&!this.previous[i])this.action(code);

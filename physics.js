@@ -101,7 +101,7 @@ function wheel(i, speed) {
     inertia: front ? 1.48 : 1.12, treadSpeed: speed,
     h: 0, road: 0, roadV: 0, y: 0, dy: 0, travel: 0, rate: 0,
     mu: 0.96, rolling: 0.012, roughness: 0, slip: 0, spinSlip: 0,
-    sin: 0, cos: 1, driveTorque: 0, brakeTorque: 0, fx: 0, fy: 0, capacity: staticLoad
+    sin: 0, cos: 1, driveTorque: 0, brakeTorque: 0, absLimited: false, dryPaved: false, fx: 0, fy: 0, capacity: staticLoad
   };
 }
 
@@ -144,21 +144,39 @@ function envelope(surface,x,z,angle,ground) {
 // The spin ODE can be much stiffer than yaw or suspension, especially below
 // walking speed. Solve it implicitly, with static Coulomb lock at zero spin.
 // This also permits a powered wheel to spin when it loses contact.
-function contact(w, longitudinal, lateral, torque, brake, dt) {
+function contact(w, longitudinal, lateral, torque, brake, dt, service, pavement) {
   const ref = Math.sqrt(longitudinal * longitudinal + 1.5 * 1.5);
-  const scale = 1 / (ref * Math.sqrt(Math.max(w.mu, 0.28)));
+  const rootMu = Math.sqrt(Math.max(w.mu, 0.28));
+  const scale = 1 / (ref * rootMu);
   const cx = 18 * scale;
   // An ellipse limits peak lateral force at motorway speeds. Preserve
   // small-slip stiffness and the original straight-line braking budget.
-  const lateralScale = 1 - .157 * ease(sat((Math.abs(longitudinal) - 25) / 19));
+  let lateralScale = 1 - .157 * ease(sat((Math.abs(longitudinal) - 25) / 19));
+  if (pavement && Math.abs(lateral) > .035 * ref)
+    lateralScale *= 1 + .04 * pavement * ease(sat((Math.abs(lateral) / ref - .035) * 12));
   const y = -(w.front ? 14.2 : 15.8) * scale * lateral / lateralScale;
   const yy = y * y;
   const falloff = (0.28 - 0.11 * sat(w.mu)) * sat((w.slip - 0.12) / 0.54);
   const cap = w.capacity * (1 - falloff);
   const h = dt * R / w.inertia;
   const free = w.treadSpeed + h * torque;
-  const brakeStep = h * brake;
+  let brakeStep = h * brake;
   const k = h * R * cap;
+  if (service && Math.abs(longitudinal) > 1.2 && cap > 0) {
+    // Invert this same implicit wheel solve at the allowed braking slip.
+    // The current tread speed includes wheel inertia. Cornering consumes
+    // part of the brush force, leaving less torque for the service brake.
+    const slip = (.12 - .018 * pavement) * rootMu * (1 - .18 * sat(Math.abs(y) * .6));
+    const edge = slip * ref * cx;
+    const rolling = Math.abs(longitudinal) - slip * ref;
+    const budget = Math.sign(longitudinal) * free - rolling + k * edge * brush(Math.sqrt(yy + edge * edge));
+    if (brakeStep > budget) {
+      const release = Math.min(w.brakeTorque, (brakeStep - budget) / h);
+      w.brakeTorque -= release;
+      brakeStep -= h * release;
+      w.absLimited = true;
+    }
+  }
   const atLock = -longitudinal * cx;
   const tendency = free - k * atLock * brush(Math.sqrt(yy + atLock * atLock));
   let x;
@@ -506,6 +524,8 @@ export class CarPhysics {
         const paved=ground.offroad?0:1-ease(sat(((ground.roughness||0)-.18)/.28));
         w.mu*=1+(ground.waterDepth>.12?0:usable*(.075+.195*paved));
       }
+      w.dryPaved = !winter && !ground.offroad && !(ground.waterDepth > 0) &&
+        (ground.roughness || 0) <= .08 && w.mu >= .88;
       // Loose gravel cannot sustain the same lateral acceleration as clean asphalt.
       w.mu*=ground.offroad?1.015:1.30;
       w.waterDepth=ground.waterDepth||0;
@@ -649,6 +669,7 @@ export class CarPhysics {
     const gas = sat(input.throttle || 0);
     let braking = sat(input.brake || 0);
     this.handbrake = sat(+input.handbrake || 0);
+    this._dryRoad = !input.winter && !(input.wetness > 0);
     const direction = input.reverse ? -1 : 1;
     // A requested change of direction is first treated as a brake demand.
     const opposing = this.speed * direction < -0.25;
@@ -782,9 +803,13 @@ export class CarPhysics {
     const excess = yaw - mix(expected,clamp(1.6*beta,-.6,.6),recovery);
     const esc = v > 4 ? assist*sat((Math.abs(excess)-.08)*3.1)*(excess*yaw>0?1:recovery) : 0;
     this.escActive ||= esc > 0.05;
+    const service = this.brake > .01 && !this.handbrake;
+    const pavementScale = this._dryRoad && !this.handbrake ? 1 - this.rearRelease : 0;
+    const dryDemand = service ? ease(sat(this.brake * 1.6)) * sat(1 - 4 * this.throttle) : 0;
     let fx = 0, fy = 0, moment = 0, slip = 0, totalLoad = 0;
     for (let i = 0; i < 4; i++) {
       const w = a[i];
+      w.absLimited = false;
       // Accumulate in wheel order, including the load at a bare hub.
       const load = this.normalLoads[i];
       totalLoad += load;
@@ -805,7 +830,12 @@ export class CarPhysics {
       const powered = w.front ? axleTorque * 0.5 : 0;
       w.driveTorque = powered;
       const outside = w.front && w.side*excess<0 ? esc : 0;
-      let requested = (w.front ? 1910 : 980) * this.brake;
+      // The dry reserve is applied after the driveline limit. It does
+      // not raise launch torque or change the handbrake's rear breakaway.
+      const pavement = w.dryPaved ? pavementScale : 0;
+      const dry = pavement * dryDemand;
+      w.capacity *= 1 + .075 * dry;
+      let requested = (w.front ? 1910 + 510 * dry : 980 + 80 * dry) * this.brake;
       if (w.front) {
         requested += this._drag * 0.5;
         const faster = i === 0 ? differentialSlip : -differentialSlip;
@@ -828,14 +858,19 @@ export class CarPhysics {
       const desired = 0.092 * Math.sqrt(w.mu) + outside*.49*Math.min(.72,slipDemand);
       const modulation = clamp(0.97 + 2.6 * (desired - locking), 0.15, 1.19);
       const absCap = w.capacity * R * modulation + outside*Math.max(0,powered);
-      if (Math.abs(longitudinal) > 1.2 && requested > absCap) {
-        this.absActive ||= this.brake > 0.05;
+      if (this.handbrake && this.brake > .01) {
+        // Reserve front force for lateral load. No wheel-speed regulation in
+        // a parking-brake slide, and never reduce the rear cable torque.
+        if (w.front && speed > 1.2) requested = Math.min(requested, .97 * w.capacity * R / Math.hypot(1, 8 * lateral / speed));
+      } else if (Math.abs(longitudinal) > 1.2 && requested > absCap) {
+        w.absLimited = service;
         requested = absCap;
       }
       // The parking brake bypasses ABS on the rear pair.
       w.brakeTorque = requested + (w.front ? 0 : this.handbrake * 1750);
       const resistance = load * R * (w.rolling + 0.0000014 * v * v);
-      contact(w, longitudinal, lateral, powered, w.brakeTorque + resistance, dt);
+      contact(w, longitudinal, lateral, powered, w.brakeTorque + resistance, dt, service, pavement);
+      this.absActive ||= w.absLimited;
       this.wheelSpins[i] += w.treadSpeed * dt / TYRE_RADIUS;
       if(!w.front)w.fy*=1-.14*this.rearRelease*sat(Math.abs(lateral)/3);
       const f = w.fx * w.cos - w.fy * w.sin;

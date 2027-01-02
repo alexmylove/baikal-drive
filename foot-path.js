@@ -1,4 +1,4 @@
-import {nearCastle,onCastleStairs,stairLength,stairPoint,stairPosition,rimPoints,rimStep} from './port-access.js';
+import {nearCastle,onCastleStairs,stairLength,stairPoint,stairPosition} from './port-access.js';
 import {pierHeight} from './lake-fixtures.js';
 import {clamp} from './route.js';
 import {beachLevel,TOP,GATE,BOTTOM,WALL,OUT} from './lake-steps.js';
@@ -115,6 +115,25 @@ export function via(sim,start,end){
  }
  return null
 }
+// The existing straight stair has a flat lead-in behind its cheek. Approach
+// it from the real upper axis rather than cutting across the side rail.
+// Validate the full chord set, including the final exact waypoint; the
+// ordinary 46 cm grid can otherwise miss a narrow edge between two nodes.
+function castleApproach(sim,from,top){
+ const r=sim.route;
+ for(const m of [-4.2,-5.4,-6.8]){
+  const entry=stairPoint(r,m),path=via(sim,from,entry);
+  if(!path)continue;
+  const nodes=[...path,entry,top];let p=from;
+  for(const node of nodes){
+   const a=p;if(!a)break;
+   const n=Math.max(1,Math.ceil(Math.hypot(node.x-a.x,node.z-a.z)/.055));
+   for(let j=1;j<=n&&p;j++)p=footPoint(sim,a.x+(node.x-a.x)*j/n,a.z+(node.z-a.z)*j/n,p.s,p.h,false)
+  }
+  if(p)return nodes
+ }
+ return null
+}
 export function pathTo(sim,from,door,home,finish=false){
  const r=sim.route,pt=(s,d)=>r.at(s,d),d=(WALL+OUT)*.5;
  // Route the actual exit door to the head of the staircase. A direct
@@ -126,29 +145,17 @@ export function pathTo(sim,from,door,home,finish=false){
   // The first guided descent ends beside the bench. P again continues
   // to the water. Sitting is always a separate deliberate action.
   const shore=stairPoint(r,finish&&!low?stairLength+4:55.25);
-  // From the parked car use the apron opening. Keep the mapped stairs
-  // usable independently, including starting midway on the old flights.
-  const spur=rimStep(from);
-  if(spur||finish&&!on&&(home&&low||!home&&!low&&from.h>16&&
-    (Math.hypot(from.x-door.x,from.z-door.z)<5||Math.hypot(from.x-23073.791,from.z-34342.685)<6))){
-   const points=rimPoints(r),entry=points[0],join=stairPoint(r,stairLength*4/6);
-   if(home){
-    const head=spur?[]:via(sim,from,base),tail=via(sim,entry,door);
-    if(head&&tail)return [...head,...(spur?[]:[base,join]),...points.slice(0,spur?spur.i+2:points.length).reverse(),...tail,door]
-   }else{
-    const head=spur?[]:via(sim,from,entry);
-    if(head)return [...head,...points.slice(spur?spur.i+2:0),join,base,shore]
-   }
-  }
+  // From the parked car, reach the original straight shore stair on
+  // actual walkable terrain. No guide waypoints on retired elevated flights.
   if(!home){
    if(low){const path=via(sim,from,shore);return path&&[...path,shore]}
    if(on)return [base,shore];
-   const path=via(sim,from,top);
-   return path&&[...path,top,base,shore]
+   const path=castleApproach(sim,from,top);
+   return path&&[...path,base,shore]
   }
   if(on||low){
-   const path=via(sim,top,door),head=low?via(sim,from,base):[];
-   if(head&&path)return [...head,...(low?[base]:[]),top,...path,door]
+   const path=castleApproach(sim,door,top),head=low?via(sim,from,base):[];
+   if(head&&path)return [...head,...(low?[base]:[]),...path.slice().reverse(),door]
   }
  }
  const near=from.s>71606&&from.s<71693&&door.s>71583&&door.s<71698;

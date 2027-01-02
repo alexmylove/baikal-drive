@@ -685,7 +685,30 @@ function makeProps(frame){
     attachGrip(1,lighter.root.visible?lightGrip:pinch.visible?pinch:null,attach);
     smoke.hold(left,right,leftMotion*recover,rightMotion*recover,targets);
   }
-  return {pose,clouds};
+  // Nothing burns underwater. Only the unlit props travel through the eye frame:
+  // the right hand places the cigarette, withdraws, then brings the inert lighter.
+  function wetPose(t,camera){
+    const w=clamp((camera.aspect-.42)/.92),fy=Math.tan(camera.fov*PI/360);
+    const down=1-smooth(0,.54,t)+smooth(1.95,2.52,t);
+    const away=smooth(.55,.79,t)*(1-smooth(1.67,1.93,t));
+    const lower=1-smooth(.79,1.11,t)+smooth(1.43,1.7,t);
+    pack.root.visible=false;cig.root.visible=true;cig.ember.visible=false;cig.paper.scale.y=1;
+    cig.trim.forEach(o=>o.scale.set(1,1,1));m.coal.emissiveIntensity=0;
+    axis.set(.364+.345*w,.209,-.714-.239*(1-w)).normalize();
+    rotation.setFromUnitVectors(up,axis);
+    position.set(.008+.018*w+.064*down,-.085*fy*1.059-.235*down,-.085-.068*down);
+    cig.root.position.copy(position);cig.root.quaternion.copy(rotation);
+    tip.copy(axis).multiplyScalar(FILT+PAPER).add(position);
+    pinch.visible=t<.79||t>1.67;pinch.rotation.set(-.13,.62,-.13);
+    pinch.position.copy(position).addScaledVector(axis,.013);
+    pinch.position.x+=.12*away;pinch.position.y-=.23*away;pinch.position.z-=.051*away;
+    lighter.root.visible=t>=.79&&t<=1.7;lighter.flame.visible=false;lighter.thumb.rotation.z=-.024;
+    lighter.root.rotation.set(.12*lower,.37,.11-.21*lower);
+    lighter.root.position.copy(tip);lighter.root.position.x+=.006+.073*lower;
+    lighter.root.position.y-=.019+.21*lower;lighter.root.position.z-=.006+.036*lower;
+    pinch.userData.setSleeve(true);lightGrip.userData.setSleeve(true);
+  }
+  return {pose,clouds,wetPose};
 }
 
 export class VehicleSmoke {
@@ -710,7 +733,7 @@ export class VehicleSmoke {
   }
   stage(name){this.phase=name;this.elapsed=0}
   reset(){
-    this.sound.stop();this.hold();this.frame.visible=false;this.props?.clouds.clear();
+    this.wetTime=null;this.sound.stop();this.hold();this.frame.visible=false;this.props?.clouds.clear();
     this.cinematicPlume=null;
     this.fall=null;this.jolt=0;this.hitAge=1;this.hitSide=0;this.driver?.userData.recoil?.(0,0);this.driver?.userData.smoking?.(0,0);this.external=false;
     this.count=seats.length;this.remaining=0;this.shed=0;this.age=0;this.cinematicHold=false;this.cinematicHidden=false;this.cinematicSlow=false;this.lucky=true;this.luckyInHand=false;this.drawSlot=0;this.blockedLuckyAt=-Infinity;this.stage('idle');
@@ -737,11 +760,15 @@ export class VehicleSmoke {
     if(this.disposed||!['smoke','puff','exhale'].includes(this.phase))return false;
     this.stage('finish');return true;
   }
+  wetAttempt(){
+    if(this.disposed||this.wetTime!==null||this.phase!=='idle'||this.count-(this.lucky?1:0)<=0)return false;
+    this.wetTime=0;return true;
+  }
   // Swimming interrupts extraction, ignition, drag or smoke without
   // touching the reserved last cigarette or creating another pack.
   extinguishWater(){
     if(this.disposed)return false;
-    const active=this.phase!=='idle';
+    const active=this.phase!=='idle';this.wetTime=null;
     this.stage('idle');this.remaining=0;this.shed=0;this.fall=null;this.luckyInHand=false;
     this.cinematicHold=false;this.cinematicHidden=false;this.cinematicSlow=false;this.cinematicPlume=null;
     this.frame.visible=false;this.props?.clouds.clear();this.sound.stop();this.hold();
@@ -810,7 +837,11 @@ export class VehicleSmoke {
       this.driver?.userData.recoil?.(this.jolt*this.hitForce,this.hitSide);
     }
     const was=this.frame.visible;
-    this.frame.visible=!!cockpit&&!mirror&&this.phase!=='idle';
+    if(this.wetTime!==null){
+      this.wetTime+=step;
+      if(this.wetTime>=2.52||this.phase!=='idle'||!cockpit)this.wetTime=null;
+    }
+    this.frame.visible=!!cockpit&&!mirror&&(this.phase!=='idle'||this.wetTime!==null);
     this.sound.update(this.phase,this.elapsed,this.frame.visible&&step>0,this.cinematicSlow);
     // In a chase camera the cigarette is attached to the driver's actual lips,
     // never to the orbiting camera. The two instances share one burn clock.
@@ -834,7 +865,8 @@ export class VehicleSmoke {
     M.copy(this.car.root.matrixWorld).invert().multiply(this.camera.matrixWorld);
     this.frame.matrixWorldNeedsUpdate=true;
     if(was)this.transform.copy(M).invert().multiply(this.previous);else this.transform.identity();
-    this.props.pose(this,Math.min(step,.125),this.transform,winter);
+    if(this.wetTime!==null)this.props.wetPose(this.wetTime,this.camera);
+    else this.props.pose(this,Math.min(step,.125),this.transform,winter);
   }
   dispose(){
     if(this.disposed)return;

@@ -1,5 +1,6 @@
 import * as T from 'three';
-import {zeonHump,baikalRail,width,isTown,onCoast,limit,clamp,smooth,mix,LENGTH,FUEL,fuelDepth,fuelIsland,islandInset,rng} from './route.js';
+import {zeonHump,schoolHump,baikalRail,width,isTown,onCoast,limit,clamp,smooth,mix,LENGTH,FUEL,fuelDepth,fuelIsland,islandInset,rng} from './route.js';
+import {northBay,northZebra,parkEnd,officeFrontage,squareEntry,instituteEdge,squareSpan} from './lenina-north.js';
 import {gateBay,gateSignal,foundersHeads,foundersPark} from './quay-start.js';
 import {bush} from './verge.js';
 import {at,raise,axis,Batch,quadRoad,roadSign,boardTexture} from './mesh.js';
@@ -18,6 +19,36 @@ import {serviceArea,pavedAt} from './fuel-stops.js';
 import {mark} from './history-tags.js';
 import {trimRingMedian,trimRingEntry} from './city-junction-clearance.js';
 export {signalState};
+// Elovy #760–761. Approximate dimensions in the crossing's local frame.
+// Independent galvanized triangular cantilevers, not a continuous span.
+function elovyFrames(r,b,s){
+ const p=r.at(s-3),m=b.metal,steel=0x9ca5aa,web=0x858f97,shoe=0x646e74;
+ for(const side of [-1,1]){
+  const mast=side<0?-7.05:8.60,tip=side*1.04;
+  // Buried toe and tapered pole share the native vertical rod contact.
+  m.rod(at(p,mast,-.40),at(p,mast,6.70),.164,steel,10,.119);
+  m.box(p,mast,-.18,0,.39,.066,.39,shoe);
+  m.box(p,mast,5.83,0,.35,.19,.54,shoe);
+  m.box(p,mast,6.58,0,.31,.16,.34,steel);
+  const bays=side<0?6:7;
+  const node=(i,row=0)=>{
+   const f=i/bays;
+   return at(p,mast+(tip-mast)*f,row?5.94:6.65-.31*f,row*.19)
+  };
+  m.rod(node(0),node(bays),.053,steel,6);
+  for(const row of [-1,1]){
+   m.rod(node(0,row),node(bays,row),.046,steel,6);
+   for(let i=0;i<bays;i++){
+    const peak=node(i+.5);
+    m.rod(node(i,row),peak,.026,web,5);
+    m.rod(peak,node(i+1,row),.026,web,5)
+   }
+   m.rod(node(bays,row),node(bays),.035,steel,5)
+  }
+  for(let i=1;i<=bays;i++)m.rod(node(i,-1),node(i,1),.027,web,5);
+  m.box(p,tip,5.88,0,.075,.123,.47,shoe)
+ }
+}
 function pedestrian(ctx,w,h){
  ctx.fillStyle='#cedf2f';ctx.fillRect(0,0,w,h);ctx.fillStyle='#e7e9ef';ctx.fillRect(18,18,w-36,h-36);
  ctx.fillStyle='#145baa';ctx.fillRect(22,22,w-44,h-44);
@@ -105,11 +136,12 @@ function lamp(b,p,d,isVintage){
 }
 // Paint follows the two-metre road sections. A single level decal
 // intersects the uphill side and floats above the downhill side.
-function zeonPanels(r,b,winter){
- const {s,step,half,bevel,levels}=zeonHump;
+function humpPanels(r,b,winter,profile,offset=0){
+ const {s,step,half,bevel,levels}=profile;
+ const school=profile===schoolHump;
  const rubber=winter?0x393e42:0x242526,insert=winter?0xcaaa47:0xf0b821;
  for(let j=1-levels.length;j<levels.length-1;j++){
-  const a=r.at(s+j*step),c=r.at(s+(j+1)*step);
+  const a=r.at(s+j*step,offset),c=r.at(s+(j+1)*step,offset);
   const h=levels[Math.abs(j)],k=levels[Math.abs(j+1)];
   const l=half-bevel*h/levels[0],m=half-bevel*k/levels[0];
   const strip=(x,y,u=x,v=y,col=rubber)=>b.solid.quad(at(a,x,h),at(a,y,h),at(c,v,k),at(c,u,k),col);
@@ -122,32 +154,74 @@ function zeonPanels(r,b,winter){
    }else if(h)b.solid.tri(sign>0?A:P,sign>0?P:A,C,rubber);
    else b.solid.tri(A,sign>0?Q:C,sign>0?C:Q,rubber)
   }
-  if(j!==-1&&j!==0){strip(-l,l,-m,m);continue}
+  // Match every transverse subdivision on both sides of the inserts.
+  // Otherwise float32 rounding opens tiny cracks along the crest.
+  const crown=j===-1||j===0;
+  if(!school&&!crown){strip(-l,l,-m,m);continue}
   let x=-l,u=-m;
-  for(let i=0;i<20;i++){
-   const d=(i-9.5)*.6;
-   strip(x,d-.15,u,d-.15);
-   strip(d-.15,d+.15,d-.15,d+.15,insert);
-   x=u=d+.15
+  const count=school?5:20;
+  for(let i=0;i<count;i++){
+   const d=(i-(count-1)*.5)*(school?.50:.6);
+   // Unevenly worn yellow inserts, cut into the same rubber mesh.
+   const worn=school&&(i+(offset<0?1:0))%3===0;
+   const radius=school?(worn?.096:.133):.15;
+   const yellow=worn?(winter?0x8c8059:0x9b7a39):(winter?0xb7a262:0xd9a837);
+   const tone=crown?(school?yellow:insert):rubber;
+   strip(x,d-radius,u,d-radius);
+   strip(d-radius,d+radius,d-radius,d+radius,tone);
+   x=u=d+radius
   }
   strip(x,l,u,m)
  }
 }
 function zebra(r,s,b,winter,west=false){
+ if(s===752&&!west)return northZebra(b,r,winter);
  const atGate=s===26&&!west,founders=s===360&&!west;
- const unit=atGate?.473:founders?.508:.57,half=founders?2.36:1.62;
+ const atKanazawa=s===1340&&!west;
+ const unit=atGate?.473:founders?.508:.57,half=founders?2.36:atKanazawa?2.177:1.62;
  const start=atGate?21.704:s-half,end=atGate?26.756:s+half;
  const nodes=[start];
  for(let k=2*Math.ceil(start/2);k<end;k+=2)if(k>start)nodes.push(k);
  nodes.push(end);
  const rows=nodes.map(t=>{
   const w=width(t);
-  return west?{p:westPoint(r,t),l:-w.back*.5,r:w.back*.5}:{p:r.at(t),l:w.l,r:w.r}
+  return west?{p:westPoint(r,t),l:-w.back*.5,r:w.back*.5}:{p:r.at(t),l:w.l,r:w.r,
+   paintL:s===48484?(w.leftTravelEdge??w.l):w.l}
  });
+ // Bolshaya Rechka entrance: the six separated white bars seen before the fuel turnout.
+ if(s===54073&&!west){
+  const tone=winter?0xc1beb1:0xe1dfd3;
+  for(let j=0;j<6;j++){
+   const d=(j-2.5)*1.20-.275,e=d+.55;
+   for(let k=1;k<rows.length;k++)quadRoad(b.paint,rows[k-1].p,rows[k].p,d,e,d,e,.027,.027,tone)
+  }
+  return
+ }
+ // Gorkogo at Altan, three 2026 views: separated white bars extend
+ // past the lane-edge line over the existing lakeside parking asphalt.
+ // Keep the mapped crossing station, longitudinal strip and driving
+ // logic. Approximate regular width/spacing, not a measured survey.
+ if(s===70122&&!west){
+  const left=Math.max(...rows.map(q=>q.l))+.12,right=Math.min(...rows.map(q=>width(q.p.s).edge))-.12;
+  const tone=winter?0xc1beb1:0xe1dfd3,bar=.52,pitch=1.06,count=Math.max(1,Math.floor((right-left-bar)/pitch)+1),span=(count-1)*pitch+bar,origin=(left+right-span)*.5;
+  for(let j=0;j<count;j++){
+   const d=origin+j*pitch,e=d+bar;
+   for(let k=1;k<rows.length;k++)quadRoad(b.paint,rows[k-1].p,rows[k].p,d,e,d,e,.027,.027,tone)
+  }
+  return
+ }
  const left=Math.max(...rows.map(q=>q.l))+.093,right=Math.min(...rows.map(q=>q.r))-.093;
- const count=Math.floor((right-left+.023)/unit),origin=(left+right-count*unit+.023)*.5;
+ // At Taltsy preserve each accepted museum-side stripe; continue the
+ // same yellow/white phase into the directly observed opposite apron.
+ const paintL=west?left:Math.max(...rows.map(q=>q.paintL))+.093;
+ const count=Math.floor((right-paintL+.023)/unit),origin=(paintL+right-count*unit+.023)*.5;
  const parity=Math.round(origin/unit);
- for(let j=0;j<count;j++){
+ // Gorkogo/Ostrovskogo crossing (2026): the existing yellow/white
+ // phase continues over the paved parking lane toward the lake curb.
+ // Keep all original bars and the mapped crossing station. Fit only
+ // full continuation bars inside the existing native asphalt/curb margin.
+ const endCount=s===70482&&!west?Math.max(count,Math.floor((Math.min(...rows.map(q=>width(q.p.s).edge))-.15-origin+.023)/unit)):count;
+ for(let j=s===48484&&!west?Math.min(0,Math.ceil((left-origin)/unit)):0;j<endCount;j++){
   const d=origin+j*unit,e=d+unit-.023,even=(parity+j)%2===0;
   const col=founders?(winter?(even?0xc0bbae:0x9f7d73):(even?0xdedbcf:0xb15445)):
    winter?(even?0xb5b3a5:0xb6ac83):atGate?(even?0xb7b3a3:0xb3985d):(even?0xe1dfd3:0xd9b552);
@@ -157,20 +231,25 @@ function zebra(r,s,b,winter,west=false){
 function newSignal(p,w,b,group,lights,r){
  if(p.s===26)return gateSignal(b,group,lights,r,pedestrian);
  const d=w.r+.54, h=5.44;
- b.metal.rod(at(p,d,-.02),at(p,d,6.84),.122,metal,9,.076);
- const a=at(p,w.l-1.6,6.75),m=at(p,w.drive,6.48),z=at(p,d,6.68);
+ // Donskaya 2026: the main roadside mast is on the upstream sidewalk,
+ // behind the red railing, not inside the existing open side street.
+ // Approximate two-view ground fit; keep full mast width on native pavers.
+ const loc=p.s===5614?r.at(5608.9,5.02):null;
+ const mount=loc?{...p,x:loc.x,z:loc.z,y:loc.y+.118}:p,md=loc?0:d;
+ b.metal.rod(at(mount,md,-.02),at(mount,md,6.84),.122,metal,9,.076);
+ const a=at(p,w.l-1.6,6.75),m=at(p,w.drive,6.48),z=at(mount,md,6.68);
  b.metal.rod(a,m,.015,0x1e2224,4);b.metal.rod(m,z,.015,0x1e2224,4);
  b.metal.rod(at(p,w.l-1.6,0),a,.091,metal,8);
  b.metal.rod(m,at(p,w.drive,h+.32),.04,metal);
  const groupLight=[];
- for(const [x,y] of [[w.drive,h],[d,3.54]]){
-  b.solid.box(p,x,y-.66,0,.49,1.32,.29,0x171b1c);
+ for(const [frame,x,y] of [[p,w.drive,h],[mount,md,3.54]]){
+  b.solid.box(frame,x,y-.66,0,.49,1.32,.29,0x171b1c);
   for(let i=0;i<3;i++){
    const h1=y+.406-i*.405;
    const bulb=new T.Mesh(new T.CircleGeometry(.159,20),new T.MeshBasicMaterial({color:0x292f32,toneMapped:false}));
-   bulb.material.userData.local=true;bulb.position.fromArray(at(p,x,h1,-.169));bulb.rotation.y=-p.h;
+   bulb.material.userData.local=true;bulb.position.fromArray(at(frame,x,h1,-.169));bulb.rotation.y=-frame.h;
    group.add(bulb);groupLight.push(bulb);
-   b.solid.box(p,x,h1+.16,-.164,.4,.04,.32,0x1d2124)
+   b.solid.box(frame,x,h1+.16,-.164,.4,.04,.32,0x1d2124)
   }
  }
  lights.push({s:p.s,bulbs:groupLight,phase:p.s===360?foundersHeads(b,p,group,w):null});
@@ -258,7 +337,99 @@ export function streets(seg,r,b,group,lampList,winter){
  const cuts=breaks.map(s=>[s-5.3,s+5.3]);
  if(seg===18)cuts.push([4640,4648]);
  if(seg===20)cuts.push([5066,5088]);
+ if(seg===26||seg===27){
+  // Lisikhinsky park road-facing boundary. Actual 2026 views #309,
+  // #310, #312 and #314 show a low black decorative fence on the left.
+  // Local OSM park way 26302465 supplies its boundary chord, not a
+  // fence-tagged line. Only the conservative central observed span is
+  // represented; both mapped pedestrian openings (6632 and 6644 m)
+  // and unsurveyed ends remain untouched.
+  const part=b.solid.contact,world=part?.world,V=Object.create(b.solid,{contact:{value:null}});
+  const A=[-14795.632559122363,-11855.217642000727],B=[-15119.70528164832,-12027.675015000788];
+  const L=Math.hypot(B[0]-A[0],B[1]-A[1]),dx=(B[0]-A[0])/L,dz=(B[1]-A[1])/L;
+  const X=u=>A[0]+u*dx,Z=u=>A[1]+u*dz;
+  const station=u=>r.past(X(u),Z(u),6740).s;
+  const low=98.8,high=232.9;
+  let left=low,right=high;
+  for(let i=0;i<34;i++){const m=(left+right)*.5;if(station(m)>6750)left=m;else right=m}
+  const split=(left+right)*.5,l=seg===27?low:split,h=seg===27?split:high,n=Math.ceil((h-l)/2.78);
+  const ground=u=>{const x=X(u),z=Z(u),q=r.past(x,z,6740);
+   return bothHeight(x,z,q)};
+  const bothHeight=(x,z,q)=>world?world.contactGround(x,z,q):r.surface(x,z,undefined,q.s).height;
+  const colour=0x303738,postColor=0x232b30;
+  for(let j=0;j<n;j++){
+   const u=l+(h-l)*j/n,v=l+(h-l)*(j+1)/n,y=ground(u),z=ground(v);
+   const p=(t,Y)=>[X(u+(v-u)*t),y+(z-y)*t+Y,Z(u+(v-u)*t)];
+   const y0=Math.min(y,z)-.22;
+   part?.edge([X(u),y0,Z(u)],[X(v),y0,Z(v)],.046,Math.max(y,z)+1.04-y0,'lisikha-2026-park-rail');
+   // Sample soil at each physical post. The welded bars and their narrow
+   // visual ornamental profile stay above the gentle existing grade.
+   if(j>0||seg===27)V.rod(p(0,-.24),p(0,1.04),.048,postColor,5);
+   for(const H of [.16,.87])V.quad(p(0,H),p(1,H),p(1,H+.051),p(0,H+.051),colour);
+   const bars=Math.max(1,Math.floor((v-u)/.26));
+   for(let i=1;i<=bars;i++){
+    const t=i/(bars+1),top=.89+.067*Math.sin(Math.PI*t),side=.014/(v-u);
+    V.quad(p(t-side,.16),p(t+side,.16),p(t+side,top),p(t-side,top),colour);
+   }
+   if(j===n-1)V.rod(p(1,-.24),p(1,1.04),.048,postColor,5);
+  }
+ }
  if(seg===1)foundersPark(b,r,winter);
+ if(seg===2)parkEnd(b,r,winter);
+ if(seg===16||seg===17){
+  // Yandex 2026 direct views #219 (4216.9m) and #220 (4247.3m)
+  // show the green/white profiled construction screen on the right
+  // with a darker, horizontally ribbed low base. Only this bounded
+  // central portion is represented. The real ends/driveway and exact
+  // dimensions are not surveyed; keep every pavement and existing rail.
+  const part=b.solid.contact,world=part?.world,V=Object.create(b.solid,{contact:{value:null}});
+  const foot=s=>{
+   const p=r.at(s,13.3),p0=r.past(p.x,p.z,s);
+   const y=world?world.contactGround(p.x,p.z,p0):r.surface(p.x,p.z,undefined,s).height;
+   return [p.x,y,p.z]
+  };
+  const n=14,a=4222,c=4261.2,base=0x7f7a72,shade=0x655a4d,post=0x777a76;
+  for(let i=0;i<n;i++){
+   // m4250 is an actual panel junction; each segment owns its own span.
+   if((i<10?16:17)!==seg)continue;
+   const A=foot(a+(c-a)*i/n),B=foot(a+(c-a)*(i+1)/n),dx=B[0]-A[0],dz=B[2]-A[2],L=Math.hypot(dx,dz),nx=-dz/L,nz=dx/L;
+   const p=(u,h,d=0)=>[A[0]+dx*u+nx*d,A[1]+(B[1]-A[1])*u+h,A[2]+dz*u+nz*d];
+   const q=(u,v,l,h,d,col)=>V.quad(p(u,l,d),p(v,l,d),p(v,h,d),p(u,h,d),col);
+   const loY=Math.min(A[1],B[1])-.24;
+   part?.edge([A[0],loY,A[2]],[B[0],loY,B[2]],.078,Math.max(A[1],B[1])+2.26-loY,'trilissera-2026-screen');
+   q(0,1,-.24,.60,-.04,base);q(1,0,-.24,.60,.04,base);
+   for(const H of [.035,.185,.335,.485])q(0,1,H,H+.041,-.055,shade);
+   const colour=i%2?0xe2dfd4:0x3e644d,other=i%2?0xc2c4bc:0x344c3e;
+   q(1,0,.60,2.25,.04,other);
+   for(let j=0;j<16;j++){
+    const u=j/16,v=(j+1)/16,f=k=>k%2?-.048:-.057;
+    V.quad(p(u,.594,f(j)),p(v,.594,f(j+1)),p(v,2.25,f(j+1)),p(u,2.25,f(j)),j%2?other:colour)
+   }
+   V.quad(p(0,2.25,-.057),p(1,2.25,-.057),p(1,2.25,.04),p(0,2.25,.04),post);
+   V.rod(p(0,-.30),p(0,2.26),.057,post,5);
+   if(i===n-1)V.rod(p(1,-.30),p(1,2.26),.057,post,5)
+  }
+ }
+ if(seg===5){
+  // One short pedestrian barrier beyond the right-hand mouth. Leave
+  // room on both sides of the flower lamp and in front of the zebra.
+  // One edge per panel already covers its post and diagonal members.
+  const metalRail=Object.assign(Object.create(b.metal),{contact:null});
+  for(const [a,end,n] of [[1321.64,1325.43,2],[1326.59,1335.47,4]]){
+   const step=(end-a)/n;
+   for(let j=0;j<n;j++){
+    const s=a+j*step,t=s+step,p=r.at(s),q=r.at(t),d=width(s).r+.411,e=width(t).r+.411;
+    b.metal.contact?.edge(at(p,d,.024),at(q,e,.024),.057,1.083,'corner-rail');
+    rail(metalRail,p,q,d,e,.925,true,.128,0x767d7b)
+   }
+  }
+ }
+ if(seg===3){
+  officeFrontage(b,r,winter);
+  squareEntry(b,r,group,winter);
+  instituteEdge(b,r,winter);
+  squareSpan(b,r,986)
+ }
  const feeds=openings(seg);
  for(let [s,side,half,t,grade] of feeds)if(grade>0)cuts.push([s-half-1.6,s+half+1.6]);
  const roadColor=winter?0xfefefe:0xd0d1d8;
@@ -299,6 +470,14 @@ export function streets(seg,r,b,group,lampList,winter){
     if(t===5072)b.solid.quad(at(q,z,-.018),at(q,z,.105),at(q,z+1.04,.105),at(q,z+1.04,-.018),curb)
    }else if(s<5058)quadRoad(b.road,a,q,A.c-A.split,A.c,B.c-B.split,B.c,-.008,-.008,roadColor,[-A.split/6.4,s/6.4,0,t/6.4]);
    else quadRoad(winter?b.snow:b.turf,a,q,A.c-A.split,A.c,B.c-B.split,B.c,-.041,-.041,winter?0xd8e2e8:0x8fa976,[0,s/6,A.split/6,t/6]);
+  }else if(s>=48164&&s<48672){
+   // Original through ribbon and verified museum-side strip stay intact.
+   // Separate western apron joins the same road-grade edge and UVs.
+   const x=A.c+(A.stripePitch??A.fw),z=B.c+(B.stripePitch??B.fw);
+   const l=A.leftTravelEdge??A.l,L=B.leftTravelEdge??B.l;
+   quadRoad(b.road,a,q,l,x,L,z,0,0,roadColor,[(l-A.c)/6.4,s/6.4,(x-A.c)/6.4,t/6.4]);
+   if(s<48640)quadRoad(b.road,a,q,x,A.edge,z,B.edge,0,0,roadColor,[(x-A.c)/6.4,s/6.4,(A.edge-A.c)/6.4,t/6.4]);
+   if(A.l<l||B.l<L)quadRoad(b.road,a,q,A.l,l,B.l,L,0,0,roadColor,[(A.l-A.c)/6.4,s/6.4,(l-A.c)/6.4,t/6.4]);
   }else quadRoad(b.road,a,q,A.l,A.edge,B.l,B.edge,0,0,roadColor,[(A.l-A.c)/6.4,s/6.4,(A.edge-A.c)/6.4,t/6.4]);
   if(s>=7886&&s<7934){
    const x=A.edge,z=B.edge;
@@ -309,6 +488,11 @@ export function streets(seg,r,b,group,lampList,winter){
   }
   for(let side of [-1,1]){
    const edge=side>0?A.edge:A.l,edge2=side>0?B.edge:B.l;
+   if(s>=756&&s<802&&northBay(b,a,q,s,t,side,winter))continue;
+   if(side>0&&s>=926&&s<950&&northBay(b,a,q,s,t,side,winter)){
+    if(winter)rnd();
+    continue
+   }
    if(s>=32&&s<250&&gateBay(b,a,q,s,t,side,winter)){
     if(side>0)rail(b.metal,a,q,a.bank-1.72,q.bank-1.72,1.06,true);
     continue
@@ -418,14 +602,21 @@ export function streets(seg,r,b,group,lampList,winter){
   }
   if(!junction){
    const soviet=s>=3152&&s<3822;
-   if(!(s>=14&&s<54)&&(!soviet||A.n>1||s%10<4)&&A.back>1&&!(s>7450&&s<7529)&&(!tract||s%12<4||centreSolid(r,s))&&(!(quay(s)&&s<69937||s>70272&&s<71201||s>71340&&s<71543)||s%10<4)){
+   // The double centre at #1355–1370 becomes a single line before
+   // the valley. Only paint; no inferred movement permissions.
+   const taltsyDouble=s>=48164&&s<48652&&(A.leftApron??0)>.22;
+   if(!(s>=14&&s<54)&&(!soviet||A.n>1||s%10<4)&&A.back>1&&!(s>7450&&s<7529)&&(!tract||s%12<4||centreSolid(r,s)||taltsyDouble)&&(!(s>=68204&&s<68255||quay(s)&&s<69937||s>70272&&s<71201||s>71340&&s<71543)||s%10<4)){
     lines(a,q,A,B,A.c,B.c,.125,col);
-    if(!soviet&&A.back>5.5)lines(a,q,A,B,A.c-.19-A.split,B.c-.19-B.split,.125,col);
+    if(!soviet&&(A.back>5.5||taltsyDouble))lines(a,q,A,B,A.c-.19-A.split,B.c-.19-B.split,.125,col);
     if(A.split>.4&&s>=10639){
      quadRoad(b.solid,a,q,A.c-A.split,A.c-.13,B.c-B.split,B.c-.13,.055,.055,0x797970);
      rail(b.metal,a,q,A.c-.56,B.c-.56,.78,false,.1)
     }
    }
+   // An outer marked strip exists opposite the museum too. Reuse the
+   // former road edge as the separator, solid at the bus/pedestrian frontage.
+   if((A.leftApron??0)>.55&&(B.leftApron??0)>.55&&(s%10<4||s>=48372&&s<48540))
+    lines(a,q,A,B,A.leftTravelEdge,B.leftTravelEdge,.115,col);
    if(!(s>=22&&s<54)&&(s%10+10)%10<4){
     if(A.stripePitch||B.stripePitch){
      for(let i=1;i<A.n;i++)lines(a,q,A,B,A.c+i*(A.stripePitch??A.fw/A.n),B.c+i*(B.stripePitch??B.fw/A.n),.115,col);
@@ -455,8 +646,24 @@ export function streets(seg,r,b,group,lampList,winter){
   }
   s=t
  }
- if(seg===Math.floor(zeonHump.s/250))zeonPanels(r,b,winter);
+ if(seg===Math.floor(zeonHump.s/250))humpPanels(r,b,winter,zeonHump);
+ if(seg===Math.floor(schoolHump.s/250)){
+  for(const sign of [-1,1])humpPanels(r,b,winter,schoolHump,sign*schoolHump.offset)
+ }
  // Mount the lane directions on the existing right-hand lamp.
+ if(within(48294)){
+  // Through + right arrows on the moving outer lane before the
+  // museum driveway. Keep the triangles on each two-metre grade.
+  const tone=winter?0xaaa79b:0xc1bfb5;
+  for(const s of [48294,48350]){
+   const d=(width(s).edge+3.61)*.5;
+   const pt=(x,u)=>at(r.at(s+u),d+x,.019);
+   for(const u of [-2,0])quadRoad(b.paint,r.at(s+u),r.at(s+(u<0?0:1.52)),d-.083,d+.083,d-.083,d+.083,.019,.019,tone);
+   b.paint.tri(pt(-.42,1.52),pt(.42,1.52),pt(0,2.63),tone);
+   b.paint.quad(pt(.083,-.51),pt(.77,-.51),pt(.77,-.34),pt(.083,-.34),tone);
+   b.paint.tri(pt(.72,-.82),pt(1.43,-.425),pt(.72,-.03),tone)
+  }
+ }
  if(within(6426)){
   const p=r.at(6426),w=width(6426);
   b.metal.rod(at(p,w.r+.92,5.17),at(p,w.r-2.42,5.17),.043,metal,6);
@@ -486,6 +693,16 @@ export function streets(seg,r,b,group,lampList,winter){
   // OSM 12597954558 v4 (2026-08-17): crossing:markings=no.
   // Keep the crossing, sign and its driving logic; omit only the paint.
   if(s!==850)zebra(r,s,b,winter);
+  if(s===54073){
+   // Two opposed verges, both faces visible on the forward panorama.
+   const tex=boardTexture(256,256,pedestrian);
+   for(const d of [w.l-1.6,w.edge+1.6]){
+    b.metal.rod(at(a,d,0),at(a,d,3.31),.048,metal);
+    roadSign(group,a,d,3.05,-.074,.77,.77,tex)
+   }
+   continue
+  }
+  if(s===19158)elovyFrames(r,b,s);
   b.metal.rod(at(a,w.edge+.57,0),at(a,w.edge+.57,3.31),.048,metal);
   roadSign(group,a,w.edge+.57,3.05,-.074,.77,.77,boardTexture(256,256,pedestrian))
  }
@@ -529,7 +746,10 @@ export function streets(seg,r,b,group,lampList,winter){
    if(s<1120)for(let k of [-.65,.65]){const pt=r.at(s+pitch*.5),h=6.9;const x=at(pt,k,h-.34);b.metal.rod(at(p,k,h),x,.012,0x292928,3);b.metal.rod(x,at(q,k,h),.012,0x292928,3)}
    if(s>=272&&s<=340)post(w.r+.92);
    if(s>=68&&s<=238)spanWire(b,p,{l:-9.772,r:9.857});
-   else if(s!==612)spanWire(b,p,s===646?{...wireWidth,r:12.28}:wireWidth)
+   else if(s===918||s===952||s===1020)squareSpan(b,r,s);
+   // The actual return conductor is off the route axis at this merge.
+   // trolley-wire.js builds these spans on their real anchor frames.
+   else if(s!==612&&s!==1258&&s!==1292&&s!==1326)spanWire(b,p,s===646?{...wireWidth,r:12.28}:wireWidth)
   }
  }
  for(const [s,t,light] of signs)if(within(s)){

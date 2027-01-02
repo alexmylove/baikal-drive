@@ -181,7 +181,7 @@ export function footwork(root,limbs){
     // The correction of a newly landed, overextended front foot can
     // leave the trailing leg behind when the trunk changes direction.
     f.walking=gait.run<.5;
-    f.urgentTransfer=false;
+    f.urgentTransfer=false;f.catchStep=false;f.sideRoom=0;
     f.take.dx=f.dx;f.take.dz=f.dz;f.reach=0;
     f.swing=true;f.stance=false;f.swingU=0;f.duration=duration;f.recover=rest;f.armed=false;
   }
@@ -266,6 +266,23 @@ export function footwork(root,limbs){
           }
         }
       }
+      // In a sudden walking pivot, the supporting leg can sweep under
+      // either hip before the other heel lands. Take a shorter catch step
+      // on that side instead of dragging the planted foot with the torso.
+      if(plain&&f.walking&&!f.recover&&run<.5&&pivot>1.8&&vf>.08){
+        const support=feet[f===feet[0]?1:0],omega=twist/h;
+        if(support.stance){
+          const x=support.x+support.dx,z=support.z+support.dz;
+          const margin=support.side*x,remaining=(1-f.swingU)*f.duration;
+          const arc=omega*remaining;
+          const next=support.side*(x*cos(arc)+z*sin(arc)+(vf*(1-cos(arc))-vx*sin(arc))/omega);
+          if(next<0&&margin>next){
+            const shorter=f.duration*clamp((margin-.025)/(margin-next));
+            const adjusted=Math.max(.09,shorter);
+            if(adjusted<f.duration){f.duration=adjusted;f.catchStep=true;}
+          }
+        }
+      }
       const t=f.swingU=Math.min(1,f.swingU+h/f.duration),u=t*t*(3-2*t),bell=sin(PI*t);
       const settle=rest||f.recover,future=settle?0:(1-t)*f.duration+reachT;
       const toX=settle?neutralX(sd):sd*clamp(spread+sd*vx*future,.074,.228);
@@ -274,7 +291,9 @@ export function footwork(root,limbs){
       // final landing stays inside the reachable side of its own hip.
       const aim=1-Math.exp(-(settle?24:17)*h);
       f.goal.x=mix(f.goal.x,toX,aim);
-      f.goal.z=mix(f.goal.z,toZ,aim);
+      // A catch step settles nearby; don't cover a full stride in half the time.
+      const landZ=f.catchStep?clamp(toZ,f.take.z-.19,f.take.z+.19):toZ;
+      f.goal.z=mix(f.goal.z,landZ,aim);
       f.goal.yaw=angle(f.goal.yaw+angle(toeOut(sd)-f.goal.yaw)*aim);
       const airborneX=mix(f.take.x,sd*clamp(sd*f.goal.x,.068,.235),u)+sd*.019*bell*bell;
       // Once raised, guide that boot back around its own thigh. This
@@ -308,6 +327,26 @@ export function footwork(root,limbs){
       }
       f.dx=mix(f.take.dx,sd*f.reach,u);
       f.dz=f.take.dz*(1-u);
+      // A catch step shortens the forward swing. Its toe must still pass
+      // *outside* the support shoe, including the longer toe at an angle.
+      // Only carry this correction in the airborne foot’s local offset.
+      const support=feet[f===feet[0]?1:0];
+      if(plain&&!settle&&f.walking&&run<.5&&support.stance){
+        const dx=f.x+f.dx-support.x-support.dx,dz=f.z+f.dz-support.z-support.dz;
+        // An outer returning swing can approach the planted toe diagonally
+        // even without a cadence catch step. Test the separation in the
+        // support shoe's yaw frame, not just between the ankle centres.
+        const c=cos(support.yaw),s=sin(support.yaw);
+        const angledReturn=pivot>1.8&&sd*twist<0&&vf>.08&&f.duration<=.2&&t>.35&&f.take.z>.065&&
+          Math.abs(support.yaw)>.23&&sd*(dx*c-dz*s)<.215&&Math.abs(dx*s+dz*c)<.31;
+        if(f.catchStep||support.catchStep||angledReturn){
+          const overlap=1-smooth(.16,.36,Math.abs(dz));
+          const gap=sd*dx;
+          const need=overlap*clamp(.256-gap,0,.115);
+          f.sideRoom+=clamp(need-f.sideRoom,-.30*h,1.05*h);
+        }
+      }
+      f.dx+=sd*f.sideRoom*u;
       f.lift=mix(f.take.lift,0,u)+(settle?.042:mix(.085,.213,run))*bell*bell;
       f.air=bell*bell;
       f.pitch=mix(f.take.pitch,settle?0:.115+.072*run,u)-(.29+.27*run)*bell*bell;

@@ -178,7 +178,7 @@ export function clipStaticRanges(mesh,landmark=false,packed=false){
   const point=new T.Vector3();
   for(let start=base;start<limit;start+=size){
    const box=new T.Box3(),end=Math.min(limit,start+size);
-   if(landmark||spans||packed)landmarkBox(box,vertices,indices,start,end);
+   if(landmark||spans||packed||desktopTier===2)landmarkBox(box,vertices,indices,start,end);
    else for(let j=start;j<end;j++)box.expandByPoint(point.fromArray(vertices,3*indices[j]));
    if(extent)extent.union(box);
    boxes.push(box.expandByScalar(1))

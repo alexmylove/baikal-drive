@@ -1,82 +1,101 @@
-// Close static cars, written straight into the street batches. The same
-// four contact-shadow corners drive TerrainContact's actual parked boxes.
-// The numbers below are local model dimensions, not measured vehicle data.
+// Instanced parked cars share four proven silhouettes with the moving fleet.
+// Coordinates and TerrainContact's actual shade footprint are intentionally unchanged.
+import * as T from 'three';
 import {axis,at} from './mesh.js';
+import {desktopTier} from './desktop-quality.js';
+import packed from './quay-shapes.js';
 
+const dimensions=[[2.18,.887,1.482],[2.23,.876,1.571],[2.31,.936,1.82],[2.36,.949,2.036]];
+const hues=new Map([[0x18202d,0x405566],[0x252327,0x53624d],[0x263645,0x51677b]]);
+const geoCache=new Map(),normal=new T.Vector3(),paint=new T.Color(),matrix=new T.Matrix4();
+const mobile=!!globalThis.document?.documentElement?.hasAttribute?.('data-mobile');
+const material=new T.MeshStandardMaterial({color:0xffffff,roughness:.43,metalness:.21,vertexColors:true,side:T.DoubleSide});
+material.onBeforeCompile=shader=>{
+ shader.vertexShader='attribute float painted;\n'+shader.vertexShader.replace('#include <color_vertex>',
+  '#include <color_vertex>\n#if defined( USE_INSTANCING_COLOR ) && defined( USE_COLOR )\n vColor.rgb = color * mix(vec3(1.0), instanceColor, painted);\n#endif');
+};
+material.customProgramCacheKey=()=> 'quay-fleet-paint-1';
+
+let fine=null,loading=null;
+export function preloadQuayDetail(){
+ if(mobile||desktopTier>=2)return null;
+ return loading??=import('./quay-shapes-detail.js').then(m=>fine=m.default).catch(()=>null)
+}
+function bytes(s){return Uint8Array.from(atob(s),x=>x.charCodeAt(0))}
+function geometry(shape,tier){
+ const key=shape*3+tier;if(geoCache.has(key))return geoCache.get(key);
+ if(tier===0&&!fine)return geometry(shape,1);
+ const [verts,faces]=tier===0?fine[shape]:packed[shape][tier],v=bytes(verts),ib=bytes(faces),count=v.length/13;
+ const pos=new Float32Array(count*3),nor=new Float32Array(count*3),rgb=new Float32Array(count*3),mask=new Uint8Array(count);
+ for(let i=0,o=0;i<count;i++,o+=13){
+  pos.set([(v[o]+256*v[o+1])/65535-.5,(v[o+2]+256*v[o+3])/65535,(v[o+4]+256*v[o+5])/65535-.5],i*3);
+  normal.set(v[o+6]/127.5-1,v[o+7]/127.5-1,v[o+8]/127.5-1).normalize().toArray(nor,i*3);
+  paint.setRGB(v[o+9]/255,v[o+10]/255,v[o+11]/255,T.SRGBColorSpace).toArray(rgb,i*3);mask[i]=v[o+12]
+ }
+ const idx=new Uint16Array(ib.length/2);
+ for(let i=0;i<idx.length;i++)idx[i]=ib[i*2]+ib[i*2+1]*256;
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pos,3));
+ g.setAttribute('normal',new T.BufferAttribute(nor,3));g.setAttribute('color',new T.BufferAttribute(rgb,3));
+ g.setAttribute('painted',new T.BufferAttribute(mask,1,true));g.setIndex(new T.BufferAttribute(idx,1));
+ g.computeBoundingSphere();geoCache.set(key,g);return g
+}
 export function quayCar(b,origin,yaw,grade,bank,style,tint,reg,uv){
- const base=axis(...origin,yaw);
+ const shape=Math.max(0,Math.min(3,style-1)),[L,W,H]=dimensions[shape],base=axis(...origin,yaw);
  const P=(d,y,s)=>at(base,d,y+s*grade+d*bank,s);
- const wagon=style===2,suv=style===3,van=style===4,long=wagon||suv||van;
- const L=van?2.36:suv?2.31:wagon?2.23:2.18;
- const W=van?.949:suv?.936:wagon?.876:.887;
- const H=van?2.036:suv?1.82:wagon?1.571:1.482;
- const belt=van?1.126:suv?1.054:wagon?.951:.893;
- const glass=reg%2?0x2d414b:0x344653,black=0x202126,alloy=0x9e9fa0;
- const paint=b.metal,windows=b.glass;
- const ring=(w,h,tail,nose,cut)=>[
-  P(-w+cut,h,-tail),P(w-cut,h,-tail),P(w,h,-tail+cut),P(w,h,nose-cut),
-  P(w-cut,h,nose),P(-w+cut,h,nose),P(-w,h,nose-cut),P(-w,h,-tail+cut)
- ];
- const band=(a,c,batch,col,shade=1)=>{
-  for(let i=0;i<8;i++){const j=(i+1)%8;batch.quad(a[i],a[j],c[j],c[i],col,undefined,undefined,shade)}
- };
- const floor=ring(W*.93,.18,L-.061,L-.056,.164);
- const bumper=ring(W,.407,L,L,.169);
- const sill=ring(W-.024,belt,L-.077,L-.104,.196);
- band(floor,bumper,paint,suv||van?0x4c5051:tint,.36);
- band(bumper,sill,paint,tint,.62);
- const cabinStart=long?L-.16:1.57,cabinEnd=van?1.925:1.28;
- const pillarStart=long?cabinStart-.175:1.116,pillarEnd=van?1.494:.631;
- const sillW=W-.047,roofW=W-(van?.094:.173);
- const mid=ring(sillW,belt+.054,cabinStart,cabinEnd,.123);
- const roof=ring(roofW,H-.056,pillarStart,pillarEnd,.121);
- band(sill,mid,paint,tint);
- band(mid,roof,windows,glass,.6);
- const lid=ring(roofW-.035,H,pillarStart-.035,pillarEnd-.025,.108);
- band(roof,lid,paint,tint);
- paint.quad(lid[0],lid[1],lid[4],lid[5],tint);
- for(const side of [-1,1]){
-  const i=side<0?7:2,j=side<0?6:3;
-  paint.quad(lid[i],lid[j],lid[side<0?5:4],lid[side<0?0:1],tint,undefined,[0,1,0]);
-  const pillar=(bottom,top,w,col)=>{
-   const A=(z,y,d)=>P(side*(d+.013),y,z);
-   paint.quad(A(bottom-w,belt+.054,sillW),A(bottom+w,belt+.054,sillW),
-    A(top+w,H-.056,roofW),A(top-w,H-.056,roofW),col);
-  };
-  pillar(-cabinStart+.146,-pillarStart+.146,.061,tint);
-  pillar(cabinEnd-.133,pillarEnd-.133,.045,tint);
-  pillar(-.285,-.294,.052,black);
-  if(long)pillar(-1.22,-1.156,.044,black);
-  for(const z of [-1.254,.054]){
-   const y=belt-.121;
-   paint.quad(P(side*W,y,z),P(side*W,y,z+.189),P(side*W,y+.033,z+.189),P(side*W,y+.033,z),alloy);
-  }
-  for(const nose of [-1,1]){
-   const r=van||suv?.352:.312,z=nose*L*.625;
-   const face=(angle,d,radius)=>P(side*d,r+.004+Math.sin(angle)*radius,z+Math.cos(angle)*radius);
-   const count=10;
-   for(let k=0;k<count;k++){
-    const a=2*Math.PI*k/count,c=2*Math.PI*(k+1)/count;
-    const A=face(a,W+.015,r),B=face(c,W+.015,r),C=face(c,W+.021,r*.61),D=face(a,W+.021,r*.61);
-    paint.quad(A,B,C,D,black);
-    paint.tri(D,C,P(side*(W+.026),r+.004,z),k%2?alloy:0x686b72,undefined,[side*base.rx,0,side*base.rz]);
-    if(k>=count/2)paint.quad(A,B,face(c,W-.19,r),face(a,W-.19,r),0x19191b);
-   }
-  }
- }
- for(const nose of [-1,1]){
-  const y=belt-.248;
-  const panel=(x,h,w,t,col,id)=>{
-   const F=(d,height)=>P(x+d,height,nose*(L+.015-(height-.407)*(nose<0?.075:.1)/(belt-.407)));
-   const a=F(-w*.5,h),z=F(w*.5,h),c=F(w*.5,h+t),f=F(-w*.5,h+t);
-   if(id)b.paper.quad(a,z,c,f,0xffffff,uv(id));else paint.quad(a,z,c,f,col)
-  };
-  for(const k of [-1,1])panel(k*(W-.348),y,.301,.127,nose<0?0xb1242a:0xcad3d6);
-  if(nose>0)panel(0,y-.06,.819,.18,black);
-  panel(0,nose<0?y-.137:.441,.489,.108,0,'reg'+reg)
- }
- if(suv||wagon)for(const d of [-.51,.51])paint.rod(P(d,H+.048,-1.69),P(d,H+.048,.53),.046,0x35383a,4);
  const shade=(x,z)=>P(x*W*1.49,.018,z*L*1.216);
  b.shade.quad(shade(-1,-1),shade(1,-1),shade(1,1),shade(-1,1),0xffffff);
- b.quayRoofs.push(origin[1]+H)
+ b.quayRoofs.push(origin[1]+H);
+ b.quayFleetRows.push({origin,base,grade,bank,shape,tint:hues.get(tint)??tint});
+}
+
+// Temporary source-matched shell while an ordinary parked GLB is in transit.
+// Uses the same 308–326 triangle shared geometry/material as the 155 static quay vehicles.
+export function parkedColdInstance(shape,items,centre,length,width,height){
+ const o=new T.InstancedMesh(geometry(shape,2),material,items.length);o.name='Parked · immediate shell';o.userData.keep=true;o.receiveShadow=true;
+ const scl=new T.Vector3(width,height,length);
+ items.forEach((v,i)=>{matrix.copy(v.matrix).scale(scl);matrix.elements[12]-=centre.x;matrix.elements[13]-=centre.y;matrix.elements[14]-=centre.z;o.setMatrixAt(i,matrix);o.setColorAt(i,paint.setHex(hues.get(v.tint)??v.tint))});
+ o.computeBoundingSphere();let last=2;o.userData.parkBridgeDistance=d=>{const k=d<95?1:2;if(k!==last){last=k;o.geometry=geometry(shape,k);o.computeBoundingSphere()}};return o
+}
+export function emitQuayFleet(group,rows){
+ if(!rows.length)return;
+ const cells=new Map();for(const r of rows){
+  const key=r.shape+'/'+Math.floor(r.origin[0]/72)+'/'+Math.floor(r.origin[2]/72);
+  if(!cells.has(key))cells.set(key,[]);cells.get(key).push(r)
+ }
+ for(const items of cells.values()){
+  const shape=items[0].shape,[L,W,H]=dimensions[shape],lod=new T.LOD();
+  const centre=new T.Vector3();for(const r of items)centre.add(new T.Vector3(...r.origin));centre.multiplyScalar(1/items.length);
+  const reach=Math.max(...items.map(r=>Math.hypot(r.origin[0]-centre.x,r.origin[2]-centre.z)));
+  lod.name='Quay parked fleet';lod.position.copy(centre);
+  let economical=mobile||desktopTier>=2;const objects=[];
+  if(!economical)preloadQuayDetail();
+  // Hysteresis prevents toggling at a boundary. Higher mesh is already in RAM when the cell appears.
+  const add=(tier,d)=>{
+   const o=new T.InstancedMesh(geometry(shape,tier),material,items.length);
+   o.name='Quay fleet/'+shape+'/LOD'+tier;o.userData.keep=true;o.receiveShadow=true;o.castShadow=tier===0&&!economical;
+   items.forEach((r,i)=>{const a=r.base;
+    matrix.set(a.rx*2*W,0,-a.fx*2*L,a.x-centre.x,r.bank*2*W,H,-r.grade*2*L,a.y-centre.y,
+       a.rz*2*W,0,-a.fz*2*L,a.z-centre.z,0,0,0,1);
+    o.setMatrixAt(i,matrix);o.setColorAt(i,paint.setHex(r.tint))
+   });o.addEventListener('sector-dispose',()=>o.dispose());o.computeBoundingSphere();lod.addLevel(o,d,.10);objects[tier]=o
+  }
+  for(const [tier,d] of economical?[[1,0],[2,50+reach]]:desktopTier===1?[[0,0],[1,88+reach],[2,225+reach]]:[[0,0],[1,208+reach],[2,335+reach]])add(tier,d);
+  let profile=economical?2:desktopTier;
+  const update=lod.update;lod.update=function(camera){
+   const q=mobile?2:desktopTier;economical=q>=2;
+   if(q!==profile){
+    if(q<2&&!objects[0]){preloadQuayDetail();add(0,0)}
+    const bands=q>=2?[0,.001,50+reach]:q===1?[0,88+reach,225+reach]:[0,208+reach,335+reach];
+    for(const level of this.levels){const k=objects.indexOf(level.object);level.distance=bands[k]}
+    this.levels.sort((a,b)=>a.distance-b.distance);
+    if(objects[0]){objects[0].castShadow=!economical;if(economical)objects[0].geometry=geometry(shape,1)}
+    profile=q
+   }
+   if(!economical&&fine&&objects[0]&&objects[0].geometry!==geometry(shape,0)){
+    objects[0].geometry=geometry(shape,0);objects[0].computeBoundingSphere()
+   }
+   update.call(this,camera)
+  };
+  group.add(lod)
+ }
 }

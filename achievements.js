@@ -348,7 +348,15 @@ export class Achievements{
    const onFoot=previous==='walk',walk=stage?.walk;
    const position=onFoot?walk?.p:sim?.p;
    const stopped=onFoot?walk?.active&&walk.mode==='walk'&&Math.abs(walk.speed)<.04:sim&&stationary(sim);
-   if(entry?.bind&&sim&&stopped&&Number.isFinite(position?.s)&&Math.abs(entry.routeM-position.s)<100){
+   // The road sometimes bends around a square: travelling 100 m along it
+   // is not the same as standing 100 m from the visible face of a monument.
+   // Preserve the established station-based award; use exact actor-to-hit
+   // distance only for a trusted world click that passed scene occlusion.
+   const read=stage?.historyGuide?.worldReadHit,actor=onFoot?position:sim?.car;
+   const ay=onFoot?walk?.y:actor?.bodyHeight;
+   const nearbyFace=!!read&&read.id===entry?.id&&!!actor&&
+    Math.hypot(read.world.x-actor.x,read.world.y-ay,read.world.z-actor.z)<100;
+   if(entry?.bind&&sim&&stopped&&Number.isFinite(position?.s)&&(Math.abs(entry.routeM-position.s)<100||nearbyFace)){
     this.history.add(entry.id);if(this.history.size>=3)this.unlock('history')
    }
   }

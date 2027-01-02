@@ -11,15 +11,70 @@ export function terminalHeights(){
  for(let i=0;i<bytes.length;i+=3){out.fill((bytes[i+1]*256+bytes[i+2])/512-32,n,n+bytes[i]);n+=bytes[i]}
  if(n!==out.length)throw Error('terminal shore grid');return out
 }
-export function terminalTexture(){
- const [w,h]=size,grid=terminalHeights(),cells=new Float32Array((w-1)*(h-1)*4);let k=0;
+function fillTerminal(cells){
+ const [w,h]=size,grid=terminalHeights();let k=0,changed=false;
  for(let j=0;j<h-1;j++)for(let i=0;i<w-1;i++){
-  const n=j*w+i;cells[k++]=grid[n];cells[k++]=grid[n+1];cells[k++]=grid[n+w];cells[k++]=grid[n+w+1]
+  const n=j*w+i,A=grid[n],B=grid[n+1],C=grid[n+w],D=grid[n+w+1];
+  if(cells[k]!==A||cells[k+1]!==B||cells[k+2]!==C||cells[k+3]!==D)changed=true;
+  cells[k++]=A;cells[k++]=B;cells[k++]=C;cells[k++]=D
  }
+ return changed
+}
+export function terminalTexture(){
+ const [w,h]=size,cells=new Float32Array((w-1)*(h-1)*4);
+ fillTerminal(cells)
  // RGBA32F, nearest, no mip: one fetch contains the exact 4 corners.
  // WebGL2 is already required by the existing water and terrain renderer.
  const t=new T.DataTexture(cells,w-1,h-1,T.RGBAFormat,T.FloatType);
  t.magFilter=t.minFilter=T.NearestFilter;t.generateMipmaps=false;t.needsUpdate=true;return t
+}
+// The original terminal data contains the former deep bathymetry. In summer
+// align *only* its already submerged clarity area to the native emitted 4 m
+// ground. Shore clipping/displacement are unchanged; both old and new corners
+// must be deep. No second atlas, and no work/upload on an unchanged tile.
+export function summerTerminalDepth(texture,cells,seen){
+ const [w,h]=size,tw=w-1,th=h-1,data=texture.image.data;
+ let changed=false,grid=null;
+ const put=(i,j,c,y)=>{
+  if(i<0||j<0||i>=tw||j>=th)return;
+  const k=(j*tw+i)*4+c;
+  if(data[k]!==y){data[k]=y;changed=true}
+ };
+ for(const [key,c] of cells||[]){
+  const g=c.obj?.geometry,p=g?.attributes?.position;
+  if(c.obj?.visible===false||p?.count!==1681||!Number.isInteger(c.ix)||!Number.isInteger(c.iz)||seen.get(key)===g.uuid)continue;
+  const x0=c.ix*160,z0=c.iz*160;
+  if(Math.hypot(Math.max(0,Math.abs(x0+80-23093.35)-80),Math.max(0,Math.abs(z0+80-34362.96)-80))>=116)continue;
+  // Refuse a different tessellation or non-finite terrain, before publishing
+  // any part of this tile. The lattice is the existing groundMesh(160,40).
+  let valid=true;
+  for(let n=0;n<p.count;n++)if(p.getX(n)!==x0+(n%41)*4||p.getZ(n)!==z0+Math.floor(n/41)*4||!Number.isFinite(p.getY(n))){valid=false;break}
+  seen.set(key,g.uuid);if(!valid)continue;
+  grid??=terminalHeights();
+  for(let n=0;n<p.count;n++){
+   const x=p.getX(n),z=p.getZ(n),distance=Math.hypot(x-23093.35,z-34362.96);
+   // Every interpolated cell touched by a corrected vertex stays inside
+   // the shader's 122 m clarity limit (116+4√2 <122). Feather the outer ring.
+   if(distance>=116)continue;
+   const i=(x-origin[0])/4,j=(z-origin[1])/4;
+   if(i<0||j<0||i>=w||j>=h)continue;
+   const old=grid[j*w+i],live=p.getY(n);
+   // Every adjoining triangle stays fully wet, beyond the wave-amplitude
+   // gate. A changed corner can therefore never move the dry contour.
+   let wet=i>0&&j>0&&i<w-1&&j<h-1;
+   for(let v=-1;wet&&v<=1;v++)for(let u=-1;u<=1;u++)if(grid[(j+v)*w+i+u]>=-.6){wet=false;break}
+   const y=wet&&old< -3.2&&live< -3.2&&Math.abs(old-live)>.002
+    ?Math.fround(old+(live-old)*(1-T.MathUtils.smoothstep(distance,100,116))):old;
+   put(i,j,0,y);put(i-1,j,1,y);put(i,j-1,2,y);put(i-1,j-1,3,y)
+  }
+ }
+ if(changed)texture.needsUpdate=true;
+ return changed
+}
+export function restoreTerminalDepth(texture){
+ const changed=fillTerminal(texture.image.data);
+ if(changed)texture.needsUpdate=true;
+ return changed
 }
 export function terminalNear(c){
  return c.x>21540&&c.x<24460&&c.z>32900&&c.z<35740

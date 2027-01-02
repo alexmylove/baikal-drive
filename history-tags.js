@@ -29,13 +29,13 @@ export function tagGeometry(geo,b){
  const saved=[],rest=[],ix=geo.index?.array;
  for(const row of b.hRanges){
   const [id,a,n]=row;
-  if(id!=='planetarium'&&id!=='japanese-memorial'){rest.push(row);continue}
+  if(id!=='planetarium'&&id!=='japanese-memorial'&&id!=='diagnostic-centre'){rest.push(row);continue}
   if(!ix||a<0||n<=0||a%3||n%3||a+n>ix.length){geo.userData.hRanges=b.hRanges;return}
   saved.push(row)
  }
  if(!saved.length){geo.userData.hRanges=b.hRanges;return}
  for(const [id,a,n] of saved){
-  const key=id==='planetarium'?'planetariumFaces':'chapelFaces';
+  const key=id==='planetarium'?'planetariumFaces':id==='japanese-memorial'?'chapelFaces':'clinicFaces';
   (geo.userData[key]??=[]).push(ix.slice(a,a+n))
  }
  if(rest.length)geo.userData.hRanges=rest;

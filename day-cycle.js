@@ -132,6 +132,11 @@ const neutral=new T.Color(0xe4efff),blue=new T.Color(0x95b5fe);
 const eveningAir=new T.Color(0xd597a6),mixedWarm=new T.Color(),mixedHaze=new T.Color();
 const morning=new T.Color(0xffb77d),eveningWarm=new T.Color(0xff9870),roseHaze=new T.Color(0xd6acaf),dawnHaze=new T.Color(0xdac6ba),twilightBlue=new T.Color(0xc5d5fd);
 const byLampDistance=(a,b)=>a.d-b.d;
+function campIntensity(k,d){
+ const t=performance.now()*.001;
+ const flicker=1+.049*Math.sin(5.2*t)+.028*Math.sin(8.7*t+.4)+.015*Math.sin(12.1*t+1.1);
+ return k*34*flicker*(1-smooth(d,24,44))
+}
 export class DayCycle{
  constructor(light){
   this.light=light;
@@ -140,7 +145,10 @@ export class DayCycle{
    horizon:light.skyHaze??light.scene.fog.color,angleDay:0,angleSet:0,dusk:0,night:0,brightness:1,solar:1,twilightAmount:0,dawn:0,flightDusk:0}))u[k]={value:v};
   const sky=this.dome=new T.Mesh(new T.SphereGeometry(light.mobile?380:3410,48,22),new T.ShaderMaterial({
    side:T.BackSide,depthWrite:false,uniforms:u,fragmentShader:shader,
-   vertexShader:'varying vec3 ray;void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}'
+   // The desktop sky (3410 m) exceeds the mirrors' 2900 m far plane.
+   // Cap sky depth only. Preserve oblique lake/puddle clipping and mobile GLSL.
+   vertexShader:'varying vec3 ray;void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);'+
+    (light.mobile?'':'if(projectionMatrix[0][2]==0.&&projectionMatrix[1][2]==0.)gl_Position.z=min(gl_Position.z,gl_Position.w);')+'}'
   }));
   sky.name='Небо · суточный свет';sky.frustumCulled=false;sky.renderOrder=-2900;
   sky.visible=false;light.scene.add(sky);
@@ -240,6 +248,7 @@ export class DayCycle{
   // Register once via the exact fire model, so culled/unloaded shores and
   // daylight never grow the scene's point-light/shader budget.
   const shore=k>.001&&world.segments.get(286)?.g;
+  let campPower;
   const fire=shore?.visible&&shore.userData.campEmitter;
   if(fire){
    const d=(fire[0]-p.x)**2+(fire[2]-p.z)**2;
@@ -247,7 +256,13 @@ export class DayCycle{
   }
   for(let i=count;i<candidates.length;i++)pool[i].a=null;
   candidates.length=count;
-  candidates.sort(byLampDistance);
+  // A phone has only one physical local-light slot. The final stairs' new
+  // guide lamps can otherwise evict the separate campfire inside its bedding.
+  // Reserve no extra light: smoothly favour the fire only within its immediate
+  // sitting/walking pocket, giving the original ranking back before the stairs.
+  const campBias=list.length===1&&fire?8.5*(1-smooth(Math.hypot(fire[0]-p.x,fire[2]-p.z),6,8.2)):0;
+  const rank=pt=>Math.sqrt(pt.d)-(pt.a===fire?campBias:0);
+  candidates.sort(campBias?(a,b)=>rank(a)-rank(b):byLampDistance);
   // A contested slot goes dark continuously at equal distance. The ground
   // field still covers both lights, even with a one-slot phone pool.
   // Along the road the closest slot may reverse in only 1.5 m. Give
@@ -271,7 +286,7 @@ export class DayCycle{
    weights.fill(1);
    for(let i=0;i<candidates.length;i++){
     if(i===j)continue;
-    const other=candidates[i],gap=Math.sqrt(other.d)-d;
+    const other=candidates[i],gap=campBias?rank(other)-rank(pt):Math.sqrt(other.d)-d;
     if(gap>=22)break;
     const dx=other.a[0]-x,dz=other.a[2]-z;
     const along=Math.abs(dx*(p.fx??0)+dz*(p.fz??0));
@@ -283,15 +298,20 @@ export class DayCycle{
    }
    const weight=weights[weights.length-1];
    if(camp){
-    const t=performance.now()*.001;
     // Low-amplitude variation around a steady bed of coals, not a strobe.
-    const flicker=1+.049*Math.sin(5.2*t)+.028*Math.sin(8.7*t+.4)+.015*Math.sin(12.1*t+1.1);
-    lamp.intensity=k*34*flicker*(1-smooth(d,24,44))*weight
+    campPower=campIntensity(k,d);
+    lamp.intensity=campPower*weight
    }else lamp.intensity=k*(guide?8:old?42:148)*(1-smooth(d,19,45))*weight
   }
   monumentLight(world.poi,k);
   const m=world.mats;
   m?.road?.userData.streetField?.(world,p,k);
+  const campReceiver=m?.campTurf?.userData.campReceiver;
+  if(campReceiver){
+   const active=list.length===1&&fire;
+   const power=active?(campPower??campIntensity(k,Math.sqrt((fire[0]-p.x)**2+(fire[2]-p.z)**2))):0;
+   campReceiver(active,power)
+  }
   if(m)for(const v of [m.wood,m.old,m.modern])if(v?.userData.windowLight)v.userData.windowLight.value=k;
   if(m?.tree){m.tree.emissiveIntensity=1-.961*k;m.herb.emissiveIntensity=1-.942*k}
  }

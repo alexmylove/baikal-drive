@@ -11,8 +11,8 @@ const FADE=4.25;
 // Never fetch external music or change the station catalogue.
 const shoreTrack='polar-afterglow.mp3';
 // First downbeat of the sustained drum section in THIS local 296.65 s master.
-// The title fade begins on the kick; the snare follows about 1.08 s later.
-const SHORE_BEAT=139.25, SHORE_FADE=5, SHORE_NORMAL_FADE=2.8, CUT_FADE=1.8;
+// The measured first kick lands when the gull enters the visible shot.
+const SHORE_BEAT=139.225, SHORE_FADE=5, SHORE_NORMAL_FADE=2.8, SEAT_FADE=7;
 function newDeck(){
  const el=new Audio();
  el.preload='none';
@@ -410,35 +410,52 @@ export class Stereo{
   for(const n of document.querySelectorAll('[data-mix]'))n.setAttribute('aria-pressed',String(n.dataset.mix===this.program));
   this.resetUI()
  }
- // Called with *scene* seconds remaining, not predicted trip length. Only
- // the silent destination is sought. It reuses the loaded same-origin blob:
- // the normal station and the audible playhead are never repurposed for this.
- syncCinematic(left){
-  if(left===null){this.cinema=null;this.element.playbackRate=1;return}
+ // Only the muted destination may seek. The original station stays parked.
+ syncCinematic(left,dt){
+  if(left===null){
+   // Cancel before the mix has finished: reverse the symmetric envelope
+   // from its current levels without jumping either playhead.
+   const c=this.cinema,s=this.segue;
+   if(c?.mix&&s===c.mix&&!c.manual&&!c.done){
+    const d=this.deck;this.decks[this.side]=this.tail;this.tail=d;
+    this.deck.url=d.url;d.url=null;d.el.playbackRate=1;
+    s.f=1-s.f;s.last=null
+   }
+   this.cinema=null;this.element.playbackRate=1;return
+  }
   const visit=this.lakeRadio;
-  if(!Number.isFinite(left)||!visit||visit.scene!=='camp'||!this.canPlay||this.prefs.volume===0)return;
-  if(!this.cinema)this.cinema={done:false,manual:false,armed:false};
+  if(!Number.isFinite(left)||!visit)return;
+  if(!this.cinema)this.cinema={done:false,manual:false,armed:false,rate:1};
   const c=this.cinema;
   if(c.done||c.manual)return;
   if(left<=0){c.done=true;this.element.playbackRate=1;return}
+  if(!this.canPlay||this.prefs.volume===0)return;
   if(!this.deck.url||!this.deck.loaded||this.element.readyState<1)return;
   const desired=SHORE_BEAT-left,now=performance.now()/1000;
+  // A long music-off interval or a different inherited cigarette can
+  // change the remaining runway. Re-cue silently instead of racing audio.
+  if(c.armed&&!this.segue&&left>.2&&Math.abs(desired-this.element.currentTime)>Math.max(.7,left*.09))c.armed=false;
   if(!c.armed){
    if(this.segue)return; // direct-to-bench cold entrance may still be fading
-   c.armed=true;c.last=now;c.left=left;c.rate=1;
+   c.armed=true;c.last=null;
    if(Math.abs(this.element.currentTime-desired)>.20){
     const from=this.deck,d=this.blankDeck();d.track=from.track;d.position=desired;
     // Transfer URL ownership without revoking it when the old tail ends.
     d.url=from.url;from.url=null;d.loaded=true;d.el.preload='auto';
     d.el.src=d.url;d.el.loop=true;d.el.currentTime=desired;this.decks[this.side]=d;
-    this.beginSegue(from,CUT_FADE,false,0);this.startDeck(d)
+    this.beginSegue(from,Math.min(SEAT_FADE,left*.85),false,0);
+    c.mix=this.segue;this.startDeck(d)
    }
   }
-  const elapsed=now-c.last;
-  if(elapsed>=.24){
-   // Track a slow simulation without skipping notes. Ignore suspension gaps.
-   if(elapsed<1.2)c.rate=Math.max(.35,Math.min(1.05,(c.left-left)/elapsed));
-   c.last=now;c.left=left
+  // Measure simulation speed independently of changing seat estimates.
+  if(c.last===null){c.last=now;c.advanced=0}
+  else if(Number.isFinite(dt)){
+   c.advanced+=dt;
+   const elapsed=now-c.last;
+   if(elapsed>=.35){
+    if(elapsed<1.2)c.rate=Math.max(.35,Math.min(1,c.advanced/elapsed));
+    c.last=now;c.advanced=0
+   }
   }
   const el=this.element;
   if(el.seeking||el.paused)return;
@@ -447,8 +464,11 @@ export class Stereo{
   if(this.segue?.f===0&&Math.abs(error)>.15&&now-(c.seekAt??-10)>.35){
    c.seekAt=now;el.currentTime=desired;return
   }
-  const rate=Math.max(.35,Math.min(1.15,c.rate+error*.85));
-  if(Math.abs(el.playbackRate-rate)>.008)el.playbackRate=rate
+  // Spread landing corrections over the remaining phrase. Tighten only
+  // at the actual last puff, with the original tempo back at visible entry.
+  const adjust=Math.max(-.12,Math.min(.12,error*2/Math.max(1,left)));
+  const rate=Math.max(.35,c.rate+adjust);
+  if(Math.abs(el.playbackRate-rate)>.003)el.playbackRate=rate
  }
  refresh(){
   this.syncLakeRadio();this.syncPilotRadio();this.connect();this.volume();
@@ -458,6 +478,7 @@ export class Stereo{
    if(this.tail&&this.segue?.wasPlaying&&this.tail.el.paused&&!this.tail.el.ended)this.startDeck(this.tail)
   }else{
    if(this.segue)this.segue.last=null;
+   if(this.cinema)this.cinema.last=null;
    for(const d of this.audibleDecks()){d.ticket++;d.waiting=false;d.el.pause()}
   }
   this.paint()

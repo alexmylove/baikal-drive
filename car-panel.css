@@ -208,9 +208,21 @@ html:not([data-mobile]) #hud #shortcuts:has(#keyList:not([hidden]) #carPriority)
 @media(max-height:820px) and (min-height:621px){
  html:not([data-mobile]) body:not(.cockpit) #hud:has(#next:not([hidden])) #shortcuts:has(#keyList:not([hidden]) #carPriority){margin-top:60px}
 }
-/* At very short desktop windows allow the entire card to scroll rather
-   than clipping primary controls; normal desktop panels stay pinned. */
+/* Short desktop windows: reset/repair, smoke and exit remain above the
+   scrollable secondary controls. The original entire-card fallback is kept
+   only when the desktop core is unavailable. */
 @media(max-height:620px){
- html:not([data-mobile]) #hud #keyList:has(#carPriority){overflow-y:auto}
+ html:not([data-mobile]) #hud #keyList:has(#carPriority):not(:has(#carCore)){overflow-y:auto}
  #keyList #carGroups{flex:none;overflow:visible}
+}
+@media(max-height:720px){
+ html:not([data-mobile]) #hud #keyList:has(#carCore){overflow:hidden;padding:2px 0 1px}
+ #keyList #carCore{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;flex:none;min-width:0;padding:0 0 2px;border-bottom:1px solid #fff2}
+ #carCore :is(#carServiceHere,.cab-row,#stepOutside){grid-column:1/-1;min-width:0}
+ #keyList #carCore #carService{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #keyList #carCore .cab-row{margin:0;grid-template-columns:minmax(0,.8fr) repeat(2,minmax(0,1fr));align-items:center}
+ #keyList #carCore .cab-row b{grid-column:auto;text-align:center}
+ #keyList #carCore :is(.car-button,#carService button,.cab-row button){gap:5px;padding:4px 5px;min-width:0;min-height:30px;line-height:16px}
+ #keyList #carShortScroll{display:block;flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#ffffff42 transparent}
+ #keyList:has(#carCore) #carGroups{flex:none;overflow:visible}
 }

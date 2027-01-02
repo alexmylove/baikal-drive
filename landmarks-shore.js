@@ -5,6 +5,7 @@ import {rng,clamp,smooth,mix} from './route.js';
 import {shoreGround} from './coast-level.js';
 import {wallInner,wallOuter,isRetained,hasParapet,bermWidth,shingleProfile} from './landmarks-shore-level.js';
 import {bush,birch} from './verge.js';
+import {desktopTier} from './desktop-quality.js';
 
 export const shoreGaps=[
   [65544,65556,29,54],[66018,66056,43,85],
@@ -352,7 +353,32 @@ function foreshore(world,b,index,start,finish){
 export function nikolaForeshore(world,b,index){
   foreshore(world,b,index,65060,66723);
 }
+// Nine successive 2026 panorama positions show the dry, wooded
+// lakeward slope just before the village entrance. The previous narrow
+// beach clearance removed every tree here. Maintain an open view through
+// the last widely spaced trunks; actual individual roots remain approximate.
+function approachBirches(world,b,index){
+  const r=world.route,lo=index*250,hi=lo+250;
+  if(hi<=67998||lo>68250)return;
+  const row=[68000,68008,68015,68024,68032,68039,68047,68054,
+    68063,68071,68079,68086,68094,68101,68109,68116,68124,68132,
+    68140,68148,68157,68165,68173,68181,68189,68197,68206,68218,68238,68247];
+  const add=(s,d,h,kind)=>{
+    if(s<lo||s>=hi||blocked(s,d,.65))return;
+    const q=r.at(s,d),y=world.contactGround(q.x,q.z,r.past(q.x,q.z,s));
+    if(q.bank-d<3.6||y<1.17)return;
+    const random=rng(Math.round(s*100)^Math.imul(Math.round(d*100),31));
+    birch(b,[q.x,y-.13,q.z],h,kind,random,!world.mobile&&desktopTier<2,world.winter)
+  };
+  for(let i=0;i<row.length;i++){
+    const s=row[i],random=rng(27655+i*211),d=7.65+random()*2.15;
+    add(s,d,9.3+random()*6.6,i===8||i===17||i===22?3:1);
+    // Fewer second-row stems where the 2026 views open onto the lake.
+    if(i%3===0&&s<68206)add(s+3.1,d+3.15,9.6+random()*4.1,i%2?1:3)
+  }
+}
 export function shoreDetails(world,b,g,index){
   foreshore(world,b,index,67162,71623);
+  approachBirches(world,b,index)
 }
 

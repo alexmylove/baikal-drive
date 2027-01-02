@@ -77,7 +77,7 @@ const plane=[
  (x,y,z)=>y-.645-.18*(-x-.407)
 ];
 const candidates=/^(?:Frame_(?:CandyWhite|Seal|BlackPiano|Steel|BlackTrim|Alloy|BrightChrome|Letters|Retroreflective|Amber|Garnet|Ruby)|OwnerPlate_R|Crystal_Rear_[LR]_RedPMMA)$/;
-function partition(layer){
+function* partitionSteps(layer,sliced=false){
  const {geo,world}=layer,idx=geo.index.array;
  const fixed=[],mobile=[],points=[],cuts=[],size=world.length/3;
  const bits=new Uint16Array(size);
@@ -103,6 +103,7 @@ function partition(layer){
  }
  function fan(out,poly){for(let i=2;i<poly.length;i++)out.push(poly[0],poly[i-1],poly[i])}
  for(let k=0;k<idx.length;k+=3){
+  if(sliced&&k%3072===0)yield;
   const a=idx[k],b=idx[k+1],c=idx[k+2];
   if(world[a*3+2]<1.742&&world[b*3+2]<1.742&&world[c*3+2]<1.742){
    fixed.push(a,b,c);continue
@@ -130,7 +131,13 @@ function partition(layer){
  }
  if(!mobile.length)return null;
  const Index=size+cuts.length>65535?Uint32Array:Uint16Array;
+ if(sliced)yield;
  return {fixed:new T.BufferAttribute(new Index(fixed),1),mobile:new T.BufferAttribute(new Index(mobile),1),cuts,size}
+}
+function partition(layer){
+ const job=partitionSteps(layer);let result;
+ do{result=job.next()}while(!result.done);
+ return result.value
 }
 
 // Geometry is only allocated after a broken boot latch. The original
@@ -200,6 +207,13 @@ export function bootHinge(rig){
  function prime(layer){
   if(eligible(layer))plan(layer)
  }
+ function* primeSteps(layer){
+  if(eligible(layer)&&!plans.has(layer.geo.index)){
+   const index=layer.geo.index;
+   const result=yield* partitionSteps(layer,true);
+   if(layer.geo.index===index)plans.set(index,result)
+  }
+ }
  let liner,last=-1;
  function sync(layers,refine){
   for(const layer of layers){
@@ -234,5 +248,5 @@ export function bootHinge(rig){
   if(liner){liner.removeFromParent();liner.geometry.dispose();liner.material.dispose();liner=null}
   panels.clear();last=-1;
  }
- return {sync,pose,reset,prime}
+ return {sync,pose,reset,prime,primeSteps}
 }

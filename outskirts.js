@@ -2,7 +2,7 @@
 // from data/strip.json, © OpenStreetMap contributors (ODbL 1.0).
 // Architectural details are reconstructed. See qa/physics/outer.md.
 import * as T from 'three';
-import {axis, at, Batch, boardTexture, roadSign} from './mesh.js';
+import {axis, at, Batch, boardTexture, roadSign, normal} from './mesh.js';
 import {rng, mix, smooth} from './route.js';
 import {parkingRows} from './vehicle-park.js';
 import {tractEntrance} from './lake-fixtures.js';
@@ -567,8 +567,8 @@ const tract=[
   [44,1484958306,1,'store',0xc49772,0x883b32],
   [47,1344335382,3,'aura',0x4b565f,0x282f38,'AURA'],
   [49,769565379,1,'service',0x939b9e,0x345665],
-  [49,769565357,2,'restaurant',0xe2cbae,0x863328,'ПЕКИН'],
-  [49,769565347,3,'centre',0xd3cabb,0x2d5f86,'ТЦ БАЙКАЛ'],
+  [49,769565357,5,'peking',0xa4372b,0x813126,'ПЕКИН'],
+  [49,769565347,3,'centre',0xe8d8b8,0x90372b,'ТЦ БАЙКАЛ'],
   [50,769565448,2,'store',0xc9d2d3,0x5d635f],
   [50,769565385,2,'office',0xb7af9e,0x494647],
   [51,769565344,2,'shop',0x929697,0x7d4230],
@@ -578,6 +578,51 @@ const tract=[
   [53,769565419,1,'service',0xb9c0c4,0x495767],
   [53,1366226416,2,'office',0xdbd8d1,0x677983]
 ];
+
+// Kuznetsovoy 14. The road sees shops and one tall row of arches.
+// Keep the original overall wall height and the ground-level contacts.
+function marketArch(b,p,x,step,i){
+  const w=step-.93,h=5.28,y=5.41,spring=y+h-w*.5;
+  rect(b.solid,p,x,y-.16,.062,w+.32,h+.32,cream);
+  pane(b,p,x,y,.088,w,h,i%4,0xc0d0dc);
+  rect(b.metal,p,x,y,.106,.08,h,aluminium);
+  rect(b.metal,p,x,spring,.106,w,.083,aluminium);
+  // Clip the two corners of the shared glass atlas with a masonry reveal.
+  const cap=t=>at(p,x+w*.5*Math.sin(t),spring+w*.5*Math.cos(t),-.132);
+  for(let k=-4;k<4;k++){
+    const a=cap(k*Math.PI/8),c=cap((k+1)*Math.PI/8);
+    b.solid.quad(a,c,[c[0],p.y+y+h+.17,c[2]],[a[0],p.y+y+h+.17,a[2]],cream)
+  }
+  rect(b.solid,p,x,y-.24,.135,w+.5,.18,cream)
+}
+
+function marketRoof(b,plan,y,wall){
+  const [a,c,e,d]=plan,tile=top(b,0xa3372a);
+  const point=(u,v,h)=>[
+    mix(mix(a[0],c[0],u),mix(d[0],e[0],u),v),y+h,
+    mix(mix(a[1],c[1],u),mix(d[1],e[1],u),v)
+  ];
+  // Two long gabled wings and a steeper central cap. All eaves stay on plan.
+  const slopes=(u,v,h)=>{
+    const l=point(u,0,0),r=point(v,0,0),L=point(u,1,0),R=point(v,1,0);
+    const m=point(u,.5,h),n=point(v,.5,h);
+    b.metal.quad(l,m,n,r,tile);
+    b.metal.quad(R,n,m,L,tile);
+    return [[l,m,L],[r,n,R]]
+  };
+  const [west,left]=slopes(0,.41,4.35),[right,east]=slopes(.59,1,4.35);
+  const [peakL,peakR]=slopes(.485,.515,12.6);
+  const face=(l,m,r,color)=>{
+    const n=T.Triangle.getNormal(new T.Vector3(...l),new T.Vector3(...m),new T.Vector3(...r),new T.Vector3());
+    b.solid.tri(l,m,r,color,undefined,n.toArray())
+  };
+  for(const [w,t] of [[left,peakL],[peakR,right]]){
+    face(w[0],w[1],t[1],tile);face(w[0],t[1],t[0],tile);
+    face(t[2],t[1],w[1],tile);face(t[2],w[1],w[2],tile)
+  }
+  face(west[2],west[1],west[0],wall);
+  face(east[0],east[1],east[2],wall)
+}
 
 function storefront(b,p,x,w,y,shade){
   const n=Math.max(2,Math.ceil(w/1.53));
@@ -596,13 +641,89 @@ function portal(b,p,x,width,tint,h){
   }
 }
 
+// Kuznetsovoy 11. Four estimated window rows over the existing storefront.
+// The deck joint keeps the original ground-level walls and column contacts.
+function peking(b,plan,floors,wall,trim,sign){
+  const joint=9.995,storey=3.08,H=4.04+(floors-1)*storey+1.54;
+  const band=0xebd2a7,gold=0xe0b05f,ivory=0xfff8ea;
+  const base=shell(b,plan,joint,wall,(p,w)=>{
+    const front=Math.cos(p.h)<-.68,side=Math.sin(p.h)>.68;
+    const n=Math.max(1,Math.round(w/3.81)),step=w/n;
+    rect(b.solid,p,0,joint,0,w,H-joint,wall,undefined,.8);
+    // Keep the original display bays, entrance, and parking-side piers.
+    if(front||side){
+      for(let i=0;i<n;i++){
+        const x=(i+.5)*step-w/2;
+        storefront(b,p,x,step-.263,.42,i%3===1?0xb7cdce:0xe9eff1);
+        box(b.solid,p,x-step*.5,0,.235,.268,joint-1.49,.47,trim)
+      }
+    }
+    const main=front&&w>27;
+    if(main){
+      const w0=Math.min(9.35,w*.6);
+      box(b.solid,p,0,.04,.32,w0,3.16,.671,trim);
+      b.solid.contact?.box(...at(p,0,.04,-.32),p.h,w0,.671,2,'shop-door');
+      ribbon(b,p,0,.21,.671,w0-.35,2.743,Math.round(w0/1.25));
+      portal(b,p,0,w0+.34,band,3.26);
+      // Shallow arch above the existing canopy, inside its outer edge.
+      const radius=w0*.5+.14;
+      const lip=t=>at(p,t*radius,3.56+.66*(1-t*t),-2.045);
+      for(let i=0;i<10;i++){
+        const a=i/5-1,c=(i+1)/5-1;
+        b.solid.quad(at(p,a*radius,3.46,-2.045),at(p,c*radius,3.46,-2.045),lip(c),lip(a),band)
+      }
+    }
+    for(let j=0;j<floors-1;j++){
+      const y=4.04+j*storey;
+      box(b.solid,p,0,y-.33,.088,w+.04,.337,.27,band);
+      if(!front&&!side)continue;
+      for(let i=0;i<n;i++){
+        const x=step*(i+.5)-w*.5,span=Math.min(2.04,step-.6);
+        rect(b.solid,p,x,y+.367,.056,span,1.97,ivory);
+        pane(b,p,x,y+.475,.086,span-.218,1.745,4+(i+j)%4,0xc3d3de);
+        rect(b.metal,p,x,y+.475,.111,.063,1.745,ivory);
+        rect(b.solid,p,x,y+.31,.122,span+.11,.104,band)
+      }
+    }
+    box(b.solid,p,0,H-1.64,.106,w+.06,.273,.342,band);
+    rect(b.solid,p,0,H-1.36,.063,w,1.23,trim);
+    for(const dy of [-1.29,-.267])rect(b.metal,p,0,H+dy,.108,w,.083,gold);
+    if(front||side){
+      // A simple original stepped border, leaving the central name clear.
+      for(let i=0;i<n;i++){
+        const x=step*(i+.5)-w*.5;
+        if(main&&Math.abs(x)<6.2)continue;
+        rect(b.metal,p,x,H-.914,.119,step*.73,.135,gold);
+        rect(b.metal,p,x,H-.779,.119,step*.32,.252,gold)
+      }
+    }
+    if(main)label(b,p,0,H-.746,.31,8.6,1.27,sign,'#f1c265',768);
+    box(b.metal,p,0,H-.121,.106,w+.09,.167,.41,top(b,trim))
+  });
+  // The rear is recessed. Stop both hips inside their respective wings.
+  const e=plan.map(([x,z])=>[x,base+H,z]);
+  const ridge=t=>[mix(e[7][0],e[6][0],t)-1.977,base+H+3.46,mix(e[7][2],e[6][2],t)+6.506];
+  const l=ridge(.18),r=ridge(.82),tile=top(b,0xa93429);
+  const slope=(a,c,d)=>{
+    const n=normal(a,c,d);
+    b.metal.tri(a,c,d,tile,undefined,n[1]<0?n.map(v=>-v):n)
+  };
+  slope(e[7],e[0],l);slope(e[0],e[1],l);slope(e[1],e[2],l);
+  slope(e[2],e[3],r);slope(e[2],r,l);slope(e[3],e[4],r);
+  slope(e[4],e[5],r);slope(e[5],e[6],r);
+  slope(e[6],e[7],l);slope(e[6],l,r)
+}
+
 function commercial(b,row){
   const [,id,floors,kind,wall,trim,sign]=row,plan=plans[id];
+  if(id===769565357)return peking(b,plan,floors,wall,trim,sign);
   const service=kind==='service',aura=kind==='aura',market=kind==='market';
   const big=kind==='centre'||kind==='restaurant'||aura;
+  const baikal=id===769565347;
   const hotel=kind==='hotel',office=kind==='office',glass=aura||kind==='showroom';
   const storey=service?4.42:hotel?3.13:market?3.25:big?4.24:3.58;
   const H=floors*storey+(sign?1.515:.69);
+  if(id===769565344)return knightsCourt(b,plan,H);
   const height=shell(b,plan,H,wall,(p,w)=>{
     if(w<2.78)return;
     const facing=Math.cos(p.h)<-.68;
@@ -642,7 +763,8 @@ function commercial(b,row){
         box(b.metal,p,x-step*.5,0,.187,.241,H-1.42,.315,trim);
       }else{
         storefront(b,p,x,step-.263,.42,i%3===1?0xb7cdce:0xe9eff1);
-        for(let j=1;j<floors;j++){
+        if(baikal)marketArch(b,p,x,step,i);
+        else for(let j=1;j<floors;j++){
           const y=j*storey+.53;
           if(i%5!==4||big)ribbon(b,p,x,y,.087,step-.282,storey-1.22,2);
           box(b.metal,p,x,y-.39,.152,step,.25,.35,trim);
@@ -679,6 +801,40 @@ function commercial(b,row){
         at(p,-w*.5,y+1.23,1.24),top(b,trim));
     }
   });
+ if(id===769565448){
+  // Melnik, 11B. Estimated rooftop silhouette inside the mapped shell.
+  // Emit faces only: the existing house owns its complete ground contact.
+  const [a,v]=plan.map(([x,z])=>[x,height+H,z]),dx=v[0]-a[0],dz=v[2]-a[2],len=Math.hypot(dx,dz);
+  const cx=a[0]+(9*dx-3.65*dz)/len,cz=a[2]+(9*dz+3.65*dx)/len;
+  const u=Math.cos(-.54),w=Math.sin(-.54);
+  const P=(x,y,z)=>[cx+u*x-w*z,a[1]+y,cz+w*x+u*z];
+  const drum=(i,y,r)=>P(r*Math.cos(i*Math.PI/6),y,r*Math.sin(i*Math.PI/6));
+  for(let i=0;i<12;i++){
+   b.solid.quad(drum(i,-.12,2.1),drum(i,4.7,1.98),drum(i+1,4.7,1.98),drum(i+1,-.12,2.1),0xf3efe4);
+   b.solid.quad(drum(i,4.7,1.98),drum(i,4.84,2.04),drum(i+1,4.84,2.04),drum(i+1,4.7,1.98),0xe0dcd2)
+  }
+  const cap=[[-2.15,-2.15],[-2.15,2.15],[2.15,2.15],[2.15,-2.15]].map(([x,z])=>P(x,4.84,z));
+  b.solid.quad(...cap.slice().reverse(),0x733727);
+  const peak=P(0,6.65,0);
+  for(let i=0;i<4;i++){
+   const j=(i+1)%4;
+   b.solid.tri(cap[i],cap[j],peak,0xa53325,undefined,[[-u*.644,.765,-w*.644],[-w*.644,.765,u*.644],[u*.644,.765,w*.644],[w*.644,.765,-u*.644]][i]);
+   const angle=Math.PI*(.25+i*.5),c=Math.cos(angle),s=Math.sin(angle);
+   const vane=(r,t,z)=>P(r*c-t*s,2.72+r*s+t*c,z);
+   const edge=z=>[[0,-.074],[3.3,-.155],[3.3,.155],[0,.074]].map(([r,t])=>vane(r,t,z));
+   const f=edge(-2.39),back=edge(-2.26),ink=0x221f1c;
+   b.solid.quad(...f.slice().reverse(),ink);
+   b.solid.quad(...back,ink);
+   for(let k=0;k<3;k++){
+    b.solid.quad(f[k],f[k+1],back[k+1],back[k],ink)
+   }
+  }
+  const hub=(i,z)=>P(.23*Math.cos(i*Math.PI/4),2.72+.23*Math.sin(i*Math.PI/4),z);
+  for(let i=0;i<8;i++){
+   b.solid.quad(hub(i,-2.46),hub(i+1,-2.46),hub(i+1,-1.89),hub(i,-1.89),0x302a25);
+   b.solid.tri(hub(i+1,-2.46),hub(i,-2.46),P(0,2.72,-2.46),0x302a25,undefined,[w,0,-u])
+  }
+ }
   if(hotel){
     const [a,c,e,d]=plan;
     const point=(u,v)=>{
@@ -692,6 +848,7 @@ function commercial(b,row){
     b.metal.quad(p0,r0,r1,p1,roof);b.metal.quad(p2,r1,r0,p3,roof);
     b.metal.tri(p0,p3,r0,roof);b.metal.tri(p1,r1,p2,roof);
   }
+  if(baikal)return marketRoof(b,plan,height+H,wall);
   // Small rooftop cabinets and vent caps break up an otherwise flat skyline.
   if(floors>1&&!hotel){
     const x=plan.reduce((s,v)=>s+v[0],0)/plan.length;
@@ -790,6 +947,92 @@ function aisle(part,row){
     if(i===n-1)rim(d,c);
   }
 }
+// 11V, Rytsarskiy Dvor. Reuse the two mapped shop thresholds and stairs.
+// Tower proportions and the plain shield are approximations, not a copied crest.
+function knightsCourt(b,plan,H){
+  const stone=0xc9a677,light=0xe0c598,shade=0x9f7952,iron=0x322c27;
+  shell(b,plan,H,stone,(p,w)=>{
+    // The short recessed return is not an entrance. The two long road faces
+    // are plan[8..9] and plan[10..11], in the shell's clockwise iteration.
+    const facing=Math.cos(p.h)<-.68,side=Math.sin(p.h)>.68;
+    const n=Math.max(1,Math.round(w/3.81)),step=w/n;
+    const door=facing&&w>14;
+    const front=door&&p.z<(plan[9][1]+plan[10][1])/2;
+    rect(b.solid,p,0,H-.42,.035,w,.27,shade);
+    rect(b.solid,p,0,.49,.086,w,.26,light);
+    // Keep the original ground-floor panels as stone facing. These faces
+    // also define the narrow contact strip in terrain-contact.js.
+    if(facing||side){
+      for(let i=0;i<n;i++)rect(b.solid,p,(i+.5)*step-w/2,.42-.045,.062,step-.263+.12,2.973,i%2?stone:0xc2a070)
+    }
+    if(!front){
+      if(facing||side){
+        for(let i=0;i<n;i++){
+          const x=(i+.5)*step-w/2;
+          for(let j=0;j<2;j++){
+            if(!j&&door&&Math.abs(x)<3.15)continue;
+            const y=1.04+j*3.58;
+            rect(b.metal,p,x,y-.11,.082,step*.53,2.13,light);
+            pane(b,p,x,y,.095,step*.47,1.91,(i+4*j)%12)
+          }
+        }
+      }
+      if(!door)return
+    }
+    const width=5.07;
+    box(b.solid,p,0,.04,.32,width,3.16,.671,shade);
+    b.solid.contact?.box(...at(p,0,.04,-.32),p.h,width,.671,2,'shop-door');
+    if(!front){
+      ribbon(b,p,0,.21,.671,width-.35,2.743,4);
+      portal(b,p,0,width+.34,shade,3.26);
+      return
+    }
+    tractEntrance(b.solid,p,0,width+.34);
+    const spring=3.26,span=2.32,outer=2.78;
+    for(const s of [-1,1]){
+      box(b.metal,p,s*((width+.34)/2-.16),0,1.7,.139,spring,.139,shade);
+      rect(b.solid,p,s*2.52,.38,.68,.39,spring-.38,light)
+    }
+    // Closed portcullis. Keep the existing door collider and landing clear.
+    rect(b.metal,p,0,.16,.68,2*span,spring-.16,iron);
+    const arc=(t,r,z)=>at(p,r*Math.cos(t),spring+r*Math.sin(t),-z);
+    for(let i=0;i<13;i++){
+      const a=i*PI/13,c=(i+1)*PI/13;
+      b.solid.tri(at(p,0,spring,-.68),arc(a,span,.68),arc(c,span,.68),iron,undefined,[-p.fx,0,-p.fz]);
+      b.solid.quad(arc(a,span,1.8),arc(a,outer,1.8),arc(c,outer,1.8),arc(c,span,1.8),i%2?stone:light);
+      b.solid.quad(arc(a,span,.03),arc(a,span,1.8),arc(c,span,1.8),arc(c,span,.03),shade);
+      b.solid.quad(arc(a,outer,1.8),arc(a,outer,.03),arc(c,outer,.03),arc(c,outer,1.8),stone)
+    }
+    for(let i=-5;i<=5;i++){
+      const x=i*.422;
+      rect(b.metal,p,x,.23,.704,.083,spring-.23+Math.sqrt(span*span-x*x)-.1,0x806951)
+    }
+    for(let y=.74;y<spring+span;y+=.74){
+      const half=Math.sqrt(span*span-Math.max(0,y-spring)**2);
+      rect(b.metal,p,0,y,.728,2*half-.09,.084,0x917456)
+    }
+    rect(b.solid,p,0,6.17,.12,8.52,1.37,0x633827);
+    b.solid.tri(at(p,-1,6.17,-.12),at(p,0,5.75,-.12),at(p,1,6.17,-.12),0x633827,undefined,[-p.fx,0,-p.fz]);
+    label(b,p,0,6.86,.165,8.16,1.09,'РЫЦАРСКИЙ ДВОР','#ffe3aa',512);
+    for(const s of [-1,1]){
+      const x=s*(w/2-2.27),z=2.31;
+      const ring=(i,y,r)=>at(p,x+r*Math.cos(i*PI/6),H+y,z-r*Math.sin(i*PI/6));
+      const peak=at(p,x,H+6.34,z);
+      for(let i=0;i<12;i++){
+        const a=i*PI/6+PI/12,dx=Math.cos(a),dz=Math.sin(a);
+        for(let j=0;j<4;j++){
+          const low=-.08+j*.6925,high=low+.6925;
+          b.solid.quad(ring(i,low,1.89),ring(i,high,1.89),ring(i+1,high,1.89),ring(i+1,low,1.89),
+            (i+j)%3?stone:0xc2a070,undefined,null,.94)
+        }
+        b.solid.quad(ring(i,2.69,1.89),ring(i,3,2.15),ring(i+1,3,2.15),ring(i+1,2.69,1.89),light);
+        b.solid.tri(ring(i,3,2.15),peak,ring(i+1,3,2.15),0x564744,undefined,
+          [.85*(p.rx*dx-p.fx*dz),.528,.85*(p.rz*dx-p.fz*dz)])
+      }
+    }
+  })
+}
+
 function parking(part,i){
   const {world,group,winter}=part,r=world.route;
   const inSection=row=>Math.floor(row[0]/250)===i;

@@ -1,11 +1,29 @@
 import {setHistoryItems} from './history-tags.js';
 import {HistoryPicker} from './history-pick.js';
 let catalogue,job;
-export function loadHistory(){return job??=fetch(new URL('heritage.json?v=r139-shore',import.meta.url)).then(async r=>{
- if(!r.ok)throw Error('HTTP '+r.status);const data=await r.json();if(data.version!==1||!Array.isArray(data.items))throw Error('Неизвестный каталог');
- const rows=data.items.filter(x=>x.id&&x.title&&x.text&&Number.isFinite(x.routeM));catalogue=new Map(rows.map(x=>[x.id,x]));setHistoryItems(rows)
-}).catch(e=>{console.warn('Исторический гид временно недоступен:',e);catalogue=new Map();job=null})}
+// The guide is optional but an initial transient fetch failure must not silently
+// remove the entire directory for a trip. A healthy request remains one fetch.
+async function readHistory(retry){
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),retry?2500:5000);
+ try{
+ const r=await fetch(new URL('heritage.json?v=r236-integrated',import.meta.url),retry?{signal:controller.signal,cache:'reload'}:{signal:controller.signal});
+ if(!r.ok){const e=Error('HTTP '+r.status);e.historyNoRetry=!(r.status===408||r.status>=500);throw e}
+ const data=await r.json();if(data?.version!==1||!Array.isArray(data.items))throw Error('Неизвестный каталог');
+ return data.items.filter(x=>x.id&&x.title&&x.text&&Number.isFinite(x.routeM))
+ }finally{clearTimeout(timer)}
+}
+export function loadHistory(){return job??=(async()=>{
+ let rows;
+ try{rows=await readHistory(false)}catch(e){
+  if(e?.historyNoRetry)throw e;
+  await new Promise(resolve=>setTimeout(resolve,150));rows=await readHistory(true)
+ }
+ catalogue=new Map(rows.map(x=>[x.id,x]));setHistoryItems(rows)
+})().catch(e=>{console.warn('Исторический гид временно недоступен:',e);catalogue=new Map();setHistoryItems([]);job=null})}
 function el(type,cls,text){const n=document.createElement(type);if(cls)n.className=cls;if(text)n.textContent=text;return n}
+// Keep short Russian linking words with their following word in article copy.
+// Do not change catalogue text, pre-existing nonbreaking spaces, captions or links.
+function articleText(s){return s.replace(/(?<![\p{L}\p{N}\-−‑–—])(?:а|без|в|во|для|до|за|и|из|к|ко|на|над|не|но|о|об|обо|от|по|под|при|про|с|со|у)( +)(?=\S)/giu,m=>m.replace(/ /g,'\u00a0'))}
 function url(raw,local=false){try{if(!raw)return null;const u=new URL(raw,import.meta.url);
  if(local)return u.origin===location.origin&&u.pathname.startsWith(new URL('assets/history/',import.meta.url).pathname)?u.href:null;
  return u.protocol==='https:'||u.protocol==='http:'?u.href:null
@@ -36,7 +54,7 @@ function cardDOM(){
  const d=el('dialog','history-card');d.id='history-card';d.setAttribute('aria-labelledby','history-title');d.setAttribute('aria-describedby','history-text');
  const close=el('button','history-close');close.append(icon('close'),el('span',null,'Закрыть'));close.type='button';close.setAttribute('aria-label','Закрыть справку'); const actions=el('div','history-actions');actions.tabIndex=-1;actions.append(close);
  const pan=el('article','history-page'),title=el('h3','history-title'),body=el('div','history-text'),fig=el('figure','history-figure'),frame=el('div','history-photo-frame'),img=new Image(),caption=el('figcaption','history-caption'),pager=el('div','history-pager'),ref=el('a','history-photo-ref'),src=el('details','history-sources'),sum=el('summary',null,'Источники и фотографии'),list=el('ul'),prev=el('button'),next=el('button'),count=el('span');
- title.id='history-title';body.id='history-text';img.loading='lazy';img.decoding='async';prev.type=next.type='button';prev.setAttribute('aria-label','Предыдущая фотография');next.setAttribute('aria-label','Следующая фотография');
+ title.id='history-title';body.id='history-text';pan.tabIndex=0;pan.setAttribute('aria-labelledby',title.id);img.loading='lazy';img.decoding='async';prev.type=next.type='button';prev.setAttribute('aria-label','Предыдущая фотография');next.setAttribute('aria-label','Следующая фотография');
  prev.append(icon('prev'));next.append(icon('next'));pager.append(prev,count,next);src.append(sum,list);img.draggable=false;frame.append(img);fig.append(frame,pager,caption);count.setAttribute('aria-live','polite');count.setAttribute('aria-atomic','true');ref.append(el('span',null,'Фото на сайте источника'),icon('external'));ref.target='_blank';ref.rel='noopener noreferrer';ref.hidden=true;pan.append(title,body,fig,ref,src);d.append(actions,pan);document.body.append(d);
  return {d,pan,close,title,body,fig,frame,img,caption,pager,ref,src,list,prev,next,count}
 }
@@ -84,6 +102,8 @@ export class HistoricalGuide{
     document.addEventListener('click',eat,true);document.addEventListener('pointerdown',clean,true);timer=setTimeout(clean,550);this.close()}});u.close.addEventListener('click',()=>this.close());u.d.addEventListener('cancel',e=>{e.preventDefault();this.close()});
   u.d.addEventListener('click',e=>{if(e.target===u.d&&e.clientX>=0){const box=u.d.getBoundingClientRect();if(e.clientX<box.left||e.clientX>box.right||e.clientY<box.top||e.clientY>box.bottom)this.close()}});
   u.d.addEventListener('keydown',e=>{e.stopPropagation();if(e.code==='Escape'){e.preventDefault();this.close()}else if(!u.pager.hidden&&['ArrowLeft','ArrowRight'].includes(e.code)){e.preventDefault();this.photo(e.code==='ArrowRight'?1:-1)}});
+  // The dialog can appear under a stationary pointer. Arm close hover only after actual mouse movement.
+  u.d.addEventListener('pointermove',e=>{if(e.isTrusted&&e.pointerType!=='touch'&&(e.movementX||e.movementY)&&!u.d.hasAttribute('data-close-hover-ready'))u.d.setAttribute('data-close-hover-ready','')});
   u.prev.onclick=()=>this.photo(-1);u.next.onclick=()=>this.photo(1);
   let swipe=null;u.frame.addEventListener('pointerdown',e=>{swipe=!u.pager.hidden&&e.isPrimary&&e.pointerType!=='mouse'?{id:e.pointerId,x:e.clientX,y:e.clientY}:null});u.frame.addEventListener('pointerup',e=>{if(!swipe||swipe.id!==e.pointerId)return;const x=e.clientX-swipe.x,y=e.clientY-swipe.y;swipe=null;if(Math.abs(x)>42&&Math.abs(x)>Math.abs(y)*1.5)this.photo(x<0?1:-1)});u.frame.addEventListener('pointercancel',()=>{swipe=null});
   this.directory()
@@ -92,7 +112,7 @@ export class HistoricalGuide{
   const map=document.querySelector('#mapPage');if(!map||!this.picker.items.size)return;
   const area=el('details','history-directory'),summary=el('summary',null,'Исторические места по пути'),list=el('div','history-directory-list');
   for(const a of [...this.picker.items.values()].sort((a,b)=>a.routeM-b.routeM)){
-   const b=el('button');b.type='button';b.dataset.historyId=a.id;b.append(el('span',null,a.title),el('small',null,(a.routeM/1000).toLocaleString('ru-RU',{maximumFractionDigits:1})+' км'));b.onclick=()=>{this.returnButton=b;this.open(a.id,true)};list.append(b)
+   const b=el('button');b.type='button';b.dataset.historyId=a.id;const title=el('span',null,a.title);if(!a.bind)title.append(el('small','history-map-only','Только на карте'));b.append(title,el('small',null,(a.routeM/1000).toLocaleString('ru-RU',{maximumFractionDigits:1})+' км'));b.onclick=()=>{this.returnButton=b;this.open(a.id,true)};list.append(b)
   }area.append(summary,list);map.append(area)
  }
  updatePoint(e){const delta=Math.hypot((this.x??e.clientX)-e.clientX,(this.y??e.clientY)-e.clientY);if(delta>3){if(!this.picker.query?.ticket)this.cancelQuery();this.setActive(null)}this.x=e.clientX;this.y=e.clientY}
@@ -123,7 +143,10 @@ export class HistoricalGuide{
    if(!hit){this.setActive(null)}else pk.probe(r,cam,tex,hit,visible=>{
     if(serial!==this.serial||!this.eligible()||(!ticket&&!this.inside))return;
     if(!visible){this.setActive(null);return}
-    this.setActive(hit.id);if(ticket)this.open(hit.id)
+    this.setActive(hit.id);
+    // Only the confirmed, depth-visible release can carry its actual world
+    // point into the synchronous mode change. Map/hover/manual opens cannot.
+    if(ticket){this.worldReadHit=hit;try{this.open(hit.id)}finally{this.worldReadHit=null}}
    })
    if(ticket&&pk.query)pk.query.ticket=true
   }
@@ -136,12 +159,12 @@ export class HistoricalGuide{
   const item=this.picker.items.get(id);if(!item||(fromMap?this.hooks.mode()!=='map':(!this.eligible()||!item.bind)))return;
   this.previous=this.hooks.mode();this.entry=item;this.photoIndex=0;
   const u=this.ui;u.title.textContent=item.title;
-  u.body.replaceChildren(...item.text.trim().split(/\n\s*\n/).map(s=>el('p',null,s.trim())));u.list.replaceChildren();u.src.open=false;
+  u.body.replaceChildren(...item.text.trim().split(/\n\s*\n/).map(s=>el('p',null,articleText(s.trim()))));u.list.replaceChildren();u.src.open=false;
   for(const s of item.sources||[]){const node=el('li');if(link(node,s.title||'Исторический источник',s.url))u.list.append(node)}
   for(const f of item.photos||[]){const node=el('li');node.append(document.createTextNode(credit(f)+'. '));link(node,f.caption||'Страница фотографии',f.url);if(f.license){node.append(document.createTextNode(' · '));if(!link(node,licenseName(f.license),f.licenseUrl))node.append(document.createTextNode(licenseName(f.license)))}wikiCredit(node,f);if(f.modification)node.append(document.createTextNode('. '+f.modification));u.list.append(node)}
   u.src.hidden=!u.list.childElementCount;
   this.setActive(null);this.inside=false;this.press=null;this.points.clear();this.cancelQuery();
-  this.hooks.modeTo('history');this.photo(0);u.d.showModal();u.pan.scrollTop=0;u.d.focus({preventScroll:true})
+  this.hooks.modeTo('history');this.photo(0);u.d.removeAttribute('data-close-hover-ready');u.d.showModal();u.pan.scrollTop=0;u.pan.focus({preventScroll:true})
  }
  photo(step){
   if(!this.entry)return;const u=this.ui,photos=(this.entry.photos||[]).filter(f=>url(f.src,true));

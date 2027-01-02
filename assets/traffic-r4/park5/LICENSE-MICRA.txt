@@ -1,0 +1,9 @@
+Nissan Micra MkII — original 3D model by Atlas (Atlasmodels), 2022.
+Author: https://sketchfab.com/Atlasmodels
+Original work: https://sketchfab.com/3d-models/nissan-micra-7b23a6f6c4494647ae613963d21da89f
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+Original publicly downloadable work verified in the official AllenAI Objaverse archive with embedded identical author/source/license information. Original GLB SHA-256: 219ca8e0491b2e68dca49eea9d2503b1e13978c163280f60065eaee89678c296.
+Adaptation for Baikal Drive: source metric scale to measured 2.36m wheelbase; converted orientation/origin; split genuine source wheel shells into four independent pivots and removed baked front steering; omitted source images, textures, explicit front badge geometry, and source plate pixels; neutral procedural material palette and blank plates; source-derived independent head/tail/indicator material channels; LOD1 source-endpoint simplification, LOD2 Blender 4.3.2 shared seam welding and quadric reduction. No interior added (original exterior only).
+This derivative is attributed to the original author and is offered under CC BY 4.0. No affiliation, endorsement, or trademark rights are asserted or implied.
+Static parking alteration: original-author source geometry reduced to 7,131/3,578/699 triangles, four wheels flattened at their source poses into one static mesh, source proportions retained, center normalized for a single existing compact bay, color and surface factors baked into our generated 16-cell palette (not original source images), and existing game registration chosen from its pre-existing neutral plate atlas. Game-authored registration overlay is not part of the Atlas source work. The highest and low-detail meshes are separate files; compact near-cold/far geometry is encoded in park-micra-shell.js under the same CC BY 4.0 attribution.

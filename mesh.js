@@ -42,6 +42,38 @@ export function boundBatch(g){
  const sphere=g.boundingSphere??=new T.Sphere();
  sphere.center.set(cx,cy,cz);sphere.radius=Math.sqrt(d)
 }
+// Near tiles and coarse regions have packed indexed Float32 triples, with a
+// preallocated normal attribute. Match r183's area-weighted accumulation and
+// Float32 rounding in index order; all three additions must read old values
+// before any writes (including degenerate triangles with repeated indices).
+export function packedTerrainNormals(g){
+ const {position:p,normal:n}=g.attributes,ix=g.index;
+ const a=p?.array,v=n?.array,index=ix?.array;
+ if(!p?.isBufferAttribute||!n?.isBufferAttribute||!ix?.isBufferAttribute||
+    p.itemSize!==3||n.itemSize!==3||ix.itemSize!==1||p.normalized||n.normalized||ix.normalized||
+    !(a instanceof Float32Array)||!(v instanceof Float32Array)||
+    !(index instanceof Uint16Array||index instanceof Uint32Array)||
+    a.length!==v.length||a.buffer===v.buffer||a.length%3||index.length%3)
+  return g.computeVertexNormals();
+ v.fill(0);
+ for(let i=0;i<index.length;i+=3){
+  const j=index[i]*3,k=index[i+1]*3,l=index[i+2]*3;
+  const x=a[l]-a[k],y=a[l+1]-a[k+1],z=a[l+2]-a[k+2];
+  const u=a[j]-a[k],w=a[j+1]-a[k+1],t=a[j+2]-a[k+2];
+  const X=y*t-z*w,Y=z*u-x*t,Z=x*w-y*u;
+  const jx=v[j]+X,jy=v[j+1]+Y,jz=v[j+2]+Z;
+  const kx=v[k]+X,ky=v[k+1]+Y,kz=v[k+2]+Z;
+  const lx=v[l]+X,ly=v[l+1]+Y,lz=v[l+2]+Z;
+  v[j]=jx;v[j+1]=jy;v[j+2]=jz;
+  v[k]=kx;v[k+1]=ky;v[k+2]=kz;
+  v[l]=lx;v[l+1]=ly;v[l+2]=lz;
+ }
+ for(let i=0;i<v.length;i+=3){
+  const x=v[i],y=v[i+1],z=v[i+2],k=1/(Math.sqrt(x*x+y*y+z*z)||1);
+  v[i]=x*k;v[i+1]=y*k;v[i+2]=z*k
+ }
+ n.needsUpdate=true
+}
 export class Batch{
  constructor(){this.pos=[];this.idx=[];this.nor=[];this.uv=[];this.color=[]}
  vertex(p,n,c,u,v,level=1){
@@ -85,11 +117,15 @@ export class Batch{
    if(i)this.quad(rodNear[1-k],near,far,rodFar[1-k],col,rodUV);
   }
  }
- emit(target,material,cast=false,receive=true){
-  if(!this.idx.length)return;
+ packGeometry(){
   const g=new T.BufferGeometry();
   for(let [k,d,size] of [['position',this.pos,3],['normal',this.nor,3],['uv',this.uv,2],['color',this.color,3]])g.setAttribute(k,new T.Float32BufferAttribute(d,size));
   g.setIndex(this.idx);tagGeometry(g,this);boundBatch(g);
+  return g
+ }
+ emit(target,material,cast=false,receive=true,prepared=null){
+  if(!this.idx.length)return;
+  const g=prepared??this.packGeometry();
   const mesh=new T.Mesh(g,material);mesh.castShadow=cast;mesh.receiveShadow=receive;target.add(mesh);return mesh
  }
 }

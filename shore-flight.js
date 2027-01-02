@@ -20,6 +20,12 @@ function neckAxis(degrees,speed){
  let goal=0,ramp=0,value=0;
  return {
   move(d){goal=clamp(goal+d,-limit,limit)},
+  forecast(dt){
+   const v=Math.sign(goal-ramp)*speed,run=Math.min(dt,Math.abs(goal-ramp)/speed);
+   const now=ramp+v*(run-tau)+(value-ramp+v*tau)*Math.exp(-run/tau);
+   const next=run<dt?goal:ramp+v*run;
+   return clamp(next+(now-next)*Math.exp((run-dt)/tau),-limit,limit)
+  },
   step(dt){
    const v=Math.sign(goal-ramp)*speed,run=Math.min(dt,Math.abs(goal-ramp)/speed);
    value=ramp+v*(run-tau)+(value-ramp+v*tau)*Math.exp(-run/tau);
@@ -94,6 +100,11 @@ export function arc(t,eye){
 }
 
 const packKeys=['count','phase','elapsed','age','remaining','shed','fall','hitAge','hitSide','jolt','cinematicHold','cinematicHidden','cinematicSlow','lucky','luckyInHand','drawSlot','blockedLuckyAt'];
+// Nominal slow breath from VehicleSmoke. Re-anchor on each real puff.
+const inhale=3,exhale=4.2,rest=.65,launch=.07;
+const cycle=inhale+exhale+rest;
+const phaseLeft={pack:2.81+1.9,light:1.9,puff:inhale+exhale,exhale,smoke:0};
+const turn=(a,b)=>Math.abs(Math.atan2(Math.sin(b-a),Math.cos(b-a)));
 export class ShoreFlight {
  constructor(walk){this.walk=walk;this.active=false;this.paused=false;this.haze=0}
  get eligible(){
@@ -103,9 +114,98 @@ export class ShoreFlight {
  get guided(){return this.eligible&&gap(this.walk.p,bench)<85}
  // This token belongs to one successful H / touch route only. Neither sit
  // pose nor a loaded completed save can mint a token on its own.
- arm(path){this.ticket=this.eligible?path:null}
+ arm(path){
+  this.ticket=this.eligible?path:null;
+  if(!this.ticket)return;
+  const w=this.walk,pack=w.stage.smoke;
+  let seat=.63+1/1.36,p=w.p,heading=w.body;
+  for(const q of path){
+   const distance=gap(p,q);
+   if(distance>.021){
+    const next=Math.atan2(q.x-p.x,p.z-q.z);
+    seat+=distance/1.87+turn(heading,next)/2.1+.36;
+    heading=next
+   }
+   p=q
+  }
+  // Only for the initial muted seek. Walk speed, turn and seat duration
+  // can vary. The actual settle and smoke events take over below.
+  const face=turn(heading,bench.h);
+  seat+=face/2.1+Math.min(1.15,face*3);
+  const lit=pack.phase in phaseLeft&&pack.remaining>seat/124;
+  const lead=lit?2.6:1.25+phaseLeft.pack+rest;
+  this.estimate=w.clock+seat+(lit||pack.count?lead+2*cycle:1.25+1.3)+inhale+launch+this.entryHint()
+ }
  seated(path){this.pending=!!path&&path===this.ticket;this.ticket=null}
  cancel(){this.pending=false;this.ticket=null}
+ entryHint(){
+  const v=this.frameWindow?.();
+  // Before the bench is committed, only a muted initial cue may use this
+  // rough estimate. The real open viewport and camera take over at settle.
+  return clamp(.07+34*((v?.matte/(v?.height||1)||.116)-.116),.015,3.8)
+ }
+ frameBounds(age,viewport){
+  const v=viewport??this.frameWindow?.()??{width:1280,height:720,matte:83.52};
+  const t=clamp(age/15,0,1);return {...v,matte:v.matte*t*t*(3-2*t)}
+ }
+ predictEntry(cam,releaseAge,dt,viewport=this.frameWindow?.()){
+  if(!this.bird||!Number.isFinite(releaseAge))return;
+  const liftAge=this.lift??releaseAge+launch+dt*.5,third=this.third??releaseAge-inhale;
+  const lens=cam.clone(),start=Math.max(0,this.age-liftAge),pitch0=this.course.frame(0,this.eye).pitch;
+  // The lens preview is only a prediction for the soft audio slew. Keep
+  // the exact existing live camera, gull transforms and scene timing.
+  const visible=t=>{
+   const age=liftAge+t,blend=ease(age,0,1.7),out=Math.max(0,age-releaseAge),head=ease(age-third,0,4.6),a=this.course.frame(t,this.eye);
+   if(t<1.35)a.pitch=mix(pitch0,a.pitch,ease(t,0,1.35));
+   if(t<16.5)a.roll*=mix(.18,1,ease(t,13.4,16.5));
+   const breath=.004*Math.sin(age*2.7)*(1-head),manual=1-ease(out,0,1.85);
+   lens.rotation.set(mix(-.326+breath,a.pitch,head),-a.yaw,a.roll,'YXZ');
+   lens.quaternion.slerp(this.start.rotation,1-blend);
+   if(manual){const ahead=Math.max(0,age-this.age+dt);lens.rotation.y-=this.neck.yaw.forecast(ahead)*manual;lens.rotation.x+=this.neck.pitch.forecast(ahead)*manual}
+   const fov=lens.aspect<1?78:66;
+   lens.fov=mix(this.start.fov,mix(fov,lens.aspect<1?67:55,a.lens),blend);
+   lens.near=mix(this.start.near,.016,blend)+.31*smooth(t,.35,3.3);
+   lens.updateProjectionMatrix();lens.updateMatrixWorld();
+   this.bird.update(t,lens,0,a);
+   return this.bird.firstPixel(lens,this.frameBounds(age,viewport))
+  };
+  let lo=start,hi=start;
+  try{
+   if(!visible(start)){
+    // Search only the opening lens-space glide, not the long aerial path.
+    for(hi=start+1/12;hi<=Math.max(4,start+1);hi+=1/12){if(visible(hi))break;lo=hi}
+    for(let i=0;i<6&&hi>lo;i++){const m=(lo+hi)*.5;if(visible(m))hi=m;else lo=m}
+   }
+   this.entryDelay=hi;
+   this.entryPredictedAt=this.age;
+   this.entryViewport=viewport&&`${viewport.width}:${viewport.height}:${viewport.matte}`;
+   this.entryDirty=false;
+  }finally{this.bird.group.visible=false}
+ }
+ get windLevel(){return this.active&&!this.paused&&this.gullEntry!==null?smooth(this.age-this.gullEntry,0,1.55):0}
+ beatLeft(dt=0){
+  const w=this.walk;
+  if(!this.active){
+   if(!this.pending&&!this.ticket)return null;
+   if(!this.eligible||!(this.pending?w.seated:w.sitPath&&w.path===this.ticket))return null;
+   return Math.max(.001,this.estimate-w.clock)
+  }
+  if(this.gullEntry!==null)return 0;
+  const entry=this.entryDelay??this.entryHint();
+  if(this.lift!==null)return Math.max(.001,this.lift+entry+dt*.5-this.age);
+  // Use the real third exhale and the viewport-specific visible entry.
+  // The lift still owns the original smoke, camera and flight clocks.
+  if(this.third!==null)return Math.max(.001,(this.release??this.third+inhale)+launch+entry+dt*.5-this.age);
+  const pack=w.stage.smoke;
+  let wait=Math.max(0,1.25-this.age);
+  if(!this.rolling){
+   if(!pack.count)return wait+1.3+inhale+launch+entry;
+   wait+=phaseLeft.pack+rest
+  }else{
+   wait=Math.max(0,2.6-this.age,phaseLeft[pack.phase]+rest-pack.elapsed)
+  }
+  return wait+(2-this.puffs)*cycle+inhale+launch+entry
+ }
  settle(cam){
   const w=this.walk;
   if(!this.pending)return;
@@ -131,7 +231,7 @@ export class ShoreFlight {
   }
   pack.cinematicHidden=false;pack.cinematicSlow=true;
   this.active=true;this.paused=false;this.credits=false;this.age=0;this.puffs=existing&&pack.phase==='puff'?1:0;
-  this.third=null;this.lift=null;this.haze=0;this.bird=null;this.rolling=existing;this.newCigarette=false;this.spent=null;this.noSmoke=false;this.viewPoint=null;this.nativeTarget=null;
+  this.third=null;this.lift=null;this.gullEntry=null;this.entryDelay=this.entryHint();this.entryViewport=null;this.entryPredictedAt=-Infinity;this.entryDirty=false;this.haze=0;this.bird=null;this.rolling=existing;this.newCigarette=false;this.spent=null;this.noSmoke=false;this.viewPoint=null;this.nativeTarget=null;
   this.course=createFlightCourse(stage.world.route);
   this.scenery=makeLongFlightScenery(stage.world);stage.scene.add(this.scenery.group);
   this.prepared=shoreReady(stage.world,true);
@@ -139,12 +239,16 @@ export class ShoreFlight {
   this.cars=createFlightTraffic(stage);stage.scene.add(this.cars.group);
   pack.sound.finalBreath=false;
   this.relief=makeFlightRelief(stage.world);this.relief.group.visible=false;stage.scene.add(this.relief.group);
-  this.onChange?.('begin')
+  this.onChange?.('begin');
+  // The modal has opened; measure its actual matte rather than its old
+  // estimated height before the seat. No audible track seek here.
+  const releaseAge=this.beatLeft(0)-launch-this.entryDelay;
+  this.predictEntry(cam,releaseAge,0)
  }
  look(dx,dy){
   if(!this.active||this.paused||this.release!==null||!Number.isFinite(dx)||!Number.isFinite(dy))return;
   if(this.third!==null&&this.walk.stage.smoke.phase==='exhale')return;
-  this.neck.yaw.move(dx*.0038);this.neck.pitch.move(-dy*.0042)
+  this.neck.yaw.move(dx*.0038);this.neck.pitch.move(-dy*.0042);this.entryDirty=true
  }
  pause(value){
   if(!this.active||value===this.paused)return;
@@ -170,7 +274,7 @@ export class ShoreFlight {
   if(!this.rolling&&!this.noSmoke&&age>=1.25&&pack.phase==='idle'){
    // An actually empty migrated/replayed pack stays empty. The greeting
    // still works as a quiet breath and flight, without a fictitious refill.
-   if(!pack.count){this.noSmoke=true;this.third=age+1.3}
+   if(!pack.count){this.noSmoke=true;this.third=age+1.3;this.entryDirty=true}
    else{
     // At the eligible final bench, use the actual reserved item if present.
     // The central action gate rejects this path anywhere else.
@@ -178,27 +282,34 @@ export class ShoreFlight {
     this.rolling=true;this.newCigarette=true
    }
   }
-  if(this.rolling&&pack.canPuff&&this.puffs<3&&age>=2.6&&pack.elapsed>.65){
+  if(this.rolling&&pack.canPuff&&this.puffs<3&&(this.puffs<2||this.prepared)&&age>=2.6&&pack.elapsed>rest){
    if(!pack.action())return this.stop();
-   if(++this.puffs===3){this.third=age;pack.sound.finalBreath=true}
+   if(++this.puffs===3){this.third=age;this.entryDirty=true;pack.sound.finalBreath=true}
   }
-  if(this.third!==null&&this.lift===null&&this.prepared&&(this.noSmoke?age>=this.third+3.4:pack.phase==='exhale'&&pack.elapsed>=.40)){
+  if(this.third!==null&&this.lift===null&&this.prepared&&(this.noSmoke?age>=this.third+inhale+launch:pack.phase==='exhale'&&pack.elapsed>=launch)){
    // The actual final exhale is the cue. No extra wait after blowing out.
    this.lift=age
   }
   if(age>46&&this.lift===null)return this.stop();
   // Start leaving the sitter on the last out-breath. The later lift is
-  // still the original music/credits anchor, independent of the lens.
+  // remains the music and flight anchor, independent of the lens.
   if(this.release===null&&this.third!==null){
    if(this.noSmoke){
-    if(age>=this.third+3)this.release=this.third+3
+    if(age>=this.third+3){this.release=this.third+3;this.entryDirty=true}
    }else if(pack.phase==='exhale'){
-    this.release=age-pack.elapsed;
+    this.release=age-pack.elapsed;this.entryDirty=true;
     this.plume=pack.cinematicPlume={
      origin:cam.position.clone(),night:stage.light?.night||0,
      forward:cam.position.clone().set(bench.fx,.17,bench.fz)
     }
    }
+  }
+  if(this.gullEntry===null&&this.third!==null){
+   const v=this.frameWindow?.(),key=v&&`${v.width}:${v.height}:${v.matte}`;
+   // Re-anchor on the real breath and a real viewport change; mouse
+   // motion before the breath is batched, not predicted at pointer rate.
+   if(key!==this.entryViewport||this.entryDirty&&(this.release!==null||age-this.entryPredictedAt>=.18))
+    this.predictEntry(cam,this.release??this.third+inhale,dt,v)
   }
   const out=this.release===null?0:age-this.release;
   const t=this.lift===null?0:age-this.lift;
@@ -269,7 +380,10 @@ export class ShoreFlight {
   cam.near=mix(this.start.near,.016,blend)+.31*smooth(t,.35,3.3);
   cam.updateProjectionMatrix();cam.updateMatrixWorld();
   if(this.plume&&t<=3.8)this.plume.origin.set(bench.x,this.eye+breath,bench.z);
-  this.bird?.update(t,cam,stage.light?.night,a);
+  this.bird?.update(this.lift===null?-1:t,cam,stage.light?.night,a);
+  // One measured first visible pixel is the final cue, never a repeated
+  // reset on rotation or pause. Keep the forecast only until this frame.
+  if(this.lift!==null&&this.gullEntry===null&&this.bird.firstPixel(cam,this.frameBounds(age)))this.gullEntry=age;
   // The plume stays on the stationary mouth. The gull flies in from below.
   const mist=this.plume?(.16-.11*this.plume.night)*smooth(out,.44,1.4)*(1-smooth(t,.92,2.7)):0;
   const end=this.course.creditsAt;

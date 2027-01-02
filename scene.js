@@ -404,7 +404,7 @@ export class Stage{
   // the scene before sacrificing crispness. Antialiasing remains enabled.
   if(desktopTier){
    const cap=this.eco?1600:1920,ratio=Math.min(devicePixelRatio||1,cap/w,(cap*9/16)/h,1);
-   dpr=this.eco?Math.min(ratio,Math.max(Math.min(.65,860/w),ratio*this.quality)):Math.max(.56,ratio*this.quality);
+   dpr=this.eco?Math.min(ratio,Math.max(Math.min(.65,860/w),ratio*this.quality)):Math.min(cap/w,(cap*9/16)/h,Math.max(.56,ratio*this.quality));
    if(this.renderer.domElement.width!==Math.floor(w*dpr)||this.renderer.domElement.height!==Math.floor(h*dpr)||this.renderer.getPixelRatio()!==dpr)this.renderer.setDrawingBufferSize(w,h,dpr);
    this.camera.aspect=w/h;this.camera.updateProjectionMatrix();return
   }
@@ -427,6 +427,7 @@ export class Stage{
    const h=this.eco?96:this.compact?128:240;this.view.resizeMirrors(h)
   }
   setFleetDetail(mode,this.graphicsHint);
+  this.configureTrafficRange();
   if(phone){
    this.constrained=mode==='auto'&&((navigator.deviceMemory||8)<=2||(navigator.hardwareConcurrency||6)<=2);
    this.detailMaps=!low&&!this.constrained;
@@ -452,8 +453,15 @@ export class Stage{
    shadow.camera.updateProjectionMatrix();shadow.needsUpdate=true
   }
   this.view.compact=phone||low||this.eco||(!high&&this.compact);
-  if(!phone){this.pendingDesktopTargets=false;this.film.setBudget(desktopTier);this.sea.setBudget(desktopTier);if(this.world)this.world.last=null}
+  if(!phone){this.pendingDesktopTargets=false;this.film.setBudget(desktopTier);this.sea.setBudget(desktopTier,mode);if(this.world)this.world.last=null}
   this.resize()
+ }
+ configureTrafficRange(){
+  const legacy=phone?(this.style==='low'?118:this.style==='high'?240:this.style==='medium'?164:184):this.eco?121:desktopTier===2?145:desktopTier===1?220:this.style==='low'?195:this.style==='high'?450:this.compact?230:385;
+  // The 34 existing physical actors and committed road sectors are the budget.
+  // Double both ends even at high; a third radius would starve the near queue.
+  const multiplier=2;
+  this.sim.traffic.configureRange(legacy,multiplier)
  }
  desktopPerformance(fps){
   const next=adjustDesktop(this,fps);
@@ -461,6 +469,7 @@ export class Stage{
   const {tier,eco,scale}=next,change=tier!==desktopTier||eco!==this.eco;
   if(change){
    setDesktopTier(tier,eco);setFleetDetail(this.style,this.graphicsHint);this.eco=eco;this.slowDesktop=tier>0;
+   this.configureTrafficRange();
    // Switch existing LODs immediately. Reallocate shadows, reflection
    // meshes and materials only on the next user-initiated loading screen.
    this.assetsLite=tier>0;this.pendingDesktopTargets=true;
@@ -492,13 +501,14 @@ export class Stage{
    this.winter=sim.winter
   }
   loading(.37,'Загружаем Jetta '+(this.carQuality==='detail'?'· детальная':'· лёгкая'));
-  const ready=this.jet.load(this.carQuality).catch(e=>{
+  const ready=this.jet.load(this.carQuality,true).catch(e=>{
    if(this.carQuality!=='detail')throw e;
    console.warn('Детальная Jetta недоступна, загружаем лёгкую',e);
-   this.carQuality='web';return this.jet.load('web')
+   this.carQuality='web';return this.jet.load('web',true)
   });
   // Begin physical admission only once the close representation is decoded.
   // A cold start can time out; omit the unseen first placement, not its mesh.
+  if(!refresh)sim.traffic.prepareStream(sim.p,sim.time);
   const initialFleet=sim.traffic.renderCars??sim.traffic.cars;
   // The civilian Camry starts close on some dual-road resumes. Start its
   // existing first middle request before the parked rows, never another tier.
@@ -511,6 +521,7 @@ export class Stage{
   }
   await Promise.all([this.world.prepare(sim.p),ready,waitFirstImpreza(),waitFirstDetailedFleet(initialFleet,sim.p.s)]);
   sim.traffic.canSpawnFleet=canSpawnFleet;
+  if(!refresh)sim.traffic.prepareFeeders(sim.p,sim.time);
   if(!refresh){
    // Loading screen only: defer unseen placement, never hide a live collider.
    for(const unseen of initialFleet)if(unseen.active&&(String(unseen.variantId??unseen.id)==='19'||Math.abs(unseen.s-sim.p.s)<270)&&!canSpawnFleet(unseen.variantId??unseen.id))unseen.active=false
@@ -628,21 +639,24 @@ export class Stage{
   jet.update(c,sim,dt);
   this.projectors.tick(c);this.finishLight.update(sim);
   const renderCars=sim.traffic.renderCars??sim.traffic.cars;
-  const drawDistance=phone?(this.style==='low'?118:this.style==='high'?240:this.style==='medium'?164:184):this.eco?121:desktopTier===2?145:desktopTier===1?220:this.style==='low'?195:this.style==='high'?450:this.compact?230:385;
-  // A single approaching vehicle may borrow the existing decoder queue.
-  // Keep it hidden until the original threshold. A 30 m exit margin avoids
-  // churn when a moving queue or a curve briefly widens the gap.
+  const {legacy,draw:drawDistance,rearDraw}=sim.traffic.range;
+  // Existing decoder queue still handles just one approaching actor beyond
+  // the extended display range. Keep a margin in BOTH directions.
+  // Outside the previous envelope show only a committed native road sector;
+  // never place a car above missing pavement simply to extend the horizon.
   const anticipate=render&&dt>0&&(phone||desktopTier>0)&&!walk&&Math.abs(c.speed)>1;
   let next=null,nearest=Infinity;
   for(let i=0;i<renderCars.length;i++){
    const car=renderCars[i],obj=this.others[i];
-   const gap=car.s-p.s;
-   obj.visible=car.active&&Math.abs(gap)<drawDistance;
+   const gap=car.s-p.s,stationGap=Math.abs(gap),visibleRange=gap*(sim.traffic.travelSign??1)<0?rearDraw:drawDistance;
+   const spatial=car.active?Math.hypot(car.x-c.x,car.z-c.z):Infinity;
+   const native=this.world?.segments.get(Math.max(0,Math.floor(car.s/250)))?.g.visible===true;
+   obj.visible=car.active&&(stationGap<Math.min(legacy,visibleRange)||spatial<Math.min(legacy,visibleRange)||stationGap<visibleRange&&native);
    if(!obj.visible){
-    if(car.active&&car.dir<0&&gap>=drawDistance&&obj.userData.firstFleet&&
-       (anticipate&&gap<drawDistance+105||this.nextFleet===obj&&gap<drawDistance+135)){
+    if(car.active&&stationGap>=legacy&&obj.userData.firstFleet&&
+       (anticipate&&stationGap<visibleRange+105||this.nextFleet===obj&&stationGap<visibleRange+135)){
      if(this.nextFleet===obj){next=obj;nearest=0}
-     else if(gap<nearest){next=obj;nearest=gap}
+     else if(stationGap<nearest){next=obj;nearest=stationGap}
     }
     if(this.nextFleet!==obj)obj.userData.releaseFleet?.();
     if(!car.active)obj.userData.setDents?.(null);
@@ -654,9 +668,8 @@ export class Stage{
    obj.rotation.set(car.slope+(car.pitch||0),-car.h,car.roll||0,'YXZ');
    obj.userData.setLights(car.braking,this.weather.cloud>.34||winter||this.light.dusk>.4||this.light.night>.24,car.turn||0,onTract(car.s));
    obj.userData.setDistance?.(Math.hypot(car.x-c.x,car.z-c.z));
-   // Far traffic can wait briefly for its real mesh. Near cars keep
-   // their fallback body, so a collision never gains an invisible target.
-   if(obj.userData.fleetLoading&&Math.abs(car.s-p.s)>150)obj.visible=false;
+   // Keep the posed, inexpensive fallback until the actual mesh arrives.
+   // Hiding it behind the decoder used to produce an avoidable late pop-in.
    obj.userData.setDents?.(car.dents);
    obj.userData.setTravel?.(car.distance??car.dir*car.s,car);
    obj.userData.setDoor?.(car.door||0);

@@ -5,9 +5,11 @@ import {portShore} from './port-shore.js';
 import {axis,at,quadRoad,Batch} from './mesh.js';
 import {shoreGround} from './coast-level.js';
 import {lakeSteps} from './lake-steps.js';
+import {earthSampler as gateSoilHeight} from './road-ground.js';
 import {lakeFurniture} from './lake-street.js';
 
 import {overlook,portApproaches} from './port-overlook.js';
+import {earthSampler as parkingEarthSampler} from './road-ground.js';
 import {centre,halfWidth,portLevel,villageRoad,villagePoint,along,hillAt,GRAVEL,TURN,RIGHT_BEND} from './port-road.js';
 // Follow the same two tyre triangles, including the small depression
 // outside the sealed edges. Decorative grit has no contact or lights.
@@ -87,11 +89,33 @@ function terminal(world,b,g){
  // vertex of the contact strip. The centre has surviving asphalt, the
  // shoulders use the original earth material. No overlapping road skin.
  const worn=new Batch(),path=villageRoad;
+ const parkingEarth=parkingEarthSampler(world);
  const ease=v=>{v=Math.max(0,Math.min(1,v));return v*v*(3-2*v)};
  // Blend the mouth into the sealed main road with no 12cm asphalt step.
  // Farther uphill, keep the same existing terrain-following surface.
  const joinMix=m=>ease((m-TURN)/14);
  const branchY=(p,m)=>mix(portLevel(p.s,p.y),shoreGround(p)+.155,joinMix(m));
+ // Only the open garden entrance on the uphill side. The hotel porch,
+ // roadside railings and parked lots on either side keep their own ground.
+ const vergeEarth=gateSoilHeight(world);
+ const gardenShoulder=(A,C,p,q)=>{
+  const soil=b.turf,a=p.chain,c=q.chain,lo=72043.6,hi=72054.0;
+  const start=Math.max(a,lo),stop=Math.min(c,hi);if(stop<=start)return;
+  const row=m=>{
+   const f=(m-a)/(c-a),x=mix(A[0],C[0],f),z=mix(A[2],C[2],f);
+   const rx=mix(p.rx,q.rx,f),rz=mix(p.rz,q.rz,f),l=Math.hypot(rx,rz)||1;
+   const u=x-1.35*rx/l,v=z-1.35*rz/l,y=vergeEarth(x,z);
+   const fade=ease(Math.min(m-lo,hi-m)/1.8);
+   return [[x,mix(y-.008,mix(A[1],C[1],f),fade),z],[u,vergeEarth(u,v)-.008,v]]
+  };
+  const splits=[start,...[lo+1.8,hi-1.8].filter(m=>m>start&&m<stop),stop];
+  let [P,B]=row(start);
+  for(const to of splits.slice(1)){
+   const [Q,D]=row(to),ix=soil.idx.length;
+   soil.quad(B,P,Q,D,winter?0xd4d8da:0xa69d82,[0,a/4,.34,c/4],[0,1,0]);
+   b.solid.contact?.soilTop(soil,ix);P=Q;B=D
+  }
+ };
  const roadPaintY=(m,d)=>{
   const p=villagePoint(r,...hillAt(m)),q=axis(p.x,0,p.z,p.h),a=at(q,d),v=r.past(a[0],a[2]);return branchY(v,m)+.034
  };
@@ -118,7 +142,8 @@ function terminal(world,b,g){
     };
     // Retain the full recovery width while distinguishing one compacted
     // lane and its sloping, loose shoulders. No change of saved indices.
-    const cuts=m=>{
+    const inlandNarrow=wx=>ease((wx-23007.2)/4.3)*(1-ease((wx-23018.6)/4.8));
+    const cuts=(m,wx)=>{
      if(!loose){
       // A one-lane residential street. Keep the 7.224 m recovery width,
       // but put asphalt only in its actual narrower visual carriageway.
@@ -127,14 +152,21 @@ function terminal(world,b,g){
      }
      const centre=.168*Math.sin(m*.095)+.093*Math.cos(m*.228);
      const span=2.24+.154*Math.sin(m*.047)+Math.max(0,Math.min(1,(m-568)/37))*.81;
-     return [-3.612,-span+.13*Math.sin(.23*m),centre-1.031,centre-.619,centre+.619,centre+1.031,span+.129*Math.cos(.217*m),3.612]
+     // Source 2026 reverse views show the grassy fork island along
+     // the inland verge, not an extra wide paved recovery shoulder.
+     // Reduce only the outermost inland cut. Keep the compact inner
+     // lane, all previous stations, right cuts and road height profile.
+     const inner=-span+.13*Math.sin(.23*m);
+     const narrow=inlandNarrow(wx);
+     const outer=mix(-3.612,Math.min(-2.45,inner-.185),narrow);
+     return [outer,inner,centre-1.031,centre-.619,centre+.619,centre+1.031,span+.129*Math.cos(.217*m),3.612]
     };
-    const left=cuts(arc),right=cuts(l);
+    const left=cuts(arc,prev.x),right=cuts(l,q.x);
     for(let k=0;k<left.length-1;k++){
      const x=left[k],y=left[k+1],edge=k===0||k===6,track=k===2||k===4;
      const color=!loose?(edge?(winter?0xcbd6da:0xa5abb4):winter?grey:0xfff0da):winter?(edge?0xdde2e7:track?0xbcc2c8:0xe2e8ea):
       edge?0x989fab:track?0x9aa9bc:k===3?0xb5c6cf:0xaebed3;
-     const depth=i=>loose&&(i===0||i===7)?-.116:0;
+     const depth=(i,p)=>loose&&(i===0||i===7)?-.116+(i===0?.078*inlandNarrow(p.x):0):0;
      const tile=loose&&edge?2.77:3.85;
      // Stagger the road grain over successive spans without changing
      // any of the tyre mesh cut positions or support heights.
@@ -144,8 +176,8 @@ function terminal(world,b,g){
      const sealed=!loose&&!winter&&!edge;
      const uv=sealed?[.452+x/13.7,arc/5.6,.452+y/13.7,l/5.6]:
       [x/tile+shift,arc/tile,y/tile+shift,l/tile];
-     const outerA=roadway(prev,y,depth(k+1)),outerB=roadway(q,right[k+1],depth(k+1));
-     const first=roadway(prev,x,depth(k)),last=roadway(q,right[k],depth(k));
+     const outerA=roadway(prev,y,depth(k+1,prev)),outerB=roadway(q,right[k+1],depth(k+1,q));
+     const first=roadway(prev,x,depth(k,prev)),last=roadway(q,right[k],depth(k,q));
      const apron=prev.x>23007.6;
      const broken=loose&&(!edge||apron);
      // From the forecourt flare on, these same triangles show paved surfacing.
@@ -189,15 +221,50 @@ function terminal(world,b,g){
       const curb=p=>{
        const x=Math.min(p[0],23039.8);
        const z=lake?(x<23014.8?34346.84:x<23028?34346.84-.74*(x-23014.8)/13.2:34346.1-1.26*(x-23028)/11.8):34333.76;
-       const t=ease((x-23007.55)/6),Z=p[2]+t*(z-p[2]);
+       // 2026 forward views at 104.884270 and 104.884580 show
+       // the narrow through street along the grassy fork island.
+       // Only the inland parking fan begins farther up; the lake rim,
+       // centre strip, original road heights and service fork stay put.
+       const t=lake?ease((x-23007.55)/6):ease((x-23021.8)/10.2),Z=p[2]+t*(z-p[2]);
        return [x,p[1]+t*(world.contactGround(23070,34325,r.past(23070,34325))+.186+.0023*(34334-Z)-.00031*(x-23060)-p[1]),Z]
       };
       const a=lake?outerA:first,end=lake?outerB:last;
       const c=end[0]>23039.8?a.map((p,j)=>mix(p,end[j],(23039.8-a[0])/(end[0]-a[0]))):end;
       const A=curb(a),C=curb(c);
       b.road.quad(...(lake?[a,A,C,c]:[A,a,c,C]),winter?0xe1e7eb:0xf9f4ed,[0,arc/4.5,.87,l/4.5],[0,1,0],winter?1:1.28);
-      if(lake)b.solid.quad(A,C,[C[0],C[1]-.87,C[2]],[A[0],A[1]-.87,A[2]],0x625448)
+      if(!lake&&C[0]>23007.6&&A[0]<23034){
+       // Expose the native soil wedge instead of leaving a raised pavement
+       // edge. Blend only the new inland rim to the unchanged ground.
+       const toe=P=>{
+        const w=.95*ease((P[0]-23007.6)/1.8)*(1-ease((P[0]-23031.6)/2.4));
+        const z=P[2]-w;return [P[0],parkingEarth(P[0],z)-.008,z]
+       };
+       const soil=b.turf,ix=soil.idx.length;
+       soil.quad(toe(A),A,C,toe(C),winter?0xd4d8da:0xa69d82,[0,arc/4.5,.4,l/4.5],[0,1,0]);
+       b.solid.contact?.soilTop(soil,ix)
+      }
+      if(lake){
+       b.solid.quad(A,C,[C[0],C[1]-.87,C[2]],[A[0],A[1]-.87,A[2]],0x625448);
+       // The short unguarded mouth can be driven across. Keep the cliff
+       // behind the first ribbon post and the asphalt plane untouched.
+       const endX=23014.8;
+       if(A[0]<endX&&C[0]>A[0]){
+        const end=C[0]<=endX?C:A.map((v,j)=>mix(v,C[j],(endX-A[0])/(C[0]-A[0])));
+        const toe=P=>{const z=P[2]+Math.min(1.8,Math.max(0,(endX-P[0])*3));return [P[0],parkingEarth(P[0],z)-.008,z]};
+        const soil=b.turf,strip=(u,v)=>{
+         const offset=soil.idx.length;
+         soil.quad(u,toe(u),toe(v),v,winter?0xd5d9d8:0xa69b7f,[0,0,.46,1],[0,1,0]);
+         b.solid.contact?.soilTop(soil,offset)
+        };
+        // Finish the last 60 cm in a wedge at the post, not a side wall.
+        const knee=endX-.6;
+        if(A[0]<knee&&end[0]>knee){
+         const q=A.map((v,j)=>mix(v,end[j],(knee-A[0])/(end[0]-A[0])));strip(A,q);strip(q,end)
+        }else strip(A,end)
+       }
+      }
      }
+     if(k===0&&prev.chain<72054.0&&metres>72043.6)gardenShoulder(first,last,prev,q);
      if(edge&&!apron&&metres>TURN+5)
       weatheredEdge(b,first,outerA,outerB,last,k,metres,winter,grit,light);
      // Only the lake-side edge by OSM gate 8184398480.
@@ -207,6 +274,39 @@ function terminal(world,b,g){
    }
    prev=q;
   }
+ }
+ // Close only the measured narrow uncovered joint between the original
+ // service court border and the inland approach fan. Both are on the
+ // same shallow parking plane. Preserve all old asphalt/fill geometry.
+ // Build after the original shoulder so the small tapered ends never
+ // lower the prior soil support; leave the separate terminal gap alone.
+ const seamFrom=34.025,seamTo=39.8,seamN=Math.ceil((seamTo-seamFrom)/.095);
+ const seamEase=v=>{v=Math.max(0,Math.min(1,v));return v*v*(3-2*v)};
+ const seamGround=(X,Z)=>{
+  let y=parkingEarth(X,Z);
+  const cell=b.solid.contact?.map.get(Math.floor(X/12)*1e5+Math.floor(Z/12));
+  for(const f of cell?.faces??[]){
+   if(f.type!==.5||X<f.lo||X>f.hi||Z<f.near||Z>f.far)continue;
+   const dx=X-f.x,dz=Z-f.z,u=dx*f.a+dz*f.b,v=dx*f.c+dz*f.d;
+   if(u>=-1e-8&&v>=-1e-8&&u+v<=1.00000001)y=Math.max(y,f.y+u*f.y1+v*f.y2)
+  }return y
+ };
+ const seamLevel=world.contactGround(23070,34325,r.past(23070,34325))+.186;
+ const seamPoint=(x,f)=>{
+  const z0=33.48+(x-32.68)*(.22/7.52),z=z0+(33.76-z0)*f,X=23000+x,Z=34300+z;
+  const level=seamLevel+.0023*(34-z)-.00031*(x-60),floor=Math.min(level,seamGround(X,Z)+.001);
+  const blend=seamEase((x-seamFrom)/.82)*seamEase((seamTo-x)/.82);
+  return [X,floor+(level-floor)*blend,Z]
+ };
+ const seamRow=x=>{const z0=33.48+(x-32.68)*(.22/7.52),w=33.76-z0,inner=w-.03;return [0,inner/3,inner*2/3,inner,w-.015,w].map(z=>seamPoint(x,z/w))},seamRoad=b.road;
+ let seamPrev=seamRow(seamFrom);
+ for(let k=1;k<=seamN;k++){
+  const x=seamFrom+(seamTo-seamFrom)*k/seamN,row=seamRow(x);
+  for(let j=0;j<row.length-1;j++){
+   const v=[seamPrev[j],seamPrev[j+1],row[j+1],row[j]],base=seamRoad.pos.length/3;
+   for(let p of v)seamRoad.vertex(p,[0,1,0],winter?0xe4e9ec:0xfff9f0,(p[0]-23000)/6.4,(p[2]-34300)/6.4,winter?.97:1.24);
+   seamRoad.idx.push(base,base+1,base+2,base,base+2,base+3)
+  }seamPrev=row
  }
  // Retain GRAVEL priority for the entire strip, including its buried end.
  b.solid.contact?.triangles(worn,1);

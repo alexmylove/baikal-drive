@@ -55,6 +55,8 @@ https://github.com/zeux/meshoptimizer
 Manrope, SIL OFL 1.1 — assets/fonts/manrope-LICENSE.txt
 Inter Tight, SIL OFL 1.1 — assets/fonts/inter-tight-LICENSE.txt
 
+Красный трёхдверный хэтчбек на части парковок: «1990s Compact Hatchback», Mint (https://mint.gg/free-3d-models/1990s-compact-hatchback), CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/). Для игры адаптированы масштаб, оси колёс, материалы, текстуры и три уровня сетки.
+
 Land Cruiser 100 model by Guthrie Alexander (2026), released at v1.0.0, Creative Commons Attribution 4.0 International (CC BY 4.0).
 Author project: https://github.com/guthriealexander/land-cruiser-100
 Author's model-specific license: https://github.com/guthriealexander/land-cruiser-100/blob/main/LICENSE-CONTENT.md
@@ -237,3 +239,7 @@ https://sketchfab.com/3d-models/lada-niva-low-poly-f685db8377ef4979839d7a99d63ae
 Для игры изменены масштаб, материалы, оптика, контуры панелей, колёса и уровни детализации. Добавлены вымышленные номера.
 Модели получены через базу Objaverse, Allen Institute for AI, https://huggingface.co/datasets/allenai/objaverse
 База данных — ODC-By 1.0, https://opendatacommons.org/licenses/by/1-0/
+
+Варианты для парковок на набережной и у поворота в Листвянке собраны из имеющихся игровых сеток: седан ID0, универсал ID4, Land Cruiser 100 ID27 и пассажирский фургон ID3. Для стоянок геометрия упрощена, объединена и перекрашена; автор исходного Land Cruiser 100: Guthrie Alexander, https://github.com/guthriealexander/land-cruiser-100 , лицензия CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Исходное авторство остальных моделей сохранено. Дополнительные сторонние модели и текстуры не использовались.
+
+Nissan Micra MkII (one existing ordinary compact parking bay) — original model by Atlas (Atlasmodels), https://sketchfab.com/Atlasmodels ; original https://sketchfab.com/3d-models/nissan-micra-7b23a6f6c4494647ae613963d21da89f ; CC BY 4.0 https://creativecommons.org/licenses/by/4.0/. Original public source archived in Allen Institute for AI Objaverse 1.0 (database ODC BY 1.0), https://huggingface.co/datasets/allenai/objaverse ; original model SHA256 219ca8e0491b2e68dca49eea9d2503b1e13978c163280f60065eaee89678c296. Adaptation for Baikal Drive: source metric shape and original four wheel positions, omitted source texture/plate/badge pixels and badges, generated neutral PBR material palette and static single-atlas meshes, three source-derived resolutions for one existing bay; existing game registration reused. All adapted model assets CC BY 4.0; no original source images, no manufacturer or creator endorsement implied.

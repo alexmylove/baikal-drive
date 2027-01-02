@@ -25,11 +25,25 @@ function fence(r,b,s0,s1,d){
   m.box(p,d,.124,0,.163,.124,.163,0x464846);
   if(prev){
    for(const h of [.292,.989,1.163])m.rod(at(prev,d,h),at(p,d,h),h===1.163?.034:.02,metal,6);
-   const v=r.at((prev.s+p.s)/2),center=at(v,d,.648);
-   for(const k of [prev,p])for(const h of [.312,.971])m.rod(at(k,d,h),center,.017,metal,5);
-   for(let j=0;j<12;j++){
-    const ring=i=>at(v,d,.648+.108*Math.sin(Math.PI*i/6),.108*Math.cos(Math.PI*i/6));
-    m.rod(ring(j),ring(j+1),.012,metal,4)
+   // Actual 2026 outer parking railing seen from two nearby street views:
+   // a thin upper zigzag band and lower upright pickets, not the generic
+   // full-height diamond/circular ornament. Only complete existing panels
+   // in the bounded observed interval; original three rails/posts stay.
+   if(prev.s>=71618&&p.s<=71654){
+    const V=Object.create(m);V.contact=null;
+    const nX=Math.max(4,Math.round((p.s-prev.s)/.39)),nV=Math.max(6,Math.round((p.s-prev.s)/.23));
+    const node=t=>r.at(mix(prev.s,p.s,t));
+    for(let j=0;j<nX;j++){const a=node(j/nX),c=node((j+1)/nX);
+     V.rod(at(a,d,j%2?1.163:.989),at(c,d,j%2?.989:1.163),.016,metal,4)
+    }
+    for(let j=1;j<nV;j++){const a=node(j/nV);V.rod(at(a,d,.18),at(a,d,.989),.015,metal,4)}
+   }else{
+    const v=r.at((prev.s+p.s)/2),center=at(v,d,.648);
+    for(const k of [prev,p])for(const h of [.312,.971])m.rod(at(k,d,h),center,.017,metal,5);
+    for(let j=0;j<12;j++){
+     const ring=i=>at(v,d,.648+.108*Math.sin(Math.PI*i/6),.108*Math.cos(Math.PI*i/6));
+     m.rod(ring(j),ring(j+1),.012,metal,4)
+    }
    }
   }
   prev=p

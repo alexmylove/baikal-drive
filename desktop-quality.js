@@ -12,7 +12,7 @@ export function graphicsHint(renderer,compact=false){
   const gl=renderer.getContext(),info=gl.getExtension('WEBGL_debug_renderer_info');
   const name=String(info&&gl.getParameter(info.UNMASKED_RENDERER_WEBGL)||gl.getParameter(gl.RENDERER)||'');
   entry=/swiftshader|llvmpipe|software adapter|microsoft basic render|intel.*(?:uhd|\bhd\b).*graphics|\bintel(?:\(r\))?\s+u?hd\s*620\b|radeon.*(?:vega [35678]\b|r[23457] graphics|610m\b)/i.test(name);
-  shared=/intel.*iris|radeon\(tm\) graphics|radeon.*vega|intel.*graphics/i.test(name)&&!/\barc\b|geforce|radeon.*\brx\b/i.test(name)
+  shared=/intel.*iris|radeon\(tm\) graphics|radeon(?:\(tm\)|™)?\s+(?:680m|780m)\b|radeon.*vega|intel.*graphics/i.test(name)&&!/\barc\b|geforce|radeon.*\brx\b/i.test(name)
  }catch{} // Debug renderer may be disabled. Frame timing still works.
  const cores=globalThis.navigator?.hardwareConcurrency||8,ram=globalThis.navigator?.deviceMemory||8;
  const small=renderer?.capabilities?.maxTextureSize<=4096;
@@ -47,7 +47,7 @@ export function adjustDesktop(q,fps){
   else scale=Math.max(.65,scale-(fps<18?.12:.075))
  }else if(q.badWindows>=2&&tier<2)tier++;
  else if(q.room>=5&&scale<1)scale=Math.min(1,scale+.055);
- else if(q.goodWindows>=requiredWindows&&tier>q.graphicsHint){
+ else if(q.goodWindows>=requiredWindows&&(eco||tier>q.graphicsHint)){
   if(eco)eco=false;
   else tier--
  }

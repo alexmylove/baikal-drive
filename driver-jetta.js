@@ -177,7 +177,7 @@ export function createJetta(){
   const v=state.doorTargets[index]?0:1;
   state.doorTargets[index]=v;return !!v
  }
- async function load(kind='web'){
+ async function load(kind='web',prepareDamage=false){
   if(!Object.hasOwn(vehicleModels,kind))kind='web';
   const rev=++revision;
   if(active&&car.kind===kind)return true;
@@ -191,7 +191,11 @@ export function createJetta(){
   body.add(next.model);root.add(next.suspension);
   wheels.splice(0,wheels.length,...next.axles);
   attachMirrors(next,mirrors);
-  active=next;car.kind=kind;setCockpit(inside);crumple.attach(next);fracture.attach(next);poseDoors();
+  active=next;car.kind=kind;setCockpit(inside);const priming=crumple.attach(next,prepareDamage);fracture.attach(next);poseDoors();
+  if(priming){
+   try{await priming}catch(e){console.warn('CPU damage cache',e)}
+   if(rev!==revision||active!==next)return false
+  }
   return true
  }
  function update(c,sim,dt){
@@ -231,8 +235,9 @@ export function createJetta(){
  const car={root,body,maskGeometry,maskSideGeometry,eye,wheels,mirrors,shade,driver,kind:null,load,update,setCockpit,resetOpenings,toggleWindow,toggleDoor,state,
   get damageState(){return crumple.state},
   fracture,damage(hit){
-   if(!crumple.damage(hit))return false;
-   if(!hit.roof)fracture.impact(hit);
+   const effect=crumple.damage(hit);
+   if(!effect)return false;
+   if(effect!=='wheel-only'&&!hit.roof)fracture.impact(hit);
    car.onDamage?.(crumple.state,'impact');return true
   },
   openings,snapshotDamage,restoreDamage,resetDamage,get rig(){return active},setHands:driver.setHands,air:0,wipe:phase=>active?.wipe(phase)};

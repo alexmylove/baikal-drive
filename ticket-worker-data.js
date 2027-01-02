@@ -27,10 +27,22 @@ export function copyChunk(p,offset){
  const Type=TYPES[p.type],n=Math.min(p.count-offset,Math.floor(CHUNK_BYTES/Type.BYTES_PER_ELEMENT));
  if(n<=0)throw Error('empty photo geometry chunk');
  if(!p.packed)return new Type(p.raw.subarray(offset,offset+n));
- const out=new Type(n),a=p.a;
- for(let j=0;j<n;j++){
-  const k=offset+j,i=Math.floor(k/p.itemSize),c=k%p.itemSize;
-  out[j]=[a.getX,a.getY,a.getZ,a.getW][c].call(a,i)
+ const out=new Type(n),a=p.a,size=p.itemSize,read=[a.getX,a.getY,a.getZ,a.getW];
+ // Preserve the attribute's normalization and Float16 accessors, including
+ // a chunk that starts or ends midway through an interleaved vertex.
+ // Full vertices use straight calls with no per-scalar dispatch or division.
+ let i=Math.floor(offset/size),c=offset%size,j=0;
+ while(c&&j<n){
+  out[j++]=read[c].call(a,i);
+  if(++c===size){c=0;i++}
+ }
+ if(size===1)for(;j<n;i++)out[j++]=a.getX(i);
+ else if(size===2)for(;j+1<n;i++){out[j++]=a.getX(i);out[j++]=a.getY(i)}
+ else if(size===3)for(;j+2<n;i++){out[j++]=a.getX(i);out[j++]=a.getY(i);out[j++]=a.getZ(i)}
+ else if(size===4)for(;j+3<n;i++){out[j++]=a.getX(i);out[j++]=a.getY(i);out[j++]=a.getZ(i);out[j++]=a.getW(i)}
+ while(j<n){
+  out[j++]=read[c].call(a,i);
+  if(++c===size){c=0;i++}
  }
  return out
 }

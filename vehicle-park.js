@@ -6,9 +6,11 @@ import {axis,at,Batch,boardTexture} from './mesh.js';
 import {width,isTown,clamp,smooth,mix,rng} from './route.js';
 import {desktopTier} from './desktop-quality.js';
 import {stopInsets} from './city-bay-fronts.js';
+import {northParking} from './lenina-north.js';
 import {gateFrontage} from './quay-start.js';
 import {quayWorks} from './quay-works.js';
 import {parked,palette,parkingInstances} from './vehicle-lot.js';
+import {emitQuayFleet} from './quay-parked.js';
 
 const PI=Math.PI,TAU=2*PI;
 const grey=0x5d656d,steel=0x949da5,light=0xe7ebeb,black=0x191c21;
@@ -123,6 +125,9 @@ function stations(route){
     // Some nodes mark the boarding point directly on the carriageway.
     // Preserve the station and put the shelter on its safe, landward side.
     let s=p.s,offset=clamp(side*(p.d-edge(p.s,side)),2.55,14.1);
+    // Fit the existing 3.126 m platform between the Taltsy kerb
+    // and the first parking stripe at d=10.2. Keep the existing stop station.
+    if(key===48446&&side>0)offset=1.80;
     if(key===2772)offset=4.05;                  // parallel service road
     if(key===4202)offset-=.852;                // opposite the low timber houses
     if(key===49900)s+=2.74;                    // diagonal side road
@@ -944,7 +949,7 @@ export function streetLife(group,route,segment,winter,mats,b,world=null){
   const stops=stations(route).filter(p=>here(p.s)),parking=bays.filter(row=>here(row[0]));
   pedestrianDetail(route,segment,b,winter,world);
   const mapped=mappedPlatforms.filter(row=>here(row[0]));
-  parkingRows(group,route,parking,winter,b,world,stops,mapped,segment===0?gateFrontage:segment===2?quayWorks:null);
+  parkingRows(group,route,parking,winter,b,world,stops,mapped,segment===0?gateFrontage:segment===2?quayWorks:segment===3?northParking:null);
 }
 
 // rows: [station, offset, spaces, perpendicular, OSM way id, sign?].
@@ -955,10 +960,11 @@ export function parkingRows(group,route,rows,winter,b,world=null,stops=[],mapped
   const shelter={...b,paper:extra.paper,shelterGlass:extra.shelterGlass,autoGlass:extra.autoGlass};
   for(const place of stops)stop(route,place,shelter,winter);
   for(const row of mapped)mappedTractStop(route,world,row,shelter,winter);
-  const cars={...b,...extra,parked:[]};
+  const cars={...b,...extra,parked:[],quayFleetRows:[]};
   for(const row of rows)lot(cars,route,row,winter,world);
-  if(extraRow)extraRow(route,cars,winter,group,palette,uv,trafficBoard,b.bulbs);
+  if(extraRow)extraRow(route,cars,winter,group,palette,uv,trafficBoard,b.bulbs,world);
   parkingInstances(group,cars.parked);
+  emitQuayFleet(group,cars.quayFleetRows);
   for(const [name,batch] of Object.entries(extra)){
     const o=batch.emit(group,types[name],name==='paint'||name==='autoGlass',name!=='shade');
     if(o){

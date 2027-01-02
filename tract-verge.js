@@ -2,7 +2,7 @@ import {width,mix,smooth} from './route.js';
 import {landTone} from './land-tone.js';
 import {guardRails} from './guardrail.js';
 import {beams,bridges,concreteRuns,turnBoards,roadEdge,deckAt,beamAt,twoLaneTract} from './road-edge.js';
-import {at,boardTexture,roadSign} from './mesh.js';
+import {at,quadRoad,boardTexture,roadSign} from './mesh.js';
 import {tractDisplay} from './tract-retail.js';
 import {drawTractSpans} from './tract-spans.js';
 import {exitNear} from './crossings.js';
@@ -11,6 +11,12 @@ const sky=[0,1,0];
 const drain=s=>s>=47986&&s<=48258;
 // The edge, tyre contact and spray all use the same local section.
 export function shoulder(b,p,q,edge,next,k,winter,opening){
+ // At Taltsy the existing spur and concrete strip start at the new
+ // pavement edge. Do not spread the snow berm across the parking rows.
+ if(k>0&&p.s>=48414&&p.s<48480){
+  if(p.s===48420)quadRoad(b.road,p,q,edge,9,next,9,-.005,-.005,winter?0xfafafa:0xc2c3c0);
+  return
+ }
  const a=roadEdge(p.s,k),c=roadEdge(q.s,k);
  const u=a.hard,v=c.hard,f=u+a.loose,g=v+c.loose;
  function ribbon(batch,l,r,x,z,y,h,tone,scale=3){
@@ -182,6 +188,8 @@ function lightRow(r,b,lo,hi,winter){
    const s=seed+shift;
    if(!twoLaneTract(s)||deckAt(s)||exitNear(s,1,2.43,3.8)||
       r.crossings.some(k=>Math.abs(k-s)<3))continue;
+   // Existing planted strip between the road and the museum lot.
+   if(s>=48422&&s<=48480)return [r.at(s),8.43];
    return [r.at(s),width(s).r+2.221+.162*Math.sin(s*.023)]
   }
  };

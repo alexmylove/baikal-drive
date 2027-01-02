@@ -6,7 +6,7 @@ import {birch,bush} from './verge.js';
 import {bendBoards} from './tract-verge.js';
 import {mappedDetails} from './local-mapped.js';
 import {guardRails} from './guardrail.js';
-import {lakeRoadSupport} from './lake-ground.js';
+import {lakeRoadSupport,nikolaEntrySupport} from './lake-ground.js';
 
 const windowAt=(s,a,z,fade)=>smooth(s,a-fade,a)*(1-smooth(s,z,z+fade));
 const courtY=(r,s)=>r.at(16050).y-1.82+.009*(s-16050);
@@ -203,15 +203,21 @@ function taltsyBoard(world,b,winter){
  if(winter)b.snow.box(p,0,4.92,0,.155,.05,5.48,0xeaf0f3)
 }
 function taltsy(r,b,winter){
- pocket(r,b,48462,48478,-1,3.43,winter);
+ // The old isolated west bus pocket is inside the verified continuous
+ // outer asphalt ribbon. Keep the landward platform, not the obsolete
+ // inner raised pavement/kerb that would now cut across the apron.
  ribbon(r,b.road,48450,48482,-10.22,-7.59,.102,winter?white:0xb0b1ad);
- ribbon(r,b.road,48471,48478,-7.59,-4.39,.117,winter?white:0xbdbfbd);
- for(let s=48471;s<48478;s++)b.solid.box(r.at(s),-4.39,-.07,.5,.136,.194,1,s%2?white:iron);
+ ribbon(r,b.road,48471,48478,-7.59,-7.39,.117,winter?white:0xbdbfbd);
+ for(let s=48471;s<48478;s++)b.solid.box(r.at(s),-7.47,-.07,.5,.136,.194,1,s%2?white:iron);
  fence(r,b,48451,48468,()=>-9.78,white);
  fence(r,b,48478,48481,()=>-9.78,white);
- fence(r,b,48487,48499,()=>-5.8,white);
+ fence(r,b,48487,48499,s=>width(s).l-.80,white);
  ribbon(r,b.road,48417,48482,9,42,.014,winter?white:0xcdcece);
+ // The old verge used to run under this planted island. Contact
+ // now follows the visible grass up to the parking apron.
+ const grass=b.turf.idx.length;
  ribbon(r,b.turf,48422,48480,7.77,9,.046,winter?white:0xb0ce8b);
+ for(let k=grass;k<b.turf.idx.length;k+=6)b.physical?.soilTop(b.turf,k)
  ribbon(r,b.concrete,48422,48480,6.99,7.77,.061,winter?white:0xbab9b2);
  for(const d of [10.2,21.94,27.18,38.94]){
   for(let i=0;i<22;i++){
@@ -221,7 +227,9 @@ function taltsy(r,b,winter){
   ribbon(r,b.paint,48424,48478.7,d,d+.1,.032,winter?grey:white)
  }
  // Entry tied to the pair of mapped spurs at 48413вЂ“16.
- ribbon(r,b.road,48413,48421,4.15,15,.011,winter?white:0xcdcece);
+ // Meet the revised edge without carrying the raised apron across
+ // the outer lane. Allow one centimetre of overlap at the join.
+ ribbon(r,b.road,48413,48421,width(48416).edge-.01,15,.011,winter?white:0xcdcece);
 }
 function rechka(r,b,winter){
  pocket(r,b,55185,55209,1,3.12,winter);
@@ -449,6 +457,25 @@ export function localDetails(world,b,g,i,physical){
  if(i<=37)city(r,draw,g,i,winter);
  mappedDetails(world,draw,g,i);
  if(i===64)service(r,draw,winter);
+ // Elovy #772. One open span, set between the camera and the next
+ // lamp. Placement within the observed interval and dimensions estimated.
+ if(i===78){
+  const s=19525,p=r.at(s),w=width(s),left=w.c-1.85,right=w.r+3.1;
+  const steel=winter?0xc0c6c8:0xa6aeb2,dark=0x747e83;
+  const span=right-left,mid=(left+right)*.5;
+  for(const d of [left,right]){
+   const [x,,z]=at(p,d),base=world.contactGround(x,z,r.past(x,z))-p.y-.27;
+   draw.solid.box(p,d,base,0,.68,.67,.78,0x939693);
+   draw.metal.box(p,d,base+.67,0,.34,7.36-base-.67,.46,steel);
+   draw.metal.box(p,d,base+.67,0,.53,.085,.62,dark);
+   physical?.box(x,p.y+base,z,p.h,.68,.78,.755,'elovy-gantry-foot');
+   physical?.box(x,p.y+base+.755,z,p.h,.34,.46,7.36-base-.755,'elovy-gantry-post',0)
+  }
+  // An unmarked grey frame. No overhead colliders at vehicle height.
+  draw.metal.box(p,mid,6.14,0,span-.34,.22,.46,dark);
+  draw.metal.box(p,mid,7.12,0,span-.34,.24,.46,steel);
+  for(let j=1;j<9;j++)draw.metal.box(p,left+span*j/9,6.36,0,.108,.76,.29,steel)
+ }
  if(i===193){taltsy(r,draw,winter);taltsyBoard(world,draw,winter)}
  if(i===220)rechka(r,draw,winter);
  if(i>=269)shore(r,draw,i,winter);
@@ -456,6 +483,7 @@ export function localDetails(world,b,g,i,physical){
  physical?.triangles(b.concrete,2,concreteBegin);
  physical?.triangles(b.gravel,1,gravelBegin);
  if(i===286)lakeRoadSupport(world,b,physical,i);
+ if(i===262)nikolaEntrySupport(world,b,physical,i);
  for(const a of [11405,14697,15966,16503,21149]){
   if(Math.floor(a/250)===i)wires(r,draw,a,a+(a===15966?180:144),36,s=>width(s).edge+2.68,8.21,true)
  }

@@ -193,7 +193,9 @@ function fit(rig,uniforms){
   mat.forceSinglePass=true;
   const drops=new T.Mesh(mesh.geometry,mat);
   drops.morphTargetInfluences=mesh.morphTargetInfluences;
-  drops.name='Rain / '+mesh.name;drops.renderOrder=10;drops.frustumCulled=false;
+  // The GPU uses the same morphed positions as its parent pane. Three's
+  // conservative geometry sphere includes the full window travel.
+  drops.name='Rain / '+mesh.name;drops.renderOrder=10;
   mesh.add(drops);return drops
  });
  fitted.set(rig,list);return list

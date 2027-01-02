@@ -10,14 +10,16 @@ function project(x,y,z,out){
  out.x=.5+(x+Math.sign(x)*skirt*smooth(.52,.84,Math.abs(x)))/spanX;
  out.y=.5+(z+Math.sign(z)*skirt*smooth(1.48,2.1,Math.abs(z)))/spanZ;
 }
-export function paintUV(layer){
+export function* paintUVSteps(layer,sliced=false){
  const p=layer.world,uv=new T.BufferAttribute(new Float32Array(p.length/3*2),2),q={};
  for(let i=0;i<p.length;i+=3){
+  if(sliced&&i%6144===0)yield;
   project(p[i],p[i+1],p[i+2],q);
   uv.setXY(i/3,q.x,q.y);
  }
  layer.geo.setAttribute('uv',uv)
 }
+export function paintUV(layer){for(const _ of paintUVSteps(layer)){} }
 function scrape(ctx,h,x,y,length,angle,strength){
  // Seeded torn paint, intermittent primer and fine parallel metal streaks.
  let seed=(7919+h.x*3167+h.z*5927+h.y*7121)|0;

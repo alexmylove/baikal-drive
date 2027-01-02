@@ -73,7 +73,7 @@ body[data-shore]{--cinema-matte:11.6dvh}
 #shoreFilm :is(a,button):hover,#shoreActions button:focus-visible{opacity:1;color:white}
 #shoreCredits{
  position:absolute;left:var(--inset-x);right:max(16px,3vw,env(safe-area-inset-right));bottom:calc(var(--matte-h) + max(8px,env(safe-area-inset-bottom)));
- height:clamp(48px,11.6dvh,152px);z-index:2;pointer-events:none
+ height:clamp(96px,23.2dvh,304px);z-index:2;pointer-events:none
 }
 #shoreCreditMask{
  overflow:hidden;overflow:clip;width:100%;height:100%;position:relative;
@@ -96,7 +96,7 @@ body[data-shore]{--cinema-matte:11.6dvh}
 #shoreFilm[data-still] #shoreCreditMask{display:flex;align-items:center;mask-image:none}
 #shoreFilm[data-still] #shoreRoll{position:static;transform:none!important}
 #shoreFilm[data-still] #shoreRoll li:not(.current){display:none}
-/* Compact screens retain the same 11.6% matte and the original roll window. */
+/* Compact screens retain the same matte and the taller credit window. */
 @media(max-width:1090px),(max-height:520px){
  #shoreActions,#shoreSignature{font-size:clamp(10px,1.48vw,13px);line-height:1.26}
  #shoreSignature{grid-template-columns:minmax(0,1fr) 42%;column-gap:12px}
@@ -122,6 +122,13 @@ body[data-shore]{--cinema-matte:11.6dvh}
 }
 @media(max-height:380px) and (min-width:741px){
  #shoreSignature{font-size:clamp(9.25px,min(1.48vw,calc((var(--matte-h) - env(safe-area-inset-bottom)) / 2.45)),13px)}
+}
+/* Keep three caption lines inside the usable black band on short notched screens. */
+@media(max-height:520px) and (orientation:landscape){
+ :is(html[data-mobile],body.touch) #shoreFilm{
+  --shore-safe-y:max(env(safe-area-inset-top,0px),env(safe-area-inset-bottom,0px));
+  --matte-h:max(var(--cinema-matte,11.6dvh),min(calc(var(--cinema-matte,11.6dvh) + var(--shore-safe-y)),calc(32px + var(--shore-safe-y))));
+ }
 }
 /* Exact three-line sign-off; retain the existing matte and compact controls. */
 @media(max-height:520px) and (orientation:landscape){
@@ -150,6 +157,10 @@ body.touch #arrivalButtons #walkOut kbd,html[data-mobile] #arrivalButtons #walkO
 #benchMarker svg{width:100%;height:100%}
 #walkUi[data-bench-ready="true"] #footRest:not([hidden]){position:absolute;bottom:max(24svh,85px);left:50%;transform:translateX(-50%);min-height:56px;width:max-content;max-width:85vw;padding:12px clamp(18px,4vw,36px);font:670 clamp(19px,2.5vw,30px)/1.1 var(--am-display);background:var(--am-lime);color:#152129;z-index:5;box-shadow:0 2px 15px #10182066}
 @media(max-height:500px){#arrived #arrivalText h2{font-size:clamp(26px,min(7vw,10svh),64px)}#arrived{padding-top:7svh;padding-bottom:3svh}#arrivalButtons #walkOut{min-height:50px;margin-bottom:0}#walkUi[data-bench-ready="true"] #footRest:not([hidden]){min-height:48px;bottom:max(29svh,80px)}}
+/* Keep the bench action clear of the actual touch action row at every landscape height. */
+html[data-mobile] body[data-state=walk] #walkUi[data-bench-ready="true"]:not(.filming) #footBar{position:relative}
+html[data-mobile] body[data-state=walk] #walkUi[data-bench-ready="true"]:not(.filming) #footRest:not([hidden]){bottom:calc(100% + 10px)}
+
 
 /* Place the mission caption in the shot, not on an opaque title card. */
 #missionIntro{inset:auto auto max(8svh,env(safe-area-inset-bottom)) max(5vw,env(safe-area-inset-left));width:min(86vw,32rem);display:block;text-align:left;background:none;padding:0}

@@ -58,6 +58,10 @@ export class Hud{
   hide(this.recoveryHints,!(returning||repairing||starting));
  }
  pin(stage,s){
+  if(document.body.classList.contains('hide-places')){
+   if(!this.marker.hidden)this.marker.hidden=true;
+   return
+  }
   let nearest=null,best=Infinity;
   for(const target of stage.world.poi.values()){
    const delta=target.s-s;
@@ -148,8 +152,8 @@ export class Hud{
    let message='';
    if(sim.car.overturned)message='Машина перевернулась';
    else if(sim.totaled)message=sim.damageState.bodyDamage>=1?'Тотал · Сильно смят кузов':'Тотал · Потеряно несколько колёс';
-   else if(sim.flooded)message=stage.dive?.nearTyre?'Мотор заглох в воде · На дне Байкала старые шины. Не оставляй мусор на берегу.':'Мотор заглох в воде';
-   else if(stage.dive?.nearTyre)message='На дне Байкала находят старые шины. Не оставляй мусор на берегу.';
+   else if(stage.dive?.nearTyre)message='Увы, мы засрали Байкал';
+   else if(sim.flooded)message='Мотор заглох в воде';
    else if(!sim.completed&&s>TURN+7&&sim.p.d> -12)message='Вернись к повороту у колеса';
    else if(sim.automatic)message=sim.irkutsk?'Иркутский автопилот':'Автопилот';
    else if(!sim.completed&&m>FINISH-95)message='Остановись на метке у замка';

@@ -5,6 +5,8 @@ import {GlassContact} from './glass-contact.js';
 import {Windshield} from './windshield.js';
 import {Puddles} from './puddles.js';
 const mobile=typeof document!=='undefined'&&document.documentElement.hasAttribute('data-mobile');
+// Existing covered passages on the route; glass and pedestrian sky can be in different ones.
+const rainRoof=s=>(s>2878&&s<2886||s>2892&&s<2901||s>502&&s<510)?.1:1;
 const drift=(a,b,k,dt)=>Math.abs(a-b)<.002?b:mix(a,b,1-Math.exp(-dt*k));
 const U=o=>Object.fromEntries(Object.entries(o).map(([k,value])=>[k,{value}]));
 const grey=new T.Color(0x9caab5),winterGrey=new T.Color(0xc3cdd5),dark=new T.Color(0x788897);
@@ -178,7 +180,8 @@ export class Weather{
    vertexShader:`varying vec3 dir; void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);${mobile?'gl_Position.z=gl_Position.w;':''}}`,
    fragmentShader:weatherSky,side:T.BackSide,depthWrite:false,transparent:true}));
   this.sky.name='Облачность';this.sky.renderOrder=-271;this.sky.frustumCulled=false;
-  this.particles=precipitation(this.u,compact);
+  this.fallRoof={value:1};
+  this.particles=precipitation({...this.u,roof:this.fallRoof},compact);
   scene.add(this.sky,this.particles);
   this.glass=new Windshield(jet);this.contact=new GlassContact(jet.body);
   this.contact.mesh.material.uniforms.glintTint=this.glass.u.glintTint;
@@ -199,7 +202,7 @@ export class Weather{
    this.rain=kind==='rain'?.7:+(kind==='storm');
    this.snow=+(kind==='snow');this.storm=+(kind==='storm');
    this.wet=this.rain;this.cloud=+(kind!=='sun');
-   this.glass.reset();this.puddles.reset()
+   this.glass.reset();this.contact.reset();this.puddles.reset()
   }
  }
  // Sample the day cycle's existing local lights once for all glass surfaces.
@@ -237,8 +240,7 @@ export class Weather{
   // ground and the tyre model on the actual trip conditions.
   const air=1-(L.flightDusk||0),wet=this.wet;
   const rain=this.rain*air,snow=this.snow*air,storm=this.storm*air,cloud=this.cloud*air;
-  const covered=(p.s>2878&&p.s<2886||p.s>2892&&p.s<2901||p.s>502&&p.s<510);
-  const close=covered?.1:1;
+  const close=rainRoof(p.s);
   this.since+=dt;
   // Finish any visible strike, but defer the next one until the player
   // returns. No new flash during the shot or on the first frame back.
@@ -268,7 +270,12 @@ export class Weather{
   scene.fog.density+=.0015*cloud+.0024*storm+.0026*snow;
   u.horizon.value.copy(scene.fog.color);
   u.time.value=t;u.snow.value=snow;u.storm.value=storm;u.rain.value=rain;
-  u.overcast.value=cloud;u.roof.value=close;u.ground.value=p.y;
+  u.overcast.value=cloud;u.roof.value=close;
+  // On foot the camera can be far below the parked road (e.g. the lake).
+  // Clip at the current support or open-water surface, never the lake bed.
+  const foot=stage.walk?.active&&stage.walk.mode==='walk'?stage.walk.p:null;
+  this.fallRoof.value=foot&&Number.isFinite(foot.s)?rainRoof(foot.s):close;
+  u.ground.value=foot&&Number.isFinite(foot.h)?Math.max(foot.h,foot.waterLevel??foot.h):p.y;
   u.velocity.value.set(c.vx,Math.sin(c.slopePitch)*c.speed,c.vz);
   stage.jet.body.updateWorldMatrix(true,false);
   u.bodyFromWorld.value.copy(stage.jet.body.matrixWorld).invert();

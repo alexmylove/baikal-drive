@@ -3,7 +3,7 @@ import {twilightPaletteSource} from './day-cycle.js';
 import {baikalIceSource,baikalMacroSource,loadBaikalIce,configureBaikalIce} from './baikal-ice.js';
 import {lakeIceSigned,baikalFreezeSource} from './baikal-freeze.js';
 import {flightWaterGeometry,releaseFlightHydro} from './flight-hydro.js';
-import {terminalNear,terminalTexture,terminalSample,terminalCoverage} from './terminal-water.js';
+import {terminalNear,terminalTexture,terminalSample,terminalCoverage,summerTerminalDepth,restoreTerminalDepth} from './terminal-water.js';
 import {Puddles,wetUniforms} from './puddles.js';
 import {clamp,smooth,mix} from './route.js';
 const mobile=typeof document!=='undefined'&&document.documentElement.hasAttribute('data-mobile');
@@ -496,9 +496,10 @@ export class Water{
   this.u.shoreSamples={value:new Float32Array(25)};
   this.u.launchMist={value:0};this.launchAt=null;
   this.u.terminalEnabled={value:0};this.u.terminalMask={value:null};this.u.terminalRows={value:new Float32Array(5)};
-  Object.assign(this.u,wetUniforms(),{winterIce:{value:0},macroIceReady:{value:0},closeIceCenter:{value:new T.Vector2()},closeIceMap:{value:null},closeIceReady:{value:0},closeIceBudget:{value:mobile?2:compact?1:0}});
-  this.iceMask=null;this.iceMaskLoaded=false;this.iceMaskLoadAt=0;
-  this.mesh=new T.Mesh(geo,new T.ShaderMaterial({defines:mobile?{MOBILE_WATER:1}:{},uniforms:this.u,vertexShader:waveSource,fragmentShader:waterSource,side:T.DoubleSide}));
+  Object.assign(this.u,wetUniforms(),{winterIce:{value:0},macroIceReady:{value:0},closeIceCenter:{value:new T.Vector2()},closeIceMap:{value:null},iceSwitchMap:{value:null},iceSwitchMix:{value:0},closeIceReady:{value:0},closeIceBudget:{value:mobile?2:compact?1:0}});
+  this.iceMask=null;this.iceMaskLoaded=false;this.iceMaskLoadAt=0;this.iceMaskFailures=0;this.iceMaskRetryAt=0;
+  this.iceMaskSmall=null;this.iceSwitchWanted=null;this.iceSwitchEpoch=0;this.iceSwitchTried=-1;this.iceSwitch=null;
+  this.mesh=new T.Mesh(geo,new T.ShaderMaterial({defines:mobile?{MOBILE_WATER:1,ICE_PRIMARY_ONLY:1}:{},uniforms:this.u,vertexShader:waveSource,fragmentShader:waterSource,side:T.DoubleSide}));
   // A single opaque-queue draw stays depth-writing; only local wet pixels blend
   // with the actual opaque ground drawn earlier. No DoubleSide transparent pass.
   Object.assign(this.mesh.material,{blendSrc:T.SrcAlphaFactor,blendDst:T.OneMinusSrcAlphaFactor,
@@ -510,10 +511,65 @@ export class Water{
     vertexShader:`varying vec2 ridgeUV;varying vec3 ridgePos;void main(){ridgeUV=uv;ridgePos=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(ridgePos,1.);${mobile?'gl_Position.z=.999997*gl_Position.w;':''}}`,fragmentShader:hillSource}));
   this.hills.renderOrder=4;scene.add(this.hills)
  }
- setBudget(tier){
+ setBudget(tier,mode){
+  // Only actual manual Low or High may change an already-loaded mask.
+  // Auto's measured tiers, medium, and mobile never start a replacement.
+  if(!mobile&&mode!==undefined){
+   const wanted=mode==='high'&&tier===0?false:mode==='low'&&tier===2?true:null;
+   if(wanted!==this.iceSwitchWanted){this.iceSwitchWanted=wanted;this.iceSwitchEpoch++}
+  }
   this.u.closeIceBudget.value=mobile?2:tier;
   if(mobile)return;const n=tier===2?76:tier===1?112:this.baseSegments;
   if(n===this.gridSegments)return;this.nearGeo.dispose();this.nearGeo=surfaceMesh(n);if(!this.viewWater)this.mesh.geometry=this.nearGeo;this.gridSegments=n
+ }
+ finishIceSwitch(commit){
+  const q=this.iceSwitch,u=this.u;
+  this.iceSwitch=null;u.iceSwitchMix.value=0;u.iceSwitchMap.value=null;
+  if(commit){
+   const previous=this.iceMask;
+   this.iceMask=u.closeIceMap.value=q.texture;this.iceMaskSmall=q.small;
+   previous?.dispose();
+  }else q.texture?.dispose();
+ }
+ advanceIceSwitch(want,t){
+  if(mobile)return;
+  const u=this.u,q=this.iceSwitch;
+  if(q?.ready){
+   const goal=this.iceSwitchWanted===q.small;
+   if(!want)this.finishIceSwitch(goal);
+   else {
+    const dt=q.at===null?0:clamp(t-q.at,0,.1);q.at=t;
+    q.progress=clamp(q.progress+(goal?1:-1)*dt/.8,0,1);
+    u.iceSwitchMix.value=smooth(q.progress,0,1);
+    if(goal&&q.progress===1)this.finishIceSwitch(true);
+    else if(!goal&&q.progress===0)this.finishIceSwitch(false);
+   }
+  }
+  if(!want){
+   // A manually selected Low need not keep a full-size map outside winter
+   // lake view. Nothing is visible here and no replacement is requested.
+   if(this.iceSwitchWanted===true&&this.iceMaskLoaded&&this.iceMaskSmall===false&&!this.iceSwitch){
+    this.iceMask.dispose();this.iceMask=null;this.iceMaskLoaded=false;this.iceMaskSmall=null;
+    this.iceMaskFailures=0;this.iceMaskRetryAt=0;
+    u.closeIceMap.value=null;u.closeIceReady.value=u.macroIceReady.value=0;
+   }
+   return;
+  }
+  const small=this.iceSwitchWanted;
+  if(small===null||this.iceMaskSmall===small||!this.iceMaskLoaded||this.iceSwitch||this.iceSwitchTried===this.iceSwitchEpoch)return;
+  // One attempt per explicit selection; a failure must never disturb the
+  // already-working map or enter the original initial-load retry loop.
+  this.iceSwitchTried=this.iceSwitchEpoch;
+  const swap=this.iceSwitch={small,texture:null,ready:false,at:null,progress:0};
+  swap.texture=loadBaikalIce(map=>{
+   if(this.iceSwitch!==swap){map.dispose();return}
+   if(this.iceSwitchWanted!==swap.small){this.finishIceSwitch(false);return}
+   configureBaikalIce(map);swap.ready=true;
+   u.iceSwitchMap.value=map;
+  },()=>{
+   if(this.iceSwitch===swap)this.finishIceSwitch(false);
+   else swap.texture?.dispose();
+  },small);
  }
  reflect(stage,dt){
   const m=this.shimmer,u=this.u,p=stage.sim.p,style=stage.style;
@@ -538,7 +594,7 @@ export class Water{
   this.viewWater=flight;
   if(flight){
    this.remoteGeo=flightWaterGeometry(T);
-   this.remoteMat=new T.ShaderMaterial({uniforms:this.u,vertexShader:cineWaterVertex,fragmentShader:cineWaterFragment,side:T.DoubleSide});
+   this.remoteMat=new T.ShaderMaterial({defines:mobile?{ICE_PRIMARY_ONLY:1}:{},uniforms:this.u,vertexShader:cineWaterVertex,fragmentShader:cineWaterFragment,side:T.DoubleSide});
    // Authored beaches and quays own their dry pixels. Never use a slope-relative
    // depth pull on the lake: at grazing angles it puts water through dry triangles.
    this.remoteMat.polygonOffset=false;
@@ -551,6 +607,12 @@ export class Water{
  }
  update(p,t,camera,remote=false){
   const u=this.u,L=this.light,river=p.s<1000;
+  // A winter switch restores the original encoded atlas, including its
+  // exact ice depth inputs, in the same texture. Summer cells are tracked
+  // only by immutable mesh identity, not retained terrain objects.
+  if(L.winter&&this.terminalDepthCells){
+   if(u.terminalMask.value)restoreTerminalDepth(u.terminalMask.value);this.terminalDepthCells=null
+  }
   if(remote!==this.viewWater){
    this.setFlightWater(remote);
    this.launchAt=remote&&!L.winter&&p.s>71500?t:null
@@ -574,11 +636,17 @@ export class Water{
   h.cloud.value=L.overcast||0;h.storm.value=L.storm||0;
   h.night.value=u.night.value=L.night||0;
   h.winter.value=+L.winter;h.city.value=+river;h.dusk.value=+L.dusk;
+  const wantIce=L.winter&&p.s>65289;
+  // Three failed requests in one visit are enough. Leaving winter or the
+  // lake rearms the next visit, without canceling the backoff deadline.
+  if(!wantIce&&this.iceMaskFailures>=3)this.iceMaskFailures=0;
+  this.advanceIceSwitch(wantIce,t);
   if(!near)return;
   // Lazily bind only within sight of the finish peninsula. Elsewhere
   // the existing shader follows its original station projection.
   const terminal=(L.winter||!remote)&&p.s>71500&&terminalNear(camera.position)&&terminalCoverage(this.route?.contacts?.world?.cells,u.terminalRows.value);
-  if(terminal&&!u.terminalMask.value)u.terminalMask.value=terminalTexture();
+  if(terminal&&!u.terminalMask.value){u.terminalMask.value=terminalTexture();this.terminalDepthCells=null}
+  if(terminal&&!L.winter)summerTerminalDepth(u.terminalMask.value,this.route?.contacts?.world?.cells,this.terminalDepthCells??=new Map());
   u.terminalEnabled.value=+terminal;
   this.nearMat.blending=terminal&&!L.winter&&camera.position.y>.035?T.CustomBlending:T.NormalBlending;
   if(remote)this.mesh.position.set(0,0,0);else this.mesh.position.set(camera.position.x,river?RIVER_LEVEL:LAKE_LEVEL,camera.position.z);
@@ -601,11 +669,19 @@ export class Water{
   u.ice.value=L.winter?smooth(lakeIceSigned(camera.position.x,camera.position.z),-1.6,1.6):0;
   // Preload ahead of the fully frozen lake. No new resource request while
   // driving in summer. This shader never adds a mesh or a water surface.
-  if(L.winter&&p.s>65289&&!this.iceMask){
+  if(wantIce&&!this.iceMask&&this.iceMaskFailures<3&&performance.now()>=this.iceMaskRetryAt){
+   const small=u.closeIceBudget.value>=2;
+   this.iceMaskSmall=small;
    this.iceMask=loadBaikalIce(map=>{
     configureBaikalIce(map);u.closeIceMap.value=map;
     this.iceMaskLoaded=true;this.iceMaskLoadAt=performance.now();
-   },()=>{this.iceMaskLoaded=false;u.closeIceReady.value=0},u.closeIceBudget.value>=2);
+   },()=>{
+    // TextureLoader returns an empty Texture before its image resolves.
+    // On failure release that sentinel. A later relevant frame retries;
+    // no background timer, duplicate in-flight request or summer download.
+    this.iceMask?.dispose();this.iceMask=null;this.iceMaskSmall=null;this.iceMaskLoaded=false;u.closeIceReady.value=0;
+    this.iceMaskFailures++;this.iceMaskRetryAt=performance.now()+[8000,30000,120000][this.iceMaskFailures-1];
+   },small);
   }
   u.closeIceCenter.value.set(p.x,p.z);
   u.macroIceReady.value=L.winter&&this.iceMaskLoaded?smooth(performance.now()-this.iceMaskLoadAt,0,800):0;

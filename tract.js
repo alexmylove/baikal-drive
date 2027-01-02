@@ -40,9 +40,12 @@ export function tractProfile(s){
  // axis so the two asphalt and shoulder strips meet without a daylight slit.
  const center=s>=END?c-back*.5:Math.min(a.offset,c-back*.5-.94*(1-smooth(s,22471,END)));
  const split=Math.max(0,c-center-back*.5);
- const n=Math.round(nf),nb=Math.round(nr);
- const drive=r-Math.min(1.81,fw*.5);
- return {l:c,c,r,fw,back,n,nb,split,drive,edge:r,park:0,opposite:center-back*.5+Math.min(1.81,back*.5),
+ // #681–685: guide active lanes inside the painted edge. The physical
+ // deck, shoulder and return alignment use the original c/r/fw throughout.
+ const apron=s>16718&&s<17070?pitch*smooth(s,16718,16806)*(1-smooth(s,16990,17070)):0;
+ const n=Math.round(nf-apron/pitch),nb=Math.round(nr);
+ const drive=r-Math.min(1.81,fw*.5)-apron;
+ return {l:c,c,r,fw,activeFw:fw-apron,back,n,nb,split,drive,edge:r,park:0,opposite:center-back*.5+Math.min(1.81,back*.5),
   center,reverseY:a.y,along:a.along,pw,tract:true}
 }
 // Width belongs to the local normal of each road. At the final link the
@@ -88,9 +91,10 @@ export function westPoint(route,s,profile=tractProfile(s)){
 function lanePos(route,s,dir,index,measure){
  const w=measure(s);
  const pitch=w.pw||(s>10591&&s<START?3.56+.1643*smooth(s,10591,START):3.62);
- const span=dir>0?w.fw:w.back;
+ const span=dir>0?(w.activeFw??w.fw):w.back;
  const off=Math.min(span*.5,1.81),delta=Math.min(Math.max(0,span-off*2),pitch*index);
- const d=dir>0?w.drive-delta:(w.tract?w.opposite:w.l+off)+delta;
+ // A photographed paved apron does not move the existing travel axis.
+ const d=dir>0?w.drive-delta:(w.tract?w.opposite:(w.leftTravelEdge??w.l)+off)+delta;
  if(dir<0&&w.tract){
   const a=westPoint(route,s,w),offset=d-w.center;
   a.x+=a.rx*offset;a.z+=a.rz*offset;a.d=d;

@@ -72,6 +72,25 @@ export function width(s,shared=false){
   mix(6.2,5.39,(s-1670)/36):mix(5.39,2.45,(s-1706)/13)):c+fw+ringEntryEdge(s), l=c-back-split;
  const n=s>=636&&s<2428?(s<911?2:s<1220.3?4:s<1310.9?3:s<1984?2:3):clamp(Math.round(fw/3.6),1,4);
  const nb=s>=1311&&s<2593?(s>=2479&&s<2556?3:2):Math.round(back/3.6);
+ // Taltsy #1355–1371, directly observed pavement and markings.
+ // The museum-side stream rejoins before the bus bay. The opposite
+ // outer paved strip is NOT another simulated through lane: preserve
+ // its original back, nb and opposite values. Widths are estimates.
+ if(s>48164&&s<48672){
+  const pitch=fw,extra=(pitch-.23*smooth(s,48388,48412))*smooth(s,48164,48218)*(1-smooth(s,48578,48640));
+  const leftApron=back*smooth(s,48164,48218)*(1-smooth(s,48610,48672));
+  const moving=extra*(1-smooth(s,48404,48482)),edge=r+extra;
+  return {l:l-leftApron,r:edge,c,fw:fw+moving,back,n:moving>1.78?2:1,nb,split,park,edge,
+   stripePitch:pitch,markedN:extra>1.78?2:1,rightOnly:extra,leftApron,leftTravelEdge:l,
+   drive:c+pitch*.5+moving,opposite:c-back*.5}
+ }
+ // Masterok #914–948. One local climbing lane, using the existing
+ // lane pitch as an estimate. Hold the centreline and westbound edge.
+ if(s>26782&&s<27824){
+  const extra=fw*smooth(s,26782,26806)*(1-smooth(s,27756,27824));
+  return {l,r:r+extra,c,fw:fw+extra,back,n:extra>=fw*.5?2:1,nb,split,park,
+   edge:r+extra,stripePitch:fw,drive:c+fw*.5+extra,opposite:c-back*.5}
+ }
  // 30th Division. The outside pocket ends at the side street. Keep
  // three through lanes for the simulation and use the existing pavement.
  if(s>6304&&s<6468){
@@ -122,9 +141,11 @@ export function limit(s){
 // Baikalskaya, approach to the crossing by Zeon. Approximate #240
 // projection. The visual mesh samples this same low, piecewise-linear cap.
 export const zeonHump={s:4768.535,step:.15,half:6.48,bevel:.3,levels:[.05,.045,.032,.013,0]};
-function zeonRise(s,d){
- const {step,half,bevel,levels}=zeonHump;
- const u=Math.abs(s-zeonHump.s)/step,i=Math.floor(u);
+// Burdakovka school, estimate from #1099. Each lane has its own cap.
+export const schoolHump={s:35338.4,offset:1.805,step:.15,half:1.50,bevel:.17,levels:[.045,.040,.027,.011,0]};
+function panelRise(profile,s,d){
+ const {step,half,bevel,levels}=profile;
+ const u=Math.abs(s-profile.s)/step,i=Math.floor(u);
  if(i>=levels.length-1||Math.abs(d)>=half)return 0;
  return Math.min(mix(levels[i],levels[i+1],u-i),levels[0]*(half-Math.abs(d))/bevel)
 }
@@ -240,7 +261,7 @@ function sampleDistanceSq(data,i,x,z){
 }
 export class Route{
  static async load(){
-  const [meta,bin,dem]=await Promise.all(['road.json','road.bin','dem.bin'].map((f,i)=>fetch(new URL('geo/'+f,import.meta.url)).then(r=>{if(!r.ok)throw Error(f);return i?r.arrayBuffer():r.json()})));
+  const [meta,bin,dem]=await Promise.all(['road.json?v=r160-crossing','road.bin','dem.bin'].map((f,i)=>fetch(new URL('geo/'+f,import.meta.url)).then(r=>{if(!r.ok)throw Error(f);return i?r.arrayBuffer():r.json()})));
   return new Route(meta,easeSedova(new Float32Array(bin)),new Int16Array(dem));
  }
  constructor(meta,data,dem){
@@ -356,8 +377,12 @@ export class Route{
   const curb=rd?0:island>0?smooth(island,0,.24)*.117:smooth(off,lip,lip+.3)*(isTown(s)&&!twoLaneTract(s)?.117:-.035);
   const base={height:(s>=PORT?portLevel(s,p.y):p.y)+noise+curb,grip,roughness:rd?(this.winter?.15:.04):.57};
   if(Math.abs(s-zeonHump.s)<.61){
-   const rise=zeonRise(s,d);
+   const rise=panelRise(zeonHump,s,d);
    if(rise>0)base.height=p.y+Math.max(noise,rise)
+  }else if(Math.abs(s-schoolHump.s)<.61){
+   const rise=panelRise(schoolHump,s,Math.abs(d)-schoolHump.offset);
+   // Blend the road's millimetre noise out over the first ramp only.
+   if(rise>0)base.height=p.y+rise+noise*Math.max(0,1-rise/.011)
   }
   const stop=serviceArea(s,d);
   if(stop&&pavedAt(stop,s,d))return {

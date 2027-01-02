@@ -195,7 +195,10 @@ export class TrolleyLine{
    const wait=Math.max(0,(1/host.density-1)*(i===0?84:151));
    if(t-this.start<wait)continue;
    let street=null;
-   let s=p.s+(d===1?196:344);
+   // The service stays on its actual wired corridor; place normal entries
+   // farther ahead and retain the independent terminus approaches below.
+   let s=p.s+(d===1?196:344)*host.range.multiplier;
+   if(d===1)s=Math.min(s,line[d].b-8);
    if(d===1&&p.s<1325){
     const u=clamp(109+(p.s-1010)*.475,55,side.hold-30);
     street=inbound(side,u);
@@ -210,7 +213,7 @@ export class TrolleyLine{
    if(!street&&(s<line[d].a+6||s>line[d].b-8))continue;
    if(!street&&Math.abs(p.s-s)<142)continue;
    const pose=street?side.points[Math.floor(street.u)]:trolleyFrame(host.route,s,d);
-   if(Math.hypot(pose.x-p.x-p.rx*p.d,pose.z-p.z-p.rz*p.d)<43)continue;
+   if(Math.hypot(pose.x-p.x-p.rx*p.d,pose.z-p.z-p.rz*p.d)<Math.min(220,host.range.admit))continue;
    if(host.renderCars.some(o=>o.active&&(Math.hypot(o.x-pose.x,o.z-pose.z)<23||
      !street&&!o.street&&o.dir===d&&Math.abs(o.s-s)<42)))continue;
    host.spawn(v,s,d<0,street);

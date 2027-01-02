@@ -93,7 +93,7 @@ export function overlook(world,b,g){
  // Along the edge of the hotel apron. Two thin, slack runs with knots
  // and paired ribbon tails. The collision is still one edge per span.
  const ties=rng(219526),ink=0x242829;
- const rail=(a,c)=>{
+ const rail=(a,c,joinEnds=false)=>{
   const l=Math.hypot(c[0]-a[0],c[1]-a[1]),n=Math.ceil(l/2.54),width=l/n;
   const q=axis(...pos(...a),Math.atan2(c[1]-a[1],c[0]-a[0]));
   const pt=(d,h=0,f=0)=>{
@@ -102,7 +102,7 @@ export function overlook(world,b,g){
   M.contact?.edge(pt(0),pt(l),.063,.87,'overlook-rail');
   for(let i=0;i<=n;i++){
    const d=width*i;
-   M.rod(pt(d,-.28),pt(d,.936),.036,ink,5);
+   if(!joinEnds||i>0&&i<n)M.rod(pt(d,-.28),pt(d,.936),.036,ink,5);
    if(i===n)break;
    // Actual low kerb, with expansion joints. Gaps follow the foot paths.
    const h=pt(d)[1]-q.y;
@@ -142,6 +142,12 @@ export function overlook(world,b,g){
   [[76.46,38.74],[79.74,33.91]],[[81.81,30.56],[84.16,24.06]],
   [[91.49,15.53],[96.69,15.08]]
  ])rail(a,c);
+ // Restore the original apron-edge fence over the retired false stair
+ // mouth, between the exact two neighboring endpoint posts. Reuse the
+ // same kerb, wire, colors and physical edge on the existing apron plane.
+ // Append only: all previous spans and their seeded ribbon ties stay
+ // byte-identical; no coincident new endpoint posts.
+ rail([72.26,43.29],[76.46,38.74],true);
  // A short tilted red grille attached to the existing edge.
  const panel=(t,y)=>pos(76.53+1.16*t+.14*y,38.48-1.706*t+.103*y,y-.089*t);
  for(const h of [.22,.83])M.rod(panel(0,h),panel(1,h),.019,0x964437,4);

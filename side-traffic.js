@@ -181,11 +181,17 @@ export class SideTraffic{
  refresh(p,time){
   if(!this.host.density)return;
   this.time=time;
-  for(const route of this.paths){
+  const range=this.host.range,forward=Math.max(323*range.multiplier,Math.min(650,range.draw)+50),back=range.rear;
+  const front=this.host.travelSign<0?back:forward,rear=this.host.travelSign<0?forward:back;
+  const candidates=this.paths.filter(route=>route.station-p.s>=-rear&&route.station-p.s<=front&&time>=this.next[route.id]);
+  // The same fixed feeder pool services the nearest real junctions first.
+  candidates.sort((a,b)=>Math.abs(a.station-p.s)-Math.abs(b.station-p.s));
+  let remote=this.cars.filter(v=>v.active&&v.street&&(v.street.path.station-p.s< -135||v.street.path.station-p.s>323)).length;
+  for(const route of candidates){
    const {station:s,id}=route;
    const density=this.host.densityAt(s);
-   const distance=s-p.s;
-   if(distance< -135||distance>323||time<this.next[id])continue;
+   const distance=s-p.s,extended=distance< -135||distance>323;
+   if(extended&&remote>=(range.legacy<450?1:2))continue;
    const count=this.cars.filter(v=>v.active&&v.street?.path===route);
    const rural=bay(s),divided=s>=10650&&s<22504;
    const interval=(rural?35:divided?32:s>64639?26:route.merge?18:12)/density;
@@ -202,7 +208,8 @@ export class SideTraffic{
    const start=this.first&&Math.abs(distance)<305?
      Math.max(0,route.hold-22-this.random()*Math.min(104,route.hold*.6)):0;
    const pose=location(route,start,this.r);
-   if(Math.hypot(pose.x-p.x-p.rx*p.d,pose.z-p.z-p.rz*p.d)<15)continue;
+   const exclusion=this.first?15:Math.min(220,Math.max(90,range.draw*.55));
+   if(Math.hypot(pose.x-p.x-p.rx*p.d,pose.z-p.z-p.rz*p.d)<exclusion)continue;
    if(this.host.renderCars.some(v=>v.active&&Math.hypot(v.x-pose.x,v.z-pose.z)<12))continue;
    slot.dir=route.merge||1;
    const street={path:route,u:start,go:false,clear:false,style:.83+this.random()*.17};
@@ -212,7 +219,8 @@ export class SideTraffic{
    slot.speed=Math.min(pose.pace*street.style*(this.r.winter?.79:.94),
     Math.sqrt(3.9*Math.max(0,route.hold-start)));
    this.position(slot);
-   this.next[id]=time+interval*(.78+this.random()*.66)
+   this.next[id]=time+interval*(.78+this.random()*.66);
+   if(extended)remote++
   }
   this.first=false
  }

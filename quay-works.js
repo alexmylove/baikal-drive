@@ -7,6 +7,7 @@ import {width,mix,smooth,rng} from './route.js';
 import {quayCar} from './quay-parked.js';
 import {birch,bush} from './verge.js';
 import {retainingSection} from './quay-retaining.js';
+import {earthSampler} from './road-ground.js';
 
 const steel=0x5d6160, zinc=0x959b9c, deep=0x2d3539, chalk=0xd4d3cb, iron=0x353c3d;
 const pi=Math.PI;
@@ -51,8 +52,14 @@ function panels(r,b,winter){
  const cap=winter?0xdae0df:0x9a9c98;
  // Stagger the seams in a battered concrete foot, fluted sheet and a
  // translucent dust screen. One collision prism per panel, no rib colliders.
- const point=(s,h,off=0)=>pt(r,s,rim(s)+off,.155+h);
- for(const [a,z,count,front] of [[547,622,28,false],[622,696,32,true]]){
+ // 2026 follow-through on Lenina: the dark panels remain on the right
+ // after m696 and stop just before the side junction. Retain the original
+ // panel breaks through 696. Ease only the outgoing fence toward the
+ // sidewalk (source projection disagrees slightly with native lane width).
+ // At least 1.8 m to the original curb; no narrowing the actual lanes.
+ const fenceEnd=731.2,frontD=s=>mix(rim(s),width(s).r+2.03,smooth(s,670,694));
+ const point=(s,h,off=0)=>pt(r,s,frontD(s)+off,.155+h);
+ for(const [a,z,count,front] of [[547,622,28,false],[622,696,32,true],[696,fenceEnd,15,true]]){
   const base=s=>front?0:2.324-.89*smooth(s,547,569);
   for(let i=0;i<count;i++){
    const s=mix(a,z,i/count),t=mix(a,z,(i+1)/count);
@@ -68,7 +75,7 @@ function panels(r,b,winter){
    const col=front?[0x1b2532,0x1d2735,0x212b3a,0x202935][i%4]:(i%3?0xa9afb1:0x969da0);
    b.metal.quad(p(front?-.49:low),q(front?-.49:end),q(wall),p(wall),col);
    b.metal.rod(p(wall),q(wall),.048,front?0x252b2e:zinc,4);
-   post(p,start+.095);if(i+1===count)post(q,top+.095);
+   post(p,start+.095);if(i+1===count&&z!==696)post(q,top+.095);
    if(!front){
     // Thin light and dark facets catch the corrugation at glancing angles.
     for(let k=1;k<14;k++){
@@ -93,10 +100,11 @@ function panels(r,b,winter){
    edgeBox(b.physical,p(0,front?0:-.12),q(0,front?0:-.12),front?.17:.44,top,'quay-hoarding')
   }
  }
- // The end panel turns into the plot instead of leaving an open edge.
- const p=point(696,-.44),q=point(696,-.44,12);
- b.metal.quad(p,q,raise(q,4.28),raise(p,4.28),deep);
- edgeBox(b.physical,p,q,.18,4.28,'quay-hoarding')
+ // The last photo before crossing still shows the road-facing fence;
+ // the next has passed its end. Close the terminal edge of that panel
+ // rather than inventing the former 12m transverse wall inside the site.
+ const p=point(fenceEnd,-.44,-.055),q=point(fenceEnd,-.44,.055);
+ b.metal.quad(p,q,raise(q,4.28),raise(p,4.28),deep)
 }
 function volumes(r,b,winter){
  // The observed dark gable and a small windowed site cabin are temporary.
@@ -152,15 +160,17 @@ function volumes(r,b,winter){
   for(const u of [.55,.95])b.metal.rod(at(p,-4.43,h+u,-7.2),at(p,-4.43,h+u,7.2),.023,0x6d503a,3)
  }
 }
-function crane(r,b,s,d,height,bearing,reach,color,trim){
- const a=r.at(s,d),p=axis(a.x,a.y-.32,a.z,bearing*pi/180),P=(x,y,z)=>at(p,x,y,z);
+// Bearing-fit approximate 2026 anchors, in the existing world coordinates.
+function crane(r,b,x,z,s,height,bearing,reach,rise,color,trim,far,earth){
+ const a=r.past(x,z,s),y=earth?earth(x,z):a.y-.32,p=axis(x,y,z,bearing*pi/180),P=(x,y,z)=>at(p,x,y,z);
  const m=b.metal,h=height,half=.71,rod=(a,z,rad=.042,col=color)=>m.rod(a,z,rad,col,3);
- // One foundation contact. Keep open truss work and overhead cables out
- // of the collision stream. Reuse sector batches for the entire silhouette.
- b.solid.box(p,0,-.96,0,3.98,1.76,3.98,0x737473);
- b.physical?.box(p.x,p.y-.96,p.z,p.h,3.98,3.98,1.76,'quay-crane-base');
- b.physical?.box(p.x,p.y+.8,p.z,p.h,1.56,1.56,h-.8,'quay-crane-mast');
- const n=Math.ceil((h-1.6)/2.17);
+ // Match the native terrain triangles. Distant structures use only a
+ // two-metre coarse foundation/body contact, not aerial truss colliders.
+ // The near crane has separate foundation and mast, no overhead cables.
+ b.solid.box(p,0,-.29,0,3.98,.98,3.98,0x737473);
+ b.physical?.box(p.x,p.y-.29,p.z,p.h,3.98,3.98,far?2.29:.98,'quay-crane-base');
+ if(!far)b.physical?.box(p.x,p.y+.68,p.z,p.h,1.56,1.56,h-.68,'quay-crane-mast');
+ const n=Math.ceil((h-1.6)/(far?5.7:2.17));
  for(const side of [-1,1]){
   const X=half*side;
   for(const z of [-half,half])rod(P(X,.7,z),P(X,h,z),.084);
@@ -179,21 +189,24 @@ function crane(r,b,s,d,height,bearing,reach,color,trim){
  m.box(p,-1.06,h+1.35,1.18,1.38,.16,1.91,chalk);
  m.box(p,0,h,-5.7,1.85,.45,10.6,trim);
  for(let i=0;i<4;i++)b.solid.box(p,0,h-.95,-10.85+i*.67,1.98,2.09,.61,0x77766b);
- const top=P(0,h+1.23,0);
- rod(top,P(0,h+1.23,reach),.086,trim);
+ const H=z=>h+rise*Math.max(0,z)/reach,top=P(0,h+1.23,0);
+ rod(top,P(0,H(reach)+1.23,reach),.086,trim);
+ // Keep source silhouette on distant cranes, with fewer subdivisions
+ // than the close truss. Jib pitch is perspective-fit, not a survey.
  for(const k of [-.69,.69]){
-  rod(P(k,h,-11.2),P(k,h,reach),.084,trim);
-  const count=Math.ceil((reach+11.2)/2);
+  rod(P(k,h,-11.2),P(k,h,0),.084,trim);
+  rod(P(k,h,0),P(k,H(reach),reach),.084,trim);
+  const count=Math.ceil((reach+11.2)/(far?5.4:2));
   for(let i=0;i<count;i++){
    const z=mix(-11.2,reach,i/count),t=mix(-11.2,reach,(i+1)/count);
-   const v=P(0,h+1.23,(z+t)/2);
-   rod(P(k,h,z),v,.046,trim);rod(v,P(k,h,t),.046,trim);
-   if(k<0)rod(P(k,h,z),P(-k,h,z),.044,trim)
+   const v=P(0,H((z+t)/2)+1.23,(z+t)/2);
+   rod(P(k,H(z),z),v,.046,trim);rod(v,P(k,H(t),t),.046,trim);
+   if(k<0)rod(P(k,H(z),z),P(-k,H(z),z),.044,trim)
   }
   rod(P(k,h,-11.2),P(0,h+1.23,0),.044,steel)
  }
- m.box(p,0,h-.17,reach*.59,1.48,.29,.85,iron);
- for(const k of [-.16,.16])rod(P(k,h,reach*.59),P(k,h*.58,reach*.59),.022,iron);
+ m.box(p,0,H(reach*.59)-.17,reach*.59,1.48,.29,.85,iron);
+ for(const k of [-.16,.16])rod(P(k,H(reach*.59),reach*.59),P(k,h*.58,reach*.59),.022,iron);
  m.box(p,0,h*.58-.49,reach*.59,.47,.56,.45,trim)
 }
 function forecourt(r,b,winter,g,palette,uv,trafficBoard,bulbs){
@@ -285,8 +298,12 @@ export function quayWorks(r,batches,winter,group,palette,uv,trafficBoard,bulbs){
  // Decorative diagonals never become hundreds of invisible obstacles.
  for(const k of ['metal','solid','concrete'])b[k]=Object.assign(Object.create(batches[k]),{contact:null});
  paving(r,b,winter);panels(r,b,winter);volumes(r,b,winter);
- crane(r,b,654,32.2,40.5,40.3,43.5,0x4a4b49,0x9b443a);
- crane(r,b,652,62,26.8,212,43.2,0x616d5e,0x828d57);
- crane(r,b,694,46,24.5,210,29.3,0x727870,0x817b6a);
+ // Four distinct masts, independently visible in adjacent Yandex
+ // 2026 views. Actual ground offsets span 23/110/150/205 metres.
+ const earth=b.physical?.world?earthSampler(b.physical.world):null;
+ crane(r,b,-18507.188,-15692.140,706,36.3,-45.79,57.03,2.26,0x586252,0x697b55,false,earth);
+ crane(r,b,-18626.087,-15646.343,719,42.8,64.99,74.28,.89,0x743c37,0x92453c,true,earth);
+ crane(r,b,-18606.167,-15730.494,653,55.8,-50.15,66.29,-.06,0x69403c,0x93483e,true,earth);
+ crane(r,b,-18701.337,-15723.420,652,39.5,172.62,63.61,.49,0x68725d,0x819166,true,earth);
  forecourt(r,b,winter,group,palette,uv,trafficBoard,bulbs)
 }

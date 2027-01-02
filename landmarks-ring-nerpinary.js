@@ -1,4 +1,5 @@
 import {block,pierSteps} from './lake-fixtures.js';
+import {mark} from './history-tags.js';
 import {solidAt} from './landmarks-square.js';
 // OSM 589282659. The front cap, arched steel roof, stairs and service gate
 // follow the current Nerpinary building on Gorkogo 101A, Listvyanka.
@@ -140,6 +141,6 @@ function service(b){
 }
 export function nerpinary(b){
   const h=b.r.at(71664).y;
-  b.site([22385,33895],-.882,()=>{roof(b);b.at(0,0,-1.943,0,()=>ramp(b));service(b)},h,true);
+  b.site([22385,33895],-.882,()=>{mark(b,589282659,()=>roof(b));b.at(0,0,-1.943,0,()=>ramp(b));service(b)},h,true);
 }
 

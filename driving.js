@@ -212,10 +212,11 @@ export class Drive{
   }
   if(throttle||brake)this.idle=false;
   if(throttle){this.reverse=false;this.reverseWait=0}
-  if(brake&&car.speed<.18&&!throttle){
+  // Reverse is a new intent from rest, never a by-product of a handbrake slide.
+  if(brake&&!throttle&&!keys.handbrake&&Math.hypot(car.speed,car.lateralSpeed)<.18){
    this.reverseWait+=dt;
    if(this.reverseWait>.62)this.reverse=true
-  }else if(!brake)this.reverseWait=0;
+  }else if(!this.reverse)this.reverseWait=0;
   if(this.reverse&&brake&&!throttle){throttle=brake*.53;brake=0}
   // Crossing the centre on opposite lock must be at least as fast as
   // letting the rim spring back. Otherwise a quick correction feels stuck.
@@ -276,7 +277,7 @@ export class Drive{
   if(this.trafficDensity)this.trams.update(dt,this);
   this.traffic.advance(dt,car,this.p,this.time);
   if(this.arrived)return;
-  let controls=this.pedals(dt,keys);controls.winter=r.winter;
+  let controls=this.pedals(dt,keys);controls.winter=r.winter;controls.wetness=r.wetness;
   const before=car.distance;
   car.step(dt,controls,r.surface);
   if(this.irkutsk)this._irkutsk.slideStep(car,dt);

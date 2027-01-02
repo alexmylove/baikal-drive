@@ -1,5 +1,5 @@
 // Shared buffers, independent lamps and wheel poses for each traffic vehicle.
-import {attachFleet} from './fleet-runtime.js';
+import {attachFleet,mintTraffic} from './fleet-runtime.js';
 import * as T from 'three';
 import {attachTrafficDamage} from './traffic-damage.js';
 import {localSpec} from './local-spec.js';
@@ -50,6 +50,7 @@ function pattern(kind,variant,spec){
   return cache.get(key);
 }
 export function createTrafficCar(type='sedan',color=0xc7c8c8,id) {
+  if(Number(id)===34)return mintTraffic(contactShadow);
   if(type==='trolley')return attachFleet(attachTrafficDamage(createTrolley(id,contactShadow)),id,{wire:true});
   if(type==='paz'||type==='pazVector')return attachFleet(attachTrafficDamage(minibus(type,color,contactShadow)),id);
   const kind=Object.hasOwn(TYPES,type)?type:'sedan';

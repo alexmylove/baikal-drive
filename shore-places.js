@@ -162,31 +162,63 @@ function altan(b,g,poly,p,y,winter){
 
 // OSM 907753043 (node 8296713717), 263772989, 326525344.
 // Positions follow the imported walls. Materials and trims are illustrative.
-// OSM 263772992 and arts_centre node 1338135905. The municipal list
-// and Culture.ru give Gorkogo 89. No dated facade photo. Keep the shell,
-// both end walls, roof, foundation and original collider in Scenery.house.
-// Fit the street sign and display cases around its existing centre door.
+// OSM 263772992 / Gorkogo 89. The selected 2026 direct panorama
+// shows a turquoise road-facing wall, white casings/columns, a red
+// triangular entry pediment and the existing plain name. The old generic
+// shell is retained physically; the separately source-matched visual
+// one-level cornice below is shared with the targeted scenery silhouette.
 function clubEntry(b,g,poly,y,winter){
  const [x,z]=poly[0],[u,v]=poly[3],w=Math.hypot(x-u,z-v);
- const q=axis((x+u)/2,y,(z+v)/2,Math.atan2(v-z,u-x)),S=b.solid;
- const green=0x304e4c,light=0xe8dec8;
- S.box(q,0,2.817,-.157,5.917,.862,.162,green);
- S.box(q,0,2.686,-.365,6.286,.126,.987,winter?0xe9edf1:0x576c68);
- sign(g,q,0,3.24,-.249,5.579,.665,'ДОМ КУЛЬТУРЫ','#ffebc1');
- addressPlate(b,g,q,w/2-.933,2.33,-.192,'89');
- for(const k of [-1,1]){
-  const a=k*2.215;
-  S.box(q,a,.787,-.149,1.576,1.688,.181,green);
-  band(S,q,a,.893,-.249,1.398,1.487,light);
-  for(let i=0;i<3;i++){
-   const d=a+(i-1)*.435;
-   band(S,q,d,1.276,-.268,.399,.967,[0x884239,0x31636e,0x996a35][k<0?i:2-i]);
-   band(S,q,d,1.439,-.277,.296,.077,light);
-   band(S,q,d,1.914,-.277,.276,.161,light)
+ const q=axis((x+u)/2,y,(z+v)/2,Math.atan2(v-z,u-x));
+ const S=Object.create(b.solid);S.contact=null;
+ const teal=0x70aba6,cream=0xe6e4da,trim=0xf2eee3,plinth=0x4c8984,green=0x335d59,ink=0x505c5b,red=0x873e35;
+ const P=(u,y,v)=>at(q,u,y,v);
+ // Replace only the road-facing palette and window rhythm. Thin skin
+ // panels sit distinctly in front of the existing atlas, not coplanar
+ // with it. The original wall, center door and roof remain emitted.
+ band(S,q,0,.43,-.028,w-.012,2.78,teal);
+ band(S,q,0,.20,-.033,w-.018,.23,plinth);
+ band(S,q,0,3.06,-.051,w-.012,.15,cream);
+ // Visible darker corner blocks at the northwest end. Do not invent
+ // matching ornament on the obscured return.
+ for(let j=0;j<7;j++)band(S,q,-w/2+.64,.47+.385*j,-.205,1.02,.335,green);
+ const window=(c,shutter=false)=>{
+  band(S,q,c,.83,-.066,1.93,1.79,cream);
+  band(S,q,c,.97,-.081,1.66,1.51,shutter?0xd4d7cc:ink);
+  if(shutter){for(let j=1;j<12;j++)band(S,q,c,.97+1.51*j/12,-.097,1.62,.023,0xb7bdb5)}
+  else{
+   band(S,q,c,.97,-.106,.084,1.51,trim);
+   band(S,q,c,2.015,-.106,1.66,.067,trim);
+   for(const k of [-1,1])band(S,q,c+k*.404,1.04,-.096,.44,.89,k<0?0x727d7b:0x788783)
   }
-  band(S,q,a,1.006,-.266,1.242,.103,green);
-  S.box(q,a,.709,-.163,1.691,.084,.291,winter?0xe5eaed:0x928378)
+  S.box(q,c,.77,-.079,2.04,.10,.23,cream);
+  S.box(q,c,2.59,-.085,2.06,.104,.25,trim)
+ };
+ window(-6.62);window(-3.98);window(5.58,true);
+ // Shallow white pilaster columns flank, not block, the existing center
+ // entrance. Footings project only within the model's original frontage.
+ for(const c of [-2.49,2.49]){
+  S.box(q,c,.10,-.105,.62,.18,.36,cream);
+  S.box(q,c,.28,-.103,.46,2.70,.31,trim);
+  S.box(q,c,2.98,-.105,.64,.19,.37,cream)
  }
+ S.box(q,0,3.17,-.163,5.63,.19,.41,cream);
+ // Simple original red gable relief: no reconstruction of ornamental art,
+ // emblems, ornate letters, phone numbers, or separate organizations.
+ const A=P(-2.81,3.36,-.238),B=P(2.81,3.36,-.238),C=P(0,4.59,-.238);
+ S.tri(A,B,C,cream,undefined,normal(A,B,C));
+ // The actual entrance gable is tied into the lower gray roof, not a
+ // free standing paper triangle. Two modest cap facets end just inside
+ // the existing roof plane. Same original roof tone, no new material.
+ const m=poly.reduce((n,[x,z])=>n+((x-q.x)*q.fx+(z-q.z)*q.fz)/poly.length,0);
+ const back=2.95,R=P(0,3.40+1.56*back/m-.012,back),roofTone=winter?0xc6cdd6:0x545e68;
+ const cap=(a,b,c)=>{const n=normal(a,b,c);if(n[1]<0)S.tri(a,c,b,roofTone,undefined,normal(a,c,b));else S.tri(a,b,c,roofTone,undefined,n)};
+ cap(A,C,R);cap(C,B,R);
+ const a=P(-2.45,3.43,-.263),z0=P(2.45,3.43,-.263),c=P(0,4.46,-.263);
+ S.tri(a,z0,c,red,undefined,normal(a,z0,c));
+ S.box(q,0,2.88,-.173,4.42,.51,.22,red);
+ sign(g,q,0,3.135,-.291,4.2,.43,'ДОМ КУЛЬТУРЫ','#e5c486','#873e35');
+ addressPlate(b,g,q,w/2-.933,2.33,-.192,'89');
 }
 // Gorkogo 105. The first edge faces the lake. Use the same fitted
 // rectangle as the existing lowHouse contact, with no second body.
@@ -661,6 +693,53 @@ function hotel(b,g,q,w,d,winter){
     if(j===3||j===4)continue;
     // Glazed stone base on the lake side. Stay inside the mapped plinth.
     const span=W/n;
+    // 2026 direct road view at 104.885205,51.841396 shows the
+    // terracotta rubble-stone base and short two-light cellar windows.
+    // Only the confirmed bay east of the preserved entrance is changed.
+    // The other observed window lies in the approximate entrance interval
+    // of this simplified OSM footprint; leave that and the glazed podium
+    // alone. Do not invent a projecting foundation or change collisions.
+    if(j===5){
+     const left=x-span*.5+.023,right=x+span*.5-.023,lo=.66,hi=3.529,face=z-.041;
+     const ash=0x6d6d61,tones=[0x986951,0x9c6a51,0x8e604c,0xa77659,0x916550,0x86614f,0xa16a52,0xa47a61];
+     band(B,p,x,lo,face,right-left,hi-lo,ash);
+     // Original clipped irregular stone polygons, not a traced image.
+     // The existing solid batch and its footprint are used unchanged.
+     const random=rng(326525344^1703),sites=[];
+     for(let row=0;row<8;row++)for(let col=0;col<7;col++)
+      sites.push([left+(col+.18+random()*.64)*(right-left)/7,lo+(row+.18+random()*.64)*(hi-lo)/8]);
+     for(let i=0;i<sites.length;i++){
+      const a=sites[i];let poly=[[left,lo],[right,lo],[right,hi],[left,hi]];
+      for(let j=0;j<sites.length&&poly.length;j++)if(j!==i){
+       const c=sites[j],dx=c[0]-a[0],dy=c[1]-a[1],mx=(c[0]+a[0])*.5,my=(c[1]+a[1])*.5;
+       const side=v=>(v[0]-mx)*dx+(v[1]-my)*dy;
+       const out=[];
+       for(let k=0;k<poly.length;k++){
+        const u=poly[k],v=poly[(k+1)%poly.length],e=side(u),f=side(v);
+        if(e<=0)out.push(u);
+        if((e<=0)!==(f<=0)){const t=e/(e-f);out.push([u[0]+(v[0]-u[0])*t,u[1]+(v[1]-u[1])*t])}
+       }
+       poly=out
+      }
+      if(poly.length<3)continue;
+      const center=poly.reduce((q,v)=>[q[0]+v[0]/poly.length,q[1]+v[1]/poly.length],[0,0]);
+      const pt=v=>at(p,center[0]+(v[0]-center[0])*.92,center[1]+(v[1]-center[1])*.92,face-.004);
+      const colour=tones[(i*13+Math.floor(random()*tones.length))%tones.length];
+      for(let k=1;k+1<poly.length;k++)B.tri(pt(poly[0]),pt(poly[k]),pt(poly[k+1]),colour,undefined,[-p.fx,0,-p.fz])
+     }
+     band(B,p,x,lo,face-.006,right-left,.14,0x88857a);
+     band(B,p,x,3.396,face-.006,right-left,.132,0x785444);
+     const wx=x+.40,wy=2.49,ww=1.14,wh=.571;
+     band(B,p,wx,wy-.081,face-.016,ww+.213,wh+.162,0x755742);
+     band(B,p,wx,wy,face-.025,ww,wh,0x302b29);
+     for(const k of [-1,1]){
+      band(B,p,wx+k*.26,wy+.055,face-.035,.459,.461,k===1?0x586365:0x4b575a);
+      band(B,p,wx+k*.26,wy+.277,face-.041,.459,.021,0x77746b);
+      band(B,p,wx+k*.26,wy+.055,face-.041,.023,.461,0x77746b)
+     }
+     band(B,p,wx,wy-.096,face-.053,ww+.121,.069,0x9b8b79);
+     continue
+    }
     band(B,p,x,.66,z-.041,span-.043,2.869,0x665658);
     band(B,p,x,.75,z-.068,span-.273,2.625,0x332b2a);
     band(B,p,x,.837,z-.085,span-.425,2.438,0x366478);
