@@ -8,7 +8,7 @@ const padActions=[[0,'KeyE'],[1,'KeyB'],[3,'KeyC'],[4,'KeyP'],[5,'KeyH'],[8,'Key
 const canZoom=view=>typeof view?.cockpit==='boolean'&&!view.cockpit&&Number.isFinite(view.distance);
 export class Controls{
  constructor(action,view){
-  this.action=action;this.view=view;this.keys=new Set();this.touch=new Map();this.previous=[];this.dragId=null;this.padDenied=false;
+  this.action=action;this.view=view;this.keys=new Set();this.touch=new Map();this.previous=[];this.dragId=null;this.padDenied=false;this.walkSticks=new Map();this.walkLookAt=undefined;
   addEventListener('keydown',e=>{
    if(e.altKey||e.ctrlKey||e.metaKey)return;
    if(e.code==='KeyF'){
@@ -40,6 +40,8 @@ export class Controls{
   addEventListener('keyup',e=>this.keys.delete(e.code));
   for(const button of document.querySelectorAll('[data-control]'))this.bindHold(button);
   addEventListener('pagehide',()=>this.clear());
+  addEventListener('blur',()=>this.clearWalkSticks());
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)this.clearWalkSticks()});
   matchMedia('(orientation:portrait)').addEventListener?.('change',()=>this.clear());
   const canvas=document.querySelector('#view');
   // Two fingers on the scene control the chase distance. A finger on a
@@ -52,7 +54,7 @@ export class Controls{
   const separation=()=>Math.hypot(this.x-this.pinch.x,this.y-this.pinch.y);
   canvas.addEventListener('pointerdown',e=>{
    const view=this.view();
-   if(!view)return;
+   if(!view||document.body.dataset.state==='walk'&&this.walkSticks.get('look')?.id!=null)return;
    if(this.dragId!==null){
     if(e.pointerType!=='touch'||this.pinch||!canZoom(view))return;
     canvas.setPointerCapture(e.pointerId);
@@ -65,7 +67,7 @@ export class Controls{
   });
   canvas.addEventListener('pointermove',e=>{
    const view=this.view();
-   if(!view)return;
+   if(!view||document.body.dataset.state==='walk'&&this.walkSticks.get('look')?.id!=null)return;
    if(this.pinch){
     if(this.pinch.id===e.pointerId){this.pinch.x=e.clientX;this.pinch.y=e.clientY}
     else if(this.dragId===e.pointerId){this.x=e.clientX;this.y=e.clientY}
@@ -104,6 +106,49 @@ export class Controls{
   },{passive:false});
   canvas.addEventListener('contextmenu',e=>e.preventDefault())
  }
+ // Independent analog walking sticks. The captured ID owns only its stick.
+ bindWalkStick(el,kind){
+  const knob=el.querySelector('.mobile-walk-knob'),s={el,id:null,x:0,y:0};
+  this.walkSticks.set(kind,s);
+  const usable=()=>document.body.dataset.state==='walk'&&!document.hidden&&!el.closest('#footMove').hidden&&!el.closest('#walkUi').hidden&&!el.closest('#walkUi').classList.contains('filming');
+  s.usable=usable;
+  const reset=()=>{
+   const id=s.id;s.id=null;s.x=s.y=0;
+   el.style.setProperty('--stick-x','0px');el.style.setProperty('--stick-y','0px');el.removeAttribute('data-held');
+   if(id!==null&&el.hasPointerCapture?.(id))try{el.releasePointerCapture(id)}catch{}
+   if(kind==='look')this.walkLookAt=undefined
+  };
+  s.reset=reset;
+  const update=e=>{
+   const dx=e.clientX-s.cx,dy=e.clientY-s.cy,len=Math.hypot(dx,dy),u=Math.min(1,len/s.radius),f=len?1/len:0;
+   const gain=u>.14?(u-.14)/.86:0;
+   s.x=dx*f*gain;s.y=dy*f*gain;
+   el.style.setProperty('--stick-x',`${dx*f*u*s.radius}px`);el.style.setProperty('--stick-y',`${dy*f*u*s.radius}px`)
+  };
+  el.addEventListener('pointerdown',e=>{
+   if(!usable()||e.button!==0||s.id!==null&&s.id!==e.pointerId)return;
+   for(const old of this.walkSticks.values())if(old.id===e.pointerId)old.reset();
+   try{el.setPointerCapture(e.pointerId)}catch{return}
+   e.preventDefault();s.id=e.pointerId;
+   const r=el.getBoundingClientRect();s.cx=r.left+r.width/2;s.cy=r.top+r.height/2;
+   s.radius=Math.max(1,(Math.min(r.width,r.height)-knob.offsetWidth)/2-5);el.setAttribute('data-held','');
+   if(kind==='look'){
+    // The right thumb owns walking look while held; an older scene swipe
+    // must not add another camera delta or resume after this gesture ends.
+    const canvas=document.querySelector('#view'),ids=[this.dragId,this.pinch?.id];
+    this.dragId=null;this.pinch=null;this.dragBegan=false;if(this.view())this.view().drag=false;
+    for(const id of ids)if(id!=null&&canvas.hasPointerCapture?.(id))try{canvas.releasePointerCapture(id)}catch{}
+    this.walkLookAt=performance.now()
+   }
+   update(e)
+  });
+  el.addEventListener('pointermove',e=>{if(s.id!==e.pointerId)return;if(!usable()){reset();return}e.preventDefault();update(e)});
+  for(const name of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(name,e=>{
+   if(s.id===e.pointerId&&(name!=='lostpointercapture'||!el.hasPointerCapture?.(e.pointerId)))reset()
+  });
+  el.addEventListener('contextmenu',e=>e.preventDefault())
+ }
+ clearWalkSticks(){for(const s of this.walkSticks.values())s.reset();this.walkLookAt=undefined}
  bindHold(button){
   button.addEventListener('pointerdown',e=>{
    if(!this.active()||e.button!==0)return;
@@ -127,7 +172,7 @@ export class Controls{
  }
  active(){return ['play','walk'].includes(document.body.dataset.state)}
  clear(){
-  this.keys.clear();this.touch.clear();this.fingers.clear();this.dragId=null;this.pinch=null;
+  this.clearWalkSticks();this.keys.clear();this.touch.clear();this.fingers.clear();this.dragId=null;this.pinch=null;
   if(this.view()){this.view().drag=false;this.view().back=false}
   for(const el of document.querySelectorAll('.pressed'))el.classList.remove('pressed')
  }
@@ -175,6 +220,19 @@ export class Controls{
    // An action above may have opened a modal in this very poll. The
    // paused walking route and camera must not consume a late look delta.
    if(['play','walk','arrived'].includes(document.body.dataset.state)&&this.view()&&Math.abs(pad.axes[2])>.12)this.view().move(pad.axes[2]*6,0)
+  }
+  if(this.walkSticks.size){
+   for(const s of this.walkSticks.values())if(s.id!==null&&!s.usable())s.reset();
+   if(document.body.dataset.state==='walk'){
+    const move=this.walkSticks.get('move'),look=this.walkSticks.get('look');
+    if(move?.id!=null&&(move.x||move.y)){
+     steer=move.x;throttle=Math.max(0,-move.y);brake=Math.max(0,move.y);analog=true
+    }
+    if(look?.id!=null){
+     const now=performance.now(),dt=clamp((now-(this.walkLookAt??now))/1000,0,.065);this.walkLookAt=now;
+     if(look.x||look.y)this.view()?.move(look.x*390*dt,look.y*290*dt)
+    }else this.walkLookAt=undefined
+   }
   }
   const run=document.body.dataset.state==='walk'&&held('ShiftLeft','ShiftRight');
   return {steer,throttle,brake,handbrake,analog,run}

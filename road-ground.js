@@ -178,7 +178,7 @@ function* measured(world,part,q,closed,faceOnly=false){
    const rosneft=closed&&part.index===216&&q===joinedEdges[216];
    yield {a,b,nx,nz,len,closed,faceOnly,runLimit:Math.abs(runLimit),wallOnly:runLimit<0,main:false,
     taperStart:rosneft&&near(a,11817.24679,20794.52523)||estate&&near(a,-14987.172207,-11909.3832813)||zazerkalye&&near(a,9837.6014453,18400.3849219)||khutora||rv019||zazOpposite,
-    taperEnd:rosneft&&near(b,11813.21110,20798.62324)||estate&&near(b,-14993.1833984,-11901.4044922)||zazerkalye&&near(b,9834.4658203,18403.8886719)||khutora||rv019||zazOpposite,lipInset:zazerkalye||khutora||rv019?.006:0,endReach:khutora?.8:rv019?.58:zazOpposite?.6:0,startStitch:khutora,startReach:rv019?.8:zazOpposite?.6:0,rv019Stitch:rv019||zazOpposite}
+    taperEnd:rosneft&&(near(b,11813.21110,20798.62324)||near(b,11809.30629,20800.11836))||estate&&near(b,-14993.1833984,-11901.4044922)||zazerkalye&&near(b,9834.4658203,18403.8886719)||khutora||rv019||zazOpposite,lipInset:zazerkalye||khutora||rv019?.006:0,endReach:khutora?.8:rv019?.58:zazOpposite?.6:0,startStitch:khutora,startReach:rv019?.8:zazOpposite?.6:0,rv019Stitch:rv019||zazOpposite}
   }
  }
 }

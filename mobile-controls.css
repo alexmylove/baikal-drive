@@ -168,3 +168,57 @@ html[data-mobile] #walkUi.filming #mobileFootPause{display:none}
 /* Keep the longer Cyrillic swim label within its touch target. */
 html[data-mobile] #walkUi[data-foot-water=swim] #mobileRun{width:88px;min-width:88px;white-space:nowrap;font-size:13px;padding:6px}
 
+
+/* Two walking-only analog sticks, inside the real safe area and matte. */
+html[data-mobile] body[data-state=walk] #walkUi[data-mobile-sticks]:not(.filming){
+ --walk-stick:clamp(88px,min(27dvh,22vw),118px);--walk-knob:clamp(34px,calc(var(--walk-stick)*.38),46px)
+}
+html[data-mobile] body[data-state=walk] #walkUi[data-mobile-sticks]:not(.filming) #footMove{
+ position:absolute;inset:auto var(--mr) var(--mb) var(--ml);height:calc(var(--walk-stick) + 51px);
+ justify-content:space-between;align-items:flex-end;gap:0;pointer-events:none
+}
+html[data-mobile] #walkUi[data-mobile-sticks] .mobile-walk-stick{
+ width:var(--walk-stick);height:var(--walk-stick);box-sizing:border-box;flex:none;position:relative;pointer-events:auto;touch-action:none;
+ user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;border-radius:50%;border:1px solid #ffffff50;
+ background:#101925a8;box-shadow:inset 0 0 0 3px #ffffff09;color:#fff
+}
+html[data-mobile] #walkUi[data-mobile-sticks] .mobile-walk-knob{
+ position:absolute;left:50%;top:50%;width:var(--walk-knob);height:var(--walk-knob);box-sizing:border-box;
+ transform:translate(-50%,-50%) translate(var(--stick-x,0px),var(--stick-y,0px));border-radius:50%;pointer-events:none;
+ background:#d7e0ebc0;border:1px solid #fff9;box-shadow:0 2px 6px #0005
+}
+html[data-mobile] #walkUi[data-mobile-sticks] [data-held] .mobile-walk-knob{background:var(--lime);border-color:#fff8}
+html[data-mobile] #walkUi[data-mobile-sticks] .mobile-walk-caption{
+ position:absolute;bottom:6px;left:50%;transform:translateX(-50%);white-space:nowrap;pointer-events:none;
+ font:550 11px/12px var(--am-text);text-shadow:0 1px 3px #0008
+}
+html[data-mobile] body[data-state=walk] #walkUi[data-mobile-sticks]:not(.filming) :is(#mobileRun,#footJump){
+ position:absolute;bottom:calc(var(--walk-stick) + 7px);height:44px;min-height:44px;box-sizing:border-box;font-size:12px!important;
+ border-radius:14px;width:62px;padding:4px 7px;border:1px solid #fff3
+}
+html[data-mobile] body[data-state=walk] #walkUi[data-mobile-sticks]:not(.filming) #mobileRun{left:0}
+html[data-mobile] body[data-state=walk] #walkUi[data-mobile-sticks]:not(.filming) #footJump{right:0;width:68px}
+html[data-mobile] body[data-state=walk] #walkUi[data-mobile-sticks][data-foot-water=swim]:not(.filming) #mobileRun{width:88px}
+html[data-mobile] body[data-state=walk] #walkUi[data-mobile-sticks]:not(.filming) #footBar,
+html[data-mobile] body[data-state=walk] #walkUi[data-mobile-sticks][data-bench-ready=true]:not(.filming) #footBar{
+ position:absolute;left:calc(var(--ml) + var(--walk-stick) + 8px);right:calc(var(--mr) + var(--walk-stick) + 8px);
+ bottom:var(--mb);margin:0;gap:4px;justify-content:center;flex-wrap:wrap
+}
+html[data-mobile] body[data-state=walk] #walkUi[data-mobile-sticks]:not(.filming) :is(#footBar button:not(#footRest),#footDrive){
+ min-height:44px;min-width:44px;box-sizing:border-box;font-size:12px;padding:4px 8px;border-radius:13px;border:1px solid #fff3
+}
+html[data-mobile] body[data-state=walk] #walkUi[data-mobile-sticks]:not([data-bench-ready=true]):not(.filming) #footRest{
+ min-height:44px;min-width:44px;box-sizing:border-box;font-size:12px;padding:4px 8px;border-radius:13px;border:1px solid #fff3
+}
+html[data-mobile] body[data-state=walk] #walkUi[data-mobile-sticks]:not(.filming) #footDrive{width:88px}
+html[data-mobile] body[data-state=walk] #walkUi[data-mobile-sticks]:not(.filming) #footTitle{
+ position:absolute;top:var(--mt);left:calc(var(--ml) + 52px);right:calc(var(--mr) + 96px);max-width:calc(100% - var(--ml) - var(--mr) - 148px)!important;
+ margin:0 auto!important;width:max-content!important;min-height:44px;display:grid;place-items:center;box-sizing:border-box;font:550 12px/1.26 var(--am-text);padding:5px 8px
+}
+@media(orientation:portrait){
+ html[data-mobile] body[data-state=walk] #walkUi[data-mobile-sticks]:not(.filming){--walk-stick:clamp(100px,28vw,124px)}
+ html[data-mobile] body[data-state=walk] #walkUi[data-mobile-sticks]:not(.filming) #footBar,
+ html[data-mobile] body[data-state=walk] #walkUi[data-mobile-sticks][data-bench-ready=true]:not(.filming) #footBar{
+  left:var(--ml);right:var(--mr);bottom:calc(var(--mb) + var(--walk-stick) + 58px)
+ }
+}

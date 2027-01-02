@@ -888,9 +888,13 @@ export class Walk {
   this.finale.settle(cam)
  }
  ui(pack){
-  const film=this.mode==='film',free=this.mode==='walk',touch=document.body.classList.contains('touch')||document.documentElement.hasAttribute('data-mobile');
+  const film=this.mode==='film',free=this.mode==='walk',phone=document.documentElement.hasAttribute('data-mobile'),touch=document.body.classList.contains('touch')||phone;
   const set=(id,txt)=>{
-   if(document.body.classList.contains('touch'))txt=txt.replace(/^[GPEH] · /,'').replace(/^(WASD|Мышью).*/,'Веди пальцем для обзора');
+   if(phone){
+    txt=txt.replace(/^[GPEH] · /,'');
+    if(/^WASD · Перейти/.test(txt))txt='Левый стик · Ручное управление';
+    else if(/^(WASD|Мышью)/.test(txt))txt='Левый стик — ходьба · Правый — обзор'
+   }else if(document.body.classList.contains('touch'))txt=txt.replace(/^[GPEH] · /,'').replace(/^(WASD|Мышью).*/,'Веди пальцем для обзора');
    if($(id).textContent!==txt)$(id).textContent=txt};
   const destination=!this.wetFoot&&this.finale.guided&&!(this.path&&this.backIn);
   $('walkUi').dataset.footWater=this.waterMode;
@@ -921,7 +925,11 @@ export class Walk {
    this.seated?'У костра  ·  Байкал':this.sitPath?'К лавочке':this.msgUntil>this.clock&&(!destination||!this.msg.startsWith('Мышью'))?this.msg:
    destination?(canRest(this.p)?'Лавочка у костра':'Спуститесь к лавочке'):this.path?'WASD · Перейти на ручное управление':
    this.atWater?'Листвянка  ·  На берегу Байкала':this.onSteps?'Спуск к воде':'WASD  Ходьба  ·  Shift  Бег';
-  const title=this.wetFoot?(this.msgUntil>this.clock?this.msg:''):text;
+  const rawTitle=this.wetFoot?(this.msgUntil>this.clock?this.msg:''):text;
+  // Mobile sticks already speak for themselves. Keep the guided manual
+  // takeover notice and every contextual message; suppress only the
+  // generic hint that would otherwise normalize to the stick description.
+  const title=phone&&/^(WASD|Мышью)/.test(rawTitle)&&!/^WASD · Перейти/.test(rawTitle)?'':rawTitle;
   set('footTitle',title);$('footTitle').hidden=!title;
   $('footRest').hidden=!free||this.wetFoot||!(this.seated||this.sitPath||canRest(this.p));
   set('footRest',this.seated?'H · Встать':this.sitPath?'H · Остановиться':benchReady?'H · Сесть на лавку':'H · Сесть у костра');

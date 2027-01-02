@@ -471,11 +471,13 @@ export class Achievements{
    // departure disarms until the player actually re-enters the ring road.
    if(!flight&&(p.d>w.r+.2||p.d<w.c))this.ringArmed=false
   }else{this.ringArmed=false;this.ringTime=0}
-  this.acc+=dt;if(this.acc<.10){this.present();return}
-  const elapsed=this.acc;this.acc=0;
-  // Bounded 10Hz stage checks; dt is simulation time, not wall-clock.
-  if(this.prevPos&&(dist(c,this.prevPos)>Math.max(14,Math.abs(sim.travel-this.prevPos.travel)+5)||sim.travel<this.prevPos.travel-.01))this.discontinuity();
-  this.prevPos={x:c.x,z:c.z,travel:sim.travel};
+  this.acc+=dt;
+  if(this.acc>=.10){
+   // Bounded 10Hz stage checks; dt is simulation time, not wall-clock.
+   if(this.prevPos&&(dist(c,this.prevPos)>Math.max(14,Math.abs(sim.travel-this.prevPos.travel)+5)||sim.travel<this.prevPos.travel-.01))this.discontinuity();
+   this.prevPos={x:c.x,z:c.z,travel:sim.travel};
+  }
+  // A camera view can last fewer frames than the 10 Hz checks.
   if(!this.unlocked.has('cinema')){
    if(state!=='play'||!parked||this.cameraStop!==null&&Math.abs(sim.travel-this.cameraStop)>.5){this.cameraStop=null;this.cameraMask=0}
    if(state==='play'&&parked){
@@ -484,6 +486,8 @@ export class Achievements{
     if(this.cameraMask===7)this.unlock('cinema')
    }
   }
+  if(this.acc<.10){this.present();return}
+  const elapsed=this.acc;this.acc=0;
   if(state==='play'&&p.s<9789&&!this.unlocked.has('red'))this.checkSignal(sim,parked);
   if(!this.unlocked.has('babr')&&parked&&state==='play'&&Math.abs(p.s-2510)<65){
    const k=sim.route.meta.landmarks.find(v=>v[0]==='babr');

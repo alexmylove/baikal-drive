@@ -30,7 +30,23 @@ export function mobileControls({action,keys,getState,getStage,getSim,stereo,pref
  };
  hold('mobileRear','back','Назад',document.querySelector('.steer-pad')).setAttribute('aria-label','Взгляд назад, удерживать');
  hold('mobileHandbrake','handbrake','Ручник',document.querySelector('.pedal-pad'),true);
- const walkUI=byId('walkUi'),run=hold('mobileRun','handbrake','Бег',byId('footMove'));
+ const walkUI=byId('walkUi'),footMove=byId('footMove');
+ const stick=(id,title,aria,kind)=>{
+  const el=document.createElement('div');el.id=id;el.className='mobile-walk-stick';el.setAttribute('role','group');el.setAttribute('aria-label',aria);
+  const knob=document.createElement('span');knob.className='mobile-walk-knob';knob.setAttribute('aria-hidden','true');
+  const caption=document.createElement('span');caption.className='mobile-walk-caption';caption.textContent=title;caption.setAttribute('aria-hidden','true');
+  el.append(knob,caption);keys.bindWalkStick(el,kind);return el
+ };
+ const oldJump=byId('footJump');
+ footMove.replaceChildren(stick('mobileWalkMove','Ходьба','Движение: левый стик','move'),stick('mobileWalkLook','Обзор','Камера: правый стик','look'));
+ walkUI.dataset.mobileSticks='true';
+ const run=hold('mobileRun','handbrake','Бег',footMove);if(oldJump)footMove.append(oldJump);
+ const footDrive=byId('footDrive');footDrive.textContent='В салон';footDrive.setAttribute('aria-label','Вернуться в салон');
+ const resetWalk=()=>{if(getState()!=='walk'||walkUI.hidden||footMove.hidden||walkUI.classList.contains('filming'))keys.clearWalkSticks()};
+ const walkWatch=new MutationObserver(resetWalk);
+ walkWatch.observe(walkUI,{attributes:true,attributeFilter:['hidden','class']});
+ walkWatch.observe(footMove,{attributes:true,attributeFilter:['hidden']});
+ walkWatch.observe(document.body,{attributes:true,attributeFilter:['data-state']});
  // A touch-only walker has the same Escape command as the keyboard.
  // Do not route pause through the return-to-car buttons.
  const footPause=icon(button('mobileFootPause','Пауза',()=>action('Escape')),'Пауза','M8 5v14m8-14v14');
@@ -52,6 +68,45 @@ export function mobileControls({action,keys,getState,getStage,getSim,stereo,pref
  const more=byId('stereo');
  more.title='Магнитола';more.setAttribute('aria-label','Магнитола');
  byId('dashClose').setAttribute('aria-label','Закрыть магнитолу');
+ // A short landscape HUD is one navigation strip and two top-right
+ // buttons. Move the original actions into the existing car panel; their
+ // IDs, listeners, state and fullscreen permissions stay exactly the same.
+ // Return them to their original DOM slots outside driving landscape.
+ const landscape=matchMedia('(orientation: landscape)'),keyList=byId('keyList'),keyFold=byId('keyFold');
+ const quick=document.createElement('div');quick.id='mobileQuickActions';quick.setAttribute('role','group');quick.setAttribute('aria-label','Быстрые действия');quick.hidden=true;
+ const slots=['camera','forecast','stereo','sound','full','jump'].map(id=>{
+  const node=byId(id),anchor=document.createComment('mobile-action-'+id);
+  node.before(anchor);return {node,anchor}
+ });
+ keyList.prepend(quick);
+ keyFold.setAttribute('aria-label','Управление машиной');
+ const distance=byId('distance'),next=byId('next'),distanceValue=distance.querySelector('span'),nextValue=next.querySelector('small');
+ const routeStrip=()=>{
+  // The target and next turn are often different. Keep both readings
+  // unless the displayed distances really are identical.
+  const same=!next.hidden&&distanceValue.textContent===nextValue.textContent;
+  distance.toggleAttribute('data-same-distance',same)
+ };
+ new MutationObserver(routeStrip).observe(distanceValue,{childList:true,characterData:true,subtree:true});
+ new MutationObserver(routeStrip).observe(next,{childList:true,characterData:true,subtree:true,attributes:true,attributeFilter:['hidden']});
+ routeStrip();
+ const mountCompact=()=>{
+  const active=getState()==='play'&&landscape.matches;
+  if(active===document.body.hasAttribute('data-compact-hud'))return;
+  invalidateTaps();
+  if(active){
+   for(const {node} of slots)quick.append(node);
+   quick.hidden=false;document.body.setAttribute('data-compact-hud','')
+  }else{
+   document.body.removeAttribute('data-compact-hud');quick.hidden=true;
+   for(const {node,anchor} of slots)anchor.after(node)
+  }
+ };
+ // The shared dash is separate from the car controls. Opening the radio
+ // closes the car drawer without ever cloning or dispatching a radio action.
+ byId('stereo').addEventListener('click',()=>{
+  if(document.body.hasAttribute('data-compact-hud')&&!keyList.hidden)keyFold.click()
+ });
  // A second finger or a recent pinch can suppress native click. Forward only
  // a completed tap, never a cancelled pointer, a drag or a scrolling gesture.
  // Manual takeover can change a pilot toggle from "off" to "on" while
@@ -73,6 +128,8 @@ export function mobileControls({action,keys,getState,getStage,getSim,stereo,pref
  new MutationObserver(records=>{
   if(records.some(r=>r.oldValue!==document.body.getAttribute('data-state')))invalidateTaps()
  }).observe(document.body,{attributes:true,attributeFilter:['data-state'],attributeOldValue:true});
+ new MutationObserver(mountCompact).observe(document.body,{attributes:true,attributeFilter:['data-state']});
+ landscape.addEventListener?.('change',mountCompact);mountCompact();
  const panelsChanged=new MutationObserver(records=>{
   for(const {target,oldValue} of records){
    if((target===dash||target.id==='keyList'||target.classList.contains('car-group-body'))&&oldValue!==target.getAttribute('hidden'))
@@ -142,10 +199,10 @@ export function mobileControls({action,keys,getState,getStage,getSim,stereo,pref
  hints.replaceChildren();
  for(const text of [
   'Удерживай газ или тормоз и одновременно рули стрелками. После остановки держи тормоз для заднего хода.',
-  'Слева «Управление машиной» → «Свет и обзор»: вид из салона, внешний вид и ракурс.',
+  'Значок руля открывает управление машиной: камера, свет, дворники, мотор и салон.',
   'Удерживай «Назад» для взгляда назад. Проведи по дороге для обзора. Во внешнем виде своди и разводи два пальца для масштаба.',
-  'На левой панели собраны свет, дворники, мотор, салон, автопилоты и помощь машине. Музыка открывается через значок радио справа.',
-  'Нажми на мини-карту или расстояние, чтобы открыть маршрут. Возврат на дорогу и ремонт — в левой панели «Восстановление». Глобальные настройки доступны через паузу.'
+  'В панели машины собраны автопилоты, помощь машине, погода, звук, магнитола и быстрые действия.',
+  'Нажми на мини-карту или расстояние, чтобы открыть маршрут. Возврат на дорогу и ремонт — в панели машины «Восстановление». Настройки времени и игры — через паузу.'
  ]){
   const p=document.createElement('p');p.textContent=text;hints.append(p)
  }

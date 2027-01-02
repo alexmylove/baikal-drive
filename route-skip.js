@@ -55,6 +55,7 @@ export class RouteJourney {
   this.ends=node('div','journey-ends');this.ends.append(node('span','','Иркутск'),node('span','','Байкал'));
   this.btn=node('button','journey-skip');this.btn.type='button';this.btn.setAttribute('aria-keyshortcuts','9');this.btn.setAttribute('aria-describedby','journeyDetail');
   this.detail.id='journeyDetail';
+  this.mobile=document.documentElement.hasAttribute('data-mobile');
   const label=node('span','','Пропустить участок');const k=node('kbd','','9');k.setAttribute('aria-hidden','true');this.btn.append(label,k);
   this.el.append(this.heading,this.detail,this.strip,this.ends,this.btn);hud.append(this.el);
   this.btn.addEventListener('click',()=>this.skip());
@@ -95,8 +96,13 @@ export class RouteJourney {
   if(layoutKey===this.layoutKey)return this.layoutFit;
   this.layoutKey=layoutKey;this.layoutFit=false;
   const anchor=document.querySelector('#distance')?.getBoundingClientRect();
-  const margin=anchor&&anchor.left>=root.left?Math.min(24,Math.max(8,anchor.left-root.left)):10;
-  const sizes=[Math.min(252,Math.round(W*.38)),Math.min(216,Math.round(W*.36)),Math.min(184,Math.round(W*.34)),164].filter((n,i,a)=>n>=150&&a.indexOf(n)===i);
+  const compact=this.mobile&&this.el.dataset.kind==='map';
+  const margin=anchor&&anchor.left>=root.left?(compact?Math.max(8,anchor.left-root.left):Math.min(24,Math.max(8,anchor.left-root.left))):10;
+  // Fit the compact counter to its measured text. Keep the existing desktop
+  // widths and free-slot collision search for every other journey prompt.
+  let sizes;
+  if(compact){this.el.style.width='max-content';sizes=[Math.ceil(this.el.getBoundingClientRect().width)]}
+  else sizes=[Math.min(252,Math.round(W*.38)),Math.min(216,Math.round(W*.36)),Math.min(184,Math.round(W*.34)),164].filter((n,i,a)=>n>=150&&a.indexOf(n)===i);
   for(const w of sizes){
    if(this.el.style.width!==w+'px')this.el.style.width=w+'px';
    const h=this.el.getBoundingClientRect().height,spot=freeSlot({width:W,height:H},actual,w,h,margin);
@@ -117,11 +123,12 @@ export class RouteJourney {
   }
   this.el.hidden=false;this.hideAt=0;
   const kind=map?'map':'offer';this.el.dataset.kind=kind;
+  if(this.mobile&&map!==this.detail.hasAttribute('role')){if(map)this.detail.setAttribute('role','status');else this.detail.removeAttribute('role')}
   this.strip.hidden=this.ends.hidden=!map;this.btn.hidden=map;
   if(map){
    const m=clamp(Number.isFinite(sim.progress)?sim.progress:0,0,FINISH);
    if(this.heading.textContent!=='Дорога на Байкал')this.heading.textContent='Дорога на Байкал';
-   const detail='Сейчас '+routeKm(m)+' из '+routeKm(FINISH)+(this.skipped?' · пропущено '+routeKm(this.skipped):'');if(this.detail.textContent!==detail)this.detail.textContent=detail;
+   const detail=this.mobile?kmFmt.format(m/1000)+' из '+routeKm(FINISH):'Сейчас '+routeKm(m)+' из '+routeKm(FINISH)+(this.skipped?' · пропущено '+routeKm(this.skipped):'');if(this.detail.textContent!==detail)this.detail.textContent=detail;
    this.dot.style.left=(m/FINISH*100)+'%';
    this.strip.setAttribute('aria-label','Текущая отметка '+routeKm(m)+' из '+routeKm(FINISH)+'. Это положение на маршруте, не пройденный пробег.');
   }else{

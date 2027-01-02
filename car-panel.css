@@ -226,3 +226,116 @@ html:not([data-mobile]) #hud #shortcuts:has(#keyList:not([hidden]) #carPriority)
  #keyList #carShortScroll{display:block;flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#ffffff42 transparent}
  #keyList:has(#carCore) #carGroups{flex:none;overflow:visible}
 }
+
+/* Compact phone driving HUD. Only mobile landscape during live driving;
+   normal desktop, portrait orientation guard, arrival, walk and ending stay
+   on their original layout. One touch action keeps its original DOM node. */
+@media(orientation:landscape){
+ html[data-mobile] body[data-state=play][data-compact-hud]{
+  --ms:clamp(44px,13dvh,52px);--mh:44px;
+  --ml:calc(7px + env(safe-area-inset-left));--mr:calc(7px + env(safe-area-inset-right));
+  --mt:calc(6px + env(safe-area-inset-top));--mb:calc(7px + env(safe-area-inset-bottom));
+ }
+ html[data-mobile] body[data-state=play][data-compact-hud] #tools{gap:4px;top:var(--mt);right:var(--mr)}
+ html[data-mobile] body[data-state=play][data-compact-hud] #tools #pause{
+  width:44px;height:44px;min-width:44px;min-height:44px;border-radius:12px
+ }
+ html[data-mobile] body[data-state=play][data-compact-hud][data-approach] #tools{top:calc(var(--cinema-matte) + var(--mt))}
+ html[data-mobile] body[data-state=play][data-compact-hud] #hud .destination{
+  top:var(--mt);left:var(--ml);right:calc(var(--mr) + 99px);
+  display:flex;flex-flow:row nowrap;align-items:center;gap:4px;width:max-content;max-width:calc(100% - var(--ml) - var(--mr) - 99px);
+ }
+ html[data-mobile] body[data-state=play][data-compact-hud] #hud #distance{
+  min-width:44px;min-height:44px;height:44px;max-width:100%;
+  gap:4px;padding:0 7px;border-radius:12px;font-size:12px;line-height:15px;white-space:nowrap;overflow:hidden
+ }
+ html[data-mobile] body[data-state=play][data-compact-hud]:not(.cockpit) #hud .destination:has(#next:not([hidden])) #distance{
+  font-size:0;flex:0 0 auto
+ }
+ html[data-mobile] body[data-state=play][data-compact-hud]:not(.cockpit) #hud .destination:has(#next:not([hidden])) #distance span{font-size:12px}
+ html[data-mobile] body[data-state=play][data-compact-hud]:not(.cockpit) #hud .destination:has(#next:not([hidden])) #distance em,
+ html[data-mobile] body[data-state=play][data-compact-hud]:not(.cockpit) #hud .destination:has(#next:not([hidden])) #distance[data-same-distance] span{display:none}
+ html[data-mobile] body[data-state=play][data-compact-hud]:not(.cockpit) #hud #distance[data-same-distance]{justify-content:center}
+ html[data-mobile] body[data-state=play][data-compact-hud] #hud #next{
+  box-sizing:border-box;min-width:0;min-height:44px;height:44px;max-width:min(202px,100%);gap:5px;padding:0 8px;
+  border-radius:12px;font-size:12px;line-height:15px;overflow:hidden
+ }
+ html[data-mobile] body[data-state=play][data-compact-hud] #hud #next svg{width:18px;height:18px;flex:none}
+ html[data-mobile] body[data-state=play][data-compact-hud] #hud #next div{min-width:0}
+ html[data-mobile] body[data-state=play][data-compact-hud] #hud #next b{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+ html[data-mobile] body[data-state=play][data-compact-hud] #hud #next small{font-size:11px;line-height:13px}
+ html[data-mobile] body[data-state=play][data-compact-hud] #hud #shortcuts{
+  left:auto;right:calc(var(--mr) + 48px);top:var(--mt);bottom:calc(var(--mb) + var(--ms) + 7px);
+  margin:0;width:min(254px,calc(100vw - var(--ml) - var(--mr) - 48px));max-width:none;
+  align-items:flex-end;flex-direction:column;z-index:5;pointer-events:none
+ }
+ html[data-mobile] body[data-state=play][data-compact-hud] #hud:has(#next:not([hidden])) #shortcuts{margin-top:0}
+ html[data-mobile] body[data-state=play][data-compact-hud] #hud #shortcuts:has(#keyList[hidden]){width:44px;height:44px;bottom:auto;margin:0;flex-direction:column;justify-content:flex-start;align-items:flex-end}
+ html[data-mobile] body[data-state=play][data-compact-hud] #hud #keyCard{
+  align-items:flex-end;width:100%;padding:0;background:transparent;
+  overflow:visible;pointer-events:none;box-shadow:none
+ }
+ html[data-mobile] body[data-state=play][data-compact-hud] #hud #keyFold{
+  box-sizing:border-box;width:44px;height:44px;min-height:44px;min-width:44px;padding:0;gap:0;justify-content:center;
+  font-size:0;background:#101925e0;border-radius:12px;border:1px solid #fff2;pointer-events:auto
+ }
+ html[data-mobile] body[data-state=play][data-compact-hud] #hud #keyFold[aria-expanded=true]{background:var(--lime);color:#152129}
+ html[data-mobile] body[data-state=play][data-compact-hud] #hud #keyFold svg:first-child{width:22px;height:22px;margin:0}
+ html[data-mobile] body[data-state=play][data-compact-hud] #hud #keyFold .fold-icon{display:none}
+ html[data-mobile] body[data-state=play][data-compact-hud] #hud #keyList{
+  width:100%;margin-top:5px;padding:7px;box-sizing:border-box;background:#131d29f7;border:1px solid #fff2;
+  border-radius:14px;min-height:0;max-height:calc(100dvh - var(--mt) - 49px - var(--mb) - var(--ms) - 7px);
+  overflow:auto;pointer-events:auto
+ }
+ html[data-mobile] body[data-state=play][data-compact-hud] #hud #mobileQuickActions{
+  display:grid;grid-template-columns:repeat(5,minmax(44px,1fr));gap:3px;min-width:0;
+  padding:0 0 7px;border-bottom:1px solid #fff2;margin-bottom:4px
+ }
+ html[data-mobile] body[data-state=play][data-compact-hud] #hud #mobileQuickActions > button:not(#jump){
+  display:inline-flex;position:static;inset:auto;transform:none;width:100%;min-width:44px;height:44px;min-height:44px;
+  padding:0;gap:0;justify-content:center;background:#ffffff12;border-radius:10px;
+ }
+ html[data-mobile] body[data-state=play][data-compact-hud] #hud #mobileQuickActions > button[aria-pressed=true]:not(#jump){color:var(--lime)}
+ html[data-mobile] body[data-state=play][data-compact-hud] #hud #mobileQuickActions > button svg{width:20px;height:20px;flex:none}
+ html[data-mobile] body[data-state=play][data-compact-hud] #hud #mobileQuickActions #camera :is(span,kbd){display:none}
+ html[data-mobile] body[data-state=play][data-compact-hud] #hud #mobileQuickActions #jump{
+  grid-column:1/-1;width:100%;min-height:44px;background:#ffffff12;border-radius:10px;font-size:12px;justify-content:center
+ }
+ html[data-mobile] body[data-state=play][data-compact-hud] #hud #mobileQuickActions #jump svg{display:block}
+ html[data-mobile] body[data-state=play][data-compact-hud] #hud #mobileQuickActions #jump kbd{display:none}
+ html[data-mobile] body[data-state=play][data-compact-hud] #hud #note{
+  left:var(--ml);right:auto;transform:none;top:calc(var(--mt) + 48px);
+  max-width:min(250px,calc(100% - var(--ml) - var(--mr) - 99px));
+  padding:4px 7px;background:#101925ae;border-radius:8px;
+  font:530 11px/14px var(--am-text);text-align:left;
+ }
+ html[data-mobile] body[data-state=play][data-compact-hud] #hud:has(#keyList:not([hidden])) #note{
+  max-width:max(90px,calc(100% - var(--ml) - var(--mr) - 310px));left:var(--ml);right:auto;text-align:left
+ }
+ html[data-mobile] body[data-state=play][data-compact-hud] #hud #map{width:clamp(52px,15dvh,70px)}
+ html[data-mobile] body[data-state=play][data-compact-hud] #hud #map-box{bottom:calc(var(--mb) + var(--ms) + 6px)}
+ html[data-mobile] body[data-state=play][data-compact-hud] #hud .meter{
+  width:112px;padding:4px 7px 5px;border-radius:12px;
+  background:#101925c5
+ }
+ html[data-mobile] body[data-state=play][data-compact-hud] .meter .speed{font-size:24px;line-height:25px;gap:3px}
+ html[data-mobile] body[data-state=play][data-compact-hud] .meter .speed small{font-size:10px;line-height:12px}
+ html[data-mobile] body[data-state=play][data-compact-hud] .meter .tach b{font-size:14px;line-height:17px}
+ html[data-mobile] body[data-state=play][data-compact-hud] .meter .details{font-size:10px;line-height:12px;gap:2px}
+ html[data-mobile] body[data-state=play][data-compact-hud] .meter .details svg{width:11px;height:11px}
+ html[data-mobile] body[data-state=play][data-compact-hud] #hud #touch>div{gap:4px}
+ html[data-mobile] body[data-state=play][data-compact-hud] #hud #touch button{
+  width:var(--ms);height:var(--ms);min-width:44px;min-height:44px;
+  padding:0;font:600 13px/1 var(--am-text);border-radius:14px
+ }
+ html[data-mobile] body[data-state=play][data-compact-hud] #hud #touch .steer-pad button[data-control=left],
+ html[data-mobile] body[data-state=play][data-compact-hud] #hud #touch .steer-pad button[data-control=right]{font:500 36px/1 var(--am-text)}
+ html[data-mobile] body[data-state=play][data-compact-hud] #hud #touch button[data-control=brake]{width:calc(var(--ms) + 5px);font-size:12px}
+ html[data-mobile] body[data-state=play][data-compact-hud] #hud #touch :is(#mobileRear,#mobileHandbrake){
+  width:47px;height:44px;min-width:44px;min-height:44px;border-radius:12px;font:560 11px/1 var(--am-text)
+ }
+}
+@media(orientation:landscape) and (max-width:510px){
+ html[data-mobile] body[data-state=play][data-compact-hud] #hud .meter{bottom:calc(var(--mb) + var(--ms) + 5px)}
+ html[data-mobile] body[data-state=play][data-compact-hud] #hud #mobileQuickActions{grid-template-columns:repeat(4,minmax(44px,1fr))}
+}
