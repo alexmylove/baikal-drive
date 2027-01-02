@@ -23,11 +23,21 @@ export function ground(sim,x,z,p,linear=false,referenceY=sim.car.height){
   const deck=pierHeight(r,x,z,p,referenceY);
   if(deck!==null)return deck
  }
+ // The quay convenience floor must not hide the visible wheel platform.
+ // Only the exact sector-owned pedestrian step/deck footprints take over.
+ if(s>=72070&&s<=72108){
+  const floor=r.contacts?.ferrisGround?.(x,z);
+  if(floor!=null)return floor
+ }
  const level=beachLevel(r,s,d,linear);
  if(level!=null)return level;
  if(s>71812&&s<72117.1&&d>7&&d<p.bank+.4)return 3.315;
  if(s>72050&&s<72117.1&&d>=-10&&d<=7)return 3.315;
- return r.surface(x,z,referenceY,s).height
+ const floor=r.surface(x,z,referenceY,s).height;
+ // Broad phase only. The existing sidewalk triangles define the edge.
+ if(s>66581.8&&s<66586.3&&d< -3.9&&d> -6.2)
+  return r.contacts?.landingGround?.(x,z,floor)??floor;
+ return floor
 }
 export function footClear(sim,x,z,h,traffic=true,height=1.79){
  const c=sim.car,r=sim.route,pad=traffic?0:.22;
@@ -35,6 +45,9 @@ export function footClear(sim,x,z,h,traffic=true,height=1.79){
  if(traffic)for(const v of sim.traffic.renderCars){
   if(v.active&&Math.abs(v.y-h)<2&&box(x,z,v,v.h,v.wid,v.len))return false
  }
+ // A few of the horizontal rendered wheel rails are above the old
+ // landmark section cut. Match that existing rail for feet only.
+ if(r.contacts?.ferrisRail?.(x,z,h,height))return false;
  let hit=false;
  r.obstacles?.(x,z,.39,o=>{
   if(hit||o.maxY<h+.21||o.minY>h+height)return;
@@ -43,12 +56,27 @@ export function footClear(sim,x,z,h,traffic=true,height=1.79){
  });
  return !hit
 }
-export function footPoint(sim,x,z,seed,y,traffic=true){
+export function footPoint(sim,x,z,seed,y,traffic=true,guided=false){
  const c=sim.car,r=sim.route,pad=traffic?0:.22;
  if(box(x,z,c,c.heading,1.81+pad,4.7+pad))return null;
  const p=r.past(x,z,seed),{s,d,bank}=p;
  if(s<590&&d>bank-1.6)return null;
- const h=s>64450&&d>bank-.31?pierHeight(r,x,z,p,y):ground(sim,x,z,p,false,y);
+ let h=s>64450&&d>bank-.31?pierHeight(r,x,z,p,y):ground(sim,x,z,p,false,y);
+ // The summer wheel beach deck has its own existing native tread. Manual
+ // movement already follows that tread via footLakeStep. Let a guided path
+ // use the same floor, only within the actual deck's contact footprint.
+ if(h===null&&guided&&!r.winter&&s>=72144&&s<=72156&&y>=0){
+  let deck=null;
+  r.obstacles?.(x,z,.01,o=>{
+   if(o.source!=='wheel-beach-deck'||o.kind!=='box')return;
+   const dx=x-o.x,dz=z-o.z,c=Math.cos(o.h),si=Math.sin(o.h);
+   if(Math.abs(dx*c+dz*si)<=o.wid*.5&&Math.abs(dx*si-dz*c)<=o.len*.5)deck=o.maxY
+  });
+  if(deck!==null){
+   const support=r.surface(x,z,y,s);
+   if(!support.offroad&&!support.waterDepth&&Math.abs(support.height-deck)<.001)h=support.height
+  }
+ }
  if(h===null||Math.abs(h-y)>.317||!footClear(sim,x,z,h,traffic))return null;
  return {x,z,h,s,d,bank,yaw:p.h}
 }
@@ -95,7 +123,7 @@ export function via(sim,start,end){
     for(let i=path.length-1;i>j;i--){
      const target=path[i],n=Math.ceil(Math.hypot(target.x-at.x,target.z-at.z)/.134);
      let p=at;
-     for(let k=1;k<=n&&p;k++)p=footPoint(sim,at.x+(target.x-at.x)*k/n,at.z+(target.z-at.z)*k/n,p.s,p.h,false);
+     for(let k=1;k<=n&&p;k++)p=footPoint(sim,at.x+(target.x-at.x)*k/n,at.z+(target.z-at.z)*k/n,p.s,p.h,false,true);
      if(p){path.splice(j,i-j);break}
     }
     at=path[j]
@@ -107,9 +135,9 @@ export function via(sim,start,end){
    const i=n.i+u,j=n.j+v,cost=n.cost+(u&&v?1.414214:1);
    if(cost>=(seen.get(i*4096+j)??Infinity)-1e-5)continue;
    const x=start.x+i*step,z=start.z+j*step;
-   const mid=footPoint(sim,(x+n.p.x)*.5,(z+n.p.z)*.5,n.p.s,n.p.h,false);
+   const mid=footPoint(sim,(x+n.p.x)*.5,(z+n.p.z)*.5,n.p.s,n.p.h,false,true);
    if(!mid)continue;
-   const p=footPoint(sim,x,z,mid.s,mid.h,false);
+   const p=footPoint(sim,x,z,mid.s,mid.h,false,true);
    if(p)push({p,i,j,prev:n,cost})
   }
  }

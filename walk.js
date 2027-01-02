@@ -172,11 +172,53 @@ function footprintContains(o,x,z){
  const a=o.x2-o.x,b=o.z2-o.z,u=clamp((dx*a+dz*b)/(a*a+b*b||1),0,1);
  return (dx-a*u)**2+(dz-b*u)**2<r*r
 }
+const STEP_DOWN=.22001;
+const dryFoot=p=>!p.waterMode||p.waterMode==='land';
+function dropClear(sim,x,z,floor,body){
+ // Test both ends and the static vertical sweep, including real rails
+ // and walls. A tall fall also checks intermediate vehicle heights.
+ if(!footClear(sim,x,z,body,true)||!footClear(sim,x,z,floor,true,1.79+Math.max(0,body-floor)))return false;
+ for(let y=floor+2;y<body-1;y+=2)if(!footClear(sim,x,z,y,true))return false;
+ return true
+}
+function dropPoint(w,x,z,old=null){
+ const {sim,p,air}=w,r=sim.route;
+ if(!dryFoot(p)||air&&!air.ledge)return null;
+ const body=air?.y??p.h,b=r.past(x,z,p.s),{s,d,bank}=b;
+ // Respect the original walk and shore boundaries. A dry ledge is not
+ // permission to walk across any water, closed bank or the map boundary.
+ if(s<590&&d>bank-1.6||s>64450&&d>bank-.31||r.mapMargin({x,z})<48)return null;
+ const lake=footLakeSample(sim,p,x,z);
+ if(lake&&(lake.depth>=.035||lake.frozen))return null;
+ const floor=old?.h??ground(sim,x,z,b,false,body);
+ if(!Number.isFinite(floor)||floor>=p.h-STEP_DOWN||floor>=body||!footClear(sim,x,z,body,true))return null;
+ const q=old||footPoint(sim,x,z,s,floor);
+ if(q&&Math.abs(q.h-floor)<.02&&dropClear(sim,x,z,q.h,body))return q;
+ // While a player's feet are still over the old cap, keep that existing
+ // same-level support until the body clears its edge. Never stand on a
+ // rail above the current foot or tunnel through the side of a wall.
+ if(air)return null;
+ let toe=-Infinity;
+ r.obstacles?.(x,z,.39,o=>{
+  if(o.maxY>=body-.075&&o.maxY<=body+.075&&o.minY<body-.12&&footprintContains(o,x,z))toe=Math.max(toe,o.maxY)
+ });
+ if(!Number.isFinite(toe)||!dropClear(sim,x,z,toe,Math.max(toe,body)))return null;
+ return {x,z,h:toe,s,d,bank,yaw:b.h,support:true}
+}
 function supportedStep(w,x,z){
  const {sim,p,air}=w,r=sim.route;
  const wet=footLakeStep(sim,p,x,z);
- if(wet!==undefined)return wet;
+ const canDrop=dryFoot(p)&&(!air||air.ledge);
+ if(wet!==undefined){
+  if(canDrop&&(!wet||dryFoot(wet)&&wet.h<p.h-STEP_DOWN))return dropPoint(w,x,z,wet);
+  return wet
+ }
  let q=footPoint(sim,x,z,p.s,p.h);
+ if(canDrop&&(!q||q.h<p.h-STEP_DOWN)){
+  const lower=dropPoint(w,x,z,q);
+  if(lower)return lower;
+  if(q)return null
+ }
  let top=-Infinity;
  r.obstacles?.(x,z,.39,o=>{
   if(o.maxY>top&&o.maxY>p.h-.32&&o.maxY<=p.h+.66&&o.minY<=p.h+.36&&footprintContains(o,x,z))top=o.maxY
@@ -424,7 +466,7 @@ export class Walk {
   }
   if(code==='KeyH')return this.rest();
   if(this.seated&&(code==='Escape'||code==='KeyP')){this.seated=false;return}
-  if(code==='KeyC')this.external=!this.external;
+  if(code==='KeyC')return;
   if(code==='KeyE'||code==='Digit5')this.follow(true);
   if(code==='KeyP')this.atWater?this.shot():this.follow(false);
   if(code==='KeyX'){this.shoot=false;this.puffDue=false;pack.putOut()}
@@ -586,14 +628,17 @@ export class Walk {
   const dx=delta*Math.sin(heading),dz=-delta*Math.cos(heading);
   const test=(x,z)=>{
    if(!path)return supportedStep(this,p.x+x,p.z+z);
-   return footPoint(this.sim,p.x+x,p.z+z,p.s,p.h)
+   return footPoint(this.sim,p.x+x,p.z+z,p.s,p.h,true,true)
   };
   const q=test(dx,dz)||Math.abs(dx)>.0001&&test(dx,0)||Math.abs(dz)>.0001&&test(0,dz);
   if(!q||dist(q,p)<delta*.21){
    if(this.path&&(this.blocked+=dt)>.54){this.path=null;this.sitPath=false;this.message('Обойди препятствие и продолжи путь')}
    this.speed*=.49;return
   }
-  this.blocked=0;this.distance+=dist(q,p);this.p=q;
+  this.blocked=0;this.distance+=dist(q,p);
+  if(!path&&!this.air&&dryFoot(p)&&dryFoot(q)&&q.h<p.h-STEP_DOWN)
+   this.air={y:p.h,v:0,ledge:true};
+  this.p=q;
   if(this.swimming){this.beginSwim();return}
   if(!this.wetFoot)this.lastDry=q;
   if(p.waterMode!==q.waterMode&&(this.waterMode==='ice'||this.waterMode==='wade')){this.shoot=false;this.puffDue=false;this.msgUntil=0;}
@@ -857,7 +902,7 @@ export class Walk {
   const text=film?'Байкал':this.mode==='enter'?'Возвращаемся в салон':!free?'Выходим из машины':
    this.seated?'У костра  ·  Байкал':this.sitPath?'К лавочке':this.msgUntil>this.clock&&(!destination||!this.msg.startsWith('Мышью'))?this.msg:
    destination?(canRest(this.p)?'Лавочка у костра':'Спуститесь к лавочке'):this.path?'WASD · Перейти на ручное управление':
-   this.atWater?'Листвянка  ·  На берегу Байкала':this.onSteps?'Спуск к воде':'WASD  Ходьба  ·  Shift  Бег  ·  C  Вид';
+   this.atWater?'Листвянка  ·  На берегу Байкала':this.onSteps?'Спуск к воде':'WASD  Ходьба  ·  Shift  Бег';
   const title=this.wetFoot?(this.msgUntil>this.clock?this.msg:''):text;
   set('footTitle',title);$('footTitle').hidden=!title;
   $('footRest').hidden=!free||this.wetFoot||!(this.seated||this.sitPath||canRest(this.p));
@@ -872,7 +917,6 @@ export class Walk {
   $('footGo').hidden=film||this.seated||!(destination||this.atWater||nearCastle(this.door,this.p)||this.p.s>71606&&this.p.s<71693||this.p.s>=71812&&this.p.s<72115);
   $('footBack').hidden=this.wetFoot&&!this.atIceDoor;
   if(this.wetFoot)$('footGo').hidden=true;
-  $('footCamera').hidden=film||(this.wetFoot&&!touch);
   $('footDrive').hidden=!free;
   $('footMove').hidden=!free||this.seated;
   const jump=$('footJump');

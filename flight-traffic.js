@@ -4,6 +4,7 @@
 import * as T from 'three';
 import {width,clamp,smooth,mix} from './route.js';
 import {desktopTier} from './desktop-quality.js';
+import {quayFlightShell} from './quay-parked.js';
 import {TURN,HOTEL,PORT,centre,portLevel,hillAt,villagePoint} from './port-road.js';
 import {shoreGround} from './coast-level.js';
 import {onReturn,returnPose} from './landmarks-ring-return.js';
@@ -97,6 +98,56 @@ export function createFlightTraffic(stage){
   const m=new T.InstancedMesh(shell(estate,trim),material,max);
   m.count=0;m.frustumCulled=false;m.instanceMatrix.setUsage(T.DynamicDrawUsage);group.add(m);return m
  }));
+ // High-only reuse of the four existing packed, credited R3 silhouettes.
+ // Same screen-scale Lambert lighting and per-car palette, no GLB or
+ // detailed-geometry request. In Low/Mid these instances never exist.
+ const scale3=new T.Vector3(),paintMatrix=new T.Matrix4(),nearLimit=6,nearDistance=230;
+ let quality=null;
+ function openQuality(){
+  if(quality)return quality;
+  const mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
+  mat.onBeforeCompile=shader=>{
+   shader.vertexShader='attribute float painted;\n'+shader.vertexShader.replace('#include <color_vertex>',
+    '#include <color_vertex>\n#if defined( USE_INSTANCING_COLOR ) && defined( USE_COLOR )\n vColor.rgb = color * mix(vec3(1.0), instanceColor, painted);\n#endif');
+  };
+  mat.customProgramCacheKey=()=> 'flight-quay-fleet-paint-1';
+  const carRows=[],slots=[],counts=[];
+  for(let shape=0;shape<4;shape++)for(const tier of [2,1]){
+   const {geometry,size}=quayFlightShell(shape,tier),m=new T.InstancedMesh(geometry,mat,tier===1?nearLimit:2*max);
+   m.name='Flight R3/'+shape+'/LOD'+tier;m.count=0;m.frustumCulled=false;m.instanceMatrix.setUsage(T.DynamicDrawUsage);group.add(m);
+   carRows.push({m,size});counts.push(0)
+  }
+  for(let i=0;i<2*max;i++)slots.push({m:new T.Matrix4(),near:false});
+  return quality={mat,carRows,slots,counts,close:[],used:0}
+ }
+ function closeQuality(){
+  if(!quality)return;
+  // Do not dispose R3 shared geometry also used by the static rows.
+  for(const {m} of quality.carRows){group.remove(m);m.dispose()}
+  quality.mat.dispose();quality=null
+ }
+ function addQuality(id,v,estate,point,a,matrix,tint){
+  const q=quality.slots[quality.used++];q.id=id;q.shape=estate?((v>>>12)%3===0?3:2):((v>>>12)%3===0?1:0);
+  q.tint=tint;q.m.copy(matrix);q.near=false;
+  q.distance=Math.hypot(point.x-a.x,point.y-a.y,point.z-a.z);
+  if(q.distance<nearDistance)quality.close.push(q)
+ }
+ function showQuality(){
+  const q=quality;q.counts.fill(0);
+  // Cap the 200m-class bodies at six closest; the remaining actors still
+  // have the same recognizable source silhouette at the compact far LOD.
+  q.close.sort((a,b)=>a.distance-b.distance||a.id-b.id);
+  for(let i=0;i<Math.min(nearLimit,q.close.length);i++)q.close[i].near=true;
+  for(let j=0;j<q.used;j++){
+   const car=q.slots[j],k=car.shape*2+(car.near?1:0),{m,size}=q.carRows[k],i=q.counts[k]++;
+   paintMatrix.copy(car.m).scale(scale3.fromArray(size));m.setMatrixAt(i,paintMatrix);m.setColorAt(i,color.setHex(car.tint))
+  }
+  for(let k=0;k<q.carRows.length;k++){
+   const m=q.carRows[k].m;m.count=q.counts[k];m.visible=!!m.count;m.instanceMatrix.needsUpdate=true;
+   if(m.instanceColor)m.instanceColor.needsUpdate=true
+  }
+  for(const row of rows)for(const m of row){m.count=0;m.visible=false}
+ }
  const sample=cacheLanes(stage.world);
  function pose(phase){
   if(phase<=L)return sample(station(phase),1,pr);
@@ -108,10 +159,11 @@ export function createFlightTraffic(stage){
  }
  function show(t,a){
   const density=stage.sim.trafficDensity;
-  if(!(density>0)||a.s==null){group.visible=false;return}
+  if(!(density>0)||a.s==null){group.visible=false;closeQuality();return}
   group.visible=true;
   const mobile=stage.world.mobile,lo=stage.style==='low'||stage.style==='auto'&&(desktopTier===2||mobile),mid=!lo&&(stage.style==='medium'||mobile||stage.style==='auto'&&desktopTier===1);
-  const reach=lo?1080:mid?1450:1950;
+  const reach=lo?1080:mid?1450:1950,high=!lo&&!mid;
+  if(high){const q=openQuality();q.used=0;q.close.length=0}else closeQuality();
   // Analytic timetable: identities and speeds never depend on the camera
   // or which sector streamed last. Density only selects a stable subset.
   const n=630,pitch=LOOP/n,offset=t*10.6+43,counts=[0,0];
@@ -131,14 +183,19 @@ export function createFlightTraffic(stage){
     obj.position.copy(pr);obj.rotation.set(tilt,-h,0,'YXZ');
     const scale=.94+((v>>>16)%21)*.006;
     obj.scale.set(scale*factor,scale*factor*(estate?1.05:1),scale*factor*(estate?1.065:1));obj.updateMatrix();
-    const [paint,trim]=rows[estate];paint.setMatrixAt(i,obj.matrix);trim.setMatrixAt(i,obj.matrix);
-    color.setHex(palette[(v>>>3)%palette.length]);paint.setColorAt(i,color)
+    const tint=palette[(v>>>3)%palette.length];
+    if(high)addQuality(id,v,estate,pr,a,obj.matrix,tint);
+    else{
+     const [paint,trim]=rows[estate];paint.setMatrixAt(i,obj.matrix);trim.setMatrixAt(i,obj.matrix);
+     color.setHex(tint);paint.setColorAt(i,color)
+    }
    }
   }
+  if(high){showQuality();return}
   for(let j=0;j<rows.length;j++)for(const mesh of rows[j]){
    mesh.count=Math.min(max,counts[j]);mesh.visible=!!mesh.count;mesh.instanceMatrix.needsUpdate=true;
    if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true
   }
  }
- return {group,show,dispose(){group.removeFromParent();for(const m of rows.flat()){m.geometry.dispose();m.dispose()}material.dispose()}}
+ return {group,show,dispose(){group.removeFromParent();closeQuality();for(const m of rows.flat()){m.geometry.dispose();m.dispose()}material.dispose()}}
 }

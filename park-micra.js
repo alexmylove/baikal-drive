@@ -6,6 +6,16 @@ import {desktopTier} from './desktop-quality.js';
 // original public CC BY 4.0 attribution are in the asset notice. No actor is
 // created, moved, or assigned to the moving traffic pool.
 let packed;
+// The only mapped Micra bay is rebuilt when its sector streams again.
+// Mobile tier requests name the same park5 URL across those lifetimes.
+// Record actual network/decoder rejection once per shared lease promise;
+// cancellation (null) and malformed mount remain local to the sector.
+const mobileMicraRetry=new Map(),mobileMicraJobs=new WeakMap();
+function micraMobileRequest(lease,k){
+ let result=mobileMicraJobs.get(lease.promise);
+ if(!result){result=lease.promise.then(model=>{if(model)mobileMicraRetry.delete(k);return model},error=>{mobileMicraRetry.set(k,performance.now()+8000);throw error});mobileMicraJobs.set(lease.promise,result)}
+ return result
+}
 function shell(){
  if(packed)return packed;
  const [mn,mx,packedVerts,packedIdx,colors,surface]=payload,decode=s=>Uint8Array.from(atob(s),x=>x.charCodeAt(0)),src=decode(packedVerts),ib=decode(packedIdx),count=src.length/10;
@@ -27,10 +37,10 @@ export function parkMicra(parent,items,load,borrow,mobile){
  function instance(geometry,material,local,name){const o=new T.InstancedMesh(geometry,material,items.length);o.name=name;o.userData.keep=true;o.receiveShadow=true;items.forEach((v,i)=>{m.copy(v.matrix);m.elements[12]-=center.x;m.elements[13]-=center.y;m.elements[14]-=center.z;if(local)m.multiply(local);o.setMatrixAt(i,m)});o.computeBoundingSphere();return o}
  const [geometry,material]=shell(),cold=level(2);cold.add(instance(geometry,material,null,'Parked Micra/cold shell'));cold.userData.ready=true;
  function request(k){
-  if(gone||groups[k]?.userData.ready||pending.has(k)||(failed.get(k)??0)>performance.now())return;
+  if(gone||groups[k]?.userData.ready||pending.has(k)||(failed.get(k)??0)>performance.now()||mobile&&(mobileMicraRetry.get(k)??0)>performance.now())return;
   const g=groups[k]??level(k),lease=mobile?borrow('park5',k):null;if(lease)leases.add(lease);
   const reject=()=>{if(gone)return;if(lease&&leases.delete(lease))lease.release();failed.set(k,performance.now()+8000)};
-  const p=(lease?.promise??load('park5',k)).then(template=>{
+  const p=(lease?micraMobileRequest(lease,k):load('park5',k)).then(template=>{
    if(gone)return;if(!template){reject();return}const meshes=[];template.traverse(o=>{if(o.isMesh){const b=instance(o.geometry,o.material,o.matrixWorld,'Parking Micra/LOD'+k+'/'+o.name);b.castShadow=k===0;meshes.push(b)}});
    // Each genuine static tier has one atlas mesh. Refuse an empty or malformed
    // template, keep a visible far shell, and use the bounded retry cadence.

@@ -138,6 +138,15 @@ function shotOf(stage,event){
 }
 const meta=t=>({colorSpace:t.colorSpace,wrapS:t.wrapS,wrapT:t.wrapT,repeat:t.repeat.toArray(),offset:t.offset.toArray(),center:t.center.toArray(),rotation:t.rotation});
 function dimensions(image){return [image?.videoWidth||image?.naturalWidth||image?.width||0,image?.videoHeight||image?.naturalHeight||image?.height||0]}
+const photoRasterRoot=new URL('./assets/',import.meta.url);
+// Only the already-loaded, immutable project rasters may use cache-only
+// worker decode. Never clone or transfer the game's live image/texture.
+function cachedRaster(image){
+ if(typeof HTMLImageElement==='undefined'||!(image instanceof HTMLImageElement))return null;
+ try{const u=new URL(image.currentSrc||image.src,photoRasterRoot);
+  return /^https?:$/.test(u.protocol)&&u.origin===photoRasterRoot.origin&&u.href.startsWith(photoRasterRoot.href)&&!u.search&&!u.hash&&/\.(?:webp|png|jpe?g)$/i.test(u.pathname)?u.href:null
+ }catch{return null}
+}
 // divideBatch gives each sector partition its own geometry and draw range,
 // but the same immutable attributes. Reuse only completed sibling uploads
 // within this attempt. Never alias persistent vehicle or morph buffers.
@@ -156,15 +165,16 @@ function partitionSource(spec,job,failed){
  return null
 }
 export class TicketWorkerClient{
- constructor(stage){this.stage=stage;this.epoch=0;this.next=0;this.worker=null;this.ready=false;this.reason='not prepared';this.jobs=new Map();this.chain=Promise.resolve();this.geos=new Map();this.tex=new Map();this.carBytes=0;this.carTexBytes=0;this.recordMaxMs=0;this.acks=0;this.prepReason=null;this.captureReason=null;this.failedAssets=new Map();this.restarts=0}
+ constructor(stage){this.stage=stage;this.epoch=0;this.next=0;this.worker=null;this.ready=false;this.reason='not prepared';this.jobs=new Map();this.chain=Promise.resolve();this.geos=new Map();this.tex=new Map();this.carBytes=0;this.carTexBytes=0;this.recordMaxMs=0;this.acks=0;this.prepReason=null;this.captureReason=null;this.failedAssets=new Map();this.restarts=0;this.textureWait=null}
  available(){return !!this.worker&&this.reason===null}
+ endTextureWait(ok=false){const w=this.textureWait;this.textureWait=null;w?.resolve(ok)}
  stop(){
-  this.cancelAll();this.epoch++;this.endDrain();
+  this.cancelAll();this.epoch++;this.endDrain();this.endTextureWait();
   const old=this.worker;this.worker=null;this.ready=false;if(old)old.terminate();
   this.geos.clear();this.tex.clear();this.failedAssets.clear();this.carBytes=this.carTexBytes=0;this.chain=Promise.resolve()
  }
  fail(reason){
-  this.endDrain();
+  this.endDrain();this.endTextureWait();
   this.reason=String(reason||'worker failed');this.ready=false;
   for(const j of this.jobs.values())j.resolve?.({reason:this.reason,frames:0});
   const old=this.worker;this.worker=null;old?.terminate();
@@ -174,7 +184,7 @@ export class TicketWorkerClient{
   if(!supported()){this.reason='OffscreenCanvas worker unsupported';return false}
   if(this.epoch!==epoch)return false;
   try{
-   this.worker=new Worker(new URL('./ticket-photo-worker.js?v=r72-evidence'+(cpu?'&cpu=1':''),import.meta.url),{type:'module',name:'baikal-photo'});this.reason=null;
+   this.worker=new Worker(new URL('./ticket-photo-worker.js?v=r243-cached-world-rc2'+(cpu?'&cpu=1':''),import.meta.url),{type:'module',name:'baikal-photo'});this.reason=null;
    const instance=this.worker,init=new Promise(ok=>{
     instance.onmessage=e=>{if(this.epoch!==epoch||this.worker!==instance){e.data.bitmap?.close?.();return}const m=e.data;
      if(m.kind==='ready'){this.ready=true;ok(true)}
@@ -195,8 +205,8 @@ export class TicketWorkerClient{
   return true
  }
  message(m){
-  if(m.kind==='ack'){this.acks++;return}
-  if(m.kind==='error'){this.prepReason=m.reason;if(m.id&&this.failedAssets.size<512)this.failedAssets.set(m.id,m.reason);return}
+  if(m.kind==='ack'){this.acks++;if(this.textureWait?.id===m.id)this.endTextureWait(true);return}
+  if(m.kind==='error'){if(this.textureWait?.id===m.id)this.endTextureWait();this.prepReason=m.reason;if(m.id&&this.failedAssets.size<512)this.failedAssets.set(m.id,m.reason);return}
   if(m.kind==='done'&&this.draining?.id===m.id){this.endDrain();return}
   const j=this.jobs.get(m.id);
   if(!j||j.cancelled){m.bitmap?.close?.();return}
@@ -218,6 +228,10 @@ export class TicketWorkerClient{
  cancel(id){
   const j=this.jobs.get(id);if(!j)return;
   j.cancelled=true;this.jobs.delete(id);
+  if(this.textureWait?.job===j){
+   const {id:asset}=this.textureWait;this.endTextureWait();
+   try{this.send({kind:'free',ids:[asset]})}catch{}
+  }
   if(!this.worker){j.resolve?.({reason:'cancelled'});return}
   if(j.resolve)this.draining={id,resolve:j.resolve};
   try{this.worker.postMessage({kind:'cancel',id})}catch{this.fail('photo cancellation failed')}
@@ -259,6 +273,32 @@ export class TicketWorkerClient{
    return id
   }catch(e){if(this.epoch===epoch&&this.worker)this.send({kind:'free',ids:[id]});throw e}
  }
+ // A cache-only worker raster has one bounded acknowledgement. A miss or
+ // timeout is the existing optional-map omission, never a main-thread retry.
+ async cachedTexture(t,url,options,n,epoch,j,clock){
+  if(this.textureWait||j.cachedOmitted?.get(t)===t.version)return null;
+  const id='t'+(++this.next),version=t.version;let stored=false;
+  // Remember only this event's omitted revision, including a timed-out ACK.
+  const omit=()=>{(j.cachedOmitted??=new WeakMap()).set(t,version)};
+  j.tempIds.add(id);
+  const release=()=>{if(this.epoch===epoch&&this.worker){try{this.send({kind:'free',ids:[id]})}catch{}}j.tempIds.delete(id);this.failedAssets.delete(id)};
+  try{
+   const ack=new Promise(resolve=>{this.textureWait={id,job:j,resolve}});
+   this.send({kind:'cached-texture',id,url,resize:options,meta:meta(t)});
+   clock.maxMs=Math.max(clock.maxMs,performance.now()-clock.t);clock.maxBytes=Math.max(clock.maxBytes,clock.bytes);
+   const ok=await Promise.race([ack,sleep(1200).then(()=>false)]);
+   // This is an asynchronous wait, not a main-thread transfer slice.
+   clock.t=performance.now();clock.bytes=0;
+   if(this.textureWait?.id===id)this.endTextureWait();
+   this.guard(epoch,j);
+   if(!ok||t.version!==version){omit();release();return null}
+   j.tex.set(t,{id,version,bytes:n});j.texBytes+=n;stored=true;
+   await this.checkpoint(clock,0,epoch,j);return id
+  }catch(e){
+   if(this.textureWait?.id===id)this.endTextureWait();
+   if(!stored){omit();release()}this.guard(epoch,j);return null
+  }
+ }
  async texture(t,persist,mandatory,epoch,j,clock){
   this.guard(epoch,j);if(!t||t.isVideoTexture||(t.channel??0)!==0)return null;
   const cache=persist?this.tex:j.tex,old=cache.get(t);if(old&&old.version===t.version&&!this.failedAssets.has(old.id))return old.id;
@@ -267,6 +307,9 @@ export class TicketWorkerClient{
   const image=t.image,[w,h]=dimensions(image);if(!w||!h||!mandatory&&!persist&&Math.max(w,h)>2048)return null;
   const max=mandatory?1248:512,k=Math.min(1,max/Math.max(w,h)),rw=Math.max(1,Math.round(w*k)),rh=Math.max(1,Math.round(h*k)),n=rw*rh*4;
   if((persist?this.carTexBytes:j.texBytes)+n>(persist?11*1024*1024:6*1024*1024))return null;
+  const options={resizeWidth:rw,resizeHeight:rh,resizeQuality:'medium',imageOrientation:t.flipY?'flipY':'none'};
+  const url=!persist&&!mandatory&&cachedRaster(image);
+  if(url)return this.cachedTexture(t,url,options,n,epoch,j,clock);
   let bitmap;
   const make=async options=>{
    const request=createImageBitmap(image,options);
@@ -274,7 +317,7 @@ export class TicketWorkerClient{
    if(!value)request.then(b=>b.close?.()).catch(()=>{});
    return value
   };
-  try{bitmap=await make({resizeWidth:rw,resizeHeight:rh,resizeQuality:'medium',imageOrientation:t.flipY?'flipY':'none'})}catch{}
+  try{bitmap=await make(options)}catch{}
   // Plate uses its actual original canvas if the resize option failed.
   // No replacement number, generated picture or texture swatch.
   if(!bitmap&&mandatory)try{bitmap=await make({imageOrientation:t.flipY?'flipY':'none'})}catch{}

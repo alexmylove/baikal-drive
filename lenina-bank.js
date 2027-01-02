@@ -2,6 +2,7 @@
 // From the car the side wing appears first, then the banking hall,
 // then the rounded junction with the recessed residential wing.
 import {desktopTier} from './desktop-quality.js';
+import {mark} from './history-tags.js';
 import {axis,at} from './mesh.js';
 import {pane} from './city-windows.js';
 import {band,frame,sign,relief} from './city-parts.js';
@@ -202,11 +203,12 @@ function lantern(B,o,H){
 export function bankWing(world,b,g,o,H){
  const S=b.solid,roof=o.snow?0xe3e8ea:0x646264;
  for(const {p,j,l:L} of o.edges){
+  const emit=()=>{
   const exposed=j>=1&&j<=8,round=j>=2&&j<=5,front=j===6;
   const edgeID=j,ground=round?0xcf9170:granite,cornerDoor=j===3||j===4;
   storey(b,p,L,-.13,4.53,'concrete',ground,.85);
   storey(b,p,L,4.4,H-4.38,'lime',salmon,.91);
-  if(L<.7)continue;
+  if(L<.7)return;
   if(exposed){
    for(const h of [0,.48,4.09,H-.48]){
     S.box(p,0,h,-.094,L+.043,h===0?.49:.24,.28,h===0?0x635958:h<1?granite:bronze);
@@ -254,6 +256,10 @@ export function bankWing(world,b,g,o,H){
     S.quad(pt(-.67,1.56),pt(.67,1.56),pt(.67,3.62),pt(-.67,3.62),o.snow?0xa9c2cb:0x9faeb0)
    }
   }
+  };
+  // Only existing public corner facade faces confirmed by the protected
+  // building description are tagged. The larger lot, roofs and rear are not.
+  if(j>=2&&j<=4)mark(b,'state-bank-ussr',emit,g);else emit();
  }
  lantern(S,o,H)
 }

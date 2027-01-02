@@ -10,7 +10,7 @@ const laneD=(w,i)=>w.sovietShift!==undefined?w.drive-i*w.sovietShift:w.drive-Mat
 // The painted centre stripe (solid/dashed) is deliberately not a gameplay gate.
 import {onKirov} from './kirov-lanes.js';
 import {onReturn as ringReturn} from './landmarks-ring-return.js';
-const sharedAsphalt=(s,w)=>(w.sovietShift===undefined||s>=3180&&s<3570)&&s<PORT&&!w.tract&&!onKirov(s)&&!ringReturn(s)&&w.nb>=1&&w.back>=3.45&&w.split<.02&&w.c-w.l>=3.45;
+const sharedAsphalt=(s,w)=>(w.sovietShift===undefined)&&s<PORT&&!w.tract&&!onKirov(s)&&!ringReturn(s)&&w.nb>=1&&w.back>=3.45&&w.split<.02&&w.c-w.l>=3.45;
 function borrowRun(s,span){
  for(let d=0;d<span+6;d+=6){const at=s+Math.min(d,span);if(!sharedAsphalt(at,width(at)))return false}
  return true
@@ -399,7 +399,7 @@ export class IrkutskPilot{
   if(!city||this.cityGoal>=w.n||this.cityGoal===i)this.cityGoal=null;
   const blocked=gap<near+Math.max(0,v-front)*2&&front<Math.min(this.curve,MAX)-.6;
   // Stay in the route queue through the merge and the right turn.
-  if(w.sovietShift!==undefined){
+  if(w.sovietShift!==undefined&&p.s>=3694){
    this.passSpace=false;
    // One moving leader on the straight, with room to return before the side street.
    const a=this.leadActor;

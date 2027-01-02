@@ -25,7 +25,7 @@ const styles={
  287000359:[0,0x604439,0x87c9df,0x696b69,3.18,false],
  287000360:[0,0xb0bc98,0xe1e6d5,0x576a58,3.16,false],
  311546280:[2,0xd3cfc1,0x65594f,0x797873,3.31,false],
- 287000361:[0,0x976458,0xf3d9b8,0x7c3036,3.12,true],
+ 287000361:[0,0xa7b0a2,0xa0ae9e,0x47494b,3.12,true],
  287000362:[0,0x36797b,0xf4eee2,0x6a716f,3.14,false],
  287000374:[2,0x917e6d,0x624935,0x646462,3.49,true],
  287000353:[4,0x698cab,0xebe6db,0x7b8486,3.87,false]
@@ -51,11 +51,30 @@ function roof(b,q,w,d,h,lift,c,winter,ends,boards,contactId=0,street=true){
    const count=Math.ceil(w/1.26);
    for(let j=0;j<count;j++){
     const a=2*w*j/count-w,b=a+2*w/count;
-    skin(S,5,side(s,a,d),side(s,b,d),side(s,b,0),side(s,a,0),c,.94)
+    // The downstream road-facing portion of Gorkogo 131/2 carries a red-orange metal roof.
+    // Keep the entire mapped roof, winter snow, and the upstream 131/1 and rear surfaces.
+    const downstream=q.gorkogo1312&&s<0&&(a+b)*.5>0;
+    // Metal skin has a real, minute clearance above the existing dark reverse
+    // underside. Only this confirmed summer section needs it: the native
+    // atlas and solid underside otherwise occupy the same plane and compete.
+    const sheet=(x,t)=>{const p=side(s,x,t);if(downstream)p[1]+=.012;return p};
+    // Existing 137 roof uses the original metal profile atlas in dark
+    // charcoal, preserving its current roof geometry until a separate shape pass.
+    skin(S,q.gorkogo137?4:5,sheet(a,d),sheet(b,d),sheet(b,0),sheet(a,0),downstream?0xc25e48:c,.94)
    }
   }
+  // Only 137 summer: keep the original visible skin plane intact, and tuck
+  // the existing dark reverse lining 12 mm below it to avoid coplanar fight.
+  if(!winter&&q.gorkogo137)for(const p of [e0,e1,r1,r0])p[1]-=.012;
   if(winter)soffits.push(S.pos.length+1);
-  S.quad(e0,e1,r1,r0,0x514a3d);
+  if(q.gorkogo135Roof&&!winter){
+   // Only the existing mapped 135/1–135/2 summer roof: the dark reverse
+   // lining was coplanar with the two opaque corrugated atlas slopes.
+   // Tuck the lining 12 mm below the unchanged visible skin. The ridge,
+   // fascia, gable, winter snow, all other roofs and contacts are unchanged.
+   const lining=p=>[p[0],p[1]-.012,p[2]];
+   S.quad(lining(e0),lining(e1),lining(r1),lining(r0),0x514a3d)
+  }else S.quad(e0,e1,r1,r0,0x514a3d);
   S.box(q,0,h-.104,s*d,2*w,.148,.101,c);
   if(!winter&&boards&&(contactId||!street)){
    const n=Math.ceil(w*1.54);
@@ -63,7 +82,9 @@ function roof(b,q,w,d,h,lift,c,winter,ends,boards,contactId=0,street=true){
   }
   const v=(t,y)=>at(q,s*(w-.308),h+y,t);
   const A=v(-d,0),B=v(d,0),C=v(0,lift);
-  S.tri(A,B,C,ends);S.tri(B,A,C,ends);
+  // The mapped 135/1 upstream gable is weathered vertically boarded gray timber.
+  const upstream135=q.gorkogo135&&s<0,endsPaint=upstream135?0x585956:ends;
+  S.tri(A,B,C,endsPaint);S.tri(B,A,C,endsPaint);
   // One mapped building: the actual vertical triangle, not a bounding wall.
   // Thin strips follow the actual slope at each short interval midpoint;
   // collision travel has an existing 0.095m base clearance. Roof top is separate.
@@ -83,14 +104,22 @@ function roof(b,q,w,d,h,lift,c,winter,ends,boards,contactId=0,street=true){
   if(street&&lift>1.4){
    // Vent, weatherboards and overhanging bargeboards on the gable.
    const end=(t,y,u=.032)=>at(q,s*(w-.308+u),h+y,t);
-   for(let j=1;j<8;j++){
+   if(upstream135){
+    // Original thin vertical seam strips inside the identical triangular outline;
+    // illustrative spacing, not a counted reconstruction from the photographs.
+    const n=Math.max(12,Math.ceil(2*d/.335));
+    for(let j=1;j<n;j++){
+     const x=d*(2*j/n-1),a=x-.014,b=x+.014,top=lift*(1-Math.max(Math.abs(a),Math.abs(b))/d)-.043;
+     if(top>.041)S.quad(end(a,.023),end(b,.023),end(b,top),end(a,top),j%3===0?0x40423e:0x484944)
+    }
+   }else for(let j=1;j<8;j++){
     const y=lift*j/8,x=(1-j/8)*d;
     S.quad(end(-x,y),end(x,y),end(x,y+.022),end(-x,y+.022),0x554539)
    }
    for(const a of [-1,1]){
-    S.quad(end(a*d,-.064,.299),end(0,lift-.062,.299),end(0,lift+.091,.299),end(a*d,.086,.299),winter?snow:0xbdb7aa)
+    S.quad(end(a*d,-.064,.299),end(0,lift-.062,.299),end(0,lift+.091,.299),end(a*d,.086,.299),winter?snow:upstream135?0x494945:0xbdb7aa)
    }
-   S.quad(end(-.367,.199),end(.367,.199),end(.367,.833),end(-.367,.833),0xc7b99f);
+   S.quad(end(-.367,.199),end(.367,.199),end(.367,.833),end(-.367,.833),upstream135?0x5b5b54:0xc7b99f);
    for(let j=0;j<5;j++){
     const y=.254+.105*j;
     S.quad(end(-.299,y,.051),end(.299,y,.051),end(.299,y+.077,.051),end(-.299,y+.077,.051),ink)
@@ -224,8 +253,48 @@ export function hillsideLot(b,world,id,poly){
   S.box(p,0,H-.169,-.007,w+.253,.173,.224,trim);
   const back=backWall[id]===i;
   if(street&&!back&&(face||w<14||flats)){
-   const finish=id===311546280?2:clinic||id===287000360?1:0;
-   boards(S,p,finish,w,.348,H-.18,-.022,wall);
+   const finish=id===311546280?2:clinic||id===287000360||id===287000361||flats&&face?1:0;
+   if(id===287000359&&i===front){
+    // Gorkogo 131/1 and 131/2 share one mapped shell. Direct 2026 road views
+    // show dark upstream logs and a pale sage board-clad downstream portion.
+    // Match only the existing front atlas panels, preserving their exact geometry.
+    const lo=.348,hi=H-.18,n=Math.max(1,Math.ceil(w/4.08)),rows=Math.max(1,Math.round((hi-lo)/2.73));
+    for(let j=0;j<rows;j++){
+     const y=lo+j*(hi-lo)/rows,e=lo+(j+1)*(hi-lo)/rows;
+     for(let k=0;k<n;k++){
+      const a=w*(k/n-.5),b=w*((k+1)/n-.5),downstream=(a+b)*.5>0;
+      skin(S,downstream?1:finish,at(p,a,y,-.022),at(p,b,y,-.022),at(p,b,e,-.022),at(p,a,e,-.022),downstream?0xa4b29f:wall,j===0?.85:1,!!(k%2))
+     }
+    }
+   }else if(id===287000361&&face){
+    // Actual 2026 Gorkogo 137: pale weathered boards, vertical upper frieze
+    // and diagonal boardwork on the two outer wall margins. The old facade
+    // openings, shell and mapped contacts are untouched. Original illustrative
+    // seam rhythm, not a counted facade reconstruction or copied texture.
+    const split=2.165;
+    boards(S,p,1,w,.348,split,-.022,wall);
+    boards(S,p,3,w,split,H-.18,-.022,wall);
+    const outer=w*.5-.19,inner=w*.379,bottom=.355,top=split-.018;
+    for(const s of [-1,1]){
+     const lo=s<0?-outer:inner,hi=s<0?-inner:outer,mid=(lo+hi)*.5;
+     band(S,p,mid,bottom,-.034,hi-lo,top-bottom,wall);
+     for(const [a,b,k] of [[lo,mid,1],[mid,hi,-1]]){
+      for(let j=-4;j<14;j++){
+       const start=bottom+j*.213+k*(a-mid),end=bottom+j*.213+k*(b-mid),dy=end-start;
+       const t0=Math.max(0,Math.min((bottom-start)/dy,(top-.016-start)/dy));
+       const t1=Math.min(1,Math.max((bottom-start)/dy,(top-.016-start)/dy));
+       if(t1<=t0+.012)continue;
+       const x0=a+(b-a)*t0,x1=a+(b-a)*t1,y0=start+dy*t0,y1=start+dy*t1;
+       S.quad(at(p,x0,y0,-.041),at(p,x1,y1,-.041),at(p,x1,y1+.016,-.041),at(p,x0,y0+.016,-.041),j%3===0?0x849083:0x929e90)
+      }
+     }
+    }
+   }else if(id===287000362&&face){
+    // Gorkogo 145: actual 2026 road view shows worn dark teal flat
+    // weatherboards, not raised rounded-log courses. Keep the existing
+    // casing, plinth, roof, wall planes and mapped contacts unchanged.
+    boards(S,p,1,w,.348,H-.18,-.022,0x4a6b69);
+   }else boards(S,p,finish,w,.348,H-.18,-.022,wall);
    boards(S,p,7,w,-1.84,.346,-.068,flats?0x848078:0x9b938a,1.18);
    eave(S,p,w,H,trim,face&&!turn,id);
    // Exposed base of the timber cottage at the bend.
@@ -366,7 +435,9 @@ export function hillsideLot(b,world,id,poly){
   }
  }else{
   const p=ctr(front),q=axis(mid[0],y,mid[1],p.h+(turn?Math.PI*.5:0));
+  if(id===311546280)q.gorkogo135=true;
   const spans=poly.map(([x,z])=>[(x-q.x)*q.rx+(z-q.z)*q.rz,(x-q.x)*q.fx+(z-q.z)*q.fz]);
+  if(id===311546280)q.gorkogo135Roof=true;
   if(id===302910881){
    // The recessed corner shifts the vertex average off the roof axis.
    const centre=i=>.5*(Math.min(...spans.map(a=>a[i]))+Math.max(...spans.map(a=>a[i])));
@@ -376,7 +447,69 @@ export function hillsideLot(b,world,id,poly){
   }
   const size=i=>2*Math.max(...spans.map(a=>Math.abs(a[i]))),w=size(0),d=size(1);
   const lift=flats?.895:Math.min(2.51,d*(shed?.166:.237));
+  if(id===287000359)q.gorkogo1312=true;
+  if(id===287000361)q.gorkogo137=true;
   roof(b,q,w,d,H,lift,tin,ice,id===311546280?0x554539:wall,!shed,ownsContact?id:0,street);
+  if(id===287000358){
+   // Actual 2026 Gorkogo 129/3: the downstream end of this existing mapped
+   // timber row has a street-facing cross-gable and projecting wood balcony.
+   // The neighbouring 129/2 stair, mapped shell, road, contacts and main roof
+   // remain unchanged. Pitch, rail subdivision and tint are illustrative.
+   const W=w*.5+.339,D=d*.5+.338,u=W*.48,half=W*.39,g=Math.min(lift*.91,2.1);
+   const f=-D,face=-D+.33,back=-D+D*g/lift,bh=half*.58;
+   const P=(x,y,z)=>at(q,u+x,y,z),frontN=[-q.fx,0,-q.fz],roofTint=ice?snow:tin;
+   const A=P(-half,H,f),B=P(half,H,f),C=P(0,H+g,f),K=P(0,H+g,back);
+   const n=Math.hypot(g,half),roofN=s=>[s*g*q.rx/n,half/n,s*g*q.rz/n];
+   S.tri(A,C,K,roofTint,undefined,roofN(-1));S.tri(C,B,K,roofTint,undefined,roofN(1));
+   // Narrow overhanging bargeboards and a continuous original gable skin below.
+   for(const a of [-1,1]){
+    const E=P(a*half,H,f-.009),R=P(0,H+g,f-.009);
+    const Q=P(0,H+g-.075,f-.009),L=P(a*half,H-.075,f-.009);
+    if(a<0)S.quad(L,Q,R,E,0x55453b,undefined,frontN);
+    else S.quad(E,R,Q,L,0x55453b,undefined,frontN);
+   }
+   S.tri(P(-half,H+.003,face),P(half,H+.003,face),P(0,H+g+.003,face),0x986e58,undefined,frontN);
+   const panel=(a,b,c,e,z,col)=>S.quad(P(a,c,z),P(b,c,z),P(b,e,z),P(a,e,z),col,undefined,frontN);
+   for(let j=1;j<=8;j++){
+    const y=H+j*g/9,a=half*(1-(y-H+.029)/g)-.035;
+    if(a>.04)panel(-a,a,y,y+.021,face-.008,0x76513f)
+   }
+   panel(-.88,.88,H+.11,H+1.19,face-.016,0x604235);
+   panel(-.72,.72,H+.195,H+1.105,face-.031,0xd3c9b9);
+   for(const a of [-1,1])panel(a<0?-.64:.041,a<0?-.041:.64,H+.27,H+1.03,face-.041,0x515e61);
+   // The balcony is an inaccessible upper-level exterior only. Packed
+   // original triangles/quads, never new collision boxes or scene meshes.
+   const box=(x,y,z,w,dy,l,col)=>{
+    const bot=[[-1,1],[1,1],[1,-1],[-1,-1]].map(([a,b])=>P(x+w*a*.5,y,z+l*b*.5)),
+     top=[[-1,1],[1,1],[1,-1],[-1,-1]].map(([a,b])=>P(x+w*a*.5,y+dy,z+l*b*.5));
+    S.quad(top[0],top[3],top[2],top[1],col);
+    for(let i=0;i<4;i++){const j=(i+1)%4;S.quad(bot[j],bot[i],top[i],top[j],col,undefined,undefined,.8)}
+    S.quad(bot[0],bot[1],bot[2],bot[3],col)
+   };
+   const outer=f-.86,inner=face+.075,deckY=H-.23,topY=H-.075,railY=topY+.79,rail=0x493a31;
+   box(0,deckY,(outer+inner)*.5,bh*2,topY-deckY,inner-outer,0x554234);
+   for(const a of [-1,1]){
+    // Small triangular support cheeks meet the existing road-facing wall.
+    const x=a*bh*.71;
+    const sa=P(x,deckY,outer+.11),sb=P(x,deckY,inner),sc=P(x,deckY-.47,inner);
+    if(a<0)S.tri(sa,sb,sc,rail,undefined,[-q.rx,0,-q.rz]);
+    else S.tri(sc,sb,sa,rail,undefined,[q.rx,0,q.rz]);
+    for(const z of [outer+.055,face-.025])box(a*(bh-.047),topY,z,.086,railY-topY+.049,.086,rail);
+    box(a*(bh-.034),railY,(outer+face)*.5,.075,.069,face-outer+.065,rail);
+    for(let j=1;j<=4;j++){
+     const z=outer+(face-outer)*j/5,x=a*(bh-.035);
+     const a0=P(x,topY,z-.025),b0=P(x,topY,z+.025),c0=P(x,railY+.015,z+.025),d0=P(x,railY+.015,z-.025);
+     if(a>0)S.quad(a0,b0,c0,d0,rail,undefined,[q.rx,0,q.rz]);
+     else S.quad(d0,c0,b0,a0,rail,undefined,[-q.rx,0,-q.rz]);
+    }
+   }
+   box(0,railY,outer+.046,bh*2,.078,.084,rail);
+   box(0,topY+.067,outer+.046,bh*2,.059,.069,rail);
+   for(let j=1;j<17;j++){
+    const x=bh*2*(j/17-.5);
+    panel(x-.025,x+.025,topY,railY+.018,outer+.012,rail)
+   }
+  }
   if(!flats&&!shed){
    S.box(q,w*.277,H-.483,-.699,.388,lift+1.083,.408,0x764b39);
    S.box(q,w*.277,H+lift+.573,-.699,.534,.155,.537,iron)
@@ -547,27 +680,74 @@ export function villageYards(b,world,tree){
   S.contact?.box(...at(q,0,-plinth),q.h,w,l,h+plinth,'gorkogo-house-'+m);
   S.box(q,0,-plinth,0,w+.12,plinth+.32,l+.14,0x726963);
   const p=axis(...at(q,0,0,-l/2),q.h);
-  boards(S,p,m===159?1:0,w,.309,h-.027,-.023,wall);
+  const source139=m===347,finish=source139?3:m===159?1:0;
+  boards(S,p,finish,w,.309,h-.027,-.023,wall);
   boards(S,p,7,w,-1.81,.303,-.081,0x988b7e,1.36);
   for(const a of [-1,1]){
    const side=axis(...at(q,a*w/2),q.h-a*Math.PI/2);
-   boards(S,side,m===159?1:0,l,.309,h-.027,-.022,wall);
+   boards(S,side,finish,l,.309,h-.027,-.022,wall);
    boards(S,side,7,l,-1.81,.303,-.081,0x8c8276);
-   eave(S,side,l,h,trim,a<0&&m<230,m);
+   eave(S,side,l,h,source139?0x4c513f:trim,a<0&&m<230,m);
    const v=(x,y)=>at(p,x,y,-.089);
    const c=a*w*.5;
-   S.quad(v(c,h-.081),v(0,h+w*.254-.081),v(0,h+w*.254+.066),v(c,h+.066),trim);
-   band(S,p,a*(w*.5-.088),.313,-.078,.16,h-.307,trim)
+   if(!source139)S.quad(v(c,h-.081),v(0,h+w*.254-.081),v(0,h+w*.254+.066),v(c,h+.066),trim);
+   band(S,p,a*(w*.5-.088),.313,-.078,.16,h-.307,source139?0x42673c:trim)
   }
 
-  for(const a of [-1,0,1])sash(S,p,a*w*.309,.86,1.02,1.27,trim,m<220,m+a);
+  for(const a of [-1,0,1]){
+   const x=a*w*.309;
+   sash(S,p,x,.86,1.02,1.27,source139?0x55493e:trim,m<220,m+a);
+   if(source139){
+    // 2026 direct views show closed brown horizontal shutters on the existing
+    // road-facing window row. Retain the original opening, frame and contacts.
+    band(S,p,x,.954,-.177,.973,1.157,0x685a4b);
+    for(let j=1;j<16;j++)band(S,p,x,.954+j*1.157/16,-.181,.973,.012,0x52483d);
+    band(S,p,x,2.104,-.185,1.12,.071,0x463d33)
+   }
+  }
   if(m===100||m===159||m===347){
    const side=axis(...at(q,-w/2),q.h+Math.PI/2);
    for(const a of [-1,1])sash(S,side,a*l*.21,.86,1.03,1.31,trim,true,m+a);
 
   }
   if(no)plate(S,p,w*.5-.5,2.51,no);
-  roof(b,axis(q.x,q.y,q.z,q.h+Math.PI/2),l,w,h,w*.254,tin,ice,wall,true);
+  if(source139){
+   // Existing Gorkogo 139 cottage: source shows a hipped corrugated red cap,
+   // not the old road-facing gable. Preserve exact existing eave extents,
+   // maximum ridge height, lower shell, grade and contact footprint. A short
+   // illustrative ridge along the old axis stays within its prior envelope.
+   const W=w*.5+.338,eaveD=l*.5+.339,D=eaveD-.0015,r=Math.min(D*.26,1.05),rise=w*.254,c=ice?snow:tin;
+   const P=(u,y,v)=>at(q,u,y,v),mix=(a,b,t)=>a.map((x,j)=>x+(b[j]-x)*t);
+   const up=(a,b,c)=>((b[2]-a[2])*(c[0]-a[0])-(b[0]-a[0])*(c[2]-a[2]))>=0;
+   const tile=(a,k,t,e)=>{
+    const face=up(a,k,t)?[a,k,t,e]:[k,a,e,t];
+    if(ice)S.quad(...face,c);else skin(S,5,...face,c,.94)
+   };
+   const tri=(a,b,d,c)=>up(a,b,d)?S.tri(a,b,d,c):S.tri(b,a,d,c);
+   const under=p=>[p[0],p[1]-.018,p[2]],tone=0x514a3d;
+   for(const s of [-1,1]){
+    const A=P(s*W,h,-D),B=P(s*W,h,D),C=P(0,h+rise,r),E=P(0,h+rise,-r),n=Math.ceil(2*D/1.94);
+    // Continuous corrugated trapezoid hip: identical shared edge vertices.
+    for(let j=0;j<n;j++){
+     const a=mix(A,B,j/n),b=mix(A,B,(j+1)/n),e=mix(E,C,j/n),f=mix(E,C,(j+1)/n);
+     // Match the triangular hips' shared .88 row exactly, avoiding a
+     // Float32 T-junction between atlas strips and their hip edges.
+     const u=mix(a,e,.88),v=mix(b,f,.88);tile(a,b,v,u);tile(u,v,f,e)
+    }
+    S.quad(under(A),under(B),under(C),under(E),tone);
+    const U=P(-W,h,s*D),V=P(W,h,s*D),R=P(0,h+rise,s*r),k=Math.ceil(2*W/1.94),t=.88;
+    // Triangular hip with an original atlas strip and small nondegenerate
+    // cap triangles; shared edges are exact and beneath the ridge flashing.
+    for(let j=0;j<k;j++){
+     const a=mix(U,V,j/k),b=mix(U,V,(j+1)/k),e=mix(a,R,t),f=mix(b,R,t);
+     tile(a,b,f,e);tri(e,f,R,c)
+    }
+    tri(under(U),under(V),under(R),tone);
+    S.box(q,s*W,h-.104,0,.101,.148,2*eaveD,tin);
+    S.box(q,0,h-.104,s*(D-.0505),2*W,.148,.101,tin)
+   }
+   S.box(q,0,h+rise-.05,0,.14,.153,2*r+.06,tin)
+  }else roof(b,axis(q.x,q.y,q.z,q.h+Math.PI/2),l,w,h,w*.254,tin,ice,wall,true);
   if(m===159){
    // Actual 2026 L007 view shows a dark external stair and metal balcony rail.
    // Preserve the timber platform, wall/window/door, existing treads and all contacts.
@@ -592,7 +772,7 @@ export function villageYards(b,world,tree){
  cottage(100,-11.39,7.21,6.51,3.09,0x326999,white,0x337350,127);
  cottage(159,-13.7,7.34,6.86,5.32,0xc68a7f,0xe9ddd2,slate);
  for(const [m,d] of [[247,-24],[256,-29],[266,-25]])cottage(m,d,5.82,5.56,3.25,0x5d8296,white,0xab4439);
- cottage(347,-11.87,7.6,7.21,3.37,0x335143,0xe3e4d7,0x9c3d35,139);
+ cottage(347,-11.87,7.6,7.21,3.37,0x397744,0xe3e4d7,0x9c3d35,139);
  cottage(333,19,6.84,7.88,3.17,0x558caa,white,slate);
  // Green canopy at the fish stall, a small bench and counter at 131.
  for(const [m,d,w] of [[116,-7.42,9.23],[215,-6.14,3.65],[288,-4.88,3.13]]){

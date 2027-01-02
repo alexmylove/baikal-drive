@@ -109,18 +109,18 @@ export function width(s,shared=false){
  // independently of the integer paint counts and the existing road edges.
  if(s>3124&&s<3846){
   const entry=smooth(s,3124,3164),fork=smooth(s,3694,3744);
-  const single=entry*(1-fork),reverse=entry*(1-smooth(s,3798,3846));
+  const reverse=entry*(1-smooth(s,3798,3846));
   const pocket=fork*(1-smooth(s,3760,3800));
   const outer=l+1.81,stop=1-smooth(Math.abs(s-3749.70),5,34);
   const backLine=mix(c-back*.5,outer,stop);
-  const regular=1-single-pocket;
-  const drive=c+lane(fw)*regular+fw*(.5*single+.75*pocket);
+  const regular=1-pocket;
+  const drive=c+lane(fw)*regular+fw*(.75*pocket);
   const sovietShift=Math.min(fw-3.63,3.56)*regular+fw*.5*pocket;
   // Right-turn apron before the Sovetskaya signal. Keep the two
   // through paths, painted divider and crossing endpoints independent.
   const edge=s>3776&&s<3796?(s<3790?
    mix(7.843,9.99,(s-3776)/14):mix(9.99,7.056,(s-3790)/6)):r+park;
-  return {l,r,c,fw,back,n:s>=3152&&s<3708?1:2,nb:s>=3152&&s<3822?1:2,split,park,edge,
+  return {l,r,c,fw,back,n:2,nb:s>=3152&&s<3822?1:2,split,park,edge,
    drive,opposite:mix(c-1.91,backLine,reverse),sovietOuter:mix(outer,backLine,reverse),sovietShift}
  }
  return {l,r,c,fw,back,n,nb,split,park,edge:r+park,drive:c+mix(lane(a[1]),lane(b[1]),t),opposite:c-split-Math.min(1.91,back*.5)};

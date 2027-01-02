@@ -633,6 +633,31 @@ function portAccess(b,world,g){
   const y=terrain(x,z);if(y<2)continue;
   bush(b,[x,y-.025,z],height,kind,rng(Math.round(x*100)^Math.imul(Math.round(z*100),31)),!world.mobile)
  }
+ // Partizanskaya, the verge of no.7. Four direct 2026 panorama
+ // positions, including the close turned view, show one tall wooden
+ // support with a diagonal timber brace and a pale lower shoe. Approximate
+ // roots from the two closest bearing rays; no new wires or equipment.
+ {
+  const x=23088.94,z=34292.77,u=23086.98,v=34290.42;
+  const h=terrain(x,z),k=terrain(u,v),height=8.43;
+  const base=[x,h-.18,z],top=[x,h+height,z];
+  const from=[u,k-.15,v],to=[x,h+5.23,z];
+  const W=Object.create(S,{contact:{value:null}}),F=Object.create(M,{contact:{value:null}});
+  W.rod(base,top,.108,0x64594e,7,.069);
+  W.rod(from,to,.088,0x6a6259,6,.067);
+  const heel=axis(x-.126,h,z-.021,.24);
+  W.box(heel,0,-.19,0,.255,1.52,.184,0xb7b4a9);
+  for(const a of [.46,1.17])F.rod([x,h+a,z],[x,h+a+.037,z],.126,0x564f45,7);
+  S.contact?.circle(x,h-.18,z,.108,height+.18,'partizanskaya-7-mast');
+  S.contact?.box(...at(heel,0,-.19),heel.h,.255,.184,1.52,'partizanskaya-7-mast-shoe');
+  // Match the visible sloping brace by short height-bounded contacts,
+  // not a tall hidden barrier across the verge or the lane.
+  const lerp=t=>from.map((a,i)=>a+(to[i]-a)*t);
+  for(let i=0;i<12;i++){
+   const t=i/12,q=(i+1)/12,r=.088+(.067-.088)*t;
+   S.contact?.edge(lerp(t),lerp(q),r,0,'partizanskaya-7-brace')
+  }
+ }
  // Flat sign faces use simple original map-like marks, not the panorama.
  for(const [x,z,a,tint] of [[23099.4,34315.5,-1.34,0x88a59c],[23100.5,34320.0,-1.19,0x8097a4]]){
   const u=axis(x,terrain(x,z),z,a);
@@ -675,7 +700,16 @@ function portAccess(b,world,g){
   const a=at(q,side*1.03,0,lip),c=rim(t,lip);
   const base=p=>[p[0],Math.min(p[1]-.02,terrain(p[0],p[2])-.36),p[2]];
   S.quad(a,c,base(c),base(a),0x897f76);
-  S.contact?.edge(base(a),base(c),.05,Math.max(a[1]-base(a)[1],c[1]-base(c)[1]),'stair-shoulder')
+  // The shoulder is a sloping retaining face, not a railing above it.
+  // Match each visible cap/bottom interval. The old maximum wall height
+  // plus the higher bottom extended far above the actual apron.
+  const A=base(a),C=base(c),n=Math.ceil(Math.hypot(c[0]-a[0],c[2]-a[2])/.42);
+  const lerp=(p,q,t)=>p.map((x,j)=>x+(q[j]-x)*t);
+  for(let i=0;i<n;i++){
+   const t=i/n,u=(i+1)/n,lo=lerp(A,C,t),hi=lerp(A,C,u);
+   const top=Math.max(lerp(a,c,t)[1],lerp(a,c,u)[1]);
+   S.contact?.edge(lo,hi,.05,top-Math.max(lo[1],hi[1])-.05,'stair-shoulder')
+  }
  }
  // Grey slats beside the opening. Keep the existing descending rail.
  const timber=0x797a74;

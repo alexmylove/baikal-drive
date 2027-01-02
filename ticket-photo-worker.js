@@ -3,10 +3,12 @@ import * as T from './vendor/three.module.min.js';
 import {TYPES} from './ticket-worker-data.js?v=r33-rc2';
 const MAX_BYTES=72*1024*1024,MAX_TEXTURE_BYTES=18*1024*1024;
 const geometry=new Map(),textures=new Map(),cancelled=new Set();
-let bytes=0,texBytes=0,renderer=null,canvas=null,rendering=false,renderId=null,softRender=null;
+let bytes=0,texBytes=0,renderer=null,canvas=null,rendering=false,renderId=null,softRender=null,cachedActive=null;
+const rasterRoot=new URL('./assets/',import.meta.url);
 const send=(kind,detail={},transfer=[])=>self.postMessage({kind,...detail},transfer);
 const sleep=n=>new Promise(ok=>setTimeout(ok,n));
 function free(id){
+ if(cachedActive?.id===id){cachedActive.cancelled=true;cachedActive.abort.abort()}
  const g=geometry.get(id);if(g){bytes-=g.bytes;g.mesh?.dispose();geometry.delete(id)}
  const t=textures.get(id);if(t){texBytes-=t.bytes;t.texture.dispose();t.bitmap.close?.();textures.delete(id)}
 }
@@ -59,6 +61,25 @@ function texture(id,bitmap,meta){
  const t=new T.Texture(bitmap);t.flipY=false;t.colorSpace=meta.colorSpace||T.SRGBColorSpace;t.wrapS=meta.wrapS;t.wrapT=meta.wrapT;
  t.repeat.fromArray(meta.repeat);t.offset.fromArray(meta.offset);t.center.fromArray(meta.center);t.rotation=meta.rotation;t.anisotropy=1;t.needsUpdate=true;
  textures.set(id,{texture:t,bitmap,bytes:n});texBytes+=n
+}
+// Cache read/decode and the original resize stay in this existing worker.
+// One in-flight decode even after cancellation; retain only the resized
+// bitmap in the existing texture budget, and never retry over the network.
+async function cachedTexture(m){
+ if(cachedActive){send('error',{id:m.id,reason:'photo cache texture busy'});return}
+ const token={id:m.id,cancelled:false,abort:new AbortController()};cachedActive=token;let bitmap;
+ try{
+  const u=new URL(m.url),o=m.resize;
+  if(!/^https?:$/.test(u.protocol)||u.origin!==rasterRoot.origin||!u.href.startsWith(rasterRoot.href)||u.search||u.hash||!/\.(?:webp|png|jpe?g)$/i.test(u.pathname)||!o||!Number.isInteger(o.resizeWidth)||!Number.isInteger(o.resizeHeight)||o.resizeWidth<1||o.resizeWidth>512||o.resizeHeight<1||o.resizeHeight>512||o.resizeQuality!=='medium'||!['none','flipY'].includes(o.imageOrientation))throw Error('photo cache texture source');
+  const res=await fetch(u,{mode:'same-origin',credentials:'same-origin',redirect:'error',cache:'only-if-cached',signal:token.abort.signal});
+  if(!res.ok||res.url!==u.href)throw Error('photo cache texture unavailable');
+  const blob=await res.blob();if(token.cancelled)return;
+  if(!blob.size||blob.size>8*1024*1024)throw Error('photo cache texture byte budget');
+  bitmap=await createImageBitmap(blob,o);if(token.cancelled)return;
+  if(bitmap.width!==o.resizeWidth||bitmap.height!==o.resizeHeight)throw Error('photo cache texture dimensions');
+  texture(m.id,bitmap,m.meta);bitmap=null;send('ack',{id:m.id})
+ }catch(e){if(!token.cancelled)send('error',{id:m.id,reason:String(e?.message||e)})}
+ finally{bitmap?.close();if(cachedActive===token)cachedActive=null}
 }
 const specs=[[7.8,1.05,2.25,28,.76],[13.3,-4.4,4.6,35,.58],[-8.3,4.6,2.7,34,.72]];
 function cameras(j){
@@ -143,6 +164,7 @@ self.onmessage=e=>{
   else if(m.kind==='chunk')chunk(m.id,m.key,m.offset,m.data);
   else if(m.kind==='geometry-done'){conclude(m.id);send('ack',{id:m.id})}
   else if(m.kind==='texture'){texture(m.id,m.bitmap,m.meta);send('ack',{id:m.id})}
+  else if(m.kind==='cached-texture')cachedTexture(m);
   else if(m.kind==='free')for(const id of m.ids)free(id);
   else if(m.kind==='cancel'){if(m.id===renderId)cancelled.add(m.id)}
   else if(m.kind==='render')render(m.job);

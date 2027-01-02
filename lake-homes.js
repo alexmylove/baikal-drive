@@ -2,7 +2,7 @@ import {fitRoof,supported} from './roof-plan.js';
 // First row of Gorkogo Street. The footprints, street numbers and shop
 // locations are mapped. Individual trims, roof pitches and the small yards
 // are reconstructions. Keep all geometry in the streamed street batches.
-import {at} from './mesh.js';
+import {at,normal} from './mesh.js';
 import {desktopTier} from './desktop-quality.js';
 import {clamp} from './route.js';
 import {survey,footprint,storey,roofHip,drain,addressPlate} from './city-parcels.js';
@@ -27,7 +27,7 @@ const shops={
  519206541:[steel,cedar,1,'','','izba'],
  519206539:[teal,0xceb894,2,'','1А','inn'],
  519206537:[steel,0xd8c6a9,2,'ЧЕМОДАН','','cafe'],
- 519206535:[steel,0x9a795d,1,"ARTIN’S WINE",'','cafe'],
+ 519206535:[0x774f4e,0x604739,1,"ARTIN’S WINE",'','cafe'],
  519206531:[wine,honey,1,'','','chalet'],
  519206529:[teal,cedar,2,'ПРОШЛЫЙ ВЕК','','lodge'],
  519206526:[wine,pine,1,'БАЙКАЛЬСКИЕ СУВЕНИРЫ','','cafe'],
@@ -658,7 +658,25 @@ export function lakeHouse(world,b,g,id,point,poly){
   const q=frame(p,0,0,run,Math.PI);
   b.solid.tri(at(q,-l/2,H),at(q,l/2,H),at(q,0,H+rise),wall,undefined,[p.fx,0,p.fz])
  }else if(o.edges.length<=6&&w<1.6*l){
-  roofHip(b,p,mid,H,run*.5,w+.95,run+.896,rise,coat,kind==='obereg'?.24:.694)
+  roofHip(b,p,mid,H,run*.5,w+.95,run+.896,rise,coat,kind==='obereg'?.24:.694);
+  if(id===519206535&&rise>2.9&&w>22&&run>11){
+   // Actual 2026 Gorkogo 1G/2A: muted burgundy folded roof, dark
+   // timber and one street-facing triangular roof fold. Keep the
+   // mapped shell, previous contacts and rear roof. Original approximate
+   // shape; no copied advertising, surveyed pitch or new path/structure.
+   const V=Object.create(b.solid,{contact:{value:null}}),x=mid+w*.12,half=w*.115,
+      g=Math.min(rise*.80,2.85),eave=-.448,front=eave-.034,
+      end=eave+(run*.5-eave)*g/rise;
+   // Central front roof plane rises linearly from eave to ridge.
+   // A narrow triangular fold terminates on it, not over the old ridge.
+   // The old roof remains continuous underneath; small eave overhang
+   // avoids a visible crack under float32 rounding, no new collision.
+   const L=at(p,x-half,H,front),R=at(p,x+half,H,front),U=at(p,x,H+g,front),J=at(p,x,H+g,end);
+   V.tri(L,R,U,wall,undefined,[-p.fx,0,-p.fz]);
+   const up=(a,c,d)=>{let n=normal(a,c,d);if(n[1]<0){[c,d]=[d,c];n=normal(a,c,d)}V.tri(a,c,d,coat,undefined,n)};
+   up(L,U,J);up(U,R,J);
+   for(const A of [L,R])V.rod(A,U,.036,snow?0xc1c5c6:0x95877d,4);
+  }
  }else{
   // Stepped footprint. Follow its original outline with a low parapet.
   for(const e of o.edges)b.solid.box(e.p,0,H,0,e.l+.041,.347,.205,coat)

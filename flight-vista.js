@@ -18,7 +18,26 @@ export function flightMaterials(world,detail){
    src.onBeforeCompile(sh,renderer);
    const own=id==='village';
    Object.assign(sh.uniforms,detail.uniforms);
-   sh.vertexShader='varying vec2 vAerialXZ;\n'+(own?'attribute float aFlightOwner; varying float vFlightOwner;\n':'')+sh.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n vAerialXZ=(modelMatrix*vec4(transformed,1.)).xz;'+(own?'vFlightOwner=aFlightOwner;':''));
+   sh.vertexShader='varying vec2 vAerialXZ;\n'+(own?'attribute float aFlightOwner; varying float vFlightOwner;\n':'')+sh.vertexShader.replace('#include <project_vertex>',(id==='groves'?`#include <project_vertex>
+    #ifdef USE_INSTANCING
+     vAerialXZ=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xz;
+    #else
+     vAerialXZ=(modelMatrix*vec4(transformed,1.)).xz;
+    #endif`:'#include <project_vertex>\n vAerialXZ=(modelMatrix*vec4(transformed,1.)).xz;')+(own?'vFlightOwner=aFlightOwner;':''));
+   // The existing tree/emissive atlas keeps its exact slot and UV inset.
+   // Native ownership must use the transformed instance, not the template.
+   if(id==='groves')sh.vertexShader=`#ifdef USE_INSTANCING
+    attribute float aFlightAtlas;
+   #endif
+   `+sh.vertexShader.replace('#include <uv_vertex>',`#include <uv_vertex>
+    #ifdef USE_INSTANCING
+     #ifdef USE_MAP
+      vMapUv+=(mapTransform*vec3(aFlightAtlas,0.,0.)).xy;
+     #endif
+     #ifdef USE_EMISSIVEMAP
+      vEmissiveMapUv+=(emissiveMapTransform*vec3(aFlightAtlas,0.,0.)).xy;
+     #endif
+    #endif`);
    sh.fragmentShader='varying vec2 vAerialXZ; uniform sampler2D uNativeCells; uniform sampler2D uNativePaving; uniform vec2 uNativeCellBase; uniform vec2 uNativePavingBase; uniform int uNativeSector[16]; uniform int uNativeSectorBase;\n'+(own?'varying float vFlightOwner;\n':'')+'bool nativeSector(float owner){if(owner<0.||owner>286.)return false;int ix=int(owner+.5)-uNativeSectorBase;return ix>=0&&ix<16&&uNativeSector[ix]>0;}\n'+sh.fragmentShader.replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
     vec2 cellUV=(floor(vAerialXZ/160.)-uNativeCellBase+.5)/24.;
     float nativeCell=0.;
@@ -34,7 +53,7 @@ export function flightMaterials(world,detail){
    // Leave the native fog include untouched: shared view-dependent fog
    // gives the same atmospheric extinction on both sides of LOD ownership.
   };
-  m.customProgramCacheKey=()=>src.customProgramCacheKey()+'-r93-native-vista-'+id;
+  m.customProgramCacheKey=()=>src.customProgramCacheKey()+'-r93-native-vista-'+id+(id==='groves'?'-instance':'');
   return m
  };
  return {turf:material(old.turf,'ground'),tree:material(old.tree,'groves'),solid:material(old.solid,'village')}

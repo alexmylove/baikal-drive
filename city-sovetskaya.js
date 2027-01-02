@@ -269,9 +269,10 @@ function school(world,b,g){
  });
  roadSign(g,p,d,2.195,-.092,.894,.354,plate,.101);
 
- // The school roundel follows the outbound lane, including the single
- // approach before the fork. Use the existing non-solid paint batch.
- const centre=r.atLane(3696,1,0).d,ink=world.winter?0xaaa79b:0xe4e1d8;
+ // The 2026 photographed 40 roundel is centered across the approach
+ // before the fork. Preserve its original emitted survey-model offset
+ // when the simulation restores separate forward traffic lanes.
+ const centre=3.411423039999999,ink=world.winter?0xaaa79b:0xe4e1d8;
  const xy=(x,y)=>at(r.at(3696+y),centre+x,.017);
  const face=(a,c,e,f)=>b.paint.quad(a,c,e,f,ink,undefined,[0,1,0]);
  const oval=(x,rx,ry,dx,dy,count)=>{

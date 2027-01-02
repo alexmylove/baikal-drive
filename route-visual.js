@@ -6,7 +6,7 @@ import {birch,bush} from './verge.js';
 import {bendBoards} from './tract-verge.js';
 import {mappedDetails} from './local-mapped.js';
 import {guardRails} from './guardrail.js';
-import {lakeRoadSupport,nikolaEntrySupport} from './lake-ground.js';
+import {lakeRoadSupport,nikolaEntrySupport,podlemoreEntrySupport} from './lake-ground.js';
 
 const windowAt=(s,a,z,fade)=>smooth(s,a-fade,a)*(1-smooth(s,z,z+fade));
 const courtY=(r,s)=>r.at(16050).y-1.82+.009*(s-16050);
@@ -484,6 +484,7 @@ export function localDetails(world,b,g,i,physical){
  physical?.triangles(b.gravel,1,gravelBegin);
  if(i===286)lakeRoadSupport(world,b,physical,i);
  if(i===262)nikolaEntrySupport(world,b,physical,i);
+ if(i===280)podlemoreEntrySupport(world,b,physical,i);
  for(const a of [11405,14697,15966,16503,21149]){
   if(Math.floor(a/250)===i)wires(r,draw,a,a+(a===15966?180:144),36,s=>width(s).edge+2.68,8.21,true)
  }

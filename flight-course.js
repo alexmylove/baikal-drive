@@ -95,7 +95,7 @@ export function createFlightCourse(route){
   const a=point(Math.max(0,t-.11),eye),b=point(t+.11,eye);
   return Math.atan2(b.x-a.x,-(b.z-a.z))
  }
- return {creditsAt:courseCreditsAt,frame(t,eye){
+ function originalFrame(t,eye){
   t=Math.max(0,t);
   const p=point(t,eye),h=heading(t,eye),turn=aDelta(heading(Math.max(0,t-.3),eye),heading(t+.3,eye))/.6;
   // A small glance inland once over the open lake; tunnel-like sharp
@@ -108,5 +108,44 @@ export function createFlightCourse(route){
    pitch:.17-.326*blend(t/19)-.108*blend((t-38)/30)+.082*smooth(bodyPitch,.045,.30)+.009*Math.sin(t*.10),
    roll:clamp(-mix(1.25,3.2,1-blend((t-8)/5))*turn,-mix(.27,.44,1-blend((t-8)/5)),mix(.27,.44,1-blend((t-8)/5)))*blend(t/3.1),
    lens:blend(t/9),haze:smooth(t,0,9),heading:vx,bodyPitch}
+ }
+ // Isolated local cinematic experiment #4. Set false to recover the exact
+ // original course frame, or revert this single block. It is not a saved UI setting.
+ const lowGlidePreview=true;
+ const openingAt=2.2,openingEnd=25;
+ const envelope=(t,a,b,c,d)=>blend((t-a)/(b-a))*(1-blend((t-c)/(d-c)));
+ function lowGlidePoint(t,eye){
+  // Preserve the actual smoke-to-bird entry. Delay the vertical loft while
+  // advancing gently along the existing waterward route. Both time mappings
+  // are monotone and reunite with the original course with C2 continuity.
+  const horizontalLead=1.15*envelope(t,openingAt,6.8,9,16);
+  const verticalLag=2.8*envelope(t,openingAt,7.8,10.5,openingEnd);
+  const p=point(t+horizontalLead,eye);
+  return {...p,y:point(t-verticalLag,eye).y}
+ }
+ function lowGlideHeading(t,eye){
+  const a=lowGlidePoint(Math.max(0,t-.11),eye),b=lowGlidePoint(t+.11,eye);
+  return Math.atan2(b.x-a.x,-(b.z-a.z))
+ }
+ return {creditsAt:courseCreditsAt,frame(t,eye){
+  const base=originalFrame(t,eye);
+  if(!lowGlidePreview||t<=openingAt||t>=openingEnd)return base;
+  const p=lowGlidePoint(t,eye),w=envelope(t,openingAt,5.1,14.4,openingEnd);
+  const ahead=lowGlidePoint(t+.11,eye),behind=lowGlidePoint(Math.max(0,t-.11),eye);
+  const bodyPitch=clamp(Math.atan2(ahead.y-behind.y,Math.hypot(ahead.x-behind.x,ahead.z-behind.z)),-.26,.34);
+  const travel=lowGlideHeading(t+.08,eye);
+  // Optical follow rather than a locked steering rig. The gull turns on its
+  // current flight tangent, the lens follows a fraction of a second later.
+  // This is a deterministic phase lag (no frame-rate dependent accumulator).
+  const lag=.34,follow=lowGlideHeading(Math.max(0,t-lag),eye);
+  const lagTurn=aDelta(lowGlideHeading(Math.max(0,t-lag-.3),eye),lowGlideHeading(Math.max(0,t-lag+.3),eye))/.6;
+  const yaw=base.yaw+aDelta(base.yaw,follow)*w;
+  const roll=mix(base.roll,clamp(-1.5*lagTurn,-.28,.28),w);
+  // Keep the low view open to the horizon; the rising shot gradually looks
+  // down on the lake and rejoins the existing long coastal film unchanged.
+  const pitch=mix(base.pitch,mix(.09,-.145,blend((t-5.8)/10.5)),w);
+  return {...base,...p,yaw,roll,pitch,
+   bodyPitch:mix(base.bodyPitch,bodyPitch,w),heading:base.heading+aDelta(base.heading,travel)*w,
+   lens:mix(base.lens,blend((t-1.2)/12),w)}
  }}
 }

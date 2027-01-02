@@ -97,7 +97,7 @@ export class Dive {
   this.nearTyre=false;this.waterId=null;
   if(this.submergedView){this.submergedView.lastMirror=-10;this.submergedView=null}
   this.clearTile();
-  if(!this.target)return;
+  if(!this.target){this.world=null;return}
   this.pass.geometry.dispose();this.pass.material.dispose();this.target.dispose();
   this.target=this.screen=this.flat=this.pass=this.world=null
  }
@@ -190,9 +190,15 @@ export class Dive {
   const {scene,camera,renderer:r,world}=stage,{x,y,z}=camera.position;
   // The driver can be on the bank while the orbit (or walking) camera is
   // over the lake, and vice versa. The dry road path skips all queries.
-  if(y>=MAX_WATER_LEVEL-.035){this.clear();return false}
+  // During actual first-person swimming, the camera can still be below
+  // the surface when the fog pass releases it. Keep the same bounded bed
+  // under the swimmer's gaze, including at the native +.25m float height.
+  const swimming=stage.walk?.swimming&&stage.walk.first&&!world.route.winter;
+  if(y>=MAX_WATER_LEVEL-.035&&!swimming||swimming&&y>.30){this.clear();return false}
   const eye=world.route.past(x,z),zone=waterAt(world.route,eye,x,z,25);
-  if(!zone||zone.frozen||y>=zone.level-.035||world.contacts.earth(x,z,eye)>=zone.level-.035){this.clear();return false}
+  const submerged=!!zone&&y<zone.level-.035;
+  const surfaceBed=swimming&&zone?.lake&&y<=zone.level+.30;
+  if(!zone||zone.frozen||!submerged&&!surfaceBed||world.contacts.earth(x,z,eye)>=zone.level-.035){this.clear();return false}
   if(this.world&&world!==this.world||this.waterId&&this.waterId!==zone.id)this.clear();
   if(!this.group){
    this.world=world;this.waterId=zone.id;this.group=new T.Group();scene.add(this.group);
@@ -212,6 +218,9 @@ export class Dive {
    for(const row of this.bedReveal.rows)bedBlend(row,u);
    if(u===1)this.bedReveal=null;
   }
+  // The normal surface renderer sees the same stones. Do not allocate
+  // a new framebuffer, submit another pass or emit an underwater hint.
+  if(!submerged){this.nearTyre=false;return false}
   // Travelling between seabed tiles must not throw away the framebuffer
   // or recompile the full-screen material. Release them when leaving water.
   if(!this.target){

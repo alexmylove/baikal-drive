@@ -667,7 +667,7 @@ export class Stage{
    obj.position.set(car.x,car.y+.009,car.z);
    obj.rotation.set(car.slope+(car.pitch||0),-car.h,car.roll||0,'YXZ');
    obj.userData.setLights(car.braking,this.weather.cloud>.34||winter||this.light.dusk>.4||this.light.night>.24,car.turn||0,onTract(car.s));
-   obj.userData.setDistance?.(Math.hypot(car.x-c.x,car.z-c.z));
+   obj.userData.setDistance?.(Math.hypot(car.x-c.x,car.z-c.z),c.speed);
    // Keep the posed, inexpensive fallback until the actual mesh arrives.
    // Hiding it behind the decoder used to produce an avoidable late pop-in.
    obj.userData.setDents?.(car.dents);

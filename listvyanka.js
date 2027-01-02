@@ -13,7 +13,7 @@ import {earthSampler as parkingEarthSampler} from './road-ground.js';
 import {centre,halfWidth,portLevel,villageRoad,villagePoint,along,hillAt,GRAVEL,TURN,RIGHT_BEND} from './port-road.js';
 // Follow the same two tyre triangles, including the small depression
 // outside the sealed edges. Decorative grit has no contact or lights.
-function weatheredEdge(b,first,outerA,outerB,last,k,metres,winter,rand,light){
+function weatheredEdge(b,first,outerA,outerB,last,k,metres,winter,rand,light,trim=null){
  // Work in metres: never join points a whole road segment apart. The
  // first 4 cm behind the asphalt are free; every mark stays on the verge.
  const w=Math.min(Math.hypot(first[0]-outerA[0],first[2]-outerA[2]),Math.hypot(last[0]-outerB[0],last[2]-outerB[2]));
@@ -37,6 +37,9 @@ function weatheredEdge(b,first,outerA,outerB,last,k,metres,winter,rand,light){
   const a=p[0],q=p[1],e=p[2];
   const up=(q[2]-a[2])*(e[0]-a[0])-(q[0]-a[0])*(e[2]-a[2]);
   if(up<0)p.reverse();
+  // The clipped mouth's paint must not float above the through asphalt.
+  // Keep the RNG sequence and all grit beyond the local height blend.
+  if(trim&&p.some(q=>trim(q)<1.4))continue;
   b.paint.quad(p[0],p[1],p[2],p[3],c,undefined,[0,1,0])
  }
 }
@@ -116,6 +119,86 @@ function terminal(world,b,g){
    b.solid.contact?.soilTop(soil,ix);P=Q;B=D
   }
  };
+ // At the turn by the wheel the hill strip starts on top of the through
+ // road. Clip its *existing* triangles to the sampled inland asphalt rim
+ // instead of laying a pale branch wedge across the carriageway. The
+ // terminal polygon is straight in the final road's local (s,d) frame.
+ const joinFrame=r.at(TURN),joinRows=[];
+ const joinUV=p=>[
+  TURN+(p[0]-joinFrame.x)*joinFrame.fx+(p[2]-joinFrame.z)*joinFrame.fz,
+  (p[0]-joinFrame.x)*joinFrame.rx+(p[2]-joinFrame.z)*joinFrame.rz
+ ];
+ for(let s=71990;s<=72020;s+=2){
+  const p=point(s),v=at(p,-p.w);
+  joinRows.push([...joinUV(v),v[1]])
+ }
+ const joinEdge=s=>{
+  const i=Math.max(0,Math.min(joinRows.length-2,Math.floor((s-71990)/2))),a=joinRows[i],c=joinRows[i+1],f=(s-a[0])/(c[0]-a[0]);
+  return [mix(a[1],c[1],f),mix(a[2],c[2],f)]
+ };
+ const joinDist=p=>{const [s,d]=joinUV(p);return joinEdge(s)[0]-d};
+ // The first mouth corner still meets a real raised sidewalk. Preserve its
+ // original exterior branch support, then fade on the existing chord. A
+ // crop must not deepen the old curb on either side of that corner.
+ const joinSlices=[...joinRows];
+ for(const s of [71999.05,71999.2,71999.5,71999.8,72000.15,72000.2,72005.35,72005.6,72005.8,72006.05]){
+  const [d,y]=joinEdge(s);joinSlices.push([s,d,y])
+ }
+ joinSlices.sort((a,c)=>a[0]-c[0]);
+ const clipJoin=(poly,side)=>{
+  if(!poly.length)return poly;
+  const out=[];let a=poly.at(-1),v=side(a);
+  for(const c of poly){
+   const u=side(c);
+   if((v>=0)!==(u>=0)){
+    const t=v/(v-u);
+    out.push(a.map((x,j)=>mix(x,c[j],t)))
+   }
+   if(u>=0)out.push(c);
+   a=c;v=u
+  }
+  return out
+ };
+ const mouthQuad=(batch,a,c,d,e,tint,uv,shade)=>{
+  const corners=[a,c,d,e];
+  if(corners.every(p=>joinDist(p)>=1.4))return batch.quad(a,c,d,e,tint,uv,[0,1,0],shade);
+  const v=corners.map((p,i)=>[...p,[uv[0],uv[2],uv[2],uv[0]][i],[uv[1],uv[1],uv[3],uv[3]][i],i<2?shade:1,...joinUV(p)]);
+  // Preserve the original quad's exact two UV/colour triangles. Break
+  // just the clipped mouth at the original 2m edge chords and short
+  // feather bands. The 2cm buried, 7mm recessed joint avoids a Float32
+  // hairline hole or competing surface; the intact main road always wins.
+  for(const indices of [[0,1,2],[0,2,3]]){
+   const tri=indices.map(i=>v[i]);
+   for(let i=0;i<joinSlices.length-1;i++){
+    const A=joinSlices[i],B=joinSlices[i+1];
+    const slope=(B[1]-A[1])/(B[0]-A[0]);
+    const distance=p=>A[1]+(p[6]-A[0])*slope-p[7];
+    const local=clipJoin(clipJoin(tri,p=>p[6]-A[0]),p=>B[0]-p[6]);
+    if(local.length<3)continue;
+    for(const [lo,hi] of [[-.02,0],[0,.35],[.35,.7],[.7,1.05],[1.05,1.4],[1.4,Infinity]]){
+     let q=clipJoin(local,p=>distance(p)-lo);
+     if(Number.isFinite(hi))q=clipJoin(q,p=>hi-distance(p));
+     for(let k=1;k+1<q.length;k++){
+      const faced=[q[0],q[k],q[k+1]],p=faced[0],u=faced[1],z=faced[2];
+      if(Math.abs((u[0]-p[0])*(z[2]-p[2])-(u[2]-p[2])*(z[0]-p[0]))<1e-8)continue;
+      const index=batch.pos.length/3;
+      for(const P of faced){
+       const edgeY=mix(A[2],B[2],(P[6]-A[0])/(B[0]-A[0]))-.007;
+       const retain=lo>=0?1-ease((P[6]-71999.2)/1):0;
+       // Along the existing sidewalk return, retain exterior grade up to
+       // a low 45mm lip, not a deepened curb. The capped remainder blends
+       // back into the original branch; the buried inside band stays low.
+       const side=lo>=0?(1-ease((P[6]-72005.6)/.45)):0;
+       const baseY=mix(edgeY,Math.min(P[1],edgeY+.052),side);
+       const blend=mix(ease(distance(P)/1.4),1,retain);
+       batch.vertex([P[0],mix(baseY,P[1],blend),P[2]],[0,1,0],tint,P[3],P[4],P[5]);
+      }
+      batch.idx.push(index,index+1,index+2)
+     }
+    }
+   }
+  }
+ };
  const roadPaintY=(m,d)=>{
   const p=villagePoint(r,...hillAt(m)),q=axis(p.x,0,p.z,p.h),a=at(q,d),v=r.past(a[0],a[2]);return branchY(v,m)+.034
  };
@@ -188,9 +271,12 @@ function terminal(world,b,g){
      // as the GRAVEL change. Both target batches use contact type 1.
      const earth=broken&&metres<=72101&&!winter;
      const gritTone=track?0xaca19a:k===3?0xb6aaa2:0xb3a99f;
-     (earth?b.gravel:broken?worn:edge?b.gravel:b.road).quad(first,outerA,outerB,last,earth?gritTone:broken?shade:edge&&!winter?(metres<72085?0xb7bdbe:0xb6b8bf):color,uv,[0,1,0],
-       earth?.91+.074*Math.sin(arc*.488+k*.61):broken?(winter?.99:1.28)+.11*Math.sin(arc*.616+k*.51):
-       edge&&!winter?.99+.236*Math.sin(.79*arc+k*.73)*Math.cos(.13*arc):winter||edge?1:1.55);
+     const batch=earth?b.gravel:broken?worn:edge?b.gravel:b.road;
+     const tone=earth?gritTone:broken?shade:edge&&!winter?(metres<72085?0xb7bdbe:0xb6b8bf):color;
+     const lightness=earth?.91+.074*Math.sin(arc*.488+k*.61):broken?(winter?.99:1.28)+.11*Math.sin(arc*.616+k*.51):
+       edge&&!winter?.99+.236*Math.sin(.79*arc+k*.73)*Math.cos(.13*arc):winter||edge?1:1.55;
+     if(prev.chain<TURN+20)mouthQuad(batch,first,outerA,outerB,last,tone,uv,lightness);
+     else batch.quad(first,outerA,outerB,last,tone,uv,[0,1,0],lightness);
      if(broken&&!earth&&!winter&&(k===1||k===3||k===5)){
       // Barycentric points in the existing two tyre triangles.
       const hash=Math.sin(l*2.347+k*1.14+Math.cos(l*.31+k*1.507)),chip=hash<-.975;
@@ -266,7 +352,7 @@ function terminal(world,b,g){
      }
      if(k===0&&prev.chain<72054.0&&metres>72043.6)gardenShoulder(first,last,prev,q);
      if(edge&&!apron&&metres>TURN+5)
-      weatheredEdge(b,first,outerA,outerB,last,k,metres,winter,grit,light);
+      weatheredEdge(b,first,outerA,outerB,last,k,metres,winter,grit,light,prev.chain<TURN+20?joinDist:null);
      // Only the lake-side edge by OSM gate 8184398480.
      if(k===6&&q.chain>72323&&prev.chain<72335)tieGate(outerA,outerB)
     }

@@ -1,7 +1,7 @@
 // Parked cars reuse the moving fleet's shells and trim. Both buffers are
 // shared across every streamed city segment. Two draws per body style:
 // opaque paint/interior/wheels, then transparent glazing.
-import {parkedColdInstance} from './quay-parked.js';
+import {emitParkedTraffic} from './parked-traffic.js';
 import {hatchSlot} from './park-hatch.js';
 import {parkFleet} from './fleet-runtime.js';
 import * as T from 'three';
@@ -66,35 +66,27 @@ function pattern(kind,level){
 
 const v=new T.Vector3(),euler=new T.Euler(),quat=new T.Quaternion(),scale=new T.Vector3();
 export function parked(b,origin,yaw,grade,bank,style,tint,reg,uv){
-  if(style===0&&hatchSlot(origin[0],origin[2]))style=Math.abs(origin[0]+18422.778381704)<.02&&Math.abs(origin[2]+15340.927587641)<.02?5:4;
-  const [kind,length,w,height]=entries[style===5?4:style],[L,W,H]=TYPES[kind];
+  if(style===5||style===0&&hatchSlot(origin[0],origin[2]))style=4;
+  const [kind,length,w,height]=entries[style],[L,W,H]=TYPES[kind];
   euler.set(Math.atan(grade),-yaw,Math.atan(bank),'YXZ');
   const matrix=new T.Matrix4().compose(v.fromArray(origin),quat.setFromEuler(euler),scale.set(w/W,height/H,length/L));
   b.parked.push({kind,style,matrix:new T.Matrix4().compose(v,quat,new T.Vector3(1,1,1)),tint,roofY:origin[1]+matrix.elements[5]*H});
   const project=(x,y,z)=>v.set(x,y,z).applyMatrix4(matrix).toArray();
   const ao=(side,sign)=>project(side*W*1.49,.0182,sign*L*.609);
   b.shade.quad(ao(-1,-1),ao(1,-1),ao(1,1),ao(-1,1),0xffffff);
-  if(style===4)return; // This hatch already has a plate mounted in its own body atlas.
-  if(style===5){
-    // Existing game registration, mounted on the source Micra plate planes.
-    const own=b.parked[b.parked.length-1].matrix;
-    for(const [z,y,sign] of [[-1.870,.488,-1],[1.742,.737,1]]){
-      const p=(u,v)=>new T.Vector3(sign*u*.237,y+.045*v,z).applyMatrix4(own).toArray();
-      b.paper.quad(p(-1,-1),p(1,-1),p(1,1),p(-1,1),0xffffff,uv('reg'+reg))
-    }
-    return
-  }
-  for(const [x,y,z,sign] of pattern(kind,0).reg){
-    const p=(u,v)=>project(x+sign*u*.259,y+.054*v,z+.004*sign);
-    b.paper.quad(p(-1,-1),p(1,-1),p(1,1),p(-1,1),0xffffff,uv('reg'+reg));
-  }
+  // Source-backed parked traffic models carry their own plates or plate planes.
+  // Legacy external registration quads were tied to the retired parked meshes.
 }
 export {palette};
 
 export function parkingInstances(parent,placements){
- return parkFleet(parent,placements,(style,items,centre)=>{
-  const [,length,w,height]=entries[style];return [parkedColdInstance(style===1?0:style,items,centre,length,2*w,height)]
- })
+ const ordinary=placements.filter(v=>v.style<4).map(v=>{
+  const [,length,w,height]=entries[v.style];
+  return {shape:v.style,matrix:v.matrix.clone().scale(new T.Vector3(2*w,height,length)),tint:v.tint}
+ });
+ emitParkedTraffic(parent,ordinary);
+ // This actual moving-fleet compact hatch already has a stationary adapter.
+ return parkFleet(parent,placements.filter(v=>v.style===4),()=>[])
 }
 function unusedLegacyParking(parent,placements){
   const cache=[];

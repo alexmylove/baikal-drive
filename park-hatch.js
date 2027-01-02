@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {mintParking} from './traffic-ru.js';
 import shell from './park-hatch-preview.js';
 import {finishCode,coatPanel} from './park-hatch-paint.js';
 import {desktopTier} from './desktop-quality.js';
@@ -27,10 +28,11 @@ function preview(){
 }
 
 export {preview as hatchPreview};
-export function parkHatch(parent,items,load,borrow,mobile){
+export function parkHatch(parent,items,load,borrow,mobile,retryShared=()=>false){
  const centre=new T.Vector3(),point=new T.Vector3(),m=new T.Matrix4();for(const r of items)centre.add(point.setFromMatrixPosition(r.matrix));centre.divideScalar(items.length);
  const radius=items.reduce((v,r)=>Math.max(v,point.setFromMatrixPosition(r.matrix).distanceTo(centre)),0);
  const lod=new T.LOD();lod.name='Parked compact hatch';lod.position.copy(centre);parent.add(lod);
+ const plates=mintParking(lod,items,centre);
  const groups=[],leases=new Set(),pending=new Map(),failed=new Map();
  const finish=items.map(v=>finishCode(v.matrix.elements[12],v.matrix.elements[14]));
  const toned=finish.some(c=>c.r!==0),paints=new Set();let gone=false;
@@ -43,7 +45,7 @@ export function parkHatch(parent,items,load,borrow,mobile){
  }
  function addLevel(k){const g=new T.Group();g.name='Parked hatch LOD'+k;g.visible=k===2;groups[k]=g;lod.addLevel(g,k===0?0:k===1?202+radius:340+radius,.08);return g}
  const f=addLevel(2),[geo,mat]=preview(),bridge=inst(geo,mat,null,'Parked hatch/cold shell',true);f.add(bridge);
- function request(k){if(gone||groups[k]?.userData.ready||pending.has(k)||(failed.get(k)??0)>performance.now())return;
+ function request(k){if(gone||groups[k]?.userData.ready||pending.has(k)||(failed.get(k)??0)>performance.now()||retryShared(k))return;
   const g=groups[k]??addLevel(k),lease=mobile?borrow('park4',k):null;if(lease)leases.add(lease);
   const rejected=()=>{if(gone)return;if(lease&&leases.delete(lease))lease.release();failed.set(k,performance.now()+8000)};
   const p=(lease?.promise??load('park4',k)).then(template=>{
@@ -63,9 +65,9 @@ export function parkHatch(parent,items,load,borrow,mobile){
   if(q<2&&d<b+72)request(1);if(q===0&&d<a+65)request(0);if(target!==2)request(target);if(d<(q>=2?125:430)+radius)request(2);
   const selected=groups[target]?.userData.ready?target:target===0&&groups[1]?.userData.ready?1:2;previous=target;
   groups.forEach((g,k)=>g.visible=k===selected);
-  const shellOnly=!groups[2].userData.ready||d>(q>=2?135:430)+radius;for(const m of groups[2].children)m.visible=m===bridge?shellOnly:!shellOnly
+  const shellOnly=!groups[2].userData.ready||d>(q>=2?135:430)+radius;plates(d>130+radius?-1:selected===2&&shellOnly?3:selected);for(const m of groups[2].children)m.visible=m===bridge?shellOnly:!shellOnly
  };
- const dispose=()=>{if(gone)return;gone=true;for(const g of groups)if(g)for(const m of g.children)m.dispose();for(const l of leases)l.release();leases.clear();for(const m of paints)m.dispose();paints.clear();parent.removeEventListener('removed',dispose)};
+ const dispose=()=>{if(gone)return;gone=true;lod.getObjectByName("RU Type 1").dispose();for(const g of groups)if(g)for(const m of g.children)m.dispose();for(const l of leases)l.release();leases.clear();for(const m of paints)m.dispose();paints.clear();parent.removeEventListener('removed',dispose)};
  parent.addEventListener('sector-dispose',dispose);parent.addEventListener('removed',dispose);
  return lod
 }

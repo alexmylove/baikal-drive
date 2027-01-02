@@ -571,9 +571,9 @@ export function chevrons(r,i,group){
  const b=new Batch();
  for(const e of openings(i)){
   const [s,side,half,t,grade,guide]=e;
-  // OSM 80362795 now continues to the built Solnechny spans.
+  // Guide left at OSM 80362795. The Solnechny slip road stays driveable.
   // A physical hoarding now closes the old service drive in this view.
-  if(!guide||Math.floor(s/250)!==i||s===7459.3||s===7756.7||s===622.2)continue;
+  if(!guide||Math.floor(s/250)!==i||s===7459.3||s===622.2)continue;
   const n=clamp(Math.round(1.19*half),4,9);
   const height=guide>1?1.44:1.12;
   const data=new T.Color().setRGB(s,guide-1,side);

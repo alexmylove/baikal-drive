@@ -177,6 +177,14 @@ class ContactSector{
  // open, follows the hotel wings and does not wall off open courtyards.
  landmark(group,id){
   group.updateWorldMatrix(true,true);
+  // Sector-owned pedestrian-only fixtures share the exact landmark matrix.
+  // Never publish them as ROAD or TREAD faces for wheels.
+  const boarding=id==='ferris'&&group.userData.boardingFoot;
+  if(boarding){
+   const m=group.matrixWorld.elements;
+   this.ferrisFoot={x:m[12],y:m[13],z:m[14],c:m[0],s:m[8],
+     pads:boarding.pads,rails:boarding.rails,joins:boarding.joins}
+  }
   const level=group.position.y+.72;
   group.traverse(o=>{
    const mesh=o.geometry;
@@ -571,6 +579,44 @@ export class TerrainContact{
     visit(o)
    }
   }
+ }
+ // The existing Ferris boarding floor is fixed in sector 286. Query only
+ // these visible pedestrian fixtures, not the general vehicle surface.
+ // Pedestrian landing above the road at the left rail opening.
+ landingGround(x,z,floor){
+  const cells=this.cells.get(key(x,z));
+  if(cells)for(const cell of cells)for(const t of cell.faces){
+   if(t.type!==SIDEWALK||x<t.lo||x>t.hi||z<t.near||z>t.far)continue;
+   const dx=x-t.x,dz=z-t.z,u=dx*t.a+dz*t.b,v=dx*t.c+dz*t.d;
+   if(u<0||v<0||u+v>1)continue;
+   const top=t.y+u*t.y1+v*t.y2;
+   if(top>floor&&top-floor<.16)floor=top
+  }
+  return floor
+ }
+ ferrisGround(x,z){
+  const q=this.sectors.get(286)?.ferrisFoot;
+  if(!q||Math.abs(x-q.x)>13||Math.abs(z-q.z)>13)return null;
+  const dx=x-q.x,dz=z-q.z,u=q.c*dx-q.s*dz,v=q.s*dx+q.c*dz;
+  let y=-Infinity;
+  for(const [a,h,b,w,d] of q.pads)
+   if(Math.abs(u-a)<=w*.5&&Math.abs(v-b)<=d*.5)y=Math.max(y,h);
+  for(const [sign,from,to,half,h] of q.joins)
+   if(Math.abs(u)<=half&&v*sign>=from&&v*sign<=to)y=Math.max(y,h);
+  return Number.isFinite(y)?q.y+y:null
+ }
+ ferrisRail(x,z,h,height){
+  const q=this.sectors.get(286)?.ferrisFoot;
+  if(!q||Math.abs(x-q.x)>13||Math.abs(z-q.z)>13)return false;
+  const dx=x-q.x,dz=z-q.z,u=q.c*dx-q.s*dz,v=q.s*dx+q.c*dz,y=h-q.y;
+  for(const [a,b,r] of q.rails){
+   const lo=Math.min(a[1],b[1])-r*Math.sqrt(.75),hi=Math.max(a[1],b[1])+r*Math.sqrt(.75);
+   if(hi<y+.21||lo>y+height)continue;
+   const ex=b[0]-a[0],ez=b[2]-a[2];
+   const t=Math.max(0,Math.min(1,((u-a[0])*ex+(v-a[2])*ez)/(ex*ex+ez*ez||1)));
+   if((u-a[0]-ex*t)**2+(v-a[2]-ez*t)**2<(r+.23)**2)return true
+  }
+  return false
  }
  // Interpolate the same two triangles per 4 m cell as groundMesh. In
  // steep fields the continuous DEM alone can miss the tyres by 30 cm.

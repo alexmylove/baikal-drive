@@ -203,7 +203,7 @@ const tightTurns=s=>s>=3772&&s<=3863;
 // The driver farther ahead enters first, even before the markings converge.
 export function sharedTaper(s,left,inner){
  if(left<=1.1)return false;
- if(s>=3122&&s<3744)return true;
+ if(s>=3694&&s<3744)return true;
  if(s>=3735&&s<=3863||s>=1650&&s<=2510)return true;
  for(const d of [12,26,43,62,83,106]){
   const space=Math.max(0,width(s+d).fw-3.63);
@@ -213,7 +213,7 @@ export function sharedTaper(s,left,inner){
 }
 function mergeAhead(s,dir){
  // Keep both streams in queue order while their paths converge.
- if(s>=3122&&s<(dir>0?3744:3846))return true;
+ if(dir>0?s>=3694&&s<3744:s>=3122&&s<3846)return true;
  for(const d of mergeSamples){
   const next=s+dir*d;
   if(next>1664&&next<2510)return true;

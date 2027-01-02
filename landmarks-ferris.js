@@ -135,9 +135,21 @@ function boardingLanes(b){
 function base(winter){
   const b=new Builder(winter);
   const cover=winter?snow:white;
-  b.box(0,-.335,0,20.704,.511,11.721,0x948e87);
-  b.box(0,.162,0,12.869,.38,6.163,0xa99d8b);
-  b.box(0,.523,0,13.153,.117,6.336,cover);
+  // Record only the actual rendered boarding-floor box tops. These are
+  // pedestrian fixtures, not a new ride or a vehicle road surface.
+  const foot={pads:[],rails:[],joins:[]};
+  const boardingBox=(x,y,z,w,h,d,m)=>{
+    b.box(x,y,z,w,h,d,m);
+    foot.pads.push([x,y+h,z,w,d])
+  };
+  const boardingRail=(a,c,r)=>{
+    b.rod(a,c,r,white,6);
+    // For this horizontal six-sided rod, vertical extent is sin(60°)*r.
+    foot.rails.push([a,c,r])
+  };
+  boardingBox(0,-.335,0,20.704,.511,11.721,0x948e87);
+  boardingBox(0,.162,0,12.869,.38,6.163,0xa99d8b);
+  boardingBox(0,.523,0,13.153,.117,6.336,cover);
   for(const s of sides)for(const d of sides){
     const x=s*8.116,z=d*4.242,top=[0,elevation,d*2.479];
     b.box(x,.01,z,2.411,.629,1.897,0xa9a7a7);
@@ -156,8 +168,8 @@ function base(winter){
   for(const d of sides){
     // End the street-side rail at the stair posts, clear of both lanes.
     if(d<0){
-      for(const s of sides)b.rod([s*8.291,.874,-4.206],[s*1.76,.874,-4.206],.11,white,6);
-    }else b.rod([-8.291,.874,4.206],[8.291,.874,4.206],.11,white,6);
+      for(const s of sides)boardingRail([s*8.291,.874,-4.206],[s*1.76,.874,-4.206],.11);
+    }else boardingRail([-8.291,.874,4.206],[8.291,.874,4.206],.11);
     // Platform, axle housing and the fixed drive assembly visible from the
     // approach along Gorkogo. The lower rails stay clear of all the cabins.
     for(let i=0;i<5;i++){
@@ -206,7 +218,7 @@ function base(winter){
       b.box(x,4.157,j*2.216,3.507,.161,1.704,winter?snow:canopy);
       b.box(x,3.807,j*3.038,3.556,.369,.09,canopy);
     }
-    for(let j=0;j<4;j++)b.box(0,.167+j*.089,s*(4.282-.266*j),3.527,.112,.617,0xcac1b2);
+    for(let j=0;j<4;j++)boardingBox(0,.167+j*.089,s*(4.282-.266*j),3.527,.112,.617,0xcac1b2);
   }
   b.box(-4.537,.193,4.486,2.412,2.419,2.263,white);
   b.box(-4.537,2.532,4.486,2.621,.214,2.473,winter?snow:blue);
@@ -239,7 +251,18 @@ function base(winter){
   stairCover(b,winter);
   boardingLanes(b);
   entranceClock(b);
-  return b.finish('Колесо обозрения «Око Байкала»');
+  const root=b.finish('Колесо обозрения «Око Байкала»');
+  // The actual landing and last tread leave a 7.5 mm slit. A foot can
+  // span that seam while stepping onto the lower real tread; never drop
+  // to the lower base in the slit, or extend support beyond these treads.
+  const landing=foot.pads[2];
+  for(const tread of [foot.pads[6],foot.pads[10]]){
+    const from=landing[4]*.5,to=Math.abs(tread[2])-tread[4]*.5;
+    if(to>from&&to-from<.02)
+      foot.joins.push([Math.sign(tread[2]),from,to,Math.min(landing[3],tread[3])*.5,tread[1]])
+  }
+  root.userData.boardingFoot=foot;
+  return root;
 }
 
 function rim(){

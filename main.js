@@ -803,7 +803,7 @@ function action(code){
   }
  }
 }
-for(const [id,code] of Object.entries({footBack:'KeyE',footCamera:'KeyC',footSmoke:'KeyG',footOut:'KeyX',footGo:'KeyP',beamCycle:'KeyL',fogCycle:'KeyZ',lensCycle:'KeyQ',jump:'KeyJ',pilot:'KeyP',forecast:'KeyT',camera:'KeyC',carEngine:'MobileEngine',carWipers:'Digit6',carHorn:'KeyH',carWindows:'KeyY',carSeat:'Digit7',sound:'KeyV',full:'KeyF',pause:'Escape',action:'KeyE',routeAction:'KeyE'}))click('#'+id,()=>action(code));
+for(const [id,code] of Object.entries({footBack:'KeyE',footSmoke:'KeyG',footOut:'KeyX',footGo:'KeyP',beamCycle:'KeyL',fogCycle:'KeyZ',lensCycle:'KeyQ',jump:'KeyJ',pilot:'KeyP',forecast:'KeyT',camera:'KeyC',carEngine:'MobileEngine',carWipers:'Digit6',carHorn:'KeyH',carWindows:'KeyY',carSeat:'Digit7',sound:'KeyV',full:'KeyF',pause:'Escape',action:'KeyE',routeAction:'KeyE'}))click('#'+id,()=>action(code));
 click('#irkPilot',()=>action('Digit8'));
 click('#footDrive',()=>{if(!film()?.active)driveOn(false,true)});
 for(const [id,fn] of Object.entries({summer:()=>snow(false),winter:()=>snow(true),start:()=>start(),continue:()=>{const v=saved();if(v)start(v.s,{resume:v})},retry:()=>location.reload(),

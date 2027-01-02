@@ -78,19 +78,19 @@ function nikolaEntryClear(world,part,a,b,nx,nz,run){
  }return true
 }
 function drawNikolaEntry(world,b,part,site){
- const {edges,nx,nz,run,lo,hi,inset=0}=site,r=world.route,m=b.gravel,earth=earthSampler(world),lengths=edges.map(([a,b])=>Math.hypot(b[0]-a[0],b[2]-a[2])),total=lengths.reduce((a,b)=>a+b,0);
+ const {edges,nx,nz,run,lo,hi,inset=0,minGround=14.5,feather=1.50}=site,r=world.route,m=b.gravel,earth=earthSampler(world),lengths=edges.map(([a,b])=>Math.hypot(b[0]-a[0],b[2]-a[2])),total=lengths.reduce((a,b)=>a+b,0);
  // Fail closed on a changed edge, mapped paved surface, water or any barrier.
  for(const [a,b] of edges){
   if(!nikolaEntryClear(world,part,a,b,nx,nz,run))return;
   for(const f of [.12,.4,.7,.88]){const x=nikolaMix(a[0],b[0],f),z=nikolaMix(a[2],b[2],f),y=nikolaMix(a[1],b[1],f);if(!roadAt(world,part,x-nx*.055,z-nz*.055,y))return;
-   for(const v of [.055,.25,.7,1.15,run]){const X=x+nx*v,Z=z+nz*v,p=r.past(X,Z),g=earth(X,Z),q=r.surface(X,Z,undefined,p.s);if(p.s<lo||p.s>hi||p.d> -4.8||q.waterDepth>.015||!q.offroad||g<14.5||g>y+.05||y-g>.38)return}
+   for(const v of [.055,.25,.7,1.15,run]){const X=x+nx*v,Z=z+nz*v,p=r.past(X,Z),g=earth(X,Z),q=r.surface(X,Z,undefined,p.s);if(p.s<lo||p.s>hi||p.d> -4.8||q.waterDepth>.015||!q.offroad||g<minGround||g>y+.05||y-g>.38)return}
   }
  }
  let chain=0,prev;
  // Feather the two ends down to the old earth, not vertical artificial lips.
  // Inner surface of the full-height middle remains just below the asphalt.
  const row=(a,b,f,along)=>{
-  const x=nikolaMix(a[0],b[0],f),z=nikolaMix(a[2],b[2],f),road=nikolaMix(a[1],b[1],f),g=earth(x,z),fade=nikolaEase(Math.min(along,total-along)/1.50),lip=nikolaMix(g-.009,road-.012,fade),out=[];
+  const x=nikolaMix(a[0],b[0],f),z=nikolaMix(a[2],b[2],f),road=nikolaMix(a[1],b[1],f),g=earth(x,z),fade=nikolaEase(Math.min(along,total-along)/feather),lip=nikolaMix(g-.009,road-.012,fade),out=[];
   for(let k=0;k<=7;k++){const t=k/7,off=run*t-inset*(1-t),X=x+nx*off,Z=z+nz*off,base=earth(X,Z)-.009;out.push([X,base+(1-t)*(lip-(g-.009)),Z])}return out
  };
  for(const [i,[a,c]]of edges.entries()){
@@ -110,6 +110,13 @@ function drawNikolaEntry(world,b,part,site){
 export function nikolaEntrySupport(world,b,part,index){
  if(index!==262||!part||!b.gravel?.idx.length)return;
  for(const site of nikolaEntrySites)drawNikolaEntry(world,b,part,site)
+}
+// Podlemorie forecourt, actual 2026 views show a dry rough open entrance.
+// The sole measured outer native asphalt fragment stays unchanged; fill only its bare soil toe.
+const podlemoreEntry={edges:[[[21452.537109375,2.726015329360962,32871.5234375],[21457.486328125,2.7260286808013916,32866.6484375]]],nx:0.7017447963294873,nz:0.7124284110171958,run:1.42,lo:70343.3,hi:70346,minGround:2.3,feather:1,inset:.008};
+export function podlemoreEntrySupport(world,b,part,index){
+ if(index!==280||!part||!b.gravel?.idx.length)return;
+ drawNikolaEntry(world,b,part,podlemoreEntry)
 }
 export function lakeRoadSupport(world,b,part,index){
  if(index!==286||!part||!b.gravel)return;

@@ -45,7 +45,7 @@ export function mobileControls({action,keys,getState,getStage,getSim,stereo,pref
  };
  new MutationObserver(waterControl).observe(walkUI,{attributes:true,attributeFilter:['data-foot-water']});
  waterControl();
- byId('footCamera').textContent='Вид';byId('footOut').textContent='Потушить';
+ byId('footOut').textContent='Потушить';
  document.querySelector('#touch [data-control=brake]').setAttribute('aria-label','Тормоз, удерживать для заднего хода');
  // One shared car panel. Keep the existing radio and global controls in
  // the right toolbar instead of constructing duplicate Auto/Cabin/Trip tabs.

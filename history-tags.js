@@ -13,6 +13,9 @@ function collect(b){
 }
 export function mark(b,key,build,group){
  const id=hKey(key);if(!id)return build();
+ // Lenina 16 has a larger mapped footprint. Only its explicit public
+ // rounded facade emission below is selectable, not the whole plot.
+ if(id==='state-bank-ussr'&&key===103155558)return build();
  const before=new Map(collect(b).map(x=>[x,(x.indices||x.idx).length]));
  const n=group?.children.length??0;const out=build();
  for(const x of collect(b)){
@@ -29,13 +32,23 @@ export function tagGeometry(geo,b){
  const saved=[],rest=[],ix=geo.index?.array;
  for(const row of b.hRanges){
   const [id,a,n]=row;
-  if(id!=='planetarium'&&id!=='japanese-memorial'&&id!=='diagnostic-centre'){rest.push(row);continue}
+  if(id==='state-bank-ussr'){
+   if(!ix||a<0||n<=0||a%3||n%3||a+n>ix.length){geo.userData.hRanges=b.hRanges;return}
+   saved.push(row);continue
+  }
+  if(id==='treasury'){
+   if(!ix||a<0||n<=0||a%3||n%3||a+n>ix.length){geo.userData.hRanges=b.hRanges;return}
+   saved.push(row);continue
+  }
+  if(id!=='planetarium'&&id!=='japanese-memorial'&&id!=='diagnostic-centre'&&id!=='sibir-hotel'&&id!=='inyaz'){rest.push(row);continue}
   if(!ix||a<0||n<=0||a%3||n%3||a+n>ix.length){geo.userData.hRanges=b.hRanges;return}
   saved.push(row)
  }
  if(!saved.length){geo.userData.hRanges=b.hRanges;return}
  for(const [id,a,n] of saved){
-  const key=id==='planetarium'?'planetariumFaces':id==='japanese-memorial'?'chapelFaces':'clinicFaces';
+  if(id==='state-bank-ussr'){(geo.userData.bankUSSRFaces??=[]).push(ix.slice(a,a+n));continue}
+  if(id==='treasury'){(geo.userData.treasuryFaces??=[]).push(ix.slice(a,a+n));continue}
+  const key=id==='planetarium'?'planetariumFaces':id==='japanese-memorial'?'chapelFaces':id==='sibir-hotel'?'sibirHotelFaces':id==='inyaz'?'inyazFaces':'clinicFaces';
   (geo.userData[key]??=[]).push(ix.slice(a,a+n))
  }
  if(rest.length)geo.userData.hRanges=rest;

@@ -1,6 +1,7 @@
 // Instanced parked cars share four proven silhouettes with the moving fleet.
 // Coordinates and TerrainContact's actual shade footprint are intentionally unchanged.
 import * as T from 'three';
+import {emitParkedTraffic} from './parked-traffic.js';
 import {axis,at} from './mesh.js';
 import {desktopTier} from './desktop-quality.js';
 import packed from './quay-shapes.js';
@@ -39,6 +40,12 @@ function geometry(shape,tier){
  g.setAttribute('painted',new T.BufferAttribute(mask,1,true));g.setIndex(new T.BufferAttribute(idx,1));
  g.computeBoundingSphere();geoCache.set(key,g);return g
 }
+// The film may reuse these already licensed, packed silhouettes without
+// a new model request. The caller owns its instances/material, not the
+// existing shared geometry cache.
+export function quayFlightShell(shape,tier){
+ const [L,W,H]=dimensions[shape];return {geometry:geometry(shape,tier),size:[2*W,H,2*L]}
+}
 export function quayCar(b,origin,yaw,grade,bank,style,tint,reg,uv){
  const shape=Math.max(0,Math.min(3,style-1)),[L,W,H]=dimensions[shape],base=axis(...origin,yaw);
  const P=(d,y,s)=>at(base,d,y+s*grade+d*bank,s);
@@ -58,44 +65,14 @@ export function parkedColdInstance(shape,items,centre,length,width,height){
 }
 export function emitQuayFleet(group,rows){
  if(!rows.length)return;
- const cells=new Map();for(const r of rows){
-  const key=r.shape+'/'+Math.floor(r.origin[0]/72)+'/'+Math.floor(r.origin[2]/72);
-  if(!cells.has(key))cells.set(key,[]);cells.get(key).push(r)
- }
- for(const items of cells.values()){
-  const shape=items[0].shape,[L,W,H]=dimensions[shape],lod=new T.LOD();
-  const centre=new T.Vector3();for(const r of items)centre.add(new T.Vector3(...r.origin));centre.multiplyScalar(1/items.length);
-  const reach=Math.max(...items.map(r=>Math.hypot(r.origin[0]-centre.x,r.origin[2]-centre.z)));
-  lod.name='Quay parked fleet';lod.position.copy(centre);
-  let economical=mobile||desktopTier>=2;const objects=[];
-  if(!economical)preloadQuayDetail();
-  // Hysteresis prevents toggling at a boundary. Higher mesh is already in RAM when the cell appears.
-  const add=(tier,d)=>{
-   const o=new T.InstancedMesh(geometry(shape,tier),material,items.length);
-   o.name='Quay fleet/'+shape+'/LOD'+tier;o.userData.keep=true;o.receiveShadow=true;o.castShadow=tier===0&&!economical;
-   items.forEach((r,i)=>{const a=r.base;
-    matrix.set(a.rx*2*W,0,-a.fx*2*L,a.x-centre.x,r.bank*2*W,H,-r.grade*2*L,a.y-centre.y,
-       a.rz*2*W,0,-a.fz*2*L,a.z-centre.z,0,0,0,1);
-    o.setMatrixAt(i,matrix);o.setColorAt(i,paint.setHex(r.tint))
-   });o.addEventListener('sector-dispose',()=>o.dispose());o.computeBoundingSphere();lod.addLevel(o,d,.10);objects[tier]=o
-  }
-  for(const [tier,d] of economical?[[1,0],[2,50+reach]]:desktopTier===1?[[0,0],[1,88+reach],[2,225+reach]]:[[0,0],[1,208+reach],[2,335+reach]])add(tier,d);
-  let profile=economical?2:desktopTier;
-  const update=lod.update;lod.update=function(camera){
-   const q=mobile?2:desktopTier;economical=q>=2;
-   if(q!==profile){
-    if(q<2&&!objects[0]){preloadQuayDetail();add(0,0)}
-    const bands=q>=2?[0,.001,50+reach]:q===1?[0,88+reach,225+reach]:[0,208+reach,335+reach];
-    for(const level of this.levels){const k=objects.indexOf(level.object);level.distance=bands[k]}
-    this.levels.sort((a,b)=>a.distance-b.distance);
-    if(objects[0]){objects[0].castShadow=!economical;if(economical)objects[0].geometry=geometry(shape,1)}
-    profile=q
-   }
-   if(!economical&&fine&&objects[0]&&objects[0].geometry!==geometry(shape,0)){
-    objects[0].geometry=geometry(shape,0);objects[0].computeBoundingSphere()
-   }
-   update.call(this,camera)
-  };
-  group.add(lod)
- }
+ const placements=rows.map(r=>{
+  const [L,W,H]=dimensions[r.shape],a=r.base;
+  // Same fitted world frame, including grade and crossfall, in unit shell coordinates.
+  const matrix=new T.Matrix4().set(
+   a.rx*2*W,0,-a.fx*2*L,a.x,
+   r.bank*2*W,H,-r.grade*2*L,a.y,
+   a.rz*2*W,0,-a.fz*2*L,a.z,0,0,0,1);
+  return {shape:r.shape,matrix,tint:r.tint}
+ });
+ return emitParkedTraffic(group,placements)
 }

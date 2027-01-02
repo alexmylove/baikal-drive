@@ -418,7 +418,7 @@ export function piers(world,b,g,index,boats){
     moor(r,g,boats,type,s,d,h);
     const {boat}=boats.at(-1),q=boat.position;
     b.solid.contact?.box(q.x,-.82,q.z,-boat.rotation.y,boat.userData.width*.78,boat.userData.length*.88,2.44,'boat')
-    if(s===71159&&b.solid.contact){
+    if((s===71159||s===71477)&&b.solid.contact){
      // The existing moored tug has a deeper, tapered native hull.
      // Its common surface box stops at -1.0m, letting the swimming
      // eye cross the visible keel. Fit only this submerged hull;
@@ -434,7 +434,7 @@ export function piers(world,b,g,index,boats){
      ];
      for(const [lo,hi,sections] of bands)for(const [a,c,half] of sections){
       const z=(a+c)*.5;
-      b.solid.contact.box(q.x+ss*z,lo,q.z+cc*z,-yaw,2*half,c-a,hi-lo,'boat-71159-lower-hull',0)
+      b.solid.contact.box(q.x+ss*z,lo,q.z+cc*z,-yaw,2*half,c-a,hi-lo,`boat-${s}-lower-hull`,0)
      }
     }
    }

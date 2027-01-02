@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {actorPlates} from './traffic-ru.js';
 import {hatchPreview} from './park-hatch.js';
 import {prepare,damage} from './traffic-damage.js';
 
@@ -33,7 +34,7 @@ function paintLamps(mat,meshToCar,levels){
  m.customProgramCacheKey=()=> 'mint-moving-lamps1';return m
 }
 function modelBody(o,body){for(let n=o;n&&n!==body;n=n.parent)if(n.name==='Body')return true;return false}
-export function makeTrafficHatch(contactShadow,load,borrow,mobile,tier){
+export function makeTrafficHatch(contactShadow,load,borrow,mobile,tier,retryShared=()=>false){
  const root=new T.Group();root.name='Traffic · 1990s compact';const data=root.userData;
  Object.assign(data,{kind:'sedan',variant:34,length:dims[0],width:dims[1],fleetId:'34',fleetLOD:3,fleetLoading:false});
  contactShadow(root,dims[0],dims[1],.023,true);
@@ -41,6 +42,7 @@ export function makeTrafficHatch(contactShadow,load,borrow,mobile,tier){
  still.name='Source hatch · distant shell';still.userData.keep=true;root.add(still,cold);
  const ccMat=paintLamps(c.mat,new T.Matrix4(),levels),coldBody=new T.Mesh(c.list[0],ccMat);cold.add(coldBody);coldBody.userData.keep=true;
  const cw=centres.map((p,i)=>{const a=new T.Group(),m=new T.Mesh(c.list[i+1],c.mat);a.name=names[i];a.position.fromArray(p);a.rotation.order='YXZ';m.position.copy(a.position).negate();a.add(m);cold.add(a);m.userData.keep=true;return a});
+ const setPlate=actorPlates(root,'34');
  const templates=[],jobs=new Map(),retry=new Map(),leases=new Map();let enabled=false,seq=0,wanted=3,live=-1,distance=1e6,miles=0,last=NaN,lastYaw=0,steer=0,left=0,right=0,marks=null;
  function wheels(w){for(let i=0;i<4;i++){const o=w[i];if(!o)continue;const spin=-miles/(o.userData.rollingRadiusM||rad),a=i===0?left:i===1?right:0;o.rotation.set(spin,a,0,'YXZ')}}
  function deform(v){
@@ -56,16 +58,17 @@ export function makeTrafficHatch(contactShadow,load,borrow,mobile,tier){
   body.name='fleet-r4/34/LOD'+k;body.visible=false;root.add(body);templates[k]={body,w,skin,mats,marks:null};
  }
  function show(){let selected=wanted===3?3:templates[wanted]?wanted:wanted===0&&templates[1]?1:templates[2]?2:3;
-  live=selected;data.fleetLOD=selected;data.fleetLoading=false;
+  if(!mobile&&tier()===0&&wanted!==3&&!templates[wanted]&&templates[live])selected=live;
+  setPlate.distance(distance);setPlate(selected);live=selected;data.fleetLOD=selected;data.fleetLoading=false;
   still.visible=selected===3&&distance>210;cold.visible=selected===3&&!still.visible;
   templates.forEach((v,k)=>{if(v)v.body.visible=k===selected});if(selected===3){if(cold.visible)wheels(cw)}else{wheels(templates[selected].w);deform(templates[selected])}
  }
- function request(k){if(templates[k]||jobs.has(k)||performance.now()<(retry.get(k)||0))return;const epoch=seq,lease=mobile?borrow(k):null;if(lease)leases.set(k,lease);
+ function request(k){if(templates[k]||jobs.has(k)||performance.now()<(retry.get(k)||0)||retryShared(k))return;const epoch=seq,lease=mobile?borrow(k):null;if(lease)leases.set(k,lease);
   const failed=()=>{if(epoch!==seq)return;if(lease&&leases.get(k)===lease){lease.release();leases.delete(k)}retry.set(k,performance.now()+8000)};
   const p=(lease?.promise??load(k)).then(t=>{if(epoch!==seq||!enabled)return;if(!t){failed();return}install(t,k);show()}).catch(failed).finally(()=>{if(epoch===seq)jobs.delete(k)});jobs.set(k,p)}
- data.setDistance=d=>{if(!Number.isFinite(d))return;enabled=true;distance=d;const q=mobile?2:tier();
-  const far=q===2?132:q===1?258:418;wanted=d>far*(wanted===3?1:1.04)?3:q===2?2:q===1?(d<(wanted===1?104:96)?1:2):d<(wanted===0?219:205)?0:d<(wanted===1?351:325)?1:2;
-  if(wanted!==3)request(2);if(q<2&&d<(q===1?127:380))request(1);if(!q&&d<265)request(0);show()};
+ data.setDistance=(d,speed=0)=>{if(!Number.isFinite(d))return;enabled=true;distance=d;const q=mobile?2:tier(),lead=q===0?Math.min(96,Math.abs(speed||0)*2):0;
+  const far=q===2?132:q===1?258:418;wanted=d>far*(wanted===3?1:1.04)?3:q===2?2:q===1?(d<(wanted===1?104:96)?1:2):d<(wanted===0?219:205)+lead*.25?0:d<(wanted===1?351:325)?1:2;
+  if(wanted!==3)request(2);if(q<2&&d<(q===1?127:Math.min(418,380+lead*.5)))request(1);if(!q&&d<265+lead)request(0);show()};
  data.firstFleet=()=>jobs.get(wanted)||null;
  data.setTravel=(m,car)=>{miles=Number.isFinite(m)?m:0;const h=car?.h;
   if(Number.isFinite(h)){const ds=miles-last,dh=Math.atan2(Math.sin(h-lastYaw),Math.cos(h-lastYaw));let a=steer;

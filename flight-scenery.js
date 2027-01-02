@@ -8,6 +8,7 @@ import {desktopTier} from './desktop-quality.js';
 import {smooth,mix,LENGTH,rng} from './route.js';
 import {bench} from './shore-rest.js';
 import {Batch} from './mesh.js';
+import {flightForestMask,mappedForestExtent} from './flight-forest-mask.js';
 import {flightBank,flightLevel,prepareFlightHydro,releaseFlightHydro} from './flight-hydro.js';
 import {END_SPUR,centre,portLevel,villageRoad} from './port-road.js';
 import {portPlots} from './geo/port-plots.js';
@@ -17,6 +18,29 @@ const TILE=960,RANGE=205;
 const key=(a,b)=>a+':'+b;
 const floor=v=>Math.floor(v/TILE);
 const clamp=v=>Math.max(0,Math.min(1,v));
+// The final scenic hills already use source DEM/hydro and canopy tint.
+// Densify only this inland flight envelope, fading at its outer boundary.
+// This is procedural scenic foliage, not a survey of individual trees.
+const forestExtent=(x,z)=>smooth(x,19200,19800)*(1-smooth(x,23520,24240))*smooth(z,30720,31520)*(1-smooth(z,34880,35520));
+function groveMesh(rows,material){
+ if(!rows.length)return;
+ // Same two existing crossed cards / atlas / bottom tint, one shared
+ // template and instanced transform+colour+atlas slot per crown.
+ const b=new Batch(),uv=[.002,.008,.331,.496];
+ b.quad([0,0,-1],[0,0,1],[0,1,1],[0,1,-1],0xffffff,uv,[0,1,0],.53);
+ b.quad([-1,0,0],[1,0,0],[1,1,0],[-1,1,0],0xffffff,uv,[0,1,0],.53);
+ const geo=b.packGeometry(),slots=new Float32Array(rows.length);
+ const mesh=new T.InstancedMesh(geo,material,rows.length);
+ const o=new T.Object3D(),color=new T.Color();
+ for(let i=0;i<rows.length;i++){
+  const [x,y,z,h,w,f,slot,r,g,b]=rows[i];
+  o.position.set(x,y-.55,z);o.rotation.y=f;o.scale.set(w,h+.55,w);o.updateMatrix();
+  mesh.setMatrixAt(i,o.matrix);mesh.setColorAt(i,color.setRGB(r,g,b));slots[i]=slot
+ }
+ geo.setAttribute('aFlightAtlas',new T.InstancedBufferAttribute(slots,1));
+ mesh.computeBoundingSphere();mesh.castShadow=false;mesh.receiveShadow=false;
+ return mesh
+}
 const dry=(x,z,r)=>mix(r.terrain(x,z),
  (35+18*Math.sin(x*.0009+z*.0005)+14*Math.cos(z*.0017-x*.0009))*(.8+.2*Math.cos(x*.004)),
  smooth(-r.mapMargin({x,z}),0,1850));
@@ -88,7 +112,7 @@ function grade(world,index,x,z){
  }
  return mix(p.y-.42,h,smooth(p.dist,11,coast?70:99))
 }
-function* tile(world,group,index,i,j,low,mats){
+function* tile(world,group,index,i,j,low,mats,sourceForest,forestGrid){
  const winter=world.winter,n=low?20:32,step=TILE/n,X=i*TILE,Z=j*TILE;
  const depths=[];
  const rows=[],colors=[],pos=[],uv=[],norm=[],ids=[];let lo=Infinity,hi=-Infinity;
@@ -141,6 +165,20 @@ function* tile(world,group,index,i,j,low,mats){
   return u+v<=1?A+(B-A)*u+(C-A)*v:D+(C-D)*(1-u)+(B-D)*(1-v)
  }
  const blocks=new Batch(),trees=new Batch(),rec=index.get(key(i,j))||none;
+ const finalHills=X<24240&&X+TILE>19200&&Z<35520&&Z+TILE>30720;
+ const sourceHills=X<21280&&X+TILE>16000&&Z<29120&&Z+TILE>25600;
+ const dense=world.route.mapMargin({x:X+TILE*.5,z:Z+TILE*.5})>-TILE&&(finalHills||sourceHills);
+ const rowsTree=[],seenTrees=new Map(),cell=12,cellKey=(x,z)=>Math.floor(x/cell)+':'+Math.floor(z/cell);
+ const addTree=(x,y,z,h,w,f,slot,tone)=>{
+  if(dense){
+   rowsTree.push([x,y,z,h,w,f,slot,tone.r,tone.g,tone.b]);
+   const k=cellKey(x,z);let a=seenTrees.get(k);if(!a)seenTrees.set(k,a=[]);a.push([x,z]);return
+  }
+  for(let n=0;n<2;n++){
+   const a=f+n*Math.PI*.5,u=Math.sin(a)*w,v=Math.cos(a)*w;
+   trees.quad([x-u,y-.55,z-v],[x+u,y-.55,z+v],[x+u,y+h,z+v],[x-u,y+h,z-v],tone,[slot+.002,.008,slot+.331,.496],[0,1,0],.53)
+  }
+ };
  const owner=[], markOwner=(v=-2)=>{while(owner.length<blocks.pos.length/3)owner.push(v)}, owners=new Map([...terminalOwners,...portPlots.map(row=>[row[0],286])]);
  let count=0;
  for(const e of rec.road){
@@ -223,21 +261,65 @@ function* tile(world,group,index,i,j,low,mats){
    if(rnd()>dens*.87+.08)continue;
    const h=10+rnd()*13.8,w=h*(.25+.08*rnd()),f=rnd()*Math.PI,slot=(rnd()*3|0)/3;
    const shade=.64+.27*rnd(),tone={r:shade*.88,g:shade,b:shade*(winter?1.09:.93)};
-   for(let n=0;n<2;n++){
-    const a=f+n*Math.PI*.5,u=Math.sin(a)*w,v=Math.cos(a)*w;
-    trees.quad([x-u,y-.55,z-v],[x+u,y-.55,z+v],[x+u,y+h,z+v],[x-u,y+h,z-v],tone,[slot+.002,.008,slot+.331,.496],[0,1,0],.53)
+   addTree(x,y,z,h,w,f,slot,tone)
+  }
+ }
+ if(dense&&rowsTree.length){
+  // Keep the existing per-tile single draw budget: an originally empty
+  // grove tile stays empty, rather than adding a second scenic owner.
+  // Conservative 32m exclusion grid around all existing mapped buildings
+  // and side lanes, also those just across the tile boundary. Preserve
+  // clearings and the native road/settlement owner, not just the centreline.
+  const excluded=new Set(),mark=(x,z,pad)=>{
+   const a=Math.floor((x-pad)/32),b=Math.floor((x+pad)/32),c=Math.floor((z-pad)/32),d=Math.floor((z+pad)/32);
+   for(let i=a;i<=b;i++)for(let j=c;j<=d;j++)excluded.add(i+':'+j)
+  };
+  for(let a=i-1;a<=i+1;a++)for(let b=j-1;b<=j+1;b++){
+   const region=index.get(key(a,b));if(!region)continue;
+   let m=0;
+   for(const l of region.lanes){if(++m%192===0)yield;mark((l.x+l.X)*.5,(l.z+l.Z)*.5,Math.max(15,l.w+10))}
+   for(const p of region.buildings){if(++m%192===0)yield;let pad=19;for(const [x,z] of p.poly)pad=Math.max(pad,Math.abs(x-p.x)+10,Math.abs(z-p.z)+10);mark(p.x,p.z,pad)}
+  }
+  // Stratified sampling removes the existing bare bands without a regular
+  // row pattern. Independent seed leaves all old grove locations unchanged.
+  const size=forestGrid,step=TILE/size,random=rng(Math.imul(i,91939)^Math.imul(j,72307)^6871);
+  for(let a=0;a<size;a++){
+   if(a%2===0)yield;
+   for(let b=0;b<size;b++){
+    const x=X+(a+.15+.7*random())*step,z=Z+(b+.15+.7*random())*step,choice=random();
+    // Keep at least the same crown-root spacing across tile edges as
+    // inside: neighbouring existing roots may be arbitrarily close to
+    // their own edge, and their random seeds are intentionally unchanged.
+    if(x-X<9.2||X+TILE-x<9.2||z-Z<9.2||Z+TILE-z<9.2)continue;
+    const extent=finalHills?forestExtent(x,z):0;
+    const mapped=sourceHills?mappedForestExtent(x,z):0;
+    // The classified inland slope has source forest only: no interpolation
+    // across real clearings or missing cells, including the crown footprint.
+    const forest=mapped&&sourceForest(x,z)&&sourceForest(x-7,z)&&sourceForest(x+7,z)&&sourceForest(x,z-7)&&sourceForest(x,z+7);
+    if((!extent&&!forest)||world.route.mapMargin({x,z})<32||excluded.has(Math.floor(x/32)+':'+Math.floor(z/32)))continue;
+    const dist=flightBank(x,z),p=nearest(index,x,z);if(dist<76||p&&p.dist<65)continue;
+    const y=skin(x,z),h0=y-flightLevel(x,z),dens=canopy(x,z,h0);
+    const chance=forest?mapped*smooth(h0,12,32)*.86:extent*smooth(h0,25,66)*smooth(dens,.40,.77)*.95;
+    if(choice>chance)continue;
+    // Leave space around the original grove seedlings and new ones.
+    const cx=Math.floor(x/cell),cz=Math.floor(z/cell);let crowded=false;
+    for(let i=cx-1;i<=cx+1;i++)for(let j=cz-1;j<=cz+1;j++)for(const [a,b] of seenTrees.get(i+':'+j)||[])if((a-x)**2+(b-z)**2<81)crowded=true;
+    if(crowded)continue;
+    const h=12+random()*11,w=h*(.26+.066*random()),f=random()*Math.PI,slot=(random()*3|0)/3,shade=.64+.27*random();
+    addTree(x,y,z,h,w,f,slot,{r:shade*.88,g:shade,b:shade*(winter?1.09:.93)})
    }
   }
  }
  yield;const streets=blocks.emit(group,mats.solid,false,false);if(streets){streets.name='Flight mapped corridor';markOwner();streets.geometry.setAttribute('aFlightOwner',new T.Float32BufferAttribute(owner,1))}
- const wood=trees.emit(group,mats.tree,false,false);if(wood)wood.name='Flight groves';
+ const wood=dense?groveMesh(rowsTree,mats.tree):trees.emit(group,mats.tree,false,false);
+ if(wood){if(dense)group.add(wood);wood.name='Flight groves'}
 }
 export function makeLongFlightScenery(world){
  const group=new T.Group();group.name='Long flight scenic window';group.visible=false;
- const mask=detailCoverage(world),mats=flightMaterials(world,mask),index=new Map(),indexJob=buildIndex(world.route,index),tiles=new Map();
+ const mask=detailCoverage(world),mats=flightMaterials(world,mask),sourceForest=flightForestMask(),index=new Map(),indexJob=buildIndex(world.route,index),tiles=new Map();
  let indexed=false,disposed=false,cx=null,cz=null,ax=null,az=null,work=null,wanted=[],inUse=false;
- const low=world.mobile||desktopTier===2,radius=low?2:3;
- const release=o=>{o.removeFromParent();o.traverse(v=>v.geometry?.dispose())};
+ const low=world.mobile||desktopTier===2,radius=low?2:3,forestGrid=low?22:desktopTier===1?32:42;
+ const release=o=>{o.removeFromParent();o.traverse(v=>{if(v.isInstancedMesh)v.dispose();v.geometry?.dispose()})};
  const fill=(x,z,ahead)=>{
   const a=floor(x),b=floor(z),u=floor(ahead?.x??x),v=floor(ahead?.z??z);if(a===cx&&b===cz&&u===ax&&v===az)return;
   cx=a;cz=b;ax=u;az=v;
@@ -258,7 +340,7 @@ export function makeLongFlightScenery(world){
   do{
    if(!indexed){indexed=indexJob.next().done;continue}
    if(!work){let q=wanted.shift();while(q&&tiles.has(q.k))q=wanted.shift();if(!q)break;
-    const g=new T.Group();work={...q,group:g,job:tile(world,g,index,q.i,q.j,low,mats)}}
+    const g=new T.Group();work={...q,group:g,job:tile(world,g,index,q.i,q.j,low,mats,sourceForest,forestGrid)}}
    if(work.job.next().done){group.add(work.group);tiles.set(work.k,work.group);work=null}
   }while(++jumps<8&&performance.now()-start<2.1);
   if(air&&!inUse&&Math.hypot(a.x-bench.x,a.z-bench.z)>38&&ready()){
@@ -267,6 +349,6 @@ export function makeLongFlightScenery(world){
  }
  return {group,step,refreshNative(){if(!disposed)mask.step()},usesScenery(){return inUse},stats(){return {tiles:tiles.size,wanted:wanted.length,ready:ready(),inUse,radius,native:mask.stats()}},
  dispose(){if(disposed)return;disposed=true;indexJob.return();if(work){work.job.return();release(work.group);work=null}
-  group.removeFromParent();for(const o of tiles.values())release(o);tiles.clear();index.clear();wanted=[];inUse=false;for(const m of Object.values(mats))m.dispose();mask.dispose();releaseFlightHydro()}
+  group.removeFromParent();for(const o of tiles.values())release(o);tiles.clear();index.clear();wanted=[];inUse=false;for(const m of Object.values(mats))m.dispose();mask.dispose();sourceForest.dispose();releaseFlightHydro()}
  }
 }

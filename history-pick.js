@@ -31,6 +31,10 @@ function structure(node,items){
      for(const faces of obj.geometry.userData.chapelFaces)add(obj,'japanese-memorial',null,false,faces);
     if(items.get('planetarium')?.bind)for(const faces of obj.geometry?.userData.planetariumFaces||[])add(obj,'planetarium',null,false,faces);
     if(items.get('diagnostic-centre')?.bind)for(const faces of obj.geometry?.userData.clinicFaces||[])add(obj,'diagnostic-centre',null,false,faces);
+    if(items.get('sibir-hotel')?.bind)for(const faces of obj.geometry?.userData.sibirHotelFaces||[])add(obj,'sibir-hotel',null,false,faces);
+    if(items.get('inyaz')?.bind)for(const faces of obj.geometry?.userData.inyazFaces||[])add(obj,'inyaz',null,false,faces);
+    if(items.get('treasury')?.bind)for(const faces of obj.geometry?.userData.treasuryFaces||[])add(obj,'treasury',null,false,faces);
+    if(items.get('state-bank-ussr')?.bind)for(const faces of obj.geometry?.userData.bankUSSRFaces||[])add(obj,'state-bank-ussr',null,false,faces);
     // quarterGuide shares one atlas and mesh between a veranda sign and the
     // district map. Only the two front triangles at the map post belong here.
     if(guide?.mesh&&guide.anchor?.length===2&&obj.name===guide.mesh){

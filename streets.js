@@ -601,11 +601,11 @@ export function streets(seg,r,b,group,lampList,winter){
    }
   }
   if(!junction){
-   const soviet=s>=3152&&s<3822;
+   const soviet=s>=3152&&s<3822,unstriped=soviet&&s<3708;
    // The double centre at #1355–1370 becomes a single line before
    // the valley. Only paint; no inferred movement permissions.
    const taltsyDouble=s>=48164&&s<48652&&(A.leftApron??0)>.22;
-   if(!(s>=14&&s<54)&&(!soviet||A.n>1||s%10<4)&&A.back>1&&!(s>7450&&s<7529)&&(!tract||s%12<4||centreSolid(r,s)||taltsyDouble)&&(!(s>=68204&&s<68255||quay(s)&&s<69937||s>70272&&s<71201||s>71340&&s<71543)||s%10<4)){
+   if(!(s>=14&&s<54)&&(!unstriped||s%10<4)&&A.back>1&&!(s>7450&&s<7529)&&(!tract||s%12<4||centreSolid(r,s)||taltsyDouble)&&(!(s>=68204&&s<68255||quay(s)&&s<69937||s>70272&&s<71201||s>71340&&s<71543)||s%10<4)){
     lines(a,q,A,B,A.c,B.c,.125,col);
     if(!soviet&&(A.back>5.5||taltsyDouble))lines(a,q,A,B,A.c-.19-A.split,B.c-.19-B.split,.125,col);
     if(A.split>.4&&s>=10639){
@@ -621,7 +621,7 @@ export function streets(seg,r,b,group,lampList,winter){
     if(A.stripePitch||B.stripePitch){
      for(let i=1;i<A.n;i++)lines(a,q,A,B,A.c+i*(A.stripePitch??A.fw/A.n),B.c+i*(B.stripePitch??B.fw/A.n),.115,col);
      if(A.markedN>A.n)lines(a,q,A,B,A.r-A.rightOnly,B.r-(B.rightOnly||A.rightOnly),.115,col)
-    }else for(let i=1;i<A.n;i++)lines(a,q,A,B,A.c+i*A.fw/A.n,B.c+i*B.fw/A.n,.115,col);
+    }else if(!unstriped)for(let i=1;i<A.n;i++)lines(a,q,A,B,A.c+i*A.fw/A.n,B.c+i*B.fw/A.n,.115,col);
     if(A.back>6&&!(s>=7428&&s<7954)){
      const n=soviet?1:clamp(A.nb,2,4);
      for(let k=1;k<n;k++)lines(a,q,A,B,A.c-A.split-A.back*k/n,B.c-B.split-B.back*k/n,.119,col)
