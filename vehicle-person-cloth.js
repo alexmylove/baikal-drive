@@ -151,10 +151,27 @@ const legProfile=[[0,.065,.68],[.046,.092,.818],[.136,.092,.9],[.186,.089,1],[.2
 const Z=new V(0,0,1),X=new V(),Y=new V(),U=new V(),W=new V(),B=new V(),S=new V();
 const axis=new V(),norm=new V(),ortho=new V();
 const mat4=new T.Matrix4(),unit=new T.Quaternion(),quarter=new T.Quaternion();
-function align(bone,origin,tangent,length,d,r=1){
+function align(bone,origin,tangent,length,d,r=1,frame=null,dt=0){
   X.set(1,0,0);
-  X.addScaledVector(tangent,-tangent.x).normalize();
+  X.addScaledVector(tangent,-tangent.x);
+  const condition=X.length();
+  X.normalize();
   if(X.lengthSq()<.5)X.set(0,0,1);
+  if(frame){
+    // The projected X axis becomes ill-conditioned when the seated
+    // forearm crosses the wheel laterally. Transport its prior radius
+    // through the new tangent, then bound only the axial re-alignment.
+    // Keep the original frame exactly away from that cone and recovery.
+    if(frame.ready&&(condition<.42||frame.limited)){
+      ortho.copy(frame.x).applyQuaternion(quarter.setFromUnitVectors(frame.z,tangent)).normalize();
+      const delta=Math.atan2(norm.crossVectors(ortho,X).dot(tangent),ortho.dot(X));
+      const limit=Math.max(0,dt)*8.5;
+      const turn=clamp(delta,-limit,limit);
+      frame.limited=Math.abs(delta-turn)>1e-8;
+      if(frame.limited)X.copy(ortho).applyAxisAngle(tangent,turn).normalize();
+    }
+    frame.x.copy(X);frame.z.copy(tangent);frame.ready=true;
+  }
   Y.crossVectors(tangent,X).normalize();
   S.copy(tangent).multiplyScalar(length);
   bone.matrix.makeBasis(X.multiplyScalar(r),Y,S);
@@ -246,14 +263,15 @@ export function makeLimb(parent,m,arm,side,driving){
   mesh.frustumCulled=false;mesh.receiveShadow=true;mesh.castShadow=!driving;
   parent.add(mesh);
   const pivot=joint*length;
-  function pose(a,c,e){
+  const forearm=arm&&driving?{x:new V(),z:new V(),ready:false,limited:false}:null;
+  function pose(a,c,e,dt=0){
     U.subVectors(c,a);const u=U.length();U.normalize();
     W.subVectors(e,c);const w=W.length();W.normalize();
     B.copy(U).add(W).normalize();
     if(B.lengthSq()<.5)B.copy(U);
     align(bones[0],a,U,u/pivot,0);
     align(bones[1],c,B,Math.min(1,(u+w)/length),pivot,1+.046*(1-U.dot(W)));
-    align(bones[2],c,W,w/(length-pivot),pivot);
+    align(bones[2],c,W,w/(length-pivot),pivot,1,forearm,dt);
     for(const bone of bones)bone.matrixWorld.copy(bone.matrix);
   }
   return {mesh,pose};

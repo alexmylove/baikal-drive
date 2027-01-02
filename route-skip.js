@@ -61,7 +61,7 @@ export class RouteJourney {
   // 9 is unassigned in the existing game. One press only; never consume
   // typing, modal keyboard navigation, shortcuts or keys outside the HUD.
   window.addEventListener('keydown',e=>{
-   if(e.code!=='Digit9'&&e.code!=='Numpad9')return;
+   if(e.code!=='Digit9'&&(e.code!=='Numpad9'||e.key==='PageUp'))return;
    if(e.repeat||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||e.target instanceof Element&&(e.target.closest('input,textarea,select,[contenteditable=true],dialog[open]')))return;
    if(this.skip()){e.preventDefault();e.stopImmediatePropagation()}
   },true);

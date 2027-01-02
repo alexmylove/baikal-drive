@@ -236,6 +236,7 @@ export function northParking(r,batches,winter,group,palette,uv,trafficBoard,bulb
   [929.08,1,2,2],[934.84,1,1,6],[940.53,1,3,7],[946.87,1,1,0]
  ];
  for(const [i,[s,k,style,color]] of cars.entries()){
+  b.parkingRow=s<780?(k<0?"north-left":"north-right"):s<900?"north-mid":"north-far";
   const w=width(s),d=(k>0?w.r:w.l)+k*(1.343+.029*(i%3));
   const p=r.at(s,d),y=p.y+(s>925?.009:.143);
   const grade=(r.at(s+1,d).y-r.at(s-1,d).y)*.5;
@@ -246,6 +247,7 @@ export function northParking(r,batches,winter,group,palette,uv,trafficBoard,bulb
  // Use the ordinary street batches for all 29 static body shells.
  const lot=rng(17429);
  for(const [ss,d,n,hole] of [[875.38,-10.699,11,2],[875.91,-22.469,11,6],[875.31,-28.173,10,8]]){
+  b.parkingRow="north-square-"+ss;
   const row=r.at(ss,d);
   for(let i=0;i<n;i++){
    if(i===hole)continue;

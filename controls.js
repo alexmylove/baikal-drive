@@ -138,7 +138,7 @@ export class Controls{
   try{return Array.from(navigator.getGamepads?.()||[]).find(Boolean)}
   catch(error){if(error?.name!=='SecurityError')throw error;this.padDenied=true}
  }
- pollModal(){
+ pollModal(dispatch=true){
   const pad=this.getPad();
   if(!pad){this.previous.length=0;return}
   let navigate;
@@ -149,7 +149,7 @@ export class Controls{
    if((i===8||i===9)&&down&&!this.previous[i]&&!navigate)navigate=code;
    this.previous[i]=down
   }
-  if(navigate)this.action(navigate)
+  if(dispatch&&navigate)this.action(navigate)
  }
  poll(){
   const held=(...codes)=>codes.some(k=>this.keys.has(k)),touch=[...this.touch.values()];
@@ -172,7 +172,9 @@ export class Controls{
    }
    throttle=Math.max(throttle,read(pad,7));brake=Math.max(brake,read(pad,6));
    handbrake ||= read(pad,2)>.4;
-   if(this.view()&&Math.abs(pad.axes[2])>.12)this.view().move(pad.axes[2]*6,0)
+   // An action above may have opened a modal in this very poll. The
+   // paused walking route and camera must not consume a late look delta.
+   if(['play','walk','arrived'].includes(document.body.dataset.state)&&this.view()&&Math.abs(pad.axes[2])>.12)this.view().move(pad.axes[2]*6,0)
   }
   const run=document.body.dataset.state==='walk'&&held('ShiftLeft','ShiftRight');
   return {steer,throttle,brake,handbrake,analog,run}

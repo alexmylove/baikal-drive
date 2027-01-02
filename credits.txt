@@ -243,3 +243,14 @@ https://sketchfab.com/3d-models/lada-niva-low-poly-f685db8377ef4979839d7a99d63ae
 Варианты для парковок на набережной и у поворота в Листвянке собраны из имеющихся игровых сеток: седан ID0, универсал ID4, Land Cruiser 100 ID27 и пассажирский фургон ID3. Для стоянок геометрия упрощена, объединена и перекрашена; автор исходного Land Cruiser 100: Guthrie Alexander, https://github.com/guthriealexander/land-cruiser-100 , лицензия CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Исходное авторство остальных моделей сохранено. Дополнительные сторонние модели и текстуры не использовались.
 
 Nissan Micra MkII (one existing ordinary compact parking bay) — original model by Atlas (Atlasmodels), https://sketchfab.com/Atlasmodels ; original https://sketchfab.com/3d-models/nissan-micra-7b23a6f6c4494647ae613963d21da89f ; CC BY 4.0 https://creativecommons.org/licenses/by/4.0/. Original public source archived in Allen Institute for AI Objaverse 1.0 (database ODC BY 1.0), https://huggingface.co/datasets/allenai/objaverse ; original model SHA256 219ca8e0491b2e68dca49eea9d2503b1e13978c163280f60065eaee89678c296. Adaptation for Baikal Drive: source metric shape and original four wheel positions, omitted source texture/plate/badge pixels and badges, generated neutral PBR material palette and static single-atlas meshes, three source-derived resolutions for one existing bay; existing game registration reused. All adapted model assets CC BY 4.0; no original source images, no manufacturer or creator endorsement implied.
+
+Toyota Corolla E180 EU (2014) — Armored Wave, CC BY 4.0.
+Source: https://sketchfab.com/3d-models/2014-toyota-corolla-e180-eu-with-interior-36f95efb0585464cae43a25a3b3392e8
+License: https://creativecommons.org/licenses/by/4.0/
+Game adaptation: exterior LODs, real wheel pivots, body-only paint, source lens channels and Russian registration overlays; original licensed source maps retained.
+
+
+Mazda 6 Sedan 2011 — 3D Piece (@3dpiece, original GLB credit 3D_Mill), https://sketchfab.com/3dpiece
+https://sketchfab.com/3d-models/free-mazda-6-sedan-2011-arvr-lowpoly-3d-model-5742c2b07f224d53916307cc1e0f9cc5
+CC BY 4.0 — https://creativecommons.org/licenses/by/4.0/
+Original user-provided GLB SHA256 b3498341685a8bbfe69a2bb564f640ce511c575b21f5971d5c5ec7bd7a5c1538. Metric orientation, wheel pivots, UV material partition, texture resizing, lamp channels, LODs, front chrome protection and rear lens seam repair; game-generated fictional RU plates and factory-style body colors. Authored source for the new moving car; two optional retained parked bays reuse the same authored source. See assets/traffic-r4/mazda6/LICENSE-MAZDA6.txt.

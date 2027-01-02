@@ -10,7 +10,7 @@ const mobile=document.documentElement.hasAttribute('data-mobile');
 import {activity} from './activity.js';
 import {timeOfDay} from './trip-clock.js';
 import {departure} from './departure.js';
-import {beginEntry,entryError} from './menu-entry.js?v=r105-entry2-cap';
+import {beginEntry,entryError} from './menu-entry.js?v=r275-integrated';
 let entry,preparing,uncommitted=false;
 function returnFromEntry(error){
  if(!entry)return;
@@ -78,7 +78,10 @@ const stereo=new Stereo(()=>inspection?.active||film()?.paused?'menu':state,pref
 const approachFilm=new ApproachFilm(prefs,()=>put('prefs',prefs),lakeAudioScene,stereo);
 function filmChanged(event){
  keys.clear();last=carry=nextFrameAt=0;
- if(event==='end'){stereo.syncCinematic(null);audio.endFlightWind()}
+ // An optional music clock only controls the offscreen opening gull.
+ // Music-off / old section / failed decode are the unmodified visual path.
+ if(event==='begin')film().entryMusicClock=()=>stereo.cinematicEntryClock();
+ if(event==='end'){film().entryMusicClock=null;stereo.syncCinematic(null);audio.endFlightWind()}
  audio.pause(document.hidden||film().paused);
  stereo.refresh()
 }
@@ -187,7 +190,12 @@ function setMode(mode){
  // A history card can close between ticks (pointer or keyboard). Consume
  // held controller edges while its action guard still owns the input.
  if(state==='history'&&mode!=='history')keys.pollModal();
- if(mode!=='walk')film()?.stop();
+ // Opening the pause/settings panel must not cancel a valid bench approach.
+ const samePausedWalk=stage?.walk.active&&(
+  mode==='menu'&&returnTo==='walk'&&['walk','menu','map'].includes(state)||
+  mode==='map'&&state==='menu'&&returnTo==='menu'&&pausedReturn==='walk');
+ const keepWalkCue=samePausedWalk&&!film()?.active&&film()?.beatLeft()!=null;
+ if(mode!=='walk'&&!keepWalkCue)film()?.stop();
  if(mode==='home')activity(false);
  achievements.mode(mode,state);
  stage?.historyGuide?.modeChanged(mode);
@@ -441,7 +449,7 @@ async function start(s=0,opt={}){
    };
    bindFilm(stage.walk.finale,filmChanged,approachFilm);
    stage.walk.onLake=()=>guide.play(47,sim);
-   const iceMoving=()=>state==='walk' && !!stage.walk.onIce && stage.walk.speed>.15;
+   const iceMoving=()=>state==='walk' && !!stage.walk.onIce && !stage.walk.air && stage.walk.speed>.15;
    stage.walk.sound=kind=>audio.foot?.(kind,iceMoving);
   }
   prefs.weather=resume?.weather||((winter?!['snow','sun'].includes(prefs.weather):!['rain','storm','sun'].includes(prefs.weather))?(winter?'snow':'sun'):prefs.weather);
@@ -954,6 +962,7 @@ function tick(now){
  if(!['play','arrived','walk'].includes(state)){
   if(['menu','map','help'].includes(state))keys.pollModal();
   if(state==='home'||entry&&!entry.freeze)setup.update();
+  else if(state==='help')setup.refreshDeviceTime();
   return
  }
  const elapsed=last?Math.max(.0001,(now-last)/1000):1/60;
@@ -996,10 +1005,10 @@ function tick(now){
  if(state==='play'&&!$('#keyList').hidden)cabinReadout();
  if(state==='play'){hud.draw(sim,stage);journey.update(now)}
  // Walking/arrival are still visible gameplay, including the seated shore.
- // Start on the accepted seat route. Keep the mix across settle and
- // follow the smoke clock to lift. A cancelled walk drops its cue.
+ // The new music cue waits for the actual committed seated shot.
+ // Its separate music-only rollback preserves the old pending-route cue.
  const beatLeft=film()?.beatLeft(dt)??null;
- if(beatLeft!==null||stereo.cinema)stereo.syncCinematic(beatLeft,dt);
+ if(beatLeft!==null||stereo.cinema)stereo.syncCinematic(beatLeft,dt,film()?.active===true);
  stereo.tick(stage.smoke,!!(guide.playing&&guide.gain>0));
  approachFilm.tick(dt);
  const p=sim.p,c=sim.car,b=sim.traffic;

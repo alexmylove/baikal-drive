@@ -58,7 +58,11 @@ export class MirrorCadence {
    const early=target-(t-this.beat);
    if(expected&&this.frames<=expected&&this.span+1e-8>=this.third*6/120&&
       early>1e-8&&early<=(1+part/3)/120+1e-8){
-    if(this.frames<expected)return false
+    // A slower desktop frame can already occupy the last slot before
+    // the Low beat. Keep the nearest 2/3 sample despite stale thirds.
+    const lastSlot=base===.095&&part===2&&elapsed>=2.5/120&&
+      elapsed<=1/27&&early<=elapsed*.5+1e-8&&t-this.beat+elapsed>=base;
+    if(this.frames<expected&&!lastSlot)return false
    }else if(early>elapsed*.5+1e-8)return false;
    this.part=2;return true
   }
@@ -67,7 +71,15 @@ export class MirrorCadence {
   // Allow one tick of rounding in elapsed time plus the corresponding
   // fraction of a tick in the previous span, only on the predicted frame.
   const slack=this.third&&this.frames===this.third*this.part?(1+this.part/3)/120:0;
-  if(t-this.beat+slack+1e-8<this.span*this.part/3)return false;
+  const phase=t-this.beat;
+  // A desktop Low beat can be one presentation longer than the next one.
+  // Reserve the last reachable slot before that next beat only when its
+  // previous-frame pace would otherwise leave an unfinished subdivision.
+  // Keep the normal stable prediction and the pressure gate above.
+  const pace=Math.max(elapsed,this.span/Math.max(1,this.prevFrames));
+  const lastSlot=base===.095&&this.span>base+1/120+1e-8&&elapsed>=2.5/120&&
+    base-phase>=2/120-1e-8&&phase+pace*(3-this.part)+1e-8>=base;
+  if(!lastSlot&&phase+slack+1e-8<this.span*this.part/3)return false;
   this.part++;return true
  }
 }

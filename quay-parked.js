@@ -52,7 +52,7 @@ export function quayCar(b,origin,yaw,grade,bank,style,tint,reg,uv){
  const shade=(x,z)=>P(x*W*1.49,.018,z*L*1.216);
  b.shade.quad(shade(-1,-1),shade(1,-1),shade(1,1),shade(-1,1),0xffffff);
  b.quayRoofs.push(origin[1]+H);
- b.quayFleetRows.push({origin,base,grade,bank,shape,tint:hues.get(tint)??tint});
+ b.quayFleetRows.push({origin,base,grade,bank,shape,tint:hues.get(tint)??tint,parkingRow:b.parkingRow});
 }
 
 // Temporary source-matched shell while an ordinary parked GLB is in transit.

@@ -465,6 +465,10 @@ export class DriveAudio {
     this._iceField?.update();
     if (!this.enabled || this.paused || !this.ctx) return;
     const g = this._g, now = this.ctx.currentTime, elapsed = now - this._last;
+    // Weather emits thunder for one frame, even between mixer updates.
+    const storm = state.winter ? 0 : sat(state.thunder);
+    if (storm > 0.04 && this._storm <= 0.04) this.thunder(storm);
+    this._storm = storm;
     if (this._last >= 0 && elapsed < 0.006) return;
     const dt = clamp(state.dt || elapsed, 0.006, 0.2);
     const fresh = this._last < 0 || elapsed > 0.45;
@@ -523,7 +527,7 @@ export class DriveAudio {
     set(g.brake.gain, brake * moving * (0.035 + 0.14 * sat(1 - speed / 14)), 0.035);
     set(g.abs.gain, car.absActive ? 0.19 * moving : 0, 0.03);
     set(g.water.gain, sat(state.water) * (winter ? 0.13 : 0.36) * (on ? 0.7 : 1), 0.21);
-    const rain = winter ? 0 : sat(state.rain), storm = winter ? 0 : sat(state.thunder);
+    const rain = winter ? 0 : sat(state.rain);
     const stormLevel=winter ? 0 : sat(state.storm??0);
     if(rain>.01)g.patter.load();
     if(stormLevel>.05)g.pour.load();
@@ -534,8 +538,6 @@ export class DriveAudio {
     set(g.rain.gain, rain*(recorded?.103:.205), .18);
     set(g.roof.gain, rain*(recorded?.013:cockpit?.18:.29), .16);
     set(g.spray.gain, rain*roll*(recorded?.38:.51), .11);
-    if (storm > 0.04 && this._storm <= 0.04) this.thunder(storm);
-    this._storm = storm;
 
     const pass = sat(state.pass), pan = clamp(state.passPan || 0, -1, 1);
     const doppler = fresh ? 0 : clamp((pass - this._pass) / dt, -4, 4) * 0.047;

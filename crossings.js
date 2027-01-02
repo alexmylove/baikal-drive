@@ -102,6 +102,37 @@ function tramHeads(world,b,paths,winter){
  const joins=new Map(),sampleCells=new Map(),head=b.tramHead||b.metal;
  const key=(x,z)=>Math.floor(x/12)*65536+Math.floor(z/12);
  const crossKey=p=>p[0]+':'+p[2];
+ // Cell 004, both Babr approaches. Rejoin only the two known chains
+ // before rounding, so a binary strip boundary cannot leave a sharp elbow.
+ if(paths.length>34&&Math.abs(paths[34][0][0]+17970.39)<.02&&
+    Math.abs(paths[34][0][2]+14055.31)<.02){
+  paths=paths.slice();
+  for(const ids of [[32,33,34,13],[14,15,16,17]]){
+   const src=ids.map(i=>paths[i]);
+   if(!src.every((l,i)=>!i||crossKey(l[0])===crossKey(src[i-1].at(-1))))continue;
+   const pts=src.flatMap((l,i)=>i?l.slice(1):l),out=[],cuts=[];
+   for(let i=0;i<pts.length;i++){
+    const p=pts[i],a=pts[i-1],c=pts[i+1];
+    const bend=p[0]>-18008&&p[0]<-17936&&p[2]>-14091;
+    // Quadratic from midpoint to midpoint, with the survey knot as
+    // control. Retain the original grade until the deck pass below.
+    const round=bend&&a&&c;
+    const radius=round?2:0;
+    for(let j=-radius;j<=radius;j++){
+     if(!j)cuts.push(out.length);
+     if(!round){out.push(p);continue}
+     const t=.5+j/5;
+     out.push(p.map((v,k)=>k===1?v+Math.abs(j)/5*((j<0?a:c)[k]-v):
+      v+.5*((a[k]-v)*(1-t)**2+(c[k]-v)*t*t)))
+    }
+   }
+   let start=0;
+   ids.forEach((id,i)=>{
+    const end=start+src[i].length-1;
+    paths[id]=out.slice(cuts[start],cuts[end]+1);start=end
+   })
+  }
+ }
  for(const line of paths)for(let i=1;i<line.length;i++){
   const a=line[i-1],c=line[i],dx=c[0]-a[0],dz=c[2]-a[2],len=Math.hypot(dx,dz);
   // Only segment ends need information across consecutive binary strips.
@@ -277,12 +308,112 @@ export function finishRv019Ground(b,winter){
  }
  r.idx=keep
 }
+// Baikalskaya, before Barguzin: direct #241–244 Yandex 2026 shows a grass
+// separator and red frontage-side fence. Keep the two existing roads and
+// all mouths. Only the middle of the confirmed parallel grass strip is bound.
+// This local polygon stays at least 0.23m beyond the 6.90m main edge and
+// 0.09m inside the mapped 4.10m service road's inner edge (not a survey).
+const barguzinVergePoly=[[-16423.185364664194,-13039.924866135514],[-16425.034684111375,-13039.275545273169],[-16406.12271941275,-12986.49476310219],[-16404.08315111485,-12987.235749713536]];
+// The exact raw piece has 18 triangles crossing this polygon. Split all
+// four clipping lines on their convex pieces, then also insert their shared
+// edge nodes into immediate neighbours. No T-junction can open after the
+// Float32 render conversion (including the four polygon corners).
+const barguzinVergeFaces=new Set([270,271,272,278,406,407,473,516,545,569,589,607,621,635,636,1819,2398,2436]);
+function barguzinVergePlan(verts,data,offset,cx,cz){
+ const sides=barguzinVergePoly.map(([x,z],i)=>{const a=barguzinVergePoly[(i+1)%4];return v=>(a[1]-z)*(v[0]-x)-(a[0]-x)*(v[2]-z)});
+ const area=v=>{let a=0,base=v[0];for(let j=1;j+1<v.length;j++)a+=(v[j][0]-base[0])*(v[j+1][2]-base[2])-(v[j][2]-base[2])*(v[j+1][0]-base[0]);return a*.5};
+ const index=k=>[0,2,4].map(u=>data.getUint16(offset+6*k+u,true));
+ let stamp=2166136261;
+ for(const k of barguzinVergeFaces){const ids=index(k);
+  for(const x of [k,...ids,...ids.flatMap(i=>[Math.round((verts[i][0]-cx)*40),Math.round((verts[i][2]-cz)*40)])])stamp=Math.imul(stamp^x,16777619)>>>0
+ }
+ if(stamp!==3916732616)return null;
+ const edgeKey=(a,b)=>a<b?a+':'+b:b+':'+a,points=new Map(),parts=new Map();
+ const edgeParam=(a,b,p)=>{const dx=b[0]-a[0],dz=b[2]-a[2],l=dx*dx+dz*dz;return [(dx*(p[0]-a[0])+dz*(p[2]-a[2]))/l,Math.abs(dx*(p[2]-a[2])-dz*(p[0]-a[0]))/Math.sqrt(l)]};
+ for(const k of barguzinVergeFaces){
+  const ids=index(k),src=ids.map(i=>verts[i]);let pieces=[{poly:src,grass:true}];
+  for(const val of sides){const next=[];for(const {poly,grass} of pieces){const keep=[],out=[];let a=poly.at(-1),d=val(a);
+   for(const z of poly){const f=val(z);if((d>=0)!==(f>=0)){
+    const u=d/(d-f),v=a.map((x,j)=>mix(x,z[j],u));keep.push(v);out.push(v)
+   }(f>=0?keep:out).push(z);a=z;d=f}
+   for(const [v,g] of [[keep,grass],[out,false]])if(v.length>=3&&Math.abs(area(v))>1e-8)next.push({poly:v,grass:g})
+  }pieces=next}
+  if(!pieces.some(q=>q.grass))return null;
+  // Shared raw edge subdivision is canonical, not dependent on triangle order.
+  for(let j=0;j<3;j++){
+   const a=src[j],q=src[(j+1)%3],id=edgeKey(ids[j],ids[(j+1)%3]);let row=points.get(id);
+   for(const {poly} of pieces)for(const v of poly){const [t,e]=edgeParam(a,q,v);if(e>1e-6||t<1e-6||t>1-1e-6)continue;
+    if(!row)points.set(id,row=[]);
+    if(!row.some(x=>Math.hypot(x[0]-v[0],x[2]-v[2])<1e-6))row.push(v)
+   }
+  }parts.set(k,pieces)
+ }
+ // Inject the same exact point on both sides of each original shared edge.
+ const nodes=(poly,src,ids)=>{
+  const out=[];for(let j=0;j<poly.length;j++){
+   const a=poly[j],q=poly[(j+1)%poly.length];out.push(a);const list=[];
+   if(Math.hypot(q[0]-a[0],q[2]-a[2])<1e-8)continue;
+   for(let h=0;h<3;h++){
+    const row=points.get(edgeKey(ids[h],ids[(h+1)%3]));if(!row)continue;
+    const A=src[h],B=src[(h+1)%3];if(edgeParam(A,B,a)[1]>1e-6||edgeParam(A,B,q)[1]>1e-6)continue;
+    for(const v of row){const [t,e]=edgeParam(a,q,v);if(e<1e-6&&t>1e-6&&t<1-1e-6)list.push([t,v])}
+   }
+   list.sort((a,b)=>a[0]-b[0]);for(const [,v] of list)if(Math.hypot(v[0]-out.at(-1)[0],v[2]-out.at(-1)[2])>1e-6)out.push(v)
+  }return out
+ };
+ return (k,ids)=>{
+  const src=ids.map(i=>verts[i]),split=parts.get(k);
+  if(split)return split.map(v=>({...v,poly:nodes(v.poly,src,ids)}));
+  if(!ids.some((a,i)=>points.has(edgeKey(a,ids[(i+1)%3]))))return null;
+  return [{poly:nodes(src,src,ids),grass:false}]
+ }
+}
+function barguzinVerge(b,world,pieces,cx,cz,color,scale){
+ const emit=(batch,poly,c,uv)=>{
+  // A fan from an interior hub preserves collinear shared boundary nodes.
+  const first=batch.pos.length/3,mid=poly.reduce((q,v)=>q.map((x,j)=>x+v[j]/poly.length),[0,0,0]);
+  batch.vertex(mid,up,c,...uv(mid));
+  for(const pt of poly)batch.vertex(pt,up,c,...uv(pt));
+  for(let j=0;j<poly.length;j++){
+   const a=poly[j],q=poly[(j+1)%poly.length],sign=(a[0]-mid[0])*(q[2]-mid[2])-(a[2]-mid[2])*(q[0]-mid[0]);
+   if(sign< -1e-8)batch.idx.push(first,first+1+j,first+1+(j+1)%poly.length);
+   else if(sign>1e-8)batch.idx.push(first,first+1+(j+1)%poly.length,first+1+j)
+  }
+ };
+ let hit=false;
+ for(const {poly,grass} of pieces){
+  if(!grass)emit(b.road,poly,color,pt=>[(pt[0]-cx)/scale,(pt[2]-cz)/scale]);
+  else{const soil=world.winter?b.snow:b.turf,start=soil.idx.length;
+   emit(soil,poly,world.winter?0xe1e6e5:0x9ca66f,pt=>[(pt[0]-cx)/5.5,(pt[2]-cz)/5.5]);
+   b.solid.contact?.triangles(soil,.5,start,soil.idx.length);hit=true
+  }
+ }
+ return hit
+}
+function barguzinVergeFence(world,b){
+ const M=b.metal,r=world.route,c=0x8c4239;
+ const edge=f=>{const A=barguzinVergePoly[1],B=barguzinVergePoly[2],x=mix(A[0],B[0],f)+.076,z=mix(A[1],B[1],f)-.027;return [x,pavingLevel(world,x,z),z]};
+ // Restricted confirmed core. Two low horizontal tubes, thin vertical
+ // bars and paired posts, no ornamental arches or claimed exact spacing.
+ const n=28;
+ for(let j=0;j<n;j++){
+  const a=edge(j/n),q=edge((j+1)/n),h=.67,lower=.285;
+  M.contact?.edge(a,q,.028,h+.025,'barguzin-verge-fence');
+  M.rod(raise(a,-.08),raise(a,h+.017),.029,c,5);
+  if(j===n-1)M.rod(raise(q,-.08),raise(q,h+.017),.029,c,5);
+  for(const y of [lower,h])M.rod(raise(a,y),raise(q,y),.027,c,6);
+  for(let k=1;k<6;k++){const v=a.map((x,i)=>mix(x,q[i],k/6));M.rod(raise(v,lower),raise(v,h),.011,c,4)}
+ }
+}
+
 export function layOut(world,b,bin){
  const data=new DataView(bin);
  let j=0;
  const fl=()=>{j+=4;return data.getFloat32(j-4,true)},int=()=>{j+=2;return data.getUint16(j-2,true)},sgn=()=>{j+=2;return data.getInt16(j-2,true)};
  const cx=fl(),cz=fl(),pieces=int(),lines=int();
  const station=world.route.past(cx,cz).s,shoreCell=station>67400;
+ const barguzin=cx===-16430.59375&&cz===-13081.802734375&&pieces===3&&lines===59;
+ let vergeFaces=0;
  tractMouths(world,b,cx,cz,station);
  let key=streetKeys.get(bin),grades=streetGrades.get(world);
  if(!key)streetKeys.set(bin,key={});
@@ -370,6 +501,7 @@ export function layOut(world,b,bin){
   const covered=kind===2&&station>749&&station<751?new Uint8Array(count):null;
   // Exact tile header and piece; later validate the selected raw
   // triangle indices and quantized X/Z against the source-backed fit.
+  const verge=barguzin&&i===0&&kind===0&&count===2892&&n===10017;
   const rv019=cx===17402.162109375&&cz===26027.5625&&pieces===2&&lines===0&&i===0&&kind===0&&count===498&&n===1653?[]:null;
   let rv019Hash=2166136261;
   const color=(world.winter?[0xeef1f4,0xe9ebed,0xe0e2e5]:[0xc4c5c6,0xb9babb,0xdedcda])[kind];
@@ -413,8 +545,11 @@ export function layOut(world,b,bin){
    }
    surface.vertex(pt,up,color,(pt[0]-cx)/scale,(pt[2]-cz)/scale)
   }
+  const vergePlan=verge?barguzinVergePlan(verts,data,j,cx,cz):null;
   for(let k=0;k<n;k+=3){
    const a=int(),d=int(),c=int(),p=verts[a],q=verts[d],r=verts[c];
+   const clipped=vergePlan?.(k/3,[a,d,c]);
+   if(clipped){if(barguzinVerge(b,world,clipped,cx,cz,color,scale))vergeFaces++;continue;}
    if(covered){
     if(covered[a]&&covered[d]&&covered[c])continue;
     if(instituteWalk(world.route,surface,p,q,r,cx,cz,color,scale))continue
@@ -463,8 +598,50 @@ export function layOut(world,b,bin){
      }
     }
     if(type===0){
-     b.solid.quad(raise(a,-.135),raise(q,-.135),raise(q,.099),raise(a,.099),0x9b9792,undefined,undefined,.54);
-     tape(b.solid,0,.2,.107,world.winter?0xe0e2df:0xaca8a2)
+     // Timiryazev at Lenina, mapped inner walk edge. Keep the existing
+     // footprint and crown. The chamfer faces the carriageway.
+     if(a[0]>-17956&&a[0]<-17909&&x<0&&z>0&&
+        Math.abs(a[2]+14068.51+.61*(a[0]+17953.84))<1.6){
+      const snow=world.winter,S=b.solid,count=Math.ceil(len/1.26);
+      const point=(t,d,h)=>edge([a[0]+x*t,mix(a[1],q[1],t),a[2]+z*t],d,h);
+      for(let j=0;j<count;j++){
+       const start=j/count,end=(j+1)/count,stop=end-.019/len;
+       const strip=(d,h,e,y,color,to=stop,from=start)=>
+        S.quad(point(from,d,h),point(from,e,y),point(to,e,y),point(to,d,h),color);
+       const dark=snow?0x9ca4ab:0x706d68;
+       strip(-.10,-.135,-.10,.077,snow?0xa9afb4:0x827e79);
+       strip(-.10,.077,-.07,.107,snow?0xe4e8eb:0xc2bbb1);
+       strip(-.07,.107,.10,.107,snow?0xd9dfe3:j%2?0xaaa69f:0xb3ada5);
+       strip(-.10,-.135,-.10,.077,dark,end,stop);
+       strip(-.10,.077,-.07,.107,dark,end,stop);
+       strip(-.07,.107,.10,.107,dark,end,stop)
+      }
+     }else{
+      b.solid.quad(raise(a,-.135),raise(q,-.135),raise(q,.099),raise(a,.099),0x9b9792,undefined,undefined,.54);
+      tape(b.solid,0,.2,.107,world.winter?0xe0e2df:0xaca8a2)
+     }
+     // 2026 Timiryazev at Lenina, two oblique views: only the verified
+     // left commercial frontage. Keep the corner and crossing unblocked.
+     if(Math.abs(a[0]+17942.5168)<.003&&Math.abs(a[2]+14075.50762)<.003&&
+        x<0&&z>0&&len>4.42&&len<4.46&&Math.abs(x+3.775)<.003){
+      const I=Object.create(b.metal),color=0xb7b9b6;
+      I.contact=null;
+      // Only the clear first stretch. Keep the existing narrow facade
+      // passage and both adjoining openings clear of additional rails.
+      const p=(u,h)=>{
+       const t=mix(.03,.66,u);
+       return edge([a[0]+x*t,mix(a[1],q[1],t),a[2]+z*t],.09,.107+h)
+      };
+      b.metal.contact?.edge(p(0,0),p(1,0),.044,.94,'timiryazev-2026-x');
+      for(let j=0;j<2;j++){
+       const u=j*.5,v=(j+1)*.5;
+       I.rod(p(u,-.04),p(u,.94),.034,color,4);
+       for(const y of [.12,.91])I.rod(p(u,y),p(v,y),.027,color,4);
+       I.rod(p(u,.12),p(v,.91),.019,color,4);
+       I.rod(p(u,.91),p(v,.12),.019,color,4)
+      }
+      I.rod(p(1,-.04),p(1,.94),.034,color,4)
+     }
     }else{
      tape(b.paint,0,.107,.016,world.winter?0xa9a59a:0xcac6b9);
      if(type===2){
@@ -477,6 +654,7 @@ export function layOut(world,b,bin){
   }
  }
  tramHeads(world,b,tram,world.winter);
+ if(barguzin&&vergeFaces===18)barguzinVergeFence(world,b);
  if(station>7749&&station<7751)trimRingEntryWalk(world.route,b.sidewalk);
  // Commit only a complete decode. Double precision preserves contact geometry.
  if(!cached&&vertex){

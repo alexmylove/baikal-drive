@@ -3,7 +3,7 @@ import {mark} from './history-tags.js';
 // +x along the facade, +z into it. These meshes are local to 250 m sectors.
 import * as T from 'three';
 import {at,axis,boardTexture,roadSign} from './mesh.js';
-import {frame,band,ball,ribbon,steps,sign,pin} from './city-parts.js';
+import {relief,frame,band,ball,ribbon,steps,sign,pin} from './city-parts.js';
 import {fence,railing,streetGround} from './city-street.js';
 import {addressPlate,districts,footprint,storey} from './city-parcels.js';
 import {districts as outlines} from './geo/districts.js';
@@ -195,7 +195,7 @@ function offices(world,b,g,o,c){
      const z=-.158;
      B.box(p,x,y+.52,z+.069,w+.183,1.87,.143,0x64666a);
      pane(b,p,x,y+.61,z-.016,w,1.729,'flat',Math.floor(o.rnd()*9),shade);
-     B.box(p,x,y+.544,z-.027,w+.153,.054,.15,cream);
+     relief(B,p,x,y+.544,z-.027,w+.153,.054,.15,cream);
      if(front&&o.rnd()<.086)B.box(p,x+.37,y+.01,-.277,.656,.438,.375,0xcbcbc5);
      continue
     }

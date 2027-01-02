@@ -29,7 +29,11 @@ export const berths=[
  [864525027,71352.6,29.89,71351.65,35.86,3.25,.84,'wood'],
  [864524493,71386.49,31.33,71386.14,44.05,3.35,.96,'wood'],
  [864524492,71438.58,41.9,71438.4,44.71,.86,.51,'blue'],
- [263776753,71452.9,102.91,71530.17,99.63,3.96,1.32,'mole']
+ // OSM 263776753: direct shore panorama 2026 looks across this mapped
+ // footprint at open water; satellite date unknown. Neither a raised deck
+ // nor the red/green beacons are evidenced. Keep the alignment in the
+ // data, but do not infer a deck or submerged solid at an unknown depth.
+ [263776753,71452.9,102.91,71530.17,99.63,3.96,null,'mapped-only']
 ];
 function alignment(r,s,d,t,e){
  const a=r.at(s,d),c=r.at(t,e),len=Math.hypot(c.x-a.x,c.z-a.z);
@@ -387,7 +391,7 @@ function beachStage(r,b){
 
 export function piers(world,b,g,index,boats){
  const lo=index*250,r=world.route,here=s=>s>=lo&&s<lo+250;
- for(const row of berths)if(here(row[1]))landing(r,b,row,world.winter);
+ for(const row of berths)if(here(row[1])&&row[7]!=='mapped-only')landing(r,b,row,world.winter);
  // Two short mapped spans beyond the wheel. Only S286 is built here.
  // Keep the offshore gap at 864525030. No invented approach or broad hull.
  if(index===286){

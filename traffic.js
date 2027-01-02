@@ -7,6 +7,8 @@ import {onKirov,kirovPose} from './kirov-lanes.js';
 const onReturn=s=>onKirov(s)||ringReturn(s);
 const returnPose=(r,s,i)=>onKirov(s)?kirovPose(r,s,i):ringPose(r,s,i);
 import {localSpec} from './local-spec.js';
+import {COROLLA_ID,COROLLA_DONOR,COROLLA_COLORS} from './corolla-spec.js';
+import {MAZDA_ID,MAZDA_DONOR,MAZDA_COLORS} from './mazda-spec.js';
 import {TrolleyLine,trolleyOffset} from './trolley-line.js';
 
 const signalPhase=(s,t)=>(t+Math.floor(s/80)*11.3)%46;
@@ -25,7 +27,7 @@ const dims={
 // Slots govern service, lanes and collisions; model IDs describe the exterior AND its
 // dimensions. A permutation keeps the existing 32 ordinary road/side actors, fleet
 // assets and render/LOD slots. New civilian bodies aren't confined to side streets.
-const civilSwap={0:19,19:0,4:21,21:4,12:27,27:12,14:34,30:14};
+const civilSwap={0:19,19:0,4:21,21:9,12:27,27:12,14:34,30:14};
 const civilSUV=new Set([1,13,21,24,27,30]);
 const passenger=v=>v.type==='bus'||v.type==='paz'||v.type==='pazVector'||v.type==='trolley';
 const eligible=(v,s)=>v.type==='paz'?s<10789:v.type==='pazVector'?s>5185:true;
@@ -475,6 +477,26 @@ export class Traffic{
  }
  spawn(v,s,inner,street=null){
   const w=width(s);
+  // One existing civilian slot alternates only on inactive admission. The
+  // old donor remains the exact original car while the optional model is cold.
+  // Never touch the route RNG, active actors, slot identity, or service roster.
+  const mazdaSlot=v.id===MAZDA_DONOR&&!v.active;
+  const mazdaWarm=mazdaSlot&&!!this.mazdaReady?.();
+  if(mazdaSlot&&(mazdaWarm||v.variantId===MAZDA_ID)){
+   const id=mazdaWarm&&!v.mazdaLast?MAZDA_ID:MAZDA_DONOR;
+   const spec=localSpec(id),[len,wid,mass,base,roof]=spec.dimensions;
+   const color=id===MAZDA_ID?MAZDA_COLORS[(v.mazdaColorCursor||0)%MAZDA_COLORS.length]:spec.color;
+   Object.assign(v,{variantId:id,type:'sedan',color,len,wid,mass,base,collisionRoof:roof,inertia:mass*(len*len+wid*wid)*.082});
+  }
+  // Reuse one existing civilian slot only at inactive admission. Never swap a live actor.
+  const corollaSlot=v.id===COROLLA_DONOR&&!v.active;
+  const corollaWarm=corollaSlot&&!!this.corollaReady?.();
+  if(corollaSlot&&(corollaWarm||v.variantId===COROLLA_ID)){
+   const id=corollaWarm&&!v.corollaLast?COROLLA_ID:COROLLA_DONOR;
+   const spec=localSpec(id),[len,wid,mass,base,roof]=spec.dimensions;
+   const color=id===COROLLA_ID?COROLLA_COLORS[(v.corollaColorCursor||0)%COROLLA_COLORS.length]:spec.color;
+   Object.assign(v,{variantId:id,type:'sedan',color,len,wid,mass,base,collisionRoof:roof,inertia:mass*(len*len+wid*wid)*.082});
+  }
   v.active=false;v.street=street;
   if(!this.density||this.canSpawnFleet&&!this.canSpawnFleet(v.variantId??v.id)||!street&&(s< -72||s>LENGTH+98||v.dir<0&&w.back<3.12&&!ringReturn(s)||!eligible(v,s)||
      !this.side.canSpawn(s,v.dir)))return;
@@ -501,7 +523,15 @@ export class Traffic{
   v.wall=v.backing=v.retry=0;
   v.roll=v.pitch=v.steer=v.turn=v.door=v.dwell=v.stopTime=0;
   v.stopping=v.served=v.braking=v.yielding=false;
-  this.position(v)
+  this.position(v);
+  if(mazdaWarm&&v.active){
+   v.mazdaLast=v.variantId===MAZDA_ID;
+   if(v.mazdaLast)v.mazdaColorCursor=(v.mazdaColorCursor||0)+1;
+  }
+  if(corollaWarm&&v.active){
+   v.corollaLast=v.variantId===COROLLA_ID;
+   if(v.corollaLast)v.corollaColorCursor=(v.corollaColorCursor||0)+1;
+  }
  }
  reset(s){
   this.rnd=rng(731+Math.floor(s/3));this.rosterCursor=[0,0];this.next=0;this.nextSpawn=0;

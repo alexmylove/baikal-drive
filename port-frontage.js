@@ -50,7 +50,10 @@ export function skin(S,type,a,c,d,e,tint,shade=1,flip=false){
  let A=surfaces.get(S);
  if(!A){A=new Batch();surfaces.set(S,A)}
  const x=(type&3)*128,y=(type>>2)*128;
- A.quad(a,c,d,e,tint,[(x+(flip?125:2))/512,(y+2)/256,(x+(flip?2:125))/512,(y+125)/256],null,shade)
+ // Type 8 is a smooth painted plaster face. Sample one neutral original
+ // atlas texel, so the existing indexed quads, atlas and draw are unchanged.
+ const uv=type===8?[192.5/512,49.5/256,192.5/512,49.5/256]:[(x+(flip?125:2))/512,(y+2)/256,(x+(flip?2:125))/512,(y+125)/256];
+ A.quad(a,c,d,e,tint,uv,null,shade)
 }
 export function finishStreet(S,g,world){
  const A=surfaces.get(S);if(!A)return;
@@ -171,11 +174,27 @@ export function pier(S,p,x,h,w=.344){
  }
 }
 
-export function planks(S,p,w,h,paint,random){
+export function planks(S,p,w,h,paint,random,round=false){
  const n=Math.ceil(w/.167);
  for(let i=0;i<n;i++){
   const l=w*(i/n-.5),r=l+w*.855/n,H=h+.067*random();
   const t=(x,y,f)=>p(x+(y+.07)*.012*Math.cos(i*13.72),y,f);
+  if(round){
+   // Cut the rounded shoulders from the existing flat top; peak H and
+   // the RNG call above stay exact. Four short original arc facets;
+   // only the existing high/mid detail path emits the top returns.
+   const radius=Math.min(.075,(r-l)*.49),y=H-radius;
+   const c=t(l,-.07,.053),d=t(r,-.07,.053),e=t(r,y,.053),f=t(l,y,.053);
+   S.quad(c,d,e,f,paint,undefined,null,.79+.21*Math.sin(i*12.566+.491*i)**2);
+   const normal=S.nor.slice(-3),mid=(l+r)*.5,center=t(mid,y,.053);
+   const arc=(k,z)=>t(mid+(r-l)*.5*Math.cos(k*Math.PI/4),y+radius*Math.sin(k*Math.PI/4),z);
+   for(let k=0;k<4;k++){
+    S.tri(center,arc(k,.053),arc(k+1,.053),paint,undefined,normal);
+    if(desktopTier<2)S.quad(arc(k,.053),arc(k+1,.053),arc(k+1,-.018),arc(k,-.018),0xb39779)
+   }
+   S.quad(d,t(r,-.07,-.018),t(r,y,-.018),e,0x514839);
+   continue
+  }
   const c=t(l,-.07,.053),d=t(r,-.07,.053),e=t(r,H,.053),f=t(l,H,.053);
   S.quad(c,d,e,f,paint,undefined,null,.79+.21*Math.sin(i*12.566+.491*i)**2);
   S.quad(d,t(r,-.07,-.018),t(r,H,-.018),e,0x514839);

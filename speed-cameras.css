@@ -46,4 +46,8 @@ html:not([data-mobile]) body[data-state="play"]:has(#dash:not([hidden])) .bd-tic
   width:min(clamp(320px,34vw,520px),calc(100dvw - var(--pad) - var(--pad) - env(safe-area-inset-left) - env(safe-area-inset-right) - 340px - 360px - 24px));
   right:calc(var(--pad) + env(safe-area-inset-right) + 360px + 12px)
  }
+ /* A folded vehicle panel occupies 284px, not the expanded 336px column. */
+ html:not([data-mobile]) body[data-state="play"]:has(#dash:not([hidden])):has(#keyList[hidden]) .bd-ticket{
+  width:min(clamp(320px,34vw,520px),calc(100dvw - var(--pad) - var(--pad) - env(safe-area-inset-left) - env(safe-area-inset-right) - 284px - 360px - 24px))
+ }
 }

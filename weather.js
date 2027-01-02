@@ -266,7 +266,7 @@ export class Weather{
   L.hemi.intensity=mix(base.hemi,(1.79+snow*.14-storm*.77)*shade,cloud)+flash*1.27;
   scene.environmentIntensity=mix(base.environment,(.46-.19*storm)*shade,cloud)+flash*.17;
   scene.backgroundIntensity=mix(base.sky,.53,cloud);
-  scene.fog.color.copy(base.fog).lerp(this.snow>.5?winterGrey:grey,cloud*shade).lerp(dark,storm*shade).lerp(cool,Math.min(.62,flash*.47));
+  scene.fog.color.copy(base.fog).lerp(u.horizon.value.copy(grey).lerp(winterGrey,smooth(this.snow,.2,.8)),cloud*shade).lerp(dark,storm*shade).lerp(cool,Math.min(.62,flash*.47));
   scene.fog.density+=.0015*cloud+.0024*storm+.0026*snow;
   u.horizon.value.copy(scene.fog.color);
   u.time.value=t;u.snow.value=snow;u.storm.value=storm;u.rain.value=rain;

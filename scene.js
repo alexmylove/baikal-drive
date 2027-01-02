@@ -4,8 +4,10 @@ import {makeMaterials,Daylight} from './lighting.js';
 import {Scenery} from './scenery.js';
 import {Water} from './water.js';
 import {VoskhodTraffic} from './voskhod-traffic.js';
-import {createTrafficCar} from './vehicle-traffic.js';
-import {setFleetDetail,waitFirstImpreza,waitFirstDetailedFleet,canSpawnFleet} from './fleet-runtime.js';
+import {createTrafficCar,syncMazdaTrafficRoot,syncCorollaTrafficRoot} from './vehicle-traffic.js';
+import {setFleetDetail,waitFirstImpreza,waitFirstDetailedFleet,canSpawnFleet,readyMazda,readyCorolla} from './fleet-runtime.js';
+import {COROLLA_DONOR} from './corolla-spec.js';
+import {MAZDA_DONOR} from './mazda-spec.js';
 import {TramView} from './landmarks-tram-view.js';
 import {Weather} from './weather.js';
 import {VehicleSmoke} from './vehicle-smoke.js';
@@ -85,7 +87,7 @@ export class DriverCamera{
  reset(){
   this.seat=null;
   this.arrivalFrame=0;this.yaw=null;this.pitch=0;this.sway=0;this.shock=0;this.orbit=0;this.lift=0;this.drag=false;
-  this.delay=0;this.back=false;this.lastMirror=-10;
+  this.delay=0;this.headReturn=0;this.back=false;this.lastMirror=-10;
   this.reverseLook=0;this.reverseTimer=0;this.reverseLock=false;this.reverseSide=1;
   this.zoom=0;this.long=0;this.speedMemory=0;this.lastSpeed=null;this.jolt=0;this.hitAt=-5;this.kick=0;this.chaseRate=0;this.yawLag=0;this.flash=0;
   if(this.fade)this.fade.style.opacity=0;
@@ -146,8 +148,19 @@ export class DriverCamera{
   }
   this.delay-=dt;
   if(!this.drag&&this.delay<=0&&!park){
-   this.orbit=arc(this.orbit,0,4.7,dt);this.lift=follow(this.lift,0,5,dt)
-  }
+   let lookDt=dt;
+   // Ease the automatic cockpit return from rest. Integrate the rate
+   // over only the part of this frame after the existing look timeout.
+   // Manual look, chase views and the steady return retain their rates.
+   const ramp=.30;
+   if(this.cockpit&&this.headReturn<ramp){
+    const active=Math.min(dt,Math.max(0,-this.delay)),from=this.headReturn,to=Math.min(ramp,from+active);
+    const u=from/ramp,v=to/ramp;
+    lookDt=ramp*(v*v*v*(1-.5*v)-u*u*u*(1-.5*u))+Math.max(0,from+active-ramp);
+    this.headReturn=to;
+   }
+   this.orbit=arc(this.orbit,0,4.7,lookDt);this.lift=follow(this.lift,0,5,lookDt)
+  }else this.headReturn=0;
   const compose=park&&!this.drag&&this.delay<=0&&!this.back;
   this.arrivalFrame=follow(this.arrivalFrame||0,compose?1:0,2.5,dt);
   if(compose){
@@ -376,8 +389,12 @@ export class Stage{
   this.voskhod=new VoskhodTraffic(this.scene);
   this.others=(sim.traffic.renderCars??sim.traffic.cars).map(v=>{
    const obj=createTrafficCar(v.type,v.color,v.variantId??v.id);
+   if(v.id===MAZDA_DONOR)this.mazdaDonorRoot=obj;
+   if(v.id===COROLLA_DONOR){if(obj.userData.corollaTraffic)this.corollaRoot=obj;else this.corollaDonorRoot=obj;}
    this.scene.add(obj);return obj
   });
+  sim.traffic.mazdaReady=readyMazda;
+  sim.traffic.corollaReady=readyCorolla;
   this.winter=null;this.world=null;
   this.beam=0;this.fogs=0;
   this.projectors=createBeams(this.jet);this.headlights=this.projectors.lamps;
@@ -647,7 +664,7 @@ export class Stage{
   const anticipate=render&&dt>0&&(phone||desktopTier>0)&&!walk&&Math.abs(c.speed)>1;
   let next=null,nearest=Infinity;
   for(let i=0;i<renderCars.length;i++){
-   const car=renderCars[i],obj=this.others[i];
+   const car=renderCars[i],obj=car.id===MAZDA_DONOR&&car.active?syncMazdaTrafficRoot(this,car,i):car.id===COROLLA_DONOR&&car.active?syncCorollaTrafficRoot(this,car,i):this.others[i];
    const gap=car.s-p.s,stationGap=Math.abs(gap),visibleRange=gap*(sim.traffic.travelSign??1)<0?rearDraw:drawDistance;
    const spatial=car.active?Math.hypot(car.x-c.x,car.z-c.z):Infinity;
    const native=this.world?.segments.get(Math.max(0,Math.floor(car.s/250)))?.g.visible===true;
@@ -666,7 +683,9 @@ export class Stage{
    sim.traffic.position(car);
    obj.position.set(car.x,car.y+.009,car.z);
    obj.rotation.set(car.slope+(car.pitch||0),-car.h,car.roll||0,'YXZ');
-   obj.userData.setLights(car.braking,this.weather.cloud>.34||winter||this.light.dusk>.4||this.light.night>.24,car.turn||0,onTract(car.s));
+   // Visual turn-signal cadence only: one deterministic 0.8 s cycle per actor, stable across LOD.
+   const signal=car.turn||0,blink=signal&&((sim.time+car.id*.137)%.8)<.4?signal:0;
+   obj.userData.setLights(car.braking,this.weather.cloud>.34||winter||this.light.dusk>.4||this.light.night>.24,blink,onTract(car.s));
    obj.userData.setDistance?.(Math.hypot(car.x-c.x,car.z-c.z),c.speed);
    // Keep the posed, inexpensive fallback until the actual mesh arrives.
    // Hiding it behind the decoder used to produce an avoidable late pop-in.
@@ -689,6 +708,8 @@ export class Stage{
   }else view.update(sim,dt);
   this.entryCamera?.();
   const cine=walk&&this.walk.finale.active?this.walk.finale:null;
+  // Two seconds of lookahead, in metres. Only warm assets, never extend simulation.
+  this.camera.userData.parkLead=walk?0:Math.min(96,2*Math.abs(c.speed||0));
   this.world.update(here,time,sim.clock?.minute,this.camera,cine?.nativeTarget);
   // Ownership must see the real committed/visible native meshes of THIS
   // frame, not the previous sector/cell mask after a stream transition.
@@ -698,7 +719,26 @@ export class Stage{
   // The trip clock, pending manual time change and weather remain the
   // player's. Let the sky settle during the three breaths, even on a
   // carried puff or a genuinely empty pack. The bench cut restores it.
-  this.light.flightDusk=cine?smooth(cine.age,1.4,cine.noSmoke?7.6:cine.newCigarette?25:18):0;
+  const filmDusk=cine?smooth(cine.age,1.4,cine.noSmoke?7.6:cine.newCigarette?25:18):0;
+  // Leaving the film restores the actual trip light over the same
+  // smooth 4.8 seconds as a manual clock seek, without seeking that clock.
+  // A replay can carry the rest of this visual return, never reset it.
+  if(!cine&&this.shoreDuskActive){
+   const from=this.light.flightDusk||0;
+   this.shoreDuskReturn=from>0?{from,age:0}:null
+  }
+  this.shoreDuskActive=!!cine;
+  const returning=this.shoreDuskReturn;
+  let carryDusk=0;
+  if(returning){
+   returning.age=Math.min(4.8,returning.age+Math.max(0,dt));
+   carryDusk=returning.from*(1-smooth(returning.age,0,4.8));
+   if(returning.age>=4.8)this.shoreDuskReturn=null
+  }
+  const returnWeight=(1-filmDusk)*carryDusk;
+  this.light.flightDuskReturn=returnWeight;
+  this.light.flightDuskReturnToken=returnWeight>0?returning:null;
+  this.light.flightDusk=filmDusk+returnWeight;
   this.light.update(scenic||here,dt,this.camera,sim.clock?.minute,this.world);
   this.weather.update(this,dt);
   this.light.airForView(scenic||here,this.camera,!!(cine&&cine.lift!==null));

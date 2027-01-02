@@ -6,7 +6,7 @@ import {Gate} from './speed-camera-gate.js';
 import {TicketWorkerClient,MAX_PHOTO_LATE} from './ticket-worker-client.js';
 import {workerSizes} from './ticket-worker-data.js';
 
-function installCSS(){if(document.getElementById('bd-ticket-style'))return;const el=document.createElement('link');el.id='bd-ticket-style';el.rel='stylesheet';el.href=new URL('./speed-cameras.css?v=r187-integrated',import.meta.url);document.head.append(el)}
+function installCSS(){if(document.getElementById('bd-ticket-style'))return;const el=document.createElement('link');el.id='bd-ticket-style';el.rel='stylesheet';el.href=new URL('./speed-cameras.css?v=r273-folded-radio',import.meta.url);document.head.append(el)}
 export class SpeedCameras{
  constructor(stage,shutter=()=>{}){
   this.stage=stage;this.gate=new Gate(sites);this.serial=0;this.ticketed=0;this.frames=0;this.active=null;this.pending=null;this.notices=[];this.overflow=null;this.callback=null;this.shutter=shutter;this.lastTick=0;this.gap=16;this.good=0;this.lastGap=Infinity;this.lastShown=-Infinity;this.lastProp=NaN;this.shown=null;this.workerPhotos=new TicketWorkerClient(stage);

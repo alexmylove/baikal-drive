@@ -1,5 +1,7 @@
 // Shared buffers, independent lamps and wheel poses for each traffic vehicle.
 import {attachFleet,mintTraffic} from './fleet-runtime.js';
+import {COROLLA_ID,COROLLA_DONOR,COROLLA_MEASURE} from './corolla-spec.js';
+import {MAZDA_ID,MAZDA_DONOR,MAZDA_MEASURE} from './mazda-spec.js';
 import * as T from 'three';
 import {attachTrafficDamage} from './traffic-damage.js';
 import {localSpec} from './local-spec.js';
@@ -49,8 +51,50 @@ function pattern(kind,variant,spec){
   }
   return cache.get(key);
 }
+// Actual Stage entry selector. Only this one inactive-admitted physical
+// slot can change between the original and the ready source, and the renderer
+// never changes its variant in a GLB callback.
+export function syncMazdaTrafficRoot(stage,car,i){
+ let obj=stage.others[i];
+ if(car.id!==MAZDA_DONOR||!car.active)return obj;
+ const mazda=car.variantId===MAZDA_ID;
+ if(mazda!==!!obj.userData.mazdaTraffic){
+  obj.visible=false;obj.userData.releaseFleet?.();stage.scene.remove(obj);
+  if(stage.nextFleet===obj){stage.nextFleet=null;stage.nextLinked=false;stage.nextReflected=false}
+  obj=mazda?(stage.mazdaRoot??=createTrafficCar(car.type,car.color,MAZDA_ID)):stage.mazdaDonorRoot;
+  obj.visible=false;stage.scene.add(obj);stage.others[i]=obj
+ }
+ if(mazda)obj.userData.setPaint?.(car.color);
+ return obj
+}
+// Only the already-admitted optional source variant switches its scene root.
+export function syncCorollaTrafficRoot(stage,car,i){
+ let obj=stage.others[i];
+ if(car.id!==COROLLA_DONOR||!car.active)return obj;
+ const corolla=car.variantId===COROLLA_ID;
+ if(corolla!==!!obj.userData.corollaTraffic){
+  obj.visible=false;obj.userData.releaseFleet?.();stage.scene.remove(obj);
+  if(stage.nextFleet===obj){stage.nextFleet=null;stage.nextLinked=false;stage.nextReflected=false}
+  obj=corolla?(stage.corollaRoot??=createTrafficCar(car.type,car.color,COROLLA_ID)):(stage.corollaDonorRoot??=createTrafficCar(car.type,car.color,COROLLA_DONOR));
+  obj.visible=false;stage.scene.add(obj);stage.others[i]=obj
+ }
+ if(corolla)obj.userData.setCorollaPaint?.(car.color);
+ return obj
+}
 export function createTrafficCar(type='sedan',color=0xc7c8c8,id) {
+  if(Number(id)===COROLLA_ID){
+   const obj=new T.Group();obj.userData.kind='sedan';obj.userData.length=COROLLA_MEASURE.length;obj.userData.width=COROLLA_MEASURE.width;
+   obj.userData.corollaTraffic=true;obj.userData.corollaPaint=color;contactShadow(obj,COROLLA_MEASURE.length,COROLLA_MEASURE.width);
+   return attachFleet(obj,id)
+  }
   if(Number(id)===34)return mintTraffic(contactShadow);
+  if(Number(id)===MAZDA_ID){
+   // Admission guarantees a real decoded source. No generic sedan fallback
+   // disguised as a Mazda, no translucent cabin or fabricated driver.
+   const obj=new T.Group();obj.userData.kind='sedan';obj.userData.length=MAZDA_MEASURE.length;obj.userData.width=MAZDA_MEASURE.width;
+   obj.userData.mazdaTraffic=true;obj.userData.mazdaPaint=color;contactShadow(obj,MAZDA_MEASURE.length,MAZDA_MEASURE.width);
+   return attachFleet(obj,id)
+  }
   if(type==='trolley')return attachFleet(attachTrafficDamage(createTrolley(id,contactShadow)),id,{wire:true});
   if(type==='paz'||type==='pazVector')return attachFleet(attachTrafficDamage(minibus(type,color,contactShadow)),id);
   const kind=Object.hasOwn(TYPES,type)?type:'sedan';

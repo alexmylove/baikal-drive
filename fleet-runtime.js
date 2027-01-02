@@ -6,9 +6,12 @@ import {parkHatch} from './park-hatch.js';
 import {parkMicra} from './park-micra.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from './vendor/addons/meshopt_decoder.module.js';
-import {actorPlates,mask18} from './traffic-ru.js';
+import {actorPlates,mask18,mazdaParkingPlate} from './traffic-ru.js';
+import {COROLLA_MEASURE,COROLLA_COLORS} from './corolla-spec.js';
+import {corollaSignal} from './corolla-signal.js';
+import {MAZDA_MEASURE,MAZDA_COLORS} from './mazda-spec.js';
 import files from './fleet-index.js';
-import {prepareTrafficOccupants} from './traffic-occupants.js';
+import {prepareTrafficOccupants,trafficPassenger} from './traffic-occupants.js';
 import {prepare,damage} from './traffic-damage.js';
 const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), cache=new Map();
 // Only the eight re-shaped Camry variants need a new cache key. Other fleet models stay warm.
@@ -30,7 +33,7 @@ const park0R19=new Set(['park0']);
 const park1R19=new Set(['park1']);
 const park2R19=new Set(['park2']);
 const r22Traffic=new Set(["19","21","27","30"]);
-const url=(id,k)=>new URL('assets/traffic-r4/'+files[id][k]+(String(id)==='9'||String(id)==='16'?'?v=r107-traffic':String(id)==='5'?'?v=r58-paz65':String(id)==='1'?'?v=r56-lc200':String(id)==='7'?'?v=r56-camry40':String(id)==='6'?'?v=r57-paz30':String(id)==='2'?'?v=r55-nexia':String(id)==='13'?'?v=r55-w463':String(id)==='4'?'?v=r108-fielder':String(id)==='3'?'?v=r114-van-id3':String(id)==='10'?'?v=r54-panel':String(id)==='27'&&Number(k)===2?'?v=r109-lc100-far':r22Traffic.has(String(id))?'?v=r22-rc1':park2R19.has(String(id))?'?v=park2-side-normal-r2':String(id)==='park1'&&Number(k)===2?'?v=park1-normal-seam-r2':park1R19.has(String(id))?'?v=r19park1':park0R19.has(String(id))?'?v=r19park0':String(id)==='20'?'?v=r70-vaz20':sevenR19.has(String(id))?'?v=r19seven':parkedR18.has(String(id))?'?v=r18park':String(id)==='18'?'?v=r119-delivery18':vanR18.has(String(id))?'?v=r19x250':genericBusR18.has(String(id))?'?v=r129-bus15':tramR18.has(String(id))?'?v=r18tram':vmzR18.has(String(id))?'?v=r18vmz':String(id)==='8'?'?v=r122-bus8':String(id)==='11'?'?v=r132-route11':vectorR18.has(String(id))?'?v=r20vector':pazR18.has(String(id))?'?v=r20paz':String(id)==='31'&&Number(k)===2?'?v=r68-id31-lod2':kopekR18.has(String(id))?'?v=r18kopek':sevenR17.has(String(id))?'?v=r17seven':String(id)==='14'&&Number(k)===2?'?v=leaf-rear-trim-r1':lacR17.has(String(id))?'?v=r17lac':suvR17.has(String(id))?'?v=r17suv':c5R16.has(String(id))?'?v=r16':String(id)==='17'?'?v=r116-taxi17':String(id)==='0'?'?v=r125-sedan0':xv40R15.has(String(id))?'?v=r15':'?v=r14'),import.meta.url).href;
+const url=(id,k)=>new URL('assets/traffic-r4/'+files[id][k]+(String(id)==='36'?'?v=corolla-e180-source-final-16529fe3':String(id)==='35'?'?v=mazda6-rc2-02c1e404':String(id)==='9'||String(id)==='16'?'?v=r107-traffic':String(id)==='5'?'?v=r58-paz65':String(id)==='1'?'?v=r56-lc200':String(id)==='7'?'?v=r56-camry40':String(id)==='6'?'?v=r57-paz30':String(id)==='2'?'?v=r55-nexia':String(id)==='13'?'?v=r55-w463':String(id)==='4'&&Number(k)<2?'?v=r108-fielder-front-grille-r2':String(id)==='4'?'?v=r108-fielder':String(id)==='3'?'?v=r114-van-id3':String(id)==='10'?'?v=r54-panel':String(id)==='27'&&Number(k)===2?'?v=r109-lc100-far-metallic-r1':r22Traffic.has(String(id))?'?v=r22-rc1':park2R19.has(String(id))?'?v=park2-side-normal-r2':String(id)==='park1'&&Number(k)===2?'?v=park1-normal-seam-r2':park1R19.has(String(id))?'?v=r19park1':park0R19.has(String(id))?'?v=r19park0':String(id)==='20'?'?v=r70-vaz20':sevenR19.has(String(id))?'?v=r19seven':parkedR18.has(String(id))?'?v=r18park':String(id)==='18'?'?v=r119-delivery18':vanR18.has(String(id))?'?v=r19x250':genericBusR18.has(String(id))?'?v=r129-bus15':tramR18.has(String(id))?'?v=r18tram':vmzR18.has(String(id))?'?v=r18vmz':String(id)==='8'?'?v=r122-bus8':String(id)==='11'?'?v=r132-route11':vectorR18.has(String(id))?'?v=r20vector':pazR18.has(String(id))?'?v=r20paz':String(id)==='31'&&Number(k)===2?'?v=r68-id31-lod2':kopekR18.has(String(id))?'?v=r18kopek':sevenR17.has(String(id))?'?v=r17seven':String(id)==='14'&&Number(k)===2?'?v=leaf-rear-trim-r1':lacR17.has(String(id))?'?v=r17lac':suvR17.has(String(id))?'?v=r17suv':c5R16.has(String(id))?'?v=r16':String(id)==='17'?'?v=r116-taxi17':String(id)==='0'?'?v=r125-sedan0':xv40R15.has(String(id))?'?v=r15':'?v=r14'),import.meta.url).href;
 const mobile=!!globalThis.document?.documentElement?.hasAttribute?.('data-mobile');
 // A live mesh borrows geometry and maps from the GLB. Only close bitmap
 // sources on final eviction, never on a WebGL context reset.
@@ -107,9 +110,9 @@ function pumpDesktop(){while(desktopLoads<2&&desktopQueue.length){const job=desk
 function fetchDesktop(name,urgent,controlled){if(!desktopTier&&!controlled)return fetchDesktopModel(name,urgent);
  return new Promise((resolve,reject)=>{const job={name,urgent,controlled,resolve,reject};if(urgent)desktopQueue.unshift(job);else desktopQueue.push(job);pumpDesktop()})}
 function load(id,k){
- const name=url(id,k),tracked=licensedDetail.has(String(id)),controlled=detailedBoost(id);
+ const name=url(id,k),tracked=licensedDetail.has(String(id)),controlled=detailedBoost(id)||String(id)==='36';
  if(!cache.has(name))cache.set(name,fetchDesktop(name,String(id)==='19'&&k===(promotedImpreza()?0:1),controlled).then(g=>{
-  g.scene.updateMatrixWorld(true);if(tracked)decodedDetail.set(name,g.scene);detailRetryAt.delete(name);return g.scene
+  g.scene.updateMatrixWorld(true);if(tracked)decodedDetail.set(name,g.scene);detailRetryAt.delete(name);if(String(id)==='9'&&k===1)primeCorolla();return g.scene
  }).catch(e=>{cache.delete(name);if(String(id)!=='19')detailRetryAt.set(name,performance.now()+8000);throw e}));return cache.get(name)
 }
 // Reuse the normal decoded-template cache rather than retaining another asset.
@@ -135,6 +138,53 @@ export function waitFirstDetailedFleet(cars,station,ms=1600){
 // interpret a warm HTTP response as a drawable mesh. Auto uses the startup GPU
 // hint, not transient frame-pressure changes, to choose this one hero traffic car.
 let fleetStyle='auto',fleetHint=0,imprezaPin=null,imprezaRetryAt=0;
+// This optional heavy source is admitted only on strong desktop High. Both
+// real middle and far meshes must decode sequentially after the old donor. Constrained profiles never
+// request it. One failed pair shares an 8s retry, like the existing fleet.
+const corollaStrong=()=>!mobile&&desktopTier===0&&(fleetStyle==='high'||fleetStyle==='auto'&&fleetHint===0);
+let corollaPin=null,corollaRetryAt=0;
+function primeCorolla(){
+ if(!corollaStrong()||!decodedDetail.has(url('9',1)))return null;
+ if(corollaPin)return corollaPin;
+ if(performance.now()<corollaRetryAt)return null;
+ const p=corollaPin={models:[],ready:false,high:null};
+ p.promise=load('36',1).then(model=>{p.models[1]=model;return load('36',2)}).then(model=>{p.models[2]=model;p.ready=true;return true}).catch(()=>{
+  if(corollaPin===p){corollaPin=null;corollaRetryAt=performance.now()+8000}return false
+ });return p
+}
+export const readyCorolla=()=>!!primeCorolla()?.ready;
+function primeCorollaHigh(){
+ const p=corollaPin;if(!corollaStrong()||!p?.ready||p.models[0]||p.high||retryDetail('36',0))return;
+ p.high=load('36',0).then(model=>p.models[0]=model).catch(()=>null).finally(()=>p.high=null)
+}
+
+// A single bounded pin for the optional authored Mazda's same-source LOD1+2.
+// No alternate physical or parked placement is admitted until BOTH genuine
+// meshes decode. Mobile never requests LOD0. Use the existing shared loader
+// and leases/retry window rather than a second texture/asset pipeline.
+let mazdaPin=null,mazdaRetryAt=0;
+function primeMazda(){
+ if(mazdaPin)return mazdaPin;
+ if(performance.now()<mazdaRetryAt)return null;
+ const p=mazdaPin={models:[],leases:[],ready:false,promise:null,high:null};
+ p.promise=Promise.all([1,2].map(k=>{
+  const lease=mobile?borrow('35',k):null;if(lease)p.leases.push(lease);
+  return (lease?.promise??load('35',k)).then(model=>{
+   if(!model)throw Error('optional Mazda decode cancelled');p.models[k]=model;return model
+  })
+ })).then(()=>{p.ready=true;return true}).catch(()=>{
+  for(const lease of p.leases)lease.release();p.leases.length=0;
+  if(mazdaPin===p){mazdaPin=null;mazdaRetryAt=performance.now()+8000}
+  return false
+ });
+ return p
+}
+export const readyMazda=()=>!!primeMazda()?.ready;
+function primeMazdaHigh(){
+ const p=mazdaPin;if(!p?.ready||mobile||desktopTier!==0||p.models[0]||p.high||retryDetail('35',0))return;
+ p.high=load('35',0).then(model=>p.models[0]=model).catch(()=>null).finally(()=>p.high=null)
+}
+
 function promotedImpreza(){
  return mobile?fleetStyle==='high':fleetStyle==='high'||fleetStyle==='medium'||fleetStyle==='auto'&&fleetHint===0;
 }
@@ -155,7 +205,7 @@ function primeImpreza(){
  return p
 }
 export function setFleetDetail(style,hint=desktopTier){
- fleetStyle=style;fleetHint=hint??desktopTier;primeImpreza()
+ fleetStyle=style;fleetHint=hint??desktopTier;primeImpreza();primeMazda();primeCorolla()
 }
 // Wait for ONE model behind the loading screen, in parallel with the world,
 // never during driving. On timeout admit this optional actor at its next normal
@@ -165,6 +215,8 @@ export function waitFirstImpreza(ms=1600){
  let timer;return Promise.race([p.promise.then(Boolean),new Promise(ok=>timer=setTimeout(()=>ok(false),ms))]).finally(()=>clearTimeout(timer))
 }
 export function canSpawnFleet(id){
+ if(String(id)==='36')return readyCorolla();
+ if(String(id)==='35')return readyMazda();
  if(String(id)==='19')return !!primeImpreza()?.model;
  if(!detailedBoost(id)||decodedDetail.has(url(id,1))||retryDetail(id,1))return true;
  primeDetailed(id);
@@ -193,7 +245,7 @@ const lamps=/^(?:Headlights|TailLights|IndicatorL|IndicatorR)$/;
 // Some R6 lamps combine their two lenses in one mesh without indicator
 // materials. Reserve the outside of each actual lens. No new geometry,
 // draw calls or spot lights. Quantized positions are in mesh-local units.
-function signalSection(mesh,turn){
+function signalSection(mesh,turn,redLensOnly=false){
  const g=mesh.geometry,m=mesh.material;
  if(!g.boundingBox)g.computeBoundingBox();
  const {min,max}=g.boundingBox;
@@ -207,12 +259,18 @@ function signalSection(mesh,turn){
   shader.vertexShader='uniform vec2 lensSpan; varying float lensX;\n'+shader.vertexShader.replace(
    '#include <begin_vertex>','#include <begin_vertex>\nlensX=(position.x-lensSpan.x)*lensSpan.y;');
   shader.fragmentShader='uniform float flashSide; varying float lensX;\n'+shader.fragmentShader.replace(
-   '#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+   '#include <emissivemap_fragment>',`#include <emissivemap_fragment>${redLensOnly?`
+    #ifdef USE_EMISSIVEMAP
+    // Existing Mazda rear atlas has clear chambers as well as red lenses.
+    // Reuse the sampled texture; neutral glass is not a brake/tail emitter.
+    float redLensChroma=(emissiveColor.r-max(emissiveColor.g,emissiveColor.b))/max(emissiveColor.r,.0001);
+    totalEmissiveRadiance*=smoothstep(.20,.45,redLensChroma);
+    #endif`:''}
     float amber=smoothstep(.845,.862,lensX*flashSide);
     totalEmissiveRadiance=mix(totalEmissiveRadiance,vec3(2.75,.80,.015),amber);
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.83,.21,.012),amber);`);
  };
- m.customProgramCacheKey=()=>'integrated-lens-r6'
+ m.customProgramCacheKey=()=>redLensOnly?'integrated-lens-mazda-red-mask-r1':'integrated-lens-r6'
 }
 // Some R6 models have side repeaters but no signal visible through
 // one end of the body. Use the outer section of the paired lens there.
@@ -236,9 +294,9 @@ function excludeBadge(n){
  m.customProgramCacheKey=()=>'saloon-outer-r13'
 }
 function instantiate(template,id,level){
- const body=template.clone(true),wheels=[],doors=[],lights=[],skins=[],privateMats=new Map(),collectors=[];
+ const body=template.clone(true),wheels=[],doors=[],lights=[],skins=[],privateMats=new Map(),collectors=[],paints=id==='35'?[]:null,corolla=id==='36'?{paints:[],turn:{value:0}}:null;
  body.updateMatrixWorld(true);body.traverse(n=>{
-  if(/^Wheel_/.test(n.name)){
+  if((corolla?/^Wheel_(?:FL|FR|RL|RR)$/:/^Wheel_/).test(n.name)){
    // Steering about the vertical kingpin precedes spin about the wheel axle.
    if(n.name==='Wheel_FL'||n.name==='Wheel_FR')n.rotation.order='YXZ';
    wheels.push(n)
@@ -248,26 +306,34 @@ function instantiate(template,id,level){
   if(!n.isMesh)return;
   n.castShadow=!n.material.transparent;n.receiveShadow=true;n.userData.keep=true;
   if(id==='18'&&n.material.name==='Trim')n.geometry=mask18(n.geometry,level);
-  if(n.material.name==='Paint')skins.push([n,n.geometry,n.matrixWorld.clone()]);
+  if(n.material.name==='Paint'){
+   if(paints){n.material=n.material.clone();paints.push(n.material)}
+   if(corolla){n.material=n.material.clone();corolla.paints.push(n.material)}
+   skins.push([n,n.geometry,n.matrixWorld.clone()])
+  }
+  // Keep the original dark mounting frame; only the authored white blank is replaced.
+  if(corolla&&n.material.name==='Material.010'&&/^(?:PlateFront|PlateRear)$/.test(n.parent?.name||''))n.visible=false;
+  if(corolla)corollaSignal(n,corolla.turn);
+
   if(lamps.test(n.material.name)){
    if(!privateMats.has(n.material)){const m=n.material.clone();m.emissive.set(m.name==='Headlights'?0xfff1d0:m.name==='TailLights'?0xec2212:0xff9300);privateMats.set(n.material,m);lights.push(m)}
    n.material=privateMats.get(n.material)
   }
  });
  let flash=null;
- const both=lights.length===2||combined.has(id);
+ const both=!corolla&&(lights.length===2||combined.has(id));
  const front=both||frontOnly.has(id),back=both||rearOnly.has(id);
  if(front||back){
   flash={value:0};
   body.traverse(n=>{
    if(!n.isMesh||!lights.includes(n.material))return;
    const name=n.material.name;
-   if((front&&name==='Headlights')||(back&&name==='TailLights'))signalSection(n,flash);
+   if((front&&name==='Headlights')||(back&&name==='TailLights'))signalSection(n,flash,id==='35'&&name==='TailLights');
    if(name==='IndicatorR'&&classic.has(id))excludeBadge(n)
   })
  }
  skipHiddenMatrices(body);
- return {body,wheels,doors,lights,skins,collectors,flash,dents:null}
+ return {body,wheels,doors,lights,skins,collectors,flash,dents:null,...(paints?{paints}:{}),...(corolla?{corolla}:{})}
 }
 function setHits(v,marks,length,width){
  if(v.dents===marks)return;v.dents=marks;
@@ -305,6 +371,7 @@ export function attachFleet(root,id,{wire=false}={}){
  function applyLamps(){
   const [brake,low,turn,running]=lighting;
   if(live.flash)live.flash.value=Math.sign(turn||0);
+  if(live.corolla)live.corolla.turn.value=Math.sign(turn||0);
   for(const m of live.lights){
    if(m.name==='TailLights')m.emissiveIntensity=brake?2.45:low?.27:running?.22:.06;
    else if(m.name==='Headlights')m.emissiveIntensity=low?1.62:running?.92:.145;
@@ -335,7 +402,7 @@ export function attachFleet(root,id,{wire=false}={}){
   centerSteer=a;
   // Approximate half track (vehicle width minus the tyre inset). Positive dynamics
   // steering is a right turn; the visual nose is -Z, hence a negative Three yaw.
-  const tan=Math.tan(a),halfTrack=Math.max(.35,(data.width||1.8)*.5-.12);
+  const tan=Math.tan(a),halfTrack=id==='36'?COROLLA_MEASURE.halfTrack:id==='35'?MAZDA_MEASURE.halfTrack:Math.max(.35,(data.width||1.8)*.5-.12);
   leftYaw=-Math.atan2(tan,1+halfTrack/base*tan);
   rightYaw=-Math.atan2(tan,1-halfTrack/base*tan);
  }
@@ -363,14 +430,24 @@ export function attachFleet(root,id,{wire=false}={}){
   applyLamps()
   setHits(live,marks,data.length||12,data.width||2.5);
  }
- let cabinDistance=Infinity;
+ let cabinDistance=Infinity,passengerSeat=true,passengerActor=NaN,passengerService=NaN,passengerFactor=NaN;
+ function updatePassenger(car){
+  if(id!=='26'||!car||passengerActor===car.id&&passengerService===car.service&&passengerFactor===car.factor)return;
+  const seat=trafficPassenger(car);if(seat===null)return;
+  passengerActor=car.id;passengerService=car.service;passengerFactor=car.factor;
+  passengerSeat=seat;live?.occupants?.setPassenger(seat)
+ }
  function updateCabin(d){cabinDistance=d;live?.occupants?.update(d,mobile||desktopTier===2)}
  function show(k,bridge=false){
   if(k!==wanted&&!bridge||!versions[k]||live===versions[k])return;
   if(live){live.occupants?.show(false);live.body.visible=false;live.body.matrixWorldAutoUpdate=false;}
   for(const n of original)if(n.name!=='Contact'&&!(wire&&wireNames.includes(n.name)))n.visible=false;
-  live=versions[k];setPlate(k);data.fleetLoading=false;live.body.matrixWorldAutoUpdate=true;live.body.visible=true;data.fleetLOD=k;data.fleetId=id;keepState()
-  if(k<2&&!live.occupantsPrepared){live.occupantsPrepared=true;live.occupants=prepareTrafficOccupants(live.body,id)}
+  live=versions[k];setPlate(k);data.fleetLoading=false;live.body.matrixWorldAutoUpdate=true;live.body.visible=true;data.fleetLOD=k;data.fleetId=id;
+  if(id==='35')for(const paint of live.paints)paint.color.setHex(data.mazdaPaint??MAZDA_COLORS[0]);
+  if(live.corolla)for(const m of live.corolla.paints)m.color.setHex(data.corollaPaint??COROLLA_COLORS[0]);
+  keepState()
+  if(k<2&&!live.occupantsPrepared){live.occupantsPrepared=true;live.occupants=prepareTrafficOccupants(live.body,id,passengerSeat)}
+  if(id==='26')live.occupants?.setPassenger(passengerSeat);
   live.occupants?.update(cabinDistance,mobile||desktopTier===2)
  }
  function installDesktop(k,template){
@@ -386,6 +463,17 @@ export function attachFleet(root,id,{wire=false}={}){
   const lead=high?Math.min(96,Math.abs(speed||0)*2):0;
   const promoted=id==='19'&&promotedImpreza(),boost=detailedBoost(id);
   const k=id==='19'?imprezaLevel(d,wanted):high?(d<(wanted===0?26:24)?0:d<(wanted===1?245:220)+lead*.5?1:2):desktopTier===2?(d<(wanted===1?20:14)?1:2):desktopTier===1?(d<(wanted===1?39:28)?1:2):wanted===0&&d<26?0:wanted===1&&d>21&&d<79?1:wanted===2&&d>69?2:d<24?0:d<75?1:2;
+  if(id==='36'&&corollaPin?.ready){
+   // A previous High admission remains genuinely drawable through a preset
+   // change. Use already-decoded fine/far tiers; do not request new High assets.
+   const strong=corollaStrong(),q=strong?k:d<(wanted===1?39:28)?1:2;
+   // At speed, decode the same authored near body before crossing the unchanged 24 m tier.
+   if(strong&&q===1&&lead>0&&d<24+lead)primeCorollaHigh();
+   wanted=q;if(versions[q]){show(q);return}
+   const t=corollaPin.models[q];if(t){installDesktop(q,t);show(q);return}
+   if(!live){installDesktop(1,corollaPin.models[1]);show(1,true)}
+   if(q===0)primeCorollaHigh();return
+  }
   // Begin the next mesh download before crossing an LOD boundary.
   // Keep the outgoing car and its marks until the correctly posed mesh exists.
   if(promoted&&k===2&&d<390&&!versions[1]&&!pending.has(1))load(id,1).catch(()=>{});
@@ -397,6 +485,13 @@ export function attachFleet(root,id,{wire=false}={}){
    if(id!=='19'&&!desktopTier&&k===1&&d<34&&!versions[0]&&!pending.has(0)&&!retryDetail(id,0))load(id,0).catch(()=>{})
   }
   wanted=k;if(versions[k]){show(k);return}
+  if(id==='35'&&mazdaPin?.ready){
+   const model=mazdaPin.models[k];
+   if(model){installDesktop(k,model);show(k);return}
+   // High0 may still be cold; retain the exact same authored car at LOD1.
+   if(!live){const pk=1;installDesktop(pk,mazdaPin.models[pk]);show(pk,true)}
+   if(k===0)primeMazdaHigh()
+  }
   if(boost){
    const ready=decodedDetail.get(url(id,k));
    if(ready){installDesktop(k,ready);show(k);return}
@@ -408,6 +503,8 @@ export function attachFleet(root,id,{wire=false}={}){
    else if(!live&&versions[2])show(2,true)
    if(retryDetail(id,k))return
   }
+  // Camry ID 0 can cross the middle threshold before LOD2 arrives.
+  if(high&&id==='0'&&k===1&&!live&&versions[2])show(2,true);
   if(heroRetry&&imprezaPin?.model&&(imprezaPin.k===k||!live)){
    // The exact Subaru is already decoded before simulated admission. First
    // sight may be in the middle or far band; don't wait on that second mesh
@@ -438,6 +535,7 @@ export function attachFleet(root,id,{wire=false}={}){
    if(!live)return;
    live.occupants?.dispose();live.body.removeFromParent();
    for(const [mesh,src] of live.skins)if(mesh.geometry!==src)mesh.geometry.dispose();
+   for(const paint of live.paints??[])paint.dispose();
    if(replacing)previousLights=live.lights;
    else for(const m of live.lights)m.dispose();
    live.lease.release();versions[data.fleetLOD]=null;live=null
@@ -454,6 +552,11 @@ export function attachFleet(root,id,{wire=false}={}){
    const k=id==='19'?imprezaLevel(d,wanted):d<(wanted===1?43:36)?1:2;
    if(wanted!==k){request?.release();request=null;pending.clear();wanted=k;retryAt=0}
    if(request||data.fleetLOD===k||performance.now()<retryAt||(id!=='19'&&retryDetail(id,k)))return;
+   if(id==='35'&&mazdaPin?.ready&&mazdaPin.models[k]){
+    const v=instantiate(mazdaPin.models[k],id,k);v.lease=borrow(id,k);
+    discard(true);hooks.setDents?.(null);versions[k]=v;v.body.name='fleet-r4/'+id+'/LOD'+k;
+    root.add(v.body);show(k);return
+   }
    if(id==='19'&&!live&&imprezaPin?.model&&imprezaPin.k!==k){
     // Share the already-decoded pinned asset, not a second download. This
     // short-lived visual lease follows normal mobile discard/release rules.
@@ -487,8 +590,16 @@ export function attachFleet(root,id,{wire=false}={}){
    }))
   }
  }else data.setDistance=(d,speed)=>{setPlate.distance?.(d);if(!live)hooks.setDistance?.(d);distance(d,speed)};
+ if(id==='35')data.setPaint=color=>{
+  if(data.mazdaPaint===color)return;data.mazdaPaint=color;
+  for(const v of versions)if(v?.paints)for(const m of v.paints)m.color.setHex(color)
+ };
+ if(id==='36')data.setCorollaPaint=color=>{
+  if(data.corollaPaint===color)return;data.corollaPaint=color;
+  for(const v of versions)if(v?.corolla)for(const m of v.corolla.paints)m.color.setHex(color)
+ };
  data.firstFleet=()=>live?null:pending.get(wanted);
- data.setTravel=(m,car)=>{meters=m;rack(m,car);if(live)poseWheels();else fallbackPose()};
+ data.setTravel=(m,car)=>{meters=m;updatePassenger(car);rack(m,car);if(live)poseWheels();else fallbackPose()};
  data.setDoor=o=>{open=o;if(live)for(const d of live.doors)d.rotation.y=(d.name.endsWith('_A')?-1:1)*o*1.22;else hooks.setDoor?.(o)};
  data.setLights=(b,on,t,run=false)=>{
   if(live&&lighting[0]===b&&lighting[1]===on&&lighting[2]===t&&lighting[3]===run)return;
@@ -497,6 +608,49 @@ export function attachFleet(root,id,{wire=false}={}){
  };
  data.setDents=next=>{marks=next??null;if(live)setHits(live,marks,data.length||12,data.width||2.5);else hooks.setDents?.(next)};
  return root
+}
+// Optional, exactly two measured dry-fit existing row slots use the same
+// ready textured source as the moving Mazda. No generic parked LOD change.
+export function parkMazda(parent,items){
+ if(!items.length)return;
+ const p=mazdaPin;if(!p?.ready)throw Error('Mazda parking selected without decoded source');
+ const point=new T.Vector3(),eye=new T.Vector3();
+ for(const row of items){
+  const root=new T.LOD();root.name='Parked · Mazda6 35';root.matrixAutoUpdate=false;
+  root.matrix.copy(row.matrix);root.matrixWorldNeedsUpdate=true;parent.add(root);
+  const versions=[],privatePaint=[],plate=mazdaParkingPlate(root,row.matrix);
+  let live=-1,disposed=false;
+  function show(k){
+   if(k===live)return;
+   if(!versions[k]){
+    const model=p.models[k];if(!model)return;
+    const body=model.clone(true);body.name='Parked traffic/35/LOD'+k;body.traverse(n=>{
+     if(!n.isMesh)return;n.userData.keep=true;n.receiveShadow=true;n.castShadow=!mobile&&!desktopTier&&k===0;
+     if(n.material.name==='Paint'){n.material=n.material.clone();n.material.color.setHex(row.tint);privatePaint.push(n.material)}
+    });
+    versions[k]=body;root.add(body);body.updateWorldMatrix(true,true)
+   }
+   for(let i=0;i<versions.length;i++)if(versions[i])versions[i].visible=i===k;
+   live=k
+  }
+  show(2);plate.set(2,Infinity);
+  root.update=function(camera){
+   if(disposed)return;root.getWorldPosition(point);camera.getWorldPosition(eye);const d=point.distanceTo(eye);
+   const high=!mobile&&desktopTier===0;
+   // Reuse High parking's speed lookahead for the already-authorized Mazda near source.
+   // Keep the existing drawn LOD boundaries and shared retry/cache lease unchanged.
+   const lead=high?Math.max(0,Math.min(96,camera.userData.parkLead||0)):0;
+   if(lead&&d>=24&&d<24+lead&&!p.models[0])primeMazdaHigh();
+   let k=high?(d<(live===0?28:24)?0:d<(live===1?238:220)?1:2):
+    mobile||desktopTier===2?(d<(live===1?17:14)?1:2):(d<(live===1?36:28)?1:2);
+   if(k===0&&!p.models[0]){primeMazdaHigh();k=1}
+   show(k);plate.set(live,d)
+  };
+  root.updateWorldMatrix(true,false);
+  const cleanup=()=>{if(disposed)return;disposed=true;for(const m of privatePaint)m.dispose();plate.dispose();
+   root.removeEventListener('sector-dispose',cleanup);root.removeEventListener('removed',cleanup)};
+  root.addEventListener('sector-dispose',cleanup);root.addEventListener('removed',cleanup)
+ }
 }
 // Parked rows keep instancing. Shared GLB meshes are baked once per tier;
 // instance matrices and colours vary per bay. Preserve the native plate batch.

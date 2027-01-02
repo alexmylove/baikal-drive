@@ -468,6 +468,7 @@ export class Walk {
   if(this.seated&&(code==='Escape'||code==='KeyP')){this.seated=false;return}
   if(code==='KeyC')return;
   if(code==='KeyE'||code==='Digit5')this.follow(true);
+  if(code==='KeyP'&&this.path&&!this.backIn)return this.sitPath?this.rest():this.follow(false);
   if(code==='KeyP')this.atWater?this.shot():this.follow(false);
   if(code==='KeyX'){this.shoot=false;this.puffDue=false;pack.putOut()}
   if(code==='KeyG'){
@@ -599,7 +600,10 @@ export class Walk {
    }
    theta=Math.atan2(q.x-p.x,p.z-q.z);
    this.yaw=nav?guideTurn(this.yaw,guideAhead(p,this.path,theta),nav,'head',dt,1.65,5.2):damp(this.yaw,theta,7.8,dt);
-   this.pitch=mix(this.pitch,s?-.47:-.14,1-Math.exp(-dt*(nav?3.2:5)));
+   // Ease the guided stair pitch target through both landings.
+   let aim=s?-.47:-.14;
+   if(guideRun)aim=nav.pitchAim=mix(nav.pitchAim??aim,aim,1-Math.exp(-dt*9));
+   this.pitch=mix(this.pitch,aim,1-Math.exp(-dt*(nav?3.2:5)));
    mag=1
   }
   // The head still follows the mouse immediately; the planted body brakes
@@ -674,6 +678,20 @@ export class Walk {
   const yaw=c.heading+this.side*(1.145*smooth(u,.06,.858)+.42*dip);
   cam.rotation.set(-.159-.284*dip,-(entering?damp(this.startYaw,yaw,5.55,a):yaw),-this.side*.079*dip,'YXZ');
   cam.fov=71-5*stand;cam.near=.016;
+  // While the eye is still at the seat, carry the cabin's actual
+  // body pitch/roll and neutral driver lens into the existing turn.
+  // Decay only that correction before the eye begins to leave the cabin.
+  const seatMatch=1-smooth(u,0,.595);
+  if(seatMatch>0){
+   const standingNeutral=new T.Quaternion().setFromEuler(new T.Euler(-.159,-c.heading,0,'YXZ'));
+   const cabin=jet.body.getWorldQuaternion(new T.Quaternion());
+   cabin.multiply(new T.Quaternion().setFromAxisAngle(new V(1,0,0),-.152));
+   if(cam.aspect<.9)cabin.multiply(new T.Quaternion().setFromAxisAngle(new V(0,1,0),-.138));
+   const correction=cabin.multiply(standingNeutral.invert());
+   cam.quaternion.premultiply(new T.Quaternion().slerp(correction,seatMatch));
+   const cabinFov=cam.aspect<.9?82:cam.aspect>1.55?68.5:72.5;
+   cam.fov+=(cabinFov-71)*seatMatch;
+  }
   if(entering){
    if(a>1.17)jet.setCockpit(true);
    if(a>1.57)jet.state.doorTargets[this.slot]=0;

@@ -92,7 +92,7 @@ export function createMotorist(parent,m){
   const root=group(parent,'Seated driver');
   const rig=human(root,m,true),{pelvis,chest,head,collar,limbs,gear}=rig;
   pelvis.position.copy(rest);chest.position.copy(rest);
-  let lateral=0,long=0,yaw=0,age=0,brake=0,throttle=0,inside=false;
+  let lateral=0,long=0,yaw=0,age=0,brake=0,throttle=0,inside=false,sleeveDt=0;
   const shoulderGap=new V(),goal=new V(),armAxis=new V();
   const wristDirection=new V();
   // A spherical shoulder joint and a hinged elbow. The elbow is confined
@@ -136,6 +136,9 @@ export function createMotorist(parent,m){
   const ends=limbs.map(()=>({joint:new V(),bend:new V()}));
   const tangent=[new V(),new V()],between=new V();
   function fit(){
+    // Accessory grips may refit in the same frame; spend the existing
+    // pose time only once, while both wrist positions remain immediate.
+    const dt=sleeveDt;sleeveDt=0;
     for(let i=0;i<2;i++)ends[i].joint.copy(limbs[i].elbow);
     // Keep the sleeve shells separated at the closest points of the
     // forearms. The wrists are hard contacts; all correction goes into
@@ -164,11 +167,12 @@ export function createMotorist(parent,m){
       shoulderGap.subVectors(l.socket,joint).normalize().multiplyScalar(.043);
       bend.copy(l.socket).add(shoulderGap);
       bend.x-=l.side*.016;
-      l.arm.pose(bend,joint,l.wrist);
+      l.arm.pose(bend,joint,l.wrist,dt);
       l.solvedElbow=joint;
     }
   }
   function posture(c,dt,cockpit,recoil,side){
+    sleeveDt=dt;
     const q=blend(9.6,dt);
     inside=cockpit;age+=dt;
     lateral=mix(lateral,clamp((c.lateralAccel||0)*.112,-1,1),q);

@@ -60,10 +60,12 @@ export function parkHatch(parent,items,load,borrow,mobile,retryShared=()=>false)
  const eye=new T.Vector3(),world=new T.Vector3();let previous=2;
  lod.update=function(camera){
   this.getWorldPosition(world);camera.getWorldPosition(eye);const d=eye.distanceTo(world),q=mobile?2:desktopTier;
-  const a=202+radius,b=340+radius,mid=102+radius;
+  const a=202+radius,b=340+radius,mid=102+radius,lead=camera.userData.parkLead||0;
   const target=q>=2?2:q===1?(d<mid*(previous===1?1.09:1)?1:2):d<a*(previous===0?1.08:1)?0:d<b*(previous===1?1.08:1)?1:2;
-  if(q<2&&d<b+72)request(1);if(q===0&&d<a+65)request(0);if(target!==2)request(target);if(d<(q>=2?125:430)+radius)request(2);
-  const selected=groups[target]?.userData.ready?target:target===0&&groups[1]?.userData.ready?1:2;previous=target;
+  if(q<2&&d<b+72+(q===0?lead:0))request(1);if(q===0&&d<a+65+lead)request(0);if(target!==2)request(target);if(d<(q>=2?125:430)+radius+(q===0?lead:0))request(2);
+  // Keep a complete finer mesh if the outgoing range is still cold.
+  const selected=groups[target]?.userData.ready?target:
+   q===0&&groups[1]?.userData.ready?1:q===0&&groups[0]?.userData.ready?0:2;previous=target;
   groups.forEach((g,k)=>g.visible=k===selected);
   const shellOnly=!groups[2].userData.ready||d>(q>=2?135:430)+radius;plates(d>130+radius?-1:selected===2&&shellOnly?3:selected);for(const m of groups[2].children)m.visible=m===bridge?shellOnly:!shellOnly
  };

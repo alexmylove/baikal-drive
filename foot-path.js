@@ -33,7 +33,21 @@ export function ground(sim,x,z,p,linear=false,referenceY=sim.car.height){
  if(level!=null)return level;
  if(s>71812&&s<72117.1&&d>7&&d<p.bank+.4)return 3.315;
  if(s>72050&&s<72117.1&&d>=-10&&d<=7)return 3.315;
- const floor=r.surface(x,z,referenceY,s).height;
+ let floor=r.surface(x,z,referenceY,s).height;
+ // Only the two existing right curb cap quads at the m3140 zebra.
+ // Their real Float32 top spans a small unregistered gap in the foot
+ // floor; the unchanged vehicle surface and collision objects stay separate.
+ if(s>3137.5&&s<3142.5&&d>6.65&&d<7.15){
+  for(const a of r.contacts?.sectors?.get(12)?.crossing3140Foot??[]){
+   for(const [b,c] of [[3,6],[6,9]]){
+    const dx=x-a[0],dz=z-a[2],ux=a[b]-a[0],uz=a[b+2]-a[2],vx=a[c]-a[0],vz=a[c+2]-a[2];
+    const det=ux*vz-uz*vx;
+    if(Math.abs(det)<.0006)continue;
+    const u=(dx*vz-dz*vx)/det,v=(ux*dz-uz*dx)/det;
+    if(u>=0&&v>=0&&u+v<=1)floor=Math.max(floor,a[1]+u*(a[b+1]-a[1])+v*(a[c+1]-a[1]))
+   }
+  }
+ }
  // Broad phase only. The existing sidewalk triangles define the edge.
  if(s>66581.8&&s<66586.3&&d< -3.9&&d> -6.2)
   return r.contacts?.landingGround?.(x,z,floor)??floor;

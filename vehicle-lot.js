@@ -3,7 +3,8 @@
 // opaque paint/interior/wheels, then transparent glazing.
 import {emitParkedTraffic} from './parked-traffic.js';
 import {hatchSlot} from './park-hatch.js';
-import {parkFleet} from './fleet-runtime.js';
+import {parkFleet,parkMazda} from './fleet-runtime.js';
+import {MAZDA_ID,MAZDA_MEASURE} from './mazda-spec.js';
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {vehiclePattern,TYPES,inset} from './vehicle-fleet.js';
@@ -67,7 +68,7 @@ function pattern(kind,level){
 const v=new T.Vector3(),euler=new T.Euler(),quat=new T.Quaternion(),scale=new T.Vector3();
 export function parked(b,origin,yaw,grade,bank,style,tint,reg,uv){
   if(style===5||style===0&&hatchSlot(origin[0],origin[2]))style=4;
-  const [kind,length,w,height]=entries[style],[L,W,H]=TYPES[kind];
+  const [kind,length,w,height]=style===MAZDA_ID?['sedan',MAZDA_MEASURE.length,MAZDA_MEASURE.width*.5,MAZDA_MEASURE.height]:entries[style],[L,W,H]=TYPES[kind];
   euler.set(Math.atan(grade),-yaw,Math.atan(bank),'YXZ');
   const matrix=new T.Matrix4().compose(v.fromArray(origin),quat.setFromEuler(euler),scale.set(w/W,height/H,length/L));
   b.parked.push({kind,style,matrix:new T.Matrix4().compose(v,quat,new T.Vector3(1,1,1)),tint,roofY:origin[1]+matrix.elements[5]*H});
@@ -85,6 +86,7 @@ export function parkingInstances(parent,placements){
   return {shape:v.style,matrix:v.matrix.clone().scale(new T.Vector3(2*w,height,length)),tint:v.tint}
  });
  emitParkedTraffic(parent,ordinary);
+ parkMazda(parent,placements.filter(v=>v.style===MAZDA_ID));
  // This actual moving-fleet compact hatch already has a stationary adapter.
  return parkFleet(parent,placements.filter(v=>v.style===4),()=>[])
 }

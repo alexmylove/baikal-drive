@@ -158,11 +158,13 @@ export function createGull(scene){
   if(t<16.5){
    const settle=glide(t,10.2,16.5),depth=mix(1.86,3.54,glide(t,2.15,10.6));
    const lens=cam.projectionMatrix.elements;
-   const x=.30+.72*(1-glide(t,0,5.5))+.023*Math.sin(t*.77);
-   const y=-.12-.81*(1-glide(t,0,5.2))+.18*glide(t,4,9)+.029*Math.sin(t*.73);
+   // Begin fully outside the lower-right lens; enter with a longer,
+   // deliberate glide while the camera gains speed on the breath.
+   const x=.30+1.19*(1-glide(t,1.5,10.7))+.023*Math.sin(t*.77);
+   const y=-.12-1.30*(1-glide(t,1.2,10.2))+.18*glide(t,6,12)+.029*Math.sin(t*.73);
    displacement.set(mix(depth*x/lens[0],displacement.x,settle),
     mix(depth*y/lens[5]+bob,displacement.y,settle),-mix(depth,dist,settle));
-   approach=1-glide(t,2.4,6.45)
+   approach=1-glide(t,4.4,9.6)
   }
   group.position.copy(displacement.applyQuaternion(cam.quaternion).add(cam.position));
   if(frame&&Number.isFinite(frame.heading)){

@@ -175,9 +175,10 @@ function* measured(world,part,q,closed,faceOnly=false){
   // Unlike a sloping strip this face has zero horizontal footprint.
   if(valid&&(faceOnly||clearFootprint(world,part,a,b,nx,nz,len,Math.abs(runLimit)))){
    const estate=closed&&part.index===26&&q===joinedEdges[26],zazerkalye=closed&&part.index===202&&q===joinedEdges[202],near=(v,x,z)=>Math.abs(v[0]-x)<.008&&Math.abs(v[2]-z)<.008,khutora=closed&&part.index===250&&q===joinedEdges[250]&&near(a,17889.4589844,26984.6796875)&&near(b,17891.3419922,26983.4082031),rv019=closed&&part.index===246&&q===joinedEdges[246]&&near(a,17434.1870117,26102.6191406)&&near(b,17433.1432227,26103.2533594),zazOpposite=zazerkalye&&near(a,9840.6203564453,18402.2039062500)&&near(b,9841.8575585938,18400.8257812500);
+   const rosneft=closed&&part.index===216&&q===joinedEdges[216];
    yield {a,b,nx,nz,len,closed,faceOnly,runLimit:Math.abs(runLimit),wallOnly:runLimit<0,main:false,
-    taperStart:estate&&near(a,-14987.172207,-11909.3832813)||zazerkalye&&near(a,9837.6014453,18400.3849219)||khutora||rv019||zazOpposite,
-    taperEnd:estate&&near(b,-14993.1833984,-11901.4044922)||zazerkalye&&near(b,9834.4658203,18403.8886719)||khutora||rv019||zazOpposite,lipInset:zazerkalye||khutora||rv019?.006:0,endReach:khutora?.8:rv019?.58:zazOpposite?.6:0,startStitch:khutora,startReach:rv019?.8:zazOpposite?.6:0,rv019Stitch:rv019||zazOpposite}
+    taperStart:rosneft&&near(a,11817.24679,20794.52523)||estate&&near(a,-14987.172207,-11909.3832813)||zazerkalye&&near(a,9837.6014453,18400.3849219)||khutora||rv019||zazOpposite,
+    taperEnd:rosneft&&near(b,11813.21110,20798.62324)||estate&&near(b,-14993.1833984,-11901.4044922)||zazerkalye&&near(b,9834.4658203,18403.8886719)||khutora||rv019||zazOpposite,lipInset:zazerkalye||khutora||rv019?.006:0,endReach:khutora?.8:rv019?.58:zazOpposite?.6:0,startStitch:khutora,startReach:rv019?.8:zazOpposite?.6:0,rv019Stitch:rv019||zazOpposite}
   }
  }
 }

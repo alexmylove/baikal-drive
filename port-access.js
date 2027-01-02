@@ -640,6 +640,15 @@ function portAccess(b,world,g){
  {
   const x=23088.94,z=34292.77,u=23086.98,v=34290.42;
   const h=terrain(x,z),k=terrain(u,v),height=8.43;
+  // 2026 close view 104.885703,51.841778: grass around the brace foot.
+  // Local seed keeps the surrounding grove and winter batches identical.
+  if(!snow){
+   const grass=rng(885703);
+   for(const [dx,dz,size,type] of [[-.12,.04,.32,0],[.09,.12,.27,1],[.08,-.13,.34,2],[-.21,-.16,.22,1]]){
+    const a=u+dx,c=v+dz;
+    bush(b,[a,terrain(a,c),c],size,type,grass,false)
+   }
+  }
   const base=[x,h-.18,z],top=[x,h+height,z];
   const from=[u,k-.15,v],to=[x,h+5.23,z];
   const W=Object.create(S,{contact:{value:null}}),F=Object.create(M,{contact:{value:null}});

@@ -12,7 +12,9 @@ const FADE=4.25;
 const shoreTrack='polar-afterglow.mp3';
 // First downbeat of the sustained drum section in THIS local 296.65 s master.
 // The measured first kick lands when the gull enters the visible shot.
-const SHORE_BEAT=139.225, SHORE_FADE=5, SHORE_NORMAL_FADE=2.8, SEAT_FADE=7;
+// Set false to restore .262. Literal timestamp option keeps the earlier kick audible.
+const POLAR=true, LITERAL_405=false;
+const SHORE_BEAT=POLAR?(LITERAL_405?245:244.106281):139.225, SHORE_FADE=5, SHORE_NORMAL_FADE=2.8, SEAT_FADE=7;
 function newDeck(){
  const el=new Audio();
  el.preload='none';
@@ -411,7 +413,15 @@ export class Stereo{
   this.resetUI()
  }
  // Only the muted destination may seek. The original station stays parked.
- syncCinematic(left,dt){
+ syncCinematic(left,dt,seated=true){
+  // The new final track cue starts only on the committed seated shot.
+  // An old-music rollback omits POLAR (or disables it) and keeps its
+  // original route-estimate behaviour. Never alter the approach deck
+  // or pre-seek a new deck while the player is still walking.
+  if(typeof POLAR!=='undefined'&&POLAR&&!seated&&left!==null){
+   if(!this.cinema)return;
+   left=null
+  }
   if(left===null){
    // Cancel before the mix has finished: reverse the symmetric envelope
    // from its current levels without jumping either playhead.
@@ -427,17 +437,41 @@ export class Stereo{
   if(!Number.isFinite(left)||!visit)return;
   if(!this.cinema)this.cinema={done:false,manual:false,armed:false,rate:1};
   const c=this.cinema;
-  if(c.done||c.manual)return;
+  if(c.manual)return;
+  if(c.done){
+   const el=this.element;
+   if(POLAR&&!c.returned&&!this.segue&&this.canPlay&&!el.paused&&
+      this.deck.track?.filename===shoreTrack&&el.currentTime>=286.5&&el.duration-el.currentTime>8.5){
+    const from=this.deck,d=this.blankDeck();
+    d.track=from.track;d.position=0;d.url=from.url;from.url=null;
+    d.loaded=true;d.el.preload='auto';d.el.src=d.url;d.el.loop=true;
+    this.decks[this.side]=d;c.returned=true;
+    this.beginSegue(from,8,false,0);this.startDeck(d)
+   }
+   return
+  }
   if(left<=0){c.done=true;this.element.playbackRate=1;return}
   if(!this.canPlay||this.prefs.volume===0)return;
   if(!this.deck.url||!this.deck.loaded||this.element.readyState<1)return;
-  const desired=SHORE_BEAT-left,now=performance.now()/1000;
-  // A long music-off interval or a different inherited cigarette can
-  // change the remaining runway. Re-cue silently instead of racing audio.
-  if(c.armed&&!this.segue&&left>.2&&Math.abs(desired-this.element.currentTime)>Math.max(.7,left*.09))c.armed=false;
+  let desired=SHORE_BEAT-left;
+  const now=performance.now()/1000;
+  // Use the actually advancing audible output clock. Under software
+  // starvation performance.now can advance while WebAudio itself stalls.
+  // The old cue and a missing/suspended context keep the wall-clock path.
+  const ctx=POLAR&&this.drive?.ctx?.state==='running'?this.drive.ctx:null;
+  const rateNow=ctx?ctx.currentTime:now;
+  // Original rollback may re-cue. The new mix owns exactly one destination:
+  // do not restart its fade or seek a heard phrase to chase a late estimate.
+  if(!POLAR&&c.armed&&!this.segue&&left>.2&&Math.abs(desired-this.element.currentTime)>Math.max(.7,left*.09))c.armed=false;
   if(!c.armed){
    if(this.segue)return; // direct-to-bench cold entrance may still be fading
    c.armed=true;c.last=null;
+   // Spend at most 4% timing correction, eased to zero before landing.
+   if(POLAR){
+    c.span=Math.max(.01,left-2);
+    c.offset=Math.max(-.04*c.span,Math.min(.04*c.span,210-desired));
+    desired+=c.offset
+   }
    if(Math.abs(this.element.currentTime-desired)>.20){
     const from=this.deck,d=this.blankDeck();d.track=from.track;d.position=desired;
     // Transfer URL ownership without revoking it when the old tail ends.
@@ -448,27 +482,72 @@ export class Stereo{
    }
   }
   // Measure simulation speed independently of changing seat estimates.
-  if(c.last===null){c.last=now;c.advanced=0}
+  if(POLAR&&(c.clockSource!==ctx||c.last>rateNow)){c.last=null;c.clockSource=ctx}
+  if(c.last===null){c.last=rateNow;c.advanced=0;if(POLAR)c.servoAt=rateNow}
   else if(Number.isFinite(dt)){
    c.advanced+=dt;
-   const elapsed=now-c.last;
-   if(elapsed>=.35){
-    if(elapsed<1.2)c.rate=Math.max(.35,Math.min(1,c.advanced/elapsed));
-    c.last=now;c.advanced=0
+   const elapsed=rateNow-c.last;
+   if(elapsed>=(POLAR?.16:.35)){
+    if(POLAR){
+     // Game seconds and actual media wall time diverge on a slow frame.
+     // Include missed frames and recover gradually rather than restarting
+     // a new deck. Normal full-speed rendering keeps the native tempo.
+     const observed=Math.max(.25,Math.min(1.14,c.advanced/elapsed));
+     c.rate+=(observed-c.rate)*(1-Math.exp(-elapsed/.28))
+    }else if(elapsed<1.2)c.rate=Math.max(.35,Math.min(1,c.advanced/elapsed));
+    c.last=rateNow;c.advanced=0
    }
   }
   const el=this.element;
   if(el.seeking||el.paused)return;
+  const phase=POLAR?Math.min(1,Math.max(0,(left-2)/c.span)):0;
+  if(POLAR)desired=SHORE_BEAT-left+c.offset*phase*phase*(3-2*phase);
   const error=desired-el.currentTime;
   // Only a still-silent newly loaded deck may catch up after decoder latency.
-  if(this.segue?.f===0&&Math.abs(error)>.15&&now-(c.seekAt??-10)>.35){
+  if(this.segue?.f===0&&(!POLAR||left>8&&this.deck.level<.003)&&Math.abs(error)>.15&&now-(c.seekAt??-10)>.35){
    c.seekAt=now;el.currentTime=desired;return
   }
   // Spread landing corrections over the remaining phrase. Tighten only
   // at the actual last puff, with the original tempo back at visible entry.
-  const adjust=Math.max(-.12,Math.min(.12,error*2/Math.max(1,left)));
-  const rate=Math.max(.35,c.rate+adjust);
+  const slope=POLAR?c.offset*6*phase*(1-phase)/c.span:0;
+  let rate;
+  if(POLAR){
+   // Track one incoming playhead continuously. Error feedback tightens
+   // gradually as the first visible frame approaches, with bounded rate
+   // and a short smooth slew; never correct by an audible seek or recut.
+   const horizon=Math.max(.55,Math.min(2.2,left*.45));
+   const adjust=Math.max(-.34,Math.min(.28,error/horizon));
+   const target=Math.max(.25,Math.min(1.30,c.rate*(1-slope)+adjust));
+   const span=Math.max(.001,Math.min(1,rateNow-(c.servoAt??rateNow-.016)));
+   c.servoAt=rateNow;
+   rate=el.playbackRate+(target-el.playbackRate)*(1-Math.exp(-span/.20))
+  }else{
+   const adjust=Math.max(-.12,Math.min(.12,error*2/Math.max(1,left)));
+   rate=Math.max(.35,c.rate+adjust)
+  }
   if(Math.abs(el.playbackRate-rate)>.003)el.playbackRate=rate
+ }
+ // Only the actual decoded, heard new cue may coordinate the still
+ // offscreen gull. Returning null restores the ordinary visual clock.
+ cinematicEntryClock(){
+  const c=this.cinema,el=this.element;
+  if(typeof POLAR==='undefined'||!POLAR||!c?.armed||c.manual||c.done||!this.canPlay||
+     this.prefs.volume===0||!this.prefs.soundSetting||this.deck.track?.filename!==shoreTrack||
+     this.deck.level<.80||el.readyState<2||el.paused||el.seeking||el.ended||el.muted||
+     (this.drive?.ctx&&this.drive.ctx.state!=='running'))return null;
+  // A finite timestamp alone is not evidence that the audible decoder
+  // is moving. Only recent forward progress on this exact element may
+  // extend the invisible glide, even if a failed media clock stays finite.
+  const time=el.currentTime,now=performance.now();
+  let probe=c.entryProbe;
+  if(!Number.isFinite(time))return null;
+  if(!probe||probe.el!==el||time<probe.time-.004){
+   c.entryProbe={el,time,movedAt:null};return null
+  }
+  if(time>probe.time+.0005){probe.time=time;probe.movedAt=now}
+  if(probe.movedAt===null||now-probe.movedAt>550)return null;
+  const seconds=SHORE_BEAT-time;
+  return Number.isFinite(seconds)?seconds:null
  }
  refresh(){
   this.syncLakeRadio();this.syncPilotRadio();this.connect();this.volume();

@@ -498,7 +498,13 @@ export class IrkutskPilot{
   const shared=blocked&&actor?.active&&!actor.dynamic&&!actor.street&&actor.dir>0&&sharedAsphalt(p.s,w);
   if(this.grip>.25||tight&&!city&&!shared)return blocked;
   if(w.n===1){
-   if(eligible&&gap>2.7&&gap>Math.max(0,v-front)*.7+1.5&&
+   // Winter arcade pass: one moving leader, mild course and a clear return corridor.
+   const snowPass=tract&&this.route.winter&&blocked&&actor?.active&&actor.dir>0&&
+     !actor.dynamic&&!actor.street&&!actor.pass&&front>=10&&front<=18&&v>=17&&v<=21&&
+     v-front>=2&&v-front<=5&&gap>=20&&gap<=30&&this.grip<.1&&
+     !this.arc&&!this.route.snowfall&&this.curve>60&&borrowRun(p.s,330)&&
+     !cars.some(a=>a.active&&a!==actor&&a.s>=p.s-15&&a.s<=p.s+515);
+   if((eligible||snowPass)&&gap>2.7&&gap>Math.max(0,v-front)*.7+1.5&&
      (front>=2||gap>=6.9)&&this.curve>Math.max(10,v-.5)&&this.convoy(p,w,v,cars,actor)){
     this.urban='pass';if(tract)this.borrow=actor;this.passSpace=false;return false
    }

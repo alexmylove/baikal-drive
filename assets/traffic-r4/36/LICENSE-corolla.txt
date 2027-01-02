@@ -1,0 +1,11 @@
+2014 Toyota Corolla E180 EU with interior — Armored Wave
+https://sketchfab.com/3d-models/2014-toyota-corolla-e180-eu-with-interior-36f95efb0585464cae43a25a3b3392e8
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+Tyre textures credited to TextureCan (CC0) per author.
+User-provided GLB SHA256 21AC388E128D7CB98641B102926BC3B149240C7C701252D0CE9DFD43BD359690
+Adaptation for На Байкал. Transforms baked, wheels separated and pivoted, interior reduced, windows tinted, materials renamed, maps resized, distant rim geometry simplified. Include this attribution with redistributed models.
+R3 mid/far geometry simplified from R2 exterior with gltfpack, locked borders and original attributes.
+R4: restored exact original local roof/windscreen Paint panel triangulation (71 R3 triangles → 223 source-derived R2 triangles; all other source geometry, UV, textures and pivots retained).
+
+Combined asset correction: all LODs preserve source authored lens geometry and UVs, with original cover made translucent and genuine four source projector lenses separately assigned Headlights; High continuous dark reflective opaque window glass, Mid/Far existing opaque glass unchanged. Original roof restoration R4 fully preserved. Factory-like candidate paint swatches are preview-only, applied to source Paint material only (not manufacturer paint code verification). No illustrated replacement geometry or new source.
+Rear lighting metadata refinement: distinct original lower passive rear reflector islands, same original red source material color, removed from emissive TailLights channel; six upper lamp islands retained. All source triangles and attributes preserved.

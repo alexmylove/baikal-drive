@@ -66,10 +66,11 @@ function carryMotion(art){
  const animations=[];
  const stop=()=>{for(const a of animations)a.cancel();animations.length=0};
  const start=()=>{
-  stop();
-  if(!art.animate||reduce.matches||!art.classList.contains('moving'))return;
+  if(!art.animate||reduce.matches||!art.classList.contains('moving'))return stop();
   const speed=3.42*art.querySelector('.sedan').offsetWidth;
-  if(!speed)return;
+  if(!speed)return stop();
+  const previous=animations.splice(0);
+  try{
   for(const [name,rate] of [['verge',.74],['rails',.83],['asphalt',1],['markings',1.04],['grasses',1.59]]){
    const node=art.querySelector('.'+name);
    if(!node)continue;
@@ -84,6 +85,7 @@ function carryMotion(art){
    animations.push(hub.animate([a,a-2*Math.PI].map(angle=>({transform:'rotate('+angle+'rad)'})),
     {duration:2000*Math.PI*83.286/(3.42*1200),iterations:Infinity}))
   }
+  }finally{for(const a of previous)a.cancel()}
  };
  let frozen=false;
  const refresh=()=>{if(!frozen)start()};

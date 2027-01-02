@@ -44,8 +44,12 @@ export function bindFreeFlight(canvas,controls,available,onChange){
     sea.update(home,sim.time,camera,false)
    }
   }finally{
-   if(!stage.walk.active)stage.speedCameras?.resume();
-   onChange(false)
+   // Gamepad buttons pressed while inspection owns input are not fresh
+   // gameplay edges on return. Sample silently; normal modal input is unchanged.
+   try{controls.pollModal(false)}finally{
+    if(!stage.walk.active)stage.speedCameras?.resume();
+    onChange(false)
+   }
   }
  }
  function frame(dt){

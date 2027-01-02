@@ -6,7 +6,7 @@ let catalogue,job;
 async function readHistory(retry){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),retry?2500:5000);
  try{
- const r=await fetch(new URL('heritage.json?v=r253-integrated',import.meta.url),retry?{signal:controller.signal,cache:'reload'}:{signal:controller.signal});
+ const r=await fetch(new URL('heritage.json?v=r296-integrated',import.meta.url),retry?{signal:controller.signal,cache:'reload'}:{signal:controller.signal});
  if(!r.ok){const e=Error('HTTP '+r.status);e.historyNoRetry=!(r.status===408||r.status>=500);throw e}
  const data=await r.json();if(data?.version!==1||!Array.isArray(data.items))throw Error('Неизвестный каталог');
  return data.items.filter(x=>x.id&&x.title&&x.text&&Number.isFinite(x.routeM))

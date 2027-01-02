@@ -11,6 +11,8 @@ import {gateFrontage} from './quay-start.js';
 import {quayWorks} from './quay-works.js';
 import {parked,palette,parkingInstances} from './vehicle-lot.js';
 import {emitQuayFleet} from './quay-parked.js';
+import {isMazdaParkSlot,MAZDA_ID} from './mazda-spec.js';
+import {readyMazda} from './fleet-runtime.js';
 
 const PI=Math.PI,TAU=2*PI;
 const grey=0x5d656d,steel=0x949da5,light=0xe7ebeb,black=0x191c21;
@@ -854,8 +856,12 @@ function lot(b,route,row,winter,world){
     const kind=Math.floor(random()*3.21),c=palette[Math.floor(random()*palette.length)];
     const slope=clamp((pt(offset,z+1.29)[1]-pt(offset,z-1.29)[1])/2.58,-.12,.12);
     const cross=clamp((pt(offset+1.29,z)[1]-pt(offset-1.29,z)[1])/2.58,-.12,.12);
-    parked(b,pt(offset,z,.012),p.h+turn+(random()-.5)*.047,
-      f*(across?cross:slope),f*(across?-slope:cross),kind,c,Math.floor(random()*5),uv);
+    const style=isMazdaParkSlot(s,way,i,kind,across,step,deep)&&readyMazda()?MAZDA_ID:kind;
+    // The old Novy slot is 24.05–24.91 cm above actual resident terrain;
+    // seat only the replacement using this measured local correction.
+    const origin=pt(offset,z,.012);if(style===MAZDA_ID&&s===3851)origin[1]-=.245;
+    parked(b,origin,p.h+turn+(random()-.5)*.047,
+      f*(across?cross:slope),f*(across?-slope:cross),style,c,Math.floor(random()*5),uv);
   }
   if(n>2&&board&&(way!==120400100||s===1080)&&(way!==616114011||s===3851)){
     const base=axis(...pt(sign*(deep-.168),-sign*(half-.131-(n-end)*step)),p.h+(sign<0?PI:0));
@@ -952,6 +958,46 @@ export function streetLife(group,route,segment,winter,mats,b,world=null){
   parkingRows(group,route,parking,winter,b,world,stops,mapped,segment===0?gateFrontage:segment===2?quayWorks:segment===3?northParking:null);
 }
 
+// Occupancy is halved after every original seeded slot and paint colour is
+// generated. Keep alternating *occupied* spaces, not capacity indices: a
+// pre-existing empty bay must not bias density or shift any remaining car.
+// Alternate rounding of odd rows within a site; row-key hash chooses the
+// even-row phase and the site's first odd rounding, independent of LOD/load.
+function parkingPhase(key){
+  let h=2166136261;
+  for(let i=0;i<key.length;i++)h=Math.imul(h^key.charCodeAt(i),16777619);
+  return ((h^(h>>>16))>>>0)&1;
+}
+function halfParking(cars,groups){
+  const n=cars.parked.length,quay=cars.quayFleetRows,shade=cars.shade;
+  for(let i=0;i<quay.length;i++){
+    const key="quay:"+(quay[i].parkingRow??"extra");
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(n+i);
+  }
+  if(!n&&!quay.length)return;
+  const keep=new Uint8Array(n+quay.length);
+  let odd=parkingPhase(groups.keys().next().value);
+  for(const [key,slots] of groups){
+    if(!slots.length)continue;
+    const phase=slots.length%2?(odd^=1):parkingPhase(key);
+    for(let i=phase;i<slots.length;i+=2)keep[slots[i]]=1;
+  }
+  // Shade quads are the *actual* parked vehicle collider footprints.
+  // Keep the original attributes and each roof in matching slot order.
+  // No ghost collider, shadow or plate survives for a removed car.
+  for(const [attr,stride] of [["pos",12],["nor",12],["uv",8],["color",12]]){
+    const src=shade[attr],dst=[];
+    for(let i=0;i<keep.length;i++)if(keep[i])dst.push(...src.slice(i*stride,(i+1)*stride));
+    shade[attr]=dst;
+  }
+  shade.idx=[];
+  for(let k=0;k<shade.pos.length/3;k+=4)shade.idx.push(k,k+1,k+2,k,k+2,k+3);
+  cars.parked=cars.parked.filter((_,i)=>keep[i]);
+  cars.quayFleetRows=quay.filter((_,i)=>keep[n+i]);
+  if(cars.quayRoofs)cars.quayRoofs=cars.quayRoofs.filter((_,i)=>keep[n+i]);
+}
+
 // rows: [station, offset, spaces, perpendicular, OSM way id, sign?].
 export function parkingRows(group,route,rows,winter,b,world=null,stops=[],mapped=[],extraRow=null){
   if(!stops.length&&!rows.length&&!mapped.length&&!extraRow)return;
@@ -961,8 +1007,18 @@ export function parkingRows(group,route,rows,winter,b,world=null,stops=[],mapped
   for(const place of stops)stop(route,place,shelter,winter);
   for(const row of mapped)mappedTractStop(route,world,row,shelter,winter);
   const cars={...b,...extra,parked:[],quayFleetRows:[]};
-  for(const row of rows)lot(cars,route,row,winter,world);
+  const groups=new Map();
+  for(const row of rows){
+    const start=cars.parked.length;
+    lot(cars,route,row,winter,world);
+    // Single parallel slots along the same waterfront lane form one
+    // continuous parking string in this streamed sector.
+    const key=row[2]===1&&!row[3]?"parallel:"+Math.round(row[1]*10)+":"+Math.floor(row[0]/250):"row:"+row[4]+":"+row[0];
+    if(!groups.has(key))groups.set(key,[]);
+    for(let i=start;i<cars.parked.length;i++)groups.get(key).push(i);
+  }
   if(extraRow)extraRow(route,cars,winter,group,palette,uv,trafficBoard,b.bulbs,world);
+  halfParking(cars,groups);
   parkingInstances(group,cars.parked);
   emitQuayFleet(group,cars.quayFleetRows);
   for(const [name,batch] of Object.entries(extra)){

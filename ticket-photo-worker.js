@@ -81,7 +81,7 @@ async function cachedTexture(m){
  }catch(e){if(!token.cancelled)send('error',{id:m.id,reason:String(e?.message||e)})}
  finally{bitmap?.close();if(cachedActive===token)cachedActive=null}
 }
-const specs=[[7.8,1.05,2.25,28,.76],[13.3,-4.4,4.6,35,.58],[-8.3,4.6,2.7,34,.72]];
+const specs=[[7.8,1.05,2.25,28,.76],[8.6,-7.2,4.6,35,.58],[-8.3,4.6,2.7,34,.72]];
 function cameras(j){
  const car=new T.Vector3().fromArray(j.car),nose=new T.Vector3().fromArray(j.nose),side=new T.Vector3(-nose.z,0,nose.x);
  return j.sizes.map(([w,h],i)=>{

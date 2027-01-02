@@ -4,7 +4,7 @@ import {mark} from './history-tags.js';
 // 1546532181 and 165373704. Coordinates in the street frame at Sedova, 26.
 import {MeshStandardMaterial,ShapeUtils,Vector2} from 'three';
 import {at,axis,Batch,boardTexture} from './mesh.js';
-import {band,frame,half,post,ball,ribbon,sign,steps,pin} from './city-parts.js';
+import {relief,band,frame,half,post,ball,ribbon,sign,steps,pin} from './city-parts.js';
 import {rng} from './route.js';
 import {birch} from './verge.js';
 export const theatreIds=[129822169,1495929070,1495929071,727086191,232983999,232983995,727086189,125726886,533712904];
@@ -105,7 +105,8 @@ function hall(world,b,g,p){
  block(-101.5,61.7,14.4,27.3,39.2,0xc9c3b9,37.9);
  // Narrow precast fins on the tour are legible against the sky even from Babr.
  for(let j=0;j<=9;j++){
-  S.box(p,-109.4+j*1.72,26,46.94,.104,11.86,.19,0xd3cbbd);
+  // Rear caps sit 35 mm inside the opaque stage tower at z=47.
+  relief(S,p,-109.4+j*1.72,26,46.94,.104,11.86,.19,0xd3cbbd);
   S.box(p,-93.32,26.13,48+j*3.1,.19,11.86,.1,0xd1c7b5)
  }
  for(let [pos,z] of [[-110.6,34.36],[-95.12,34.63],[-67.61,38.19],[-75.5,40.13],[-87.66,43.04]]){

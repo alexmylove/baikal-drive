@@ -5,7 +5,7 @@ import {mark} from './history-tags.js';
 import * as T from 'three';
 import {Quay} from './landmarks-quay-tools.js';
 
-function filterIndices(g){
+function filterIndices(g,schoolFront){
   const p=g.attributes.position.array,id=g.index.array;
   // The far test is stricter on both measures. One byte per triangle
   // records the last visible level without growing two JS index lists.
@@ -18,7 +18,13 @@ function filterIndices(g){
     const lx=y*w-z*v,ly=z*u-x*w,lz=x*v-y*u;
     const area2=lx*lx+ly*ly+lz*lz;
     const span2=Math.max(x*x+y*y+z*z,u*u+v*v+w*w,(x-u)**2+(y-v)**2+(z-w)**2);
-    if(!(area2>.003&&area2>span2*.0064))continue;
+    if(!(area2>.003&&area2>span2*.0064)){
+      // School 15, street-facing window transoms only. pane() uses
+      // width 2.271 - .098 and height .079 * .79. Keep these in mid.
+      if(!schoolFront||lx<=0||lz>=0||Math.abs(lx+1.4*lz)>.04*lx||
+         Math.abs(Math.max(0,y,v)-Math.min(0,y,v)-.06241)>.001||
+         Math.abs(span2-4.726)>.012)continue;
+    }
     const far=area2>.212&&area2>span2*.043;
     level[i/3]=far?2:1;
     midCount+=3;
@@ -59,7 +65,7 @@ export function quarter(route,winter,index,mats,focus,houses,world=null){
   const low=[new T.Group(),new T.Group()];
   for(const m of scope.children){
     const source=m.geometry;
-    const sets=filterIndices(source);
+    const sets=filterIndices(source,houses.length===1&&houses[0][0]===1051272544);
     sets.forEach((index,i)=>{
       const v=index.array;
       const g=new T.BufferGeometry();

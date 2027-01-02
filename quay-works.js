@@ -211,6 +211,7 @@ function crane(r,b,x,z,s,height,bearing,reach,rise,color,trim,far,earth){
 }
 function forecourt(r,b,winter,g,palette,uv,trafficBoard,bulbs){
  const park=(s,d,ang,style,col)=>{
+  b.parkingRow=s<597?"works-parallel":s<628?"works-central":"works-outgoing";
   const p=r.at(s,d),y=apron(s,d),a=ang*pi/180;
   const grade=Math.tan(p.slope)/(1+Math.max(0,r.at(s-1).h-r.at(s+1).h)*d*.5);
   quayCar(b,[p.x,p.y+y+.012,p.z],p.h+a,grade*Math.cos(a),-grade*Math.sin(a),style,palette[col],

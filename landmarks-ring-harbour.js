@@ -438,6 +438,30 @@ function vera(b){
       b.pane(x,12.431,front+.129,1.909,2.313,{frame:white,detail:false});
       b.box(x,14.894,front-1.67,2.587,.247,3.942,b.winter?snow:roof);
     }
+    // Two direct 2026 views of the road-facing Vera attic: six inclined
+    // trapezoidal glazed fronts on the negative-Z slope. Approximate the
+    // visible rhythm within the existing roof, not a surveyed roof plan.
+    // The opposite slope, main roof, columns, footprint and all contacts stay.
+    const roadRoofZ=-9.53,roadRoofTopZ=-7.20,roadRoofEave=12.227,
+      roadRoofD=front+.251,roadRoofRise=4.774,roadRoofTop=15.18;
+    const roadRoofBase=roadRoofEave+roadRoofRise*(1+roadRoofZ/roadRoofD)+.006;
+    const roadRoofBack=roadRoofD*((roadRoofTop-roadRoofEave)/roadRoofRise-1);
+    for(const x of [-9.78,-6.02,-2.26,1.50,5.26,9.02]){
+      const W=t=>1.07-.49*t;
+      const p=(u,t,off=0)=>[x+u,roadRoofBase+(roadRoofTop-roadRoofBase)*t,
+        roadRoofZ+(roadRoofTopZ-roadRoofZ)*t-off];
+      // Actual taper is part of the window silhouette, not painted trim.
+      b.face(p(W(0),0),p(-W(0),0),p(-W(1),1),p(W(1),1),white);
+      const rear=s=>[x+s*W(1),roadRoofTop,roadRoofBack];
+      b.face(p(W(0),0),p(W(1),1),rear(1),null,roof);
+      b.face(p(-W(0),0),rear(-1),p(-W(1),1),null,roof);
+      b.face(p(W(1),1),p(-W(1),1),rear(-1),rear(1),b.winter?snow:roof);
+      // Existing material slots; pale framing and muted original glass.
+      for(const s of sides)for(const [a,c] of [[.08,.51],[.55,.92]]){
+        const L=t=>s<0?-W(t)+.112:.043,R=t=>s<0?-.043:W(t)-.112;
+        b.face(p(R(a),a,.012),p(L(a),a,.012),p(L(c),c,.012),p(R(c),c,.012),lake);
+      }
+    }
     for(const s of sides)b.at(s*w*.5,0,0,s*PI*.5,()=>{
       solidAt(b,'vera-side',front*2,4.05,.351,0,1.522,.195);
       b.panel(0,1.522,.02,front*2,14.652,.235,chalk);

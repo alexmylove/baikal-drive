@@ -162,7 +162,7 @@ export class GlassContact{
  // contacted triangle, including its curvature relative to the pane.
  slide(g,dt,cold){
   const ax=this.ax+g.p.z*this.spin+g.x*this.yaw2;
-  const ay=this.ay,az=this.az+g.p.z*this.yaw2;
+  const ay=this.ay,az=this.az+g.p.z*this.yaw2-g.x*this.spin;
   const normal=U*ay-V*az,slope=V*ay+U*az;
   const hx=g.hx,hy=g.hy,k=(normal-hx*ax-hy*slope)/(1+hx*hx+hy*hy);
   const x=ax+hx*k,y=slope+hy*k;
@@ -241,7 +241,7 @@ export class GlassContact{
   this.fast=1-Math.exp(-dt/.066);this.slow=1-Math.exp(-dt/.174);this.relax=1-Math.exp(-dt/.11);
   this.cells.fill(0);
   const rand=this.rand;
-  this.birth+=dt*(rain*(50+Math.max(0,speed)*5.3)+snow*(17+Math.max(0,speed)*3.9))*(tier===2?.51:tier===1?.79:1);
+  if(active)this.birth+=dt*(rain*(50+Math.max(0,speed)*5.3)+snow*(17+Math.max(0,speed)*3.9))*(tier===2?.51:tier===1?.79:1);
   while(this.birth>=1){
    this.birth--;
    // Prefer unused slots before retiring the oldest part of the ring.
@@ -250,12 +250,12 @@ export class GlassContact{
    const g=this.particles[slot];this.next=(slot+1)%cap;
    const snowflake=rand()*(rain+snow)<snow;
    const a=rand(),s=.13+.63*rand();
-   g.air.set(snowflake?1.31+rand()*.84:1.6+3*w.storm,snowflake?-.76-a*1.12:-7.9-2.8*a,-1.23+rand()*.69);
-   local(vRel,worldVelocity.copy(g.air).sub(u.velocity.value));
+   vAir.set(snowflake?1.31+rand()*.84:1.6+3*w.storm,snowflake?-.76-a*1.12:-7.9-2.8*a,-1.23+rand()*.69);
+   local(vRel,worldVelocity.copy(vAir).sub(u.velocity.value));
    if(U*vRel.y-V*vRel.z>=-.12)continue;
    const x=(rand()-.5)*1.47,d=this.lookup(x,s);
    if(!Number.isFinite(d))continue;
-   g.age=0;g.seed=a;g.size=snowflake?.005+.012*a:.003+.005*a;
+   g.air.copy(vAir);g.age=0;g.seed=a;g.size=snowflake?.005+.012*a:.003+.005*a;
    g.snow=+snowflake;g.mark=false;g.alive=true;g.melt=0;
    coord(g.p,x,s,d).addScaledVector(vRel,-(.022+rand()*.212));
   }

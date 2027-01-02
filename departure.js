@@ -71,7 +71,11 @@ export function departure(prefs,save,change,mixer,sim,onPower){
  for(const [id,key] of [['startMusic','volume'],['startWorld','ambience']]){
   $(id).oninput=e=>{prefs[key]=+e.target.value/100;mixer.sync();save()}
  }
- return {time,sync,update(){
+ return {time,sync,refreshDeviceTime(){
+  if(manual!==null||last===num(localMinute()))return;
+  showTime();
+  $('gameHour').value=last;$('gameHourText').textContent=clockText(last)
+ },update(){
   if(manual===null&&last!==num(localMinute()))showTime();
   preview.update();climate.update()
  }}

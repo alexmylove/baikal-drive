@@ -7,7 +7,7 @@ export function photoSizes(stage,slow=false){
  const w=low?320:stage.style==='high'?544:448;
  return [[w,Math.round(w*.67)],[Math.round(w*.52),Math.round(w*.30)],[Math.round(w*.52),Math.round(w*.30)]]
 }
-const specs=[[7.8,1.05,2.25,28,.76],[13.3,-4.4,4.6,35,.58],[-8.3,4.6,2.7,34,.72]];
+const specs=[[7.8,1.05,2.25,28,.76],[8.6,-7.2,4.6,35,.58],[-8.3,4.6,2.7,34,.72]];
 const damage=stage=>JSON.stringify(stage.jet.snapshotDamage?.()?.hits??[]);
 export function snapshot(stage,ev){
  const cache=ready(stage);if(!cache)return null;

@@ -10,7 +10,7 @@ const up=new V(0,1,0),down=new V(0,-1,0);
 const FILT=.022,PAPER=.062,R=.00394;
 const TIMES={pack:2.81,light:1.9,puff:1.08,exhale:2.27,finish:1.21,drop:.724};
 const CINEMATIC_TIMES={puff:3,exhale:4.2};
-const duration=(phase,slow)=>slow&&CINEMATIC_TIMES[phase]||TIMES[phase]||Infinity;
+const duration=(phase,slow,final=false)=>slow&&CINEMATIC_TIMES[phase]?(final?2:1)*CINEMATIC_TIMES[phase]:TIMES[phase]||Infinity;
 const BURN_TIME=124,PUFF=.068;
 const seats=[];
 for(let row=0;row<3;row++){
@@ -539,8 +539,8 @@ function makeProps(frame){
     const phase=bump?.phase??smoke.phase,t=bump?.time??smoke.elapsed;
     const recoil=smoke.jolt*(bump?.force??1);
     const take=phase==='pack',light=phase==='light',ending=phase==='finish';
-    const puff=phase==='puff'?Math.sin(PI*clamp(t/duration(phase,smoke.cinematicSlow))):0;
-    const breathe=!bump&&phase==='exhale'?Math.sin(PI*clamp((t-.05)/(smoke.cinematicSlow?3.8:1.44))):0;
+    const puff=phase==='puff'?Math.sin(PI*clamp(t/duration(phase,smoke.cinematicSlow,smoke.sound.finalBreath))):0;
+    const breathe=!bump&&phase==='exhale'?Math.sin(PI*clamp((t-.05)/(smoke.cinematicSlow?(smoke.sound.finalBreath?7.6:3.8):1.44))):0;
     const w=clamp((camera.aspect-.42)/.92),fy=Math.tan(camera.fov*PI/360);
     const yaw=.129*Math.sin(age*.912)*.054;
     const reserve=take&&!!smoke.luckyInHand;
@@ -733,7 +733,7 @@ export class VehicleSmoke {
   }
   stage(name){this.phase=name;this.elapsed=0}
   reset(){
-    this.wetTime=null;this.sound.stop();this.hold();this.frame.visible=false;this.props?.clouds.clear();
+    this.wetTime=null;this.sound.stop();this.sound.finalBreath=false;this.hold();this.frame.visible=false;this.props?.clouds.clear();
     this.cinematicPlume=null;
     this.fall=null;this.jolt=0;this.hitAge=1;this.hitSide=0;this.driver?.userData.recoil?.(0,0);this.driver?.userData.smoking?.(0,0);this.external=false;
     this.count=seats.length;this.remaining=0;this.shed=0;this.age=0;this.cinematicHold=false;this.cinematicHidden=false;this.cinematicSlow=false;this.lucky=true;this.luckyInHand=false;this.drawSlot=0;this.blockedLuckyAt=-Infinity;this.stage('idle');
@@ -809,7 +809,7 @@ export class VehicleSmoke {
   // Integrate over phase boundaries, independent of render FPS and game time.
   advance(dt){
     while(dt>1e-8&&this.phase!=='idle'){
-      const phase=this.phase,period=duration(phase,this.cinematicSlow);
+      const phase=this.phase,period=duration(phase,this.cinematicSlow,this.sound.finalBreath);
       const burn=phase==='smoke'||phase==='puff'||phase==='exhale';
       const rate=burn&&!this.cinematicHold?1/BURN_TIME+(phase==='puff'?PUFF/period:0):0;
       const end=rate?this.remaining/rate:Infinity;
@@ -824,11 +824,17 @@ export class VehicleSmoke {
   }
   update({dt=0,cockpit=false,winter=false,mirror=false}={}){
     if(this.disposed)return;
+    const step=Number.isFinite(dt)?Math.max(dt,0):0;
     if(this.cinematicHidden){
-      if(this.frame.visible){this.frame.visible=false;this.props?.clouds.clear();this.hold();this.sound.stop()}
+      // The lens has left the cigarette, not the last breath. Keep this
+      // existing procedural exhale alive at the same clock, without drawing
+      // an offscreen prop or restarting the audio source at the cut.
+      const last=this.cinematicSlow&&this.sound.finalBreath&&this.phase==='exhale';
+      if(this.frame.visible){this.frame.visible=false;this.props?.clouds.clear();this.hold();if(!last)this.sound.stop()}
+      if(last){this.advance(step);this.sound.update(this.phase,this.elapsed,step>0,this.cinematicSlow)}
+      else this.sound.stop();
       return
     }
-    const step=Number.isFinite(dt)?Math.max(dt,0):0;
     this.advance(step);
     if(this.hitAge<.71||this.jolt){
       this.hitAge+=step;

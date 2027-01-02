@@ -172,13 +172,31 @@ export class DayCycle{
    // Blend the two light states instead of winding the clock through
    // midday or midnight. Use the short azimuth arc in both seasons.
    const end=timeOfDay(sky.down*60-11,l.winter),turn=end.az-az;
-   az+=Math.atan2(Math.sin(turn),Math.cos(turn))*k;
+   const shortest=Math.atan2(Math.sin(turn),Math.cos(turn)),returning=l.flightDuskReturn||0;
+   // Only the departing film's carried light can accompany a moving
+   // manual clock. Keep its azimuth branch continuous until that weight
+   // vanishes; a fresh replay's own goal still uses the original arc.
+   if(returning>0){
+    // A new return starts from the actual previous film blend, including
+    // an interrupted replay. Unwrap only movement since that frame.
+    const token=l.flightDuskReturnToken;
+    const previous=token===this.returnToken?this.returnTurn:this.lastFilmTurn;
+    const change=shortest-(this.lastShortest??shortest);
+    const continuous=(previous??shortest)+Math.atan2(Math.sin(change),Math.cos(change));
+    this.returnToken=token;this.returnTurn=continuous;
+    const offset=shortest*(k-returning)+continuous*returning;
+    az+=offset;this.lastFilmTurn=offset/k
+   }else{
+    this.returnToken=this.returnTurn=null;this.lastFilmTurn=shortest;
+    az+=shortest*k
+   }
+   this.lastShortest=shortest;
    e=mix(e,end.elevation,k);day=mix(day,end.day,k);
    night=mix(night,end.night,k);sunset=mix(sunset,end.sunset,k);
    solar=mix(solar,smooth(end.elevation,-.044,.086),k);
    low=mix(low,smooth(end.elevation,-.055,.43),k);
    twilightAmount=mix(twilightAmount,1,k)
-  }
+  }else this.returnToken=this.returnTurn=this.lastFilmTurn=this.lastShortest=null;
   const a=Math.cos(az),z=Math.sin(az),skyLight=l.winter?.735:.8;
   const intensity=.172+.828*day;
   const tint=sunset*(1-night);

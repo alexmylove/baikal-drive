@@ -6,7 +6,7 @@ import {hardware} from './vehicle-coachwork.js';
 import {batch as plateBatch,parkedPlates,mask18} from './traffic-ru.js';
 import shapes from './parked-traffic-shapes.js';
 const data=shapes;
-const shapeModels=[[4,22],[4,9],[21,21,27],[18,26]];
+const shapeModels=[[9,22],[22,9],[21,21,27],[18,26]];
 const mobile=!!globalThis.document?.documentElement?.hasAttribute?.('data-mobile');
 const cache=new Map(),paint=new T.Color(),normal=new T.Vector3(),point=new T.Vector3(),eye=new T.Vector3();
 function material(transparent){
@@ -57,16 +57,44 @@ export function emitParkedTraffic(parent,rows){
   const group=new T.Group();lod.addLevel(group,0);parent.add(lod);
   const local=positions.map(p=>p.clone().sub(centre)),relative=items.map(row=>{const m=row.matrix.clone();m.elements[12]-=centre.x;m.elements[13]-=centre.y;m.elements[14]-=centre.z;return m}),colors=items.map(row=>paint.clone().setHex(row.tint));
   const plates=plateBatch(group,items.length);
+  let warmed=0;
   const assigned=new Int8Array(items.length).fill(-1),batches=new Map();let disposed=false,lastQuality=-1;
-  function instance(k,alpha){
+  let highParts=null;
+  function instance(k,alpha,capacity=items.length){
    const g=geometry(id,k,alpha);if(!g)return null;
-   const o=new T.InstancedMesh(g,mats[alpha],items.length);o.userData.keep=true;o.receiveShadow=true;o.name='Parked traffic/'+id+'/LOD'+k+(alpha?'/glazing':'');group.add(o);
+   const o=new T.InstancedMesh(g,mats[alpha],capacity);o.userData.keep=true;o.receiveShadow=true;o.name='Parked traffic/'+id+'/LOD'+k+(alpha?'/glazing':'');group.add(o);
    // LOD.update can create a batch during WebGLRenderer's project traversal,
    // after the normal scene matrix pass. Synchronize its real parent chain now.
    o.updateWorldMatrix(true,false);return o
   }
+  // The actual sun camera used to submit an entire long opaque row if one
+  // vehicle touched its frustum. Keep every High body and split only long
+  // rows along their dominant axis. Shared geometry and original instance
+  // matrices; the renderer culls each conservative native sphere in each pass.
+  function highPartition(){
+   if(highParts!==null)return highParts;
+   highParts=[];
+   if(items.length<6)return highParts;
+   let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity;
+   for(const p of local){x0=Math.min(x0,p.x);x1=Math.max(x1,p.x);z0=Math.min(z0,p.z);z1=Math.max(z1,p.z)}
+   const axis=x1-x0>=z1-z0?'x':'z',min=axis==='x'?x0:z0,span=axis==='x'?x1-x0:z1-z0;
+   if(span<=64)return highParts;
+   const bins=new Map();local.forEach((p,i)=>{const k=Math.floor((p[axis]-min)/48);if(!bins.has(k))bins.set(k,[]);bins.get(k).push(i)});
+   highParts=[...bins.values()].map(indexes=>({indexes,mesh:null}));return highParts
+  }
   function rebuild(k,q){
    const indexes=[];for(let i=0;i<assigned.length;i++)if(assigned[i]===k)indexes.push(i);
+   if(k===0&&!mobile&&highPartition().length>1){
+    let batch=batches.get(k);if(!batch&&indexes.length){batch=[null,instance(k,1)];batches.set(k,batch)}if(!batch)return;
+    function fill(o,ids,cast){
+     if(!o)return;o.count=ids.length;o.visible=!!ids.length;o.castShadow=cast;
+     if(!ids.length)return;
+     for(let i=0;i<ids.length;i++){o.setMatrixAt(i,relative[ids[i]]);o.setColorAt(i,colors[ids[i]])}
+     o.instanceMatrix.needsUpdate=true;o.instanceColor.needsUpdate=true;o.computeBoundingSphere()
+    }
+    for(const part of highParts){const ids=part.indexes.filter(i=>assigned[i]===0);if(!part.mesh&&ids.length)part.mesh=instance(k,0,part.indexes.length);fill(part.mesh,ids,q===0)}
+    fill(batch[1],indexes,false);return
+   }
    let batch=batches.get(k);if(!batch&&indexes.length){batch=[instance(k,0),instance(k,1)];batches.set(k,batch)}if(!batch)return;
    for(const o of batch){if(!o)continue;o.count=indexes.length;o.visible=!!indexes.length;o.castShadow=q===0&&k===0&&o===batch[0];
     if(!indexes.length)continue;
@@ -79,13 +107,19 @@ export function emitParkedTraffic(parent,rows){
   assigned.fill(2);rebuild(2,mobile?2:desktopTier);
   lod.update=function(camera){
    if(disposed)return;const q=mobile?2:desktopTier;this.getWorldPosition(point);camera.getWorldPosition(eye);const changed=new Set();
-   const near=q===0?48:q===1?24:12.5,mid=q===0?175:q===1?105:45;
-   for(let i=0;i<local.length;i++){const p=local[i],last=assigned[i],d=Math.hypot(point.x+p.x-eye.x,point.y+p.y-eye.y,point.z+p.z-eye.z),k=d<near*(last===0||last===3?1.09:1)?(q===0?0:3):d<mid*(last!==2?1.10:1)?1:2;if(k!==last){assigned[i]=k;changed.add(last);changed.add(k)}}
+   const near=q===0?210:q===1?24:12.5,mid=q===0?340:q===1?105:45;
+   const lead=camera.userData.parkLead||0;
+   let closest=Infinity;
+   for(let i=0;i<local.length;i++){const p=local[i],last=assigned[i],d=Math.hypot(point.x+p.x-eye.x,point.y+p.y-eye.y,point.z+p.z-eye.z),k=d<near*(last===0||last===3?1.09:1)?(q===0?0:3):d<mid*(last!==2?1.10:1)?1:2;if(q===0)closest=Math.min(closest,d);if(k!==last){assigned[i]=k;changed.add(last);changed.add(k)}}
+   // Decode shared source geometry before admission. No hidden instance buffers.
+   const detail=q===0?0:3;
+   if(q===0&&!(warmed&2)&&closest<mid+30+lead){geometry(id,1);geometry(id,1,1);warmed|=2}
+   if(q===0&&!(warmed&(1<<detail))&&closest<near+30+lead){geometry(id,detail);geometry(id,detail,1);warmed|=1<<detail}
    if(q!==lastQuality){for(const k of batches.keys())changed.add(k);lastQuality=q}
    for(const k of changed)if(k>=0)rebuild(k,q);
    if(changed.size){parkedPlates(plates,id,items,relative,assigned);plates.updateWorldMatrix(true,false)}
   };
-  const dispose=()=>{if(disposed)return;disposed=true;plates.dispose();for(const batch of batches.values())for(const o of batch)o?.dispose();batches.clear();lod.removeEventListener('sector-dispose',dispose);lod.removeEventListener('removed',dispose)};
+  const dispose=()=>{if(disposed)return;disposed=true;plates.dispose();for(const part of highParts??[])part.mesh?.dispose();for(const batch of batches.values())for(const o of batch)o?.dispose();batches.clear();lod.removeEventListener('sector-dispose',dispose);lod.removeEventListener('removed',dispose)};
   lod.addEventListener('sector-dispose',dispose);lod.addEventListener('removed',dispose);
  }
 }

@@ -1,3 +1,4 @@
+import {MAZDA_DIMENSIONS,MAZDA_COLORS} from './mazda-spec.js';
 // Measurements in metres. Traffic and render meshes share one axle frame.
 // Running mass is an estimate, including a driver and fuel.
 const models={
@@ -11,6 +12,8 @@ const models={
  c5:       [4.400,1.830,1560,2.630,1.588,.339,.19]
 };
 const fleet={
+ 36:['lacetti',0xa6a9ae,'corollaE180',[4.3434031,1.7045554,1320,2.5462264,1.3814400,.30938354,.1785541]],
+ 35:['mazda6',MAZDA_COLORS[0],undefined,MAZDA_DIMENSIONS],
  34:['lacetti',0xa13d39,'mintHatch',[3.78,1.67,1085,2.391,1.473,.289,.158]],
  0:['camry70',0x353942],1:['cruiser',0xedece3],2:['lacetti',0xb7bdc0,'500'],
  4:['camry40',0x869cab,'fielder',[4.410,1.695,1360,2.600,1.490,.311,.155]],7:['camry40',0xe8e8e3],9:['camry70',0xd4cfc5,'jzx100',[4.760,1.755,1490,2.730,1.400,.318,.155]],
@@ -26,6 +29,6 @@ export function localSpec(id){
  const [model,color,extra]=row;
  const dimensions=row[3]??models[model];
  const [length,width,mass,base,height,radius,clearance]=dimensions;
- return {id,model,color,extra,dimensions,length,width,mass,base,height,radius,clearance,...(String(id)==='34'?{renderedModel:'Mint 1990s Compact Hatchback'}:{}),...(String(id)==='4'?{renderedModel:'Toyota Corolla Fielder NZE144G'}:{}),...(String(id)==='9'?{renderedModel:'Toyota Mark II JZX100'}:String(id)==='16'?{renderedModel:'Lada Niva'}:String(id)==='2'?{renderedModel:'Daewoo Nexia 2004 — такси 500–700'}:{})}
+ return {id,model,color,extra,dimensions,length,width,mass,base,height,radius,clearance,...(String(id)==='35'?{renderedModel:'Mazda 6 Sedan 2011'}:{}),...(String(id)==='36'?{renderedModel:'Toyota Corolla E180 EU'}:{}),...(String(id)==='34'?{renderedModel:'Mint 1990s Compact Hatchback'}:{}),...(String(id)==='4'?{renderedModel:'Toyota Corolla Fielder NZE144G'}:{}),...(String(id)==='9'?{renderedModel:'Toyota Mark II JZX100'}:String(id)==='16'?{renderedModel:'Lada Niva'}:String(id)==='2'?{renderedModel:'Daewoo Nexia 2004 — такси 500–700'}:{})}
 }
 

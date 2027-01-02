@@ -8,7 +8,7 @@ const clamp=t=>Math.max(0,Math.min(t,1));
 const smooth=t=>(t=clamp(t),t*t*(3-2*t));
 
 // Stretch the envelope of cinematic breath, not the sound pitch.
-const pace=(phase,slow)=>slow?(phase==='puff'?3/1.08:phase==='exhale'?4.2/2.27:1):1;
+const pace=(phase,slow,final)=>slow?(phase==='puff'?3/1.08*(final?2:1):phase==='exhale'?4.2/2.27*(final?2:1):1):1;
 function synth(ctx,phase,speed=1){
   let seed=12731+phase.charCodeAt(1)*376;
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)>>>8)/16777216;
@@ -107,10 +107,12 @@ export class SmokeAudio{
     if(!this.source)return;
     try{this.source.stop()}catch{}
     this.source.disconnect();this.panner?.disconnect();this.accent?.disconnect();this.accent=null;
+    for(const node of this.space??[])node.disconnect();this.space=null;
     this.panner=null;this.source=null;this.phase=null;
   }
   update(phase,t,play,slow=false){
-    const speed=pace(phase,slow),key=speed===1?phase:phase+'-cinematic';
+    const final=!!(this.finalBreath&&slow&&(phase==='puff'||phase==='exhale'));
+    const speed=pace(phase,slow,final),key=speed===1?phase:phase+'-cinematic'+(final?'-final':'');
     const audio=this.audio;
     const ctx=audio?.ctx,sink=audio?._g?.limiter||audio?._g?.damp;
     if(!play||!durations[phase]||!audio?.enabled||audio?.paused||!sink||!ctx||ctx.state!=='running'){
@@ -129,10 +131,32 @@ export class SmokeAudio{
     // The existing buffer already carries the inhale / air attack and tail.
     // Accent only the final pair, upstream of normal limiting, mute and pause.
     let output=source;
-    if(this.finalBreath&&slow&&(phase==='puff'||phase==='exhale')){
+    if(final){
       this.accent=ctx.createGain();
-      this.accent.gain.value=phase==='puff'?1.38:1.48;
-      output=source.connect(this.accent)
+      const envelope=phase==='puff'?[[0,1.08],[2.5,1.38],[5.3,1.26]]:[[0,.87],[1.55,1.48],[4.4,1.34],[7.8,.93]];
+      let gain=envelope[0][1];
+      for(let i=1;i<envelope.length;i++){
+        const [u,a]=envelope[i-1],[v,b]=envelope[i];
+        if(t>=v)gain=b;
+        else if(t>u){gain=a+(b-a)*clamp((t-u)/(v-u));break}
+      }
+      this.accent.gain.setValueAtTime(gain,now);
+      for(const [at,value] of envelope)if(at>t)this.accent.gain.linearRampToValueAtTime(value,now+at-t);
+      output=source.connect(this.accent);
+      // Mild, dark stereo early reflections of the existing breath. These
+      // are runtime effects on the same SFX only – no track, new recording,
+      // second context, feedback loop, or sound escaping master/mute.
+      if(phase==='exhale'&&ctx.createDelay){
+        this.space=[];
+        for(const [delay,level,hz,side] of [[.084,.18,2200,-.34],[.173,.11,1400,.30]]){
+          const tap=ctx.createDelay(.25),filter=ctx.createBiquadFilter(),wet=ctx.createGain();
+          tap.delayTime.value=delay;filter.type='lowpass';filter.frequency.value=hz;wet.gain.value=level;
+          output.connect(tap).connect(filter).connect(wet);
+          this.space.push(tap,filter,wet);
+          if(ctx.createStereoPanner){const pan=ctx.createStereoPanner();pan.pan.value=side;wet.connect(pan).connect(sink);this.space.push(pan)}
+          else wet.connect(sink)
+        }
+      }
     }
     if(ctx.createStereoPanner){
       this.panner=ctx.createStereoPanner();this.panner.pan.value=pan[phase];

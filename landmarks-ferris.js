@@ -327,6 +327,14 @@ function gondolas(root,winter){
   const prototype=b.finish('Кабина');
   const batch=prototype.children.map(mesh=>{
     mesh.geometry.translate(0,-4.654,0);
+    // Actual 2026 street view shows clear gondola glazing with the
+    // wheel and sky visible through it. Alter only this existing
+    // instanced cabin glass batch, not the shared building/booth glass.
+    if(mesh.name==='Кабина · glass'){
+      mesh.material.transparent=true;
+      mesh.material.opacity=.36;
+      mesh.material.depthWrite=false;
+    }
     const cars=new THREE.InstancedMesh(mesh.geometry,mesh.material,count);
     cars.name=mesh.name;
     cars.castShadow=mesh.castShadow;cars.receiveShadow=true;

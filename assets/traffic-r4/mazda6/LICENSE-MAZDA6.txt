@@ -1,0 +1,7 @@
+Free Mazda 6 Sedan 2011 AR/VR, LowPoly 3D Model by 3D Piece (@3dpiece) https://sketchfab.com/3dpiece (embedded original export credit: 3D_Mill https://sketchfab.com/3D_Mill, same source UID).
+Original source UID: 5742c2b07f224d53916307cc1e0f9cc5
+https://sketchfab.com/3d-models/free-mazda-6-sedan-2011-arvr-lowpoly-3d-model-5742c2b07f224d53916307cc1e0f9cc5
+Primary API: https://api.sketchfab.com/v3/models/5742c2b07f224d53916307cc1e0f9cc5
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/; retain credit with distributed derivatives.
+Original user-provided GLB: free_mazda_6_sedan_2011_arvr_lowpoly_3d_model.glb, 4431192 bytes, SHA256 b3498341685a8bbfe69a2bb564f640ce511c575b21f5971d5c5ec7bd7a5c1538.
+Changes: metric orientation, ground alignment and pivot hierarchy, UV-based material partition and local cuts, JPEG resizing, constant roughness per material replacing packed texture, emissive lens maps, mesh optimization and simplified LOD1/2. RC2 restores exact existing front chrome grille logo triangles as Trim, and exact source-derived LOD1 rear lens geometry in LOD2 to close observed seam. No new source content.

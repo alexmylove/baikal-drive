@@ -238,6 +238,7 @@ export function gateFrontage(r,batches,winter,group,palette,uv,trafficBoard,bulb
   183.12,189.01,194.91,200.8,206.72,212.63,218.48,224.74,230.93,236.95];
  const random=rng(811028);
  for(const side of [-1,1])for(const [i,s] of (side>0?right:left).entries()){
+  b.parkingRow=side<0?"gate-left":"gate-right";
   const d=side*(8.576+(random()-.5)*.134),p=r.at(s,d);
   const a=side<0?pi:0,turn=(random()-.5)*.046;
   const style=[1,3,2,2,1,1,4,2,3,1][(i+(side<0?1:0))%10];
@@ -247,6 +248,7 @@ export function gateFrontage(r,batches,winter,group,palette,uv,trafficBoard,bulb
  // The cross street on the school side rises independently of the quay.
  // Dry contact samples at 49 m. Do not extrapolate the through-road grade.
  for(const [i,[d,y,grade]] of [[-18,-27.602,0.00074],[-23.7,-27.615,0.00478],[-29.4,-27.6449,0.00003],[-35.1,-27.6078,-0.01009],[-40.8,-27.5048,-0.02156],[-46.5,-27.3747,-0.04827]].entries()){
+  b.parkingRow="gate-school-side";
   const p=r.at(49,d),dir=i%3===0?-1:1;
   quayCar(b,[p.x,y+(winter?.012:0),p.z],p.h+dir*pi/2,grade*dir,0,i===4?2:1,
    i===4?0xb58731:palette[[4,1,5,0,6,2][i]],i%5,uv)

@@ -184,7 +184,7 @@ export class TicketWorkerClient{
   if(!supported()){this.reason='OffscreenCanvas worker unsupported';return false}
   if(this.epoch!==epoch)return false;
   try{
-   this.worker=new Worker(new URL('./ticket-photo-worker.js?v=r243-cached-world-rc2'+(cpu?'&cpu=1':''),import.meta.url),{type:'module',name:'baikal-photo'});this.reason=null;
+   this.worker=new Worker(new URL('./ticket-photo-worker.js?v=r271-secondary-angle'+(cpu?'&cpu=1':''),import.meta.url),{type:'module',name:'baikal-photo'});this.reason=null;
    const instance=this.worker,init=new Promise(ok=>{
     instance.onmessage=e=>{if(this.epoch!==epoch||this.worker!==instance){e.data.bitmap?.close?.();return}const m=e.data;
      if(m.kind==='ready'){this.ready=true;ok(true)}
@@ -355,6 +355,8 @@ export class TicketWorkerClient{
   const geometry=await this.geom(n.spec,persist,epoch,j,clock),mats=[],needPlate=n.name==='OwnerPlate_F'||!j.shot.plate&&n.name==='OwnerPlate_R';
   for(const m of n.materials){const source=m.map?.version===m.mapVersion?m.map:null;const map=await this.texture(source,persist,needPlate,epoch,j,clock);if(needPlate&&!map)throw Error('actual game plate texture unavailable');
    mats.push({...m,map})}
+  // Cached geometry and materials can both skip transfer checkpoints.
+  await this.checkpoint(clock,0,epoch,j);
   return {name:n.name,geometry,matrix:n.matrix,weights:n.weights,materials:mats,instances:n.instances}
  }
  async collectWorld(j,epoch,clock,meshes){

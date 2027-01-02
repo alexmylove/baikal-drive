@@ -234,7 +234,7 @@ export class Achievements{
   }
   const empty=element('p','ach-empty','Пока ничего не открыто. Выбери «Все достижения», чтобы посмотреть условия.');this.empty=empty;
   const list=element('ul','ach-list');list.id='ach-collection';dialog.append(head,filters,empty,list);document.body.append(dialog);
-  dialog.addEventListener('keydown',e=>{e.stopPropagation();if(e.code==='Escape'){e.preventDefault();dialog.close()}});
+  dialog.addEventListener('keydown',e=>{if(e.code!=='KeyF'||e.isComposing||e.target?.isContentEditable||e.target?.matches?.('input,select,textarea'))e.stopPropagation();if(e.code==='Escape'){e.preventDefault();dialog.close()}});
   close.onclick=()=>dialog.close();
   // Native dialog padding and ::backdrop both retarget clicks to the dialog.
   // Dismiss only for a gesture that starts and finishes outside its bounds.
@@ -530,7 +530,7 @@ export class Achievements{
    if(this.ambientTime>=20)this.unlock('ambient')
   }
   this.radioPrevious=stereo.running;
-  if(this.weatherTravel!==null&&Math.abs(sim.travel-this.weatherTravel)>.5){this.weatherStep=0;this.weatherTravel=null}
+  if(this.weatherTravel!==null&&(!parked||Math.abs(sim.travel-this.weatherTravel)>.5)){this.weatherStep=0;this.weatherTravel=null}
   if(this.repairTravel!==null&&state==='play'&&sim.travel-this.repairTravel>=50){
    this.unlock('totalrepair');this.repairTravel=null
   }

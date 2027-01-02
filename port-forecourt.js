@@ -32,6 +32,7 @@ export function forecourt(world,b,g,road){
   cars.metal=M;
   cars.quayRoofs=[];
   for(let i=0;i<row.length;i++){
+   cars.parkingRow=i<4?"wheel-apron":i<11?"wheel-hill-left":"wheel-hill-right";
    const [m,d,a,k,c,y,grade,bank]=row[i],q=road(m,d,m>71000);
    q.y=y+.004;
    quayCar(cars,[q.x,q.y,q.z],q.h+a,grade,bank,k,palette[c],i%5,uv);
@@ -39,6 +40,7 @@ export function forecourt(world,b,g,road){
   // 2026 panorama occupancy at the right picnic turnout before the hotel.
   // Nose-in on the existing dry verge, not new permanent bays or vehicle identities.
   // Plan fits from forward/reverse views; each slope is fitted to the actual tire support.
+  cars.parkingRow="picnic-turnout";
   for(const [x,y,z,h,grade,bank,style,tint] of [
    [22988.687,16.667255,34349.918,3.135482,-0.050514,-0.042488,3,0xc2c7c7],
    [22982.537,16.427289,34349.279,3.015482,-0.048759,-0.049698,1,0x87554c],

@@ -105,6 +105,35 @@ const strandStoneSource=`
    return mix(under,tint*shade,mask);
  }
 `;
+const fallbackIceSource=`
+ float cracks(vec2 x){
+   vec2 f=fract(x),p=floor(x);
+   float second=4.,first=4.;
+   for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
+     vec2 e=vec2(float(i),float(j));
+     vec2 d=e+.1+.8*vec2(hash(p+e),hash(p+e+61.36))-f;
+     float dist=dot(d,d);
+     second=min(second,max(dist,first));first=min(first,dist);
+   }
+   return sqrt(second)-sqrt(first);
+ }
+ vec3 fallbackIce(vec2 q,float d,float fres,vec3 sky){
+     float local=1.-smoothstep(26.,135.,d);
+     float f=n2(q*.53),snow=n2(q*.088)+f*.48+n2(q*6.7)*.18;
+     float fracture=0.;
+     #ifdef ICE_PRIMARY_ONLY
+     fracture=(1.-smoothstep(.002,.021,abs(f-.48)))*.28*local;
+     #else
+     if(d<240.){
+       float edge=cracks(q*.13+.027*f);
+       fracture=(1.-smoothstep(.001,.017,edge))*(.21+f*.42)*(1.-smoothstep(60.,235.,d));
+     }
+     #endif
+     vec3 sheet=mix(vec3(.018,.083,.15),sky,.35+.37*fres)+fracture;
+     sheet=mix(sheet,vec3(.65,.77,.88),smoothstep(.91,1.34,snow));
+     return sheet;
+ }
+`;
 const waterSource=`
  ${terminalSample}
  varying vec3 vWorld;
@@ -132,17 +161,7 @@ const waterSource=`
  ${baikalFreezeSource}
  ${baikalMacroSource}
  ${baikalIceSource}
- float cracks(vec2 x){
-   vec2 f=fract(x),p=floor(x);
-   float second=4.,first=4.;
-   for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
-     vec2 e=vec2(float(i),float(j));
-     vec2 d=e+.1+.8*vec2(hash(p+e),hash(p+e+61.36))-f;
-     float dist=dot(d,d);
-     second=min(second,max(dist,first));first=min(first,dist);
-   }
-   return sqrt(second)-sqrt(first);
- }
+ ${fallbackIceSource}
  void main(){
    vec3 v=cameraPosition-vWorld;
    float d=length(v);
@@ -262,18 +281,7 @@ const waterSource=`
    col=mix(col,haze*vec3(.29,.375,.42),.72*smoothstep(56.,560.,d));
    if(winterIce>.5)col=baikalFloes(col,q,iceDx,iceDy,iceEdge);
    if(ice>.01){
-     float f=n2(q*.53),snow=n2(q*.088)+f*.48+n2(q*6.7)*.18;
-     float fracture=0.;
-     #ifdef MOBILE_WATER
-     fracture=(1.-smoothstep(.002,.021,abs(f-.48)))*.28*local;
-     #else
-     if(d<240.){
-       float edge=cracks(q*.13+.027*f);
-       fracture=(1.-smoothstep(.001,.017,edge))*(.21+f*.42)*(1.-smoothstep(60.,235.,d));
-     }
-     #endif
-     vec3 sheet=mix(vec3(.018,.083,.15),sky,.35+.37*fres)+fracture;
-     sheet=mix(sheet,vec3(.65,.77,.88),smoothstep(.91,1.34,snow));
+     vec3 sheet=fallbackIce(q,d,fres,sky);
      sheet=baikalMacroIce(q,v,sky,iceDx,iceDy,iceEdge,sheet);
      float closeWeight=closeIceReady*(1.-smoothstep(41.,60.,length(q-closeIceCenter)))*(1.-smoothstep(18.,27.,cameraPosition.y))*(1.-smoothstep(.35,1.9,footprint));
      if(closeWeight>.001){
@@ -325,6 +333,7 @@ const cineWaterFragment=`
  ${baikalFreezeSource}
  ${baikalMacroSource}
  ${baikalIceSource}
+ ${fallbackIceSource}
  vec2 band(vec2 p,vec2 axis,float k,float amp,float phase){
   float t=dot(p,axis)*k+phase;
   // Average out features before fewer than two screen samples cover a cycle.
@@ -355,6 +364,11 @@ const cineWaterFragment=`
   if(winterIce>.5)col=baikalFloes(col,q,iceDx,iceDy,iceEdge);
   vec3 legacy=mix(vec3(.15,.23,.29),vec3(.42,.52,.62),snow*.48+.26*reflection);
   if(ice>.001){
+   // Only the missing or fading atlas needs the shore fracture field.
+   if(macroIceReady<1.){
+    float fres=.042+.82*pow(clamp(1.-dot(v,N),0.,1.),4.34);
+    legacy=fallbackIce(q,dist,fres,sky);
+   }
    vec3 sheet=baikalMacroIce(q,v,sky,iceDx,iceDy,iceEdge,legacy);
    float footprint=max(length(iceDx),length(iceDy));
    float nearEye=closeIceReady*(1.-smoothstep(41.,60.,length(q-closeIceCenter)))*(1.-smoothstep(18.,27.,cameraPosition.y))*(1.-smoothstep(.35,1.9,footprint));

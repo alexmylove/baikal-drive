@@ -105,6 +105,13 @@ function tree(b,p,h,idx,rnd,near,winter){
  // Keep seeded positions everywhere else identical; omit geometry AND its collider.
  if((Math.abs(p[0]+17923.22)<.42&&Math.abs(p[2]+13997.71)<.41)||(Math.abs(p[0]+18322.10)<.37&&Math.abs(p[2]+14922.00)<.38)||stairCorridor(p[0],p[2])||cinemaCourt(p[0],p[2])||sedovaVerge(p[0],p[2])||cutting(p[0],p[2])||clinicPlaza(p[0],p[2])||underSpanPlan(p[0],p[2],2.7)||insideBuilding(p[0],p[2]))return drawTree(consumeTree,p,h,idx,rnd,near,winter);
  b.metal.contact?.circle(p[0],p[1]-.25,p[2],clamp(.015*h,.065,.37),h+.35,'tree');
+ // Timiryazev, geo/planting.json [10][1]. Keep the existing crown
+ // orientation and colour samples. Isolate extra trunk draws from the stand.
+ if(!near&&p[0]===-17912.3&&p[2]===-14065.2&&idx===0&&h===10.4){
+  const local=rng(264131);
+  let samples=0;
+  return drawTree(b,p,h,idx,()=>samples++<3?rnd():local(),true,winter,true)
+ }
  drawTree(b,p,h,idx,rnd,near,winter,true)
 }
 async function planting(){

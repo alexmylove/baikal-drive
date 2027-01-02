@@ -547,6 +547,13 @@ export function streets(seg,r,b,group,lampList,winter){
     const color=s>66489&&side===1?(Math.floor(s/2)%2?0xd4d3d0:0x404040):0xa9a7a4;
     b.solid.quad(at(a,edge,-.12),at(q,edge2,-.12),at(q,edge2,h),at(a,edge,h),color,undefined,undefined,.47);
     quadRoad(b.solid,a,q,edge-.13,edge+.13,edge2-.13,edge2+.13,h+.005,h+.005,winter?0xe1e7ed:color);
+    // The existing signalised zebra at m3140 has a narrow visible right
+    // curb cap. Keep a foot-only copy of its actual emitted vertices.
+    // Do not register these faces in the vehicle surface or alter the mesh.
+    if(side===1&&s>=3138&&t<=3142&&b.solid.contact){
+     const part=b.solid.contact;
+     (part.crossing3140Foot??=[]).push(b.solid.pos.slice(-12).map(Math.fround))
+    }
     // Sovetskaya turn. Match the cap and asphalt Float32 vertices.
     // Register only the part outside the road. Keep the barycentric
     // tolerance inside the visible lip, even on the short taper.

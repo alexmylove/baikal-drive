@@ -31,6 +31,7 @@ function gravelY(batch,first,end,x,z){
 function apronCars(world,group,b,first,end){
  parkingRows(group,world.route,[],world.winter,b,world,[],[],(r,cars)=>{
   cars.quayRoofs=[];
+  cars.parkingRow="nikola-turnout";
   for(const [s,d,turn,style,tint] of [[64593.1,48.9,.05,1,0xc0c6c8],[64596.8,49.05,-.065,2,0x536e87],[64600.6,48.8,.11,1,0xb08c64]]){
    const o=r.at(s,d),front=r.at(s,d-1),yaw=Math.atan2(front.x-o.x,o.z-front.z)+turn;
    const fx=Math.sin(yaw),fz=-Math.cos(yaw),rx=-fz,rz=fx;
